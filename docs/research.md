@@ -92,3 +92,22 @@ the vendors' own and haven't been checked.
 | Laptop (Ryzen AI 9 HX 370, Radeon 890M) | 12 cores / 24 threads | 30 GB | The x86_64 builder for now. A first build takes hours, and only 187 GB of disk was free on 2026-12-07 (a checkout plus output is about 100 GB) |
 | Mac mini M2 Pro, Asahi Linux | 10–12 cores (arm64) | 16 GB | An arm64 builder and test box, and a 4th GPU driver for M0 (Apple AGX on Asahi's Vulkan). Check first: Chromium's build supports x64 Linux hosts officially, so an arm64 host means system clang, as Fedora's aarch64 builds do. Asahi uses 16K pages. 16 GB limits link parallelism |
 | Steam Deck, running Dashi | 4 cores / 8 threads (Zen 2) | 16 GB shared with the GPU | Not a builder (a first build would take about a day). The low-end x86_64 + AMD test target: memory, battery, touch, gamepad |
+
+### Expected build times (estimates, 2026-12-07; replace with measurements from M0)
+
+Rough figures from typical reports for similar hardware, not measured here.
+"Dev" is `is_component_build=true symbol_level=0`, no LTO. "Official" is
+`is_official_build=true` (ThinLTO + PGO), the configuration for releases.
+
+| | Laptop (HX 370, 30 GB) | Mac mini (M2 Pro, 16 GB, Asahi) | Steam Deck |
+| --- | --- | --- | --- |
+| First dev build | 2.5–4 h | 4–6 h | 12–20 h |
+| Rebuild after editing our Ozone code | seconds to 2 min | a few minutes | 5–15 min |
+| Official release build | 5–8 h (RAM-bound; LTO links want 20+ GB) | 8–12 h, or a failed link without swap | a day or more |
+
+Also count: the first fetch, about 30–60 GB to download (`--no-history`),
+which takes 30–90 min. ungoogled-chromium's pruning and domain substitution
+take about 10–20 min. Every 4-week stable rebase is close to a full rebuild.
+A rented 32+ core machine with 64–128 GB would do an official build in about
+1–2 h, and a shared compiler cache (sccache, or siso's local cache) makes
+repeat builds much faster.
