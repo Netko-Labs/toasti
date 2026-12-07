@@ -12,8 +12,9 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 
 ## M0 spike (gate: pass or fail decides decision 1)
 
-- [ ] `scripts/`: fetch depot_tools, sync the pinned Chromium, apply ungoogled-chromium's patches, build with `is_component_build=true symbol_level=0` for development
+- [ ] `scripts/`: fetch depot_tools, sync the pinned Chromium, apply ungoogled-chromium's patches, build `content_shell` and `ozone_unittests` with the dev args in `docs/research.md` (\"Faster development builds\")
 - [ ] `ozone/platform/dashi`, minimal: one PlatformWindow; GBM buffers from the SurfaceFactory; frames handed to the Metal host over a unix socket (dmabuf fds by SCM_RIGHTS, 2 frames in flight, each one acknowledged)
+- [ ] A stand-in producer (a small GBM/Vulkan program that sends frames over the same socket), so the Metal side starts while Chromium's first build runs
 - [ ] mirin: `SurfaceSource::DmaBuf` in sumi-linux and sumi-wgpu (Vulkan import via wgpu-hal, cached per buffer, drawn with the element's corner radii)
 - [ ] mirin: a `<Surface>` element in `@mirinjs/metal`, with pointer, wheel and keys routed straight to the producer (not through the Worker)
 - [ ] A bare Metal app showing one real page full-window

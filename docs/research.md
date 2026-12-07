@@ -111,3 +111,54 @@ take about 10–20 min. Every 4-week stable rebase is close to a full rebuild.
 A rented 32+ core machine with 64–128 GB would do an official build in about
 1–2 h, and a shared compiler cache (sccache, or siso's local cache) makes
 repeat builds much faster.
+
+### Faster development builds (researched 2026-12-07)
+
+Data points found (forum reports, not official):
+- Core Ultra 9 285K (24 cores), 64 GB: a full ungoogled-chromium build in
+  2 h 03 min. Peak memory was up to 2.5 GB per compile task, which works out
+  to about 8–10 jobs on 32 GB and 4–5 on 16 GB.
+- Ryzen 9 3900X (12 cores / 24 threads), 32 GB, with ccache: about 2.5 h.
+- A chromium-dev estimate: about 40 min on 80 cores with -j 72, and 6–7 h on a
+  4-core laptop.
+
+Memory is the laptop's limit, not cores: 30 GB means about 10–12 jobs. That
+puts a first dev build of `chrome` at about 2–3 h.
+
+What to do, most effective first:
+1. **Build less.** M0 builds `content_shell`, not `chrome`, because the Ozone
+   platform doesn't need Chrome's browser layer to prove presenting. Use
+   `ozone_unittests` for the platform alone. Dev args: `is_debug=false`,
+   `is_component_build=true`, `symbol_level=0` (or 1 for stack traces),
+   `blink_symbol_level=0`, `v8_symbol_level=0`, and `enable_nacl=false` if
+   the arg still exists. Build only the Ozone platforms in use (ours, plus
+   Wayland for the fallback). Turn off features M0 doesn't use where the args
+   exist (PDF, printing).
+2. **Don't rebuild.** Keep one patched checkout and one out directory, and
+   stay on the pinned stable during development. Rebasing pulls in most of
+   the tree, so rebase only when a release needs it. Keep our code in
+   self-contained directories (`ozone/platform/dashi`), so an edit relinks one
+   shared library in seconds. Run ungoogled-chromium's pruning and domain
+   substitution once per rebase, never per build.
+3. **Siso's cache.** Siso replaced Ninja for external developers in 2025.
+   Without remote execution, `autoninja` runs it offline with a local cache,
+   so ccache isn't needed. `DEPOT_TOOLS_USE_VIRTUAL_BUILD_PATH=1` shares cache
+   hits between checkouts or worktrees.
+4. **The laptop itself.** Build on AC power with the performance power profile.
+   Cap jobs to fit memory (about 12), and add zram or swap so a link spike
+   doesn't trigger the OOM killer. Fetch with `--no-history` (disk is tight).
+5. **More machines, later.** Siso speaks the Remote Execution API, so a
+   self-hosted NativeLink (which documents Siso), Buildbarn or BuildBuddy can
+   spread compiles. Gains show mostly with many parallel compiles. The Mac
+   mini can't help x86_64 builds this way, because Chromium's toolchain
+   binaries are x86_64. A rented 32+ core machine as builder or worker is the
+   real speedup for release builds.
+6. **Don't wait on Chromium to start.** Build sumi's dmabuf import against a
+   small stand-in producer (a GBM/Vulkan program that draws frames and sends
+   them over the same socket) while Chromium's first build runs.
+
+Sources: Chromium's GN build configuration page and Linux build docs,
+`docs/siso_tips.md`, the depot_tools commit enabling Siso's offline mode, the
+2025 Siso PSA on chromium-dev, the FreeBSD forum thread "Insights from
+building ungoogled-chromium on a modern desktop machine", and NativeLink's
+docs.
