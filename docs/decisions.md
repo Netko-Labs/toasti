@@ -1,0 +1,49 @@
+# Decisions
+
+The plan page (`plan.html`) shows these with mockups. This file keeps the
+record, with dates and reasons.
+
+## Decided
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-12-07 | Build a new MIT browser as Dashi's flagship, replacing Helium as the default | It gives the browser full access to the OS. Like Ardia and Melon, but MIT |
+| 2026-12-07 | Draw as much of it with mirin Metal as possible | The owner's goal: Metal draws everything but the page |
+| 2026-12-07 | Use our own Chromium build, **not CEF** | The owner's choice. CEF was proposed first (prebuilt binaries, mirin already pins cef-rs 148). Chromium gives full control: codecs as a build flag, Web Store extensions, Widevine via the component updater, ungoogled patches |
+| 2026-12-07 | Base on ungoogled-chromium, never Helium | ungoogled-chromium's patches are BSD-3. Helium's are GPL-3.0, and they're why Ardia's build is GPL |
+| 2026-12-07 | Plans are pages with mockups (`plan.html`, published as an Artifact), not Markdown | The owner's preference |
+
+## Open
+
+1. **How Chromium presents into Metal.** Recommended: a new Ozone platform,
+   `ozone/platform/dashi`. A browser "window" is a rectangle inside a Metal
+   window, viz draws into GBM buffers that mirin-metal-host shows, and input
+   comes from the host. There's no capture and no copy, and Metal can draw
+   over the page (corners, glass, thumbnails, split view). Fallback:
+   Chromium on Ozone Wayland, with dashi-comp placing its surface inside the
+   browser window through a private protocol (a sibling of
+   `dashi-chrome-v1`). That's less Chromium code of ours and keeps native
+   video overlays, but it only works on Dashi and gives less Metal. M0 decides
+   between them.
+2. **How much of Chromium to keep.** Recommended: Chrome's browser layer with
+   its Views UI swapped for a bridge to Metal (roughly Ardia's way). That keeps
+   extensions, profiles, downloads and permissions. Alternative: the bare
+   content layer (Melon's "Mode B", bare WebContents). It's leaner with fewer
+   patches, but we'd rebuild everything Chrome gives, and the Web Store is lost.
+3. **Where the code lives.** The Chromium patches and Ozone platform need this
+   repo either way, since Chromium's tree can't live in dashiOS. The Metal UI
+   (`packages/browser`) could live here or in dashiOS next to the other
+   first-party apps.
+4. **Name and color.** "Dashi Browser" is a working name. No color is chosen.
+   The plan page uses Dashi's kombu accent (`#4A9A7E`) for Metal and mizu
+   (`#3D7AB0`) for web pixels. Note: the `sora` palette
+   (`#00bbe9 · #009edd · #0087c7`) comes from one exploratory vision option
+   (`../dashi-0.10.0-design/vision-v1/bright/vision.md`, "Hare"). It is
+   **not** adopted, and an early draft wrongly said it was.
+
+Also waiting on the owner, not blocking M0:
+
+- **Codecs.** Shipping H.264 and AAC (`proprietary_codecs`) raises patent
+  licensing questions (Fedora's Chromium leaves them out). The alternative is
+  openh264 plus system FFmpeg. Decide before M5.
+- **Build machines.** See `research.md`, "Build machines".

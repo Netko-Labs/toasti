@@ -1,0 +1,92 @@
+# CLAUDE.md - Dashi Browser
+
+Dashi Browser (working name) is Dashi's flagship web browser: our own
+Chromium build, presented into a window that mirin Metal draws. Every pixel
+that is not page content is React on `@mirinjs/metal`. The browser reaches
+the OS through Dashi's own channels (actions, vault, agents, files,
+notifications), not through an extension's sandbox. It replaces Helium as
+Dashi's default browser.
+
+Keep `CLAUDE.md` and `AGENTS.md` equivalent. If one changes, update the other in
+the same change.
+
+## Status
+
+Planning (kickoff 2026-12-07). No code yet. The next step is the M0 spike
+(`tasks/todo.md`). Four decisions are open (`docs/decisions.md`). Don't
+build past M0 on an open decision without the owner's answer.
+
+## Source Of Truth
+
+- `docs/plan.html`: the plan, with interactive mockups (six window states and
+  an x-ray of what Metal draws), the architecture, milestones M0–M5, risks, and
+  the decisions. It's published as an Artifact at
+  https://claude.ai/artifact/ChTCcauPBnm6FKKTqZEpS1. Republish it to that URL
+  (pass it as `url`), never as a new artifact. The owner wants plans as pages
+  with mockups, not Markdown.
+- `docs/decisions.md`: what is decided, what is open, and why. Add a row when
+  something is decided.
+- `docs/research.md`: the reference browsers, the engine options, facts
+  checked in the sibling repos, and the build machines.
+- `tasks/todo.md`: the current plan and its checkpoints.
+
+## Hard Constraints
+
+- **MIT.** Our code is MIT. Chromium is BSD (plus its third-party notices),
+  ungoogled-chromium's patches are BSD-3, and sumi is Apache-2.0.
+- **No GPL anywhere in what we ship.** Never take Helium's patches (GPL-3.0,
+  the reason Ardia's build is GPL). Never bundle uBlock Origin (GPL-3.0).
+  Ad blocking uses `adblock-rust` (MPL-2.0, fine as a dependency).
+- **Metal draws everything but the page.** Only web pages and DevTools are
+  web. Menus, popups, dialogs, prompts, internal pages (new tab, history,
+  settings) and the file chooser are Metal, never `chrome://` WebUI or Views.
+- **Small Chromium patches.** Chromium is rebased on every stable (every 4
+  weeks). Prefer new files (the Ozone platform, the UI bridge) over edits to
+  Chromium's own files, and keep each patch focused.
+- **Chromium's tree is never committed.** It's fetched with depot_tools into
+  an ignored directory. This repo holds patches, our sources, scripts and docs.
+- Dashi's rules apply to the Dashi side: Rust displays and TypeScript decides,
+  no pixels from TypeScript, and Bun as the runtime
+  (`../dashiOS/docs/conventions.md`). In Chromium's tree, Chromium's style
+  applies.
+
+## Planned Layout (nothing exists yet)
+
+- `chromium/patches/`: the patch series against a pinned Chromium stable
+  (ungoogled-chromium's on top, ours after).
+- `chromium/ozone-dashi/`: `ozone/platform/dashi`. A window is a rectangle
+  inside a Metal window. viz draws into GBM buffers (dmabufs) that
+  mirin-metal-host shows, and input comes from the host.
+- `chromium/ui-bridge/`: Chrome's browser UI (Views) swapped for a bridge to
+  the Metal UI, if the owner keeps Chrome's browser layer (decision 2).
+- `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
+  Worker. This may move into dashiOS (decision 3).
+- `scripts/`: fetch, sync, patch, build and package.
+
+## Sibling Checkouts
+
+- `../mirin` (branch `feat/metal-linux`): Metal, sumi (`forks/sumi`) and
+  wgpu (`forks/wgpu`). The dmabuf surface work lands there: sumi's
+  `PaintSurface` is macOS and Windows only today
+  (`crates/sumi/src/elements/surface.rs`; sumi-wgpu's surfaces pipeline is
+  marked "never drawn by this renderer").
+- `../dashiOS`: the OS. The Helium integration this replaces is described in
+  `docs/actions.md` ("Websites") and `packages/shell/browser-extension/`.
+  The vault is `docs/secrets.md`, and window chrome is `dashi-chrome-v1`
+  (`crates/dashi-comp/protocols/`). The design tokens are in
+  `docs/design.html`.
+
+## Verification
+
+- Docs-only changes: `git diff --check`.
+- Browser behavior is checked in the Dashi VM (`../dashiOS/vm/vm`), never on
+  the host session, and driven through `vm/agent` like other Dashi apps.
+- When a check can't be run, record why and the remaining risk in the handoff.
+
+## Git Rules
+
+- Branch off `main` before committing; commit at logical checkpoints, in
+  Conventional Commits (`feat(ozone): …`, `docs(plan): …`).
+- Push branches as you go. The remote is not created yet (see `README.md`).
+- Never force-push, amend, rebase, squash, reset, or discard shared/user
+  changes unless explicitly requested.

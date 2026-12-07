@@ -1,0 +1,94 @@
+# Research
+
+What the kickoff (2026-12-07) found, so it doesn't have to be found again.
+
+## Reference browsers
+
+Read from their sites and READMEs on 2026-12-07. Their benchmark claims are
+the vendors' own and haven't been checked.
+
+**Ardia** (https://ardia.dev, https://github.com/ardia-browser/ardia)
+- Engine: Chromium 158, patched ("ArdiaCore", with Helium's privacy patches),
+  with WebKit for sites that need it.
+- Chrome: native Rust on Zed's GPUI on macOS. The README says the old web UI
+  is retired, and Linux and Windows are paused until they run on GPUI. The
+  closest proof that GPUI chrome plus Chromium works.
+- License: the distributed build is **GPL-3.0** because of Helium's patches.
+  Ardia's own source is Apache-2.0.
+- Ideas worth taking: the address bar in the sidebar with the page full
+  height; Spaces with pinned tabs and folders; drag a tab onto the page to
+  split (up to 3 panes); PiP that follows you across tabs; a command bar on
+  ❖L; stale tabs frozen, then a "Recently Cleaned" sweep; per-profile color;
+  agent control shown as a visible pill with one-click Stop. No AI built in:
+  an `ardia` CLI lets your own agent drive tabs over a 0600 socket with an
+  approval prompt.
+
+**Melon** (https://melon.surf, https://github.com/ybouane/melon)
+- Engine: ungoogled-chromium with a small patch layer, embedded as
+  `Melon.framework` ("Mode B", bare WebContents).
+- Chrome: native Swift (AppKit, SwiftUI). The tools (terminal, editor, git,
+  agents) are React web apps on `melon://` origins, with a Node "Core" behind
+  them. macOS 13+ on Apple Silicon only.
+- License: Apache-2.0.
+- Ideas worth taking: Spaces as projects (a folder, its own cookies, its own
+  color); a floating peek for links opened from elsewhere ("Little Melon");
+  a Ctrl-Tab recency switcher with previews; an archive of tabs untouched for
+  a week; agents that start in the Space's folder.
+
+## Engine options considered
+
+| Engine | License | For | Against |
+| --- | --- | --- | --- |
+| **Our Chromium build** (chosen) | BSD | Full control: codecs, extensions, Widevine, ungoogled patches | A build farm and a 4-week rebase forever |
+| CEF | BSD-3 | Prebuilt, follows stable; mirin already pins cef-rs 148; handler hooks for menus, dialogs, popups | No proprietary codecs prebuilt; limited extensions off-screen; Chrome-layer features to rebuild |
+| WPE WebKit | LGPL-2.1 | Built for embedding, exports dmabufs natively, light, GStreamer codecs | Lower site compatibility, no Chrome extensions |
+| Servo | MPL-2.0 | Rust, embeddable | Not ready to daily-drive |
+| Ladybird | BSD-2 | Its own engine | Alpha, not embeddable |
+| Gecko | MPL-2.0 | Good engine | No supported desktop embedding API |
+
+## Facts checked in the sibling repos
+
+- **CEF 148 can hand frames out as dmabufs on Linux.** In
+  `cef-dll-sys-148.4.0/src/bindings/x86_64_unknown_linux_gnu.rs:1090`,
+  `cef_accelerated_paint_info_t` has up to 4 native-pixmap planes, a DRM
+  modifier and a format. This no longer matters for the engine, but CEF's
+  OSR code (BSD) shows how to get frames out of viz if the Ozone platform
+  needs a reference.
+- **mirin dropped its Linux CEF off-screen rendering** as "laggy, HiDPI
+  bugs" (`../mirin/docs/linux-port.md`). That was the CPU `OnPaint` path, and
+  mirin's CEF apps now run on X11 under XWayland.
+- **sumi can't show external buffers on Linux yet.** `PaintSurface` /
+  `SurfaceSource` exist only for macOS (CVPixelBuffer) and Windows
+  (`../mirin/forks/sumi/crates/sumi/src/elements/surface.rs`), and sumi-wgpu's
+  surfaces pipeline says "never drawn by this renderer"
+  (`crates/sumi-wgpu/src/wgpu_pipelines.rs:153`). The Linux path to add: a
+  `SurfaceSource::DmaBuf` imported through Vulkan
+  `VK_EXT_external_memory_dma_buf` + `VK_EXT_image_drm_format_modifier` via
+  wgpu-hal (`../mirin/forks/wgpu`), cached per buffer. Video, cameras and
+  screen-share previews would get it too.
+- **sumi and CEF both want the main thread** (`../mirin/docs/metal.md` §3).
+  Chromium runs in its own processes regardless.
+- **How Helium is driven today** (`../dashiOS/docs/actions.md`, "Websites"):
+  an MV3 extension, plus a native-messaging host (`dashi-browser-host`), plus
+  the shell socket `$XDG_RUNTIME_DIR/dashi-browser.sock`. The tools are
+  `open_url`, `read_page`, `click_element`, `fill_element`, `select_option`,
+  `press`, `scroll_page`, `list_tabs` and `switch_tab`. Each site needs
+  consent (`~/.local/state/dashi/agents/sites.json`), and secret fields
+  report only `(filled: yes|no)`. The reader is `page/node.ts` and
+  `page/read.ts`. Measured at 0.2–1.1 s a step in the VM. The new browser
+  keeps the tool names and rules and runs them inside Chromium.
+- **Dashi's look** (`../dashiOS/docs/design.html`): Inter; kombu accent
+  `#4A9A7E` (ink `#2F6E5A`); the window controls are a circle that closes
+  (`#D0596F`), a bar that minimizes (`#E5B13F`), and a rounded square that
+  zooms (`#4A9A7E`); title bar `#EEEBE4` light and `#2C2C2E` dark. A
+  unified window uses `dashi-chrome-v1`.
+- **Dashi's architectures**: dashi-comp builds for `x86_64` and `aarch64`
+  (`../dashiOS/spin/rpm/dashi-comp.spec`). Some packages are `x86_64` only.
+
+## Build machines
+
+| Machine | CPU | RAM | Use |
+| --- | --- | --- | --- |
+| Laptop (Ryzen AI 9 HX 370, Radeon 890M) | 12 cores / 24 threads | 30 GB | The x86_64 builder for now. A first build takes hours, and only 187 GB of disk was free on 2026-12-07 (a checkout plus output is about 100 GB) |
+| Mac mini M2 Pro, Asahi Linux | 10–12 cores (arm64) | 16 GB | An arm64 builder and test box, and a 4th GPU driver for M0 (Apple AGX on Asahi's Vulkan). Check first: Chromium's build supports x64 Linux hosts officially, so an arm64 host means system clang, as Fedora's aarch64 builds do. Asahi uses 16K pages. 16 GB limits link parallelism |
+| Steam Deck, running Dashi | 4 cores / 8 threads (Zen 2) | 16 GB shared with the GPU | Not a builder (a first build would take about a day). The low-end x86_64 + AMD test target: memory, battery, touch, gamepad |

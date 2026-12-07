@@ -1,0 +1,11 @@
+# Chromium and its tools are fetched, never committed
+/chromium/src/
+/chromium/depot_tools/
+/chromium/out/
+.gclient
+.gclient_entries
+.cipd/
+
+node_modules/
+target/
+.claude/worktrees/
