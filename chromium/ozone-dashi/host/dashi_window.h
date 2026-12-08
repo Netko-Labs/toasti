@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "base/containers/flat_map.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
@@ -102,6 +103,11 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   int frames_shown_ = 0;
   int frames_dropped_ = 0;
   base::TimeTicks stats_since_;
+  base::flat_map<uint32_t, base::TimeTicks> committed_at_;
+  base::TimeTicks last_commit_;
+  base::TimeDelta held_;
+  base::TimeDelta held_max_;
+  base::TimeDelta commit_gaps_;
   std::unique_ptr<EmbedLink> link_;
   std::unique_ptr<FrameSender> frames_;
   base::WeakPtrFactory<DashiWindow> weak_factory_{this};

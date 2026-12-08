@@ -2,6 +2,7 @@
 
 #include "ui/ozone/platform/dashi/host/dashi_window.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "base/functional/bind.h"
@@ -81,6 +82,12 @@ DashiWindow::~DashiWindow() {
 }
 
 void DashiWindow::CommitFrame(uint32_t frame_id, const DashiBuffer& buffer) {
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if (!last_commit_.is_null()) {
+    commit_gaps_ += now - last_commit_;
+  }
+  last_commit_ = now;
+  committed_at_[frame_id] = now;
   frames_->Commit(frame_id, buffer);
 }
 
@@ -93,12 +100,26 @@ void DashiWindow::OnFrameTaken(uint32_t frame_id, bool presented) {
   // M0 diagnostics: what reached the host, every 2 s while frames flow.
   (presented ? frames_shown_ : frames_dropped_)++;
   const base::TimeTicks now = base::TimeTicks::Now();
+  if (auto it = committed_at_.find(frame_id); it != committed_at_.end()) {
+    const base::TimeDelta held = now - it->second;
+    held_ += held;
+    held_max_ = std::max(held_max_, held);
+    committed_at_.erase(it);
+  }
   if (stats_since_.is_null()) {
     stats_since_ = now;
   } else if (now - stats_since_ >= base::Seconds(2)) {
     LOG(INFO) << "dashi: window " << widget_ << ": " << frames_shown_
               << " frames to the host, " << frames_dropped_ << " dropped in "
-              << (now - stats_since_).InSecondsF() << " s";
+              << (now - stats_since_).InSecondsF() << " s; commit to ack "
+              << (held_ / std::max(1, frames_shown_ + frames_dropped_))
+                     .InMillisecondsF()
+              << " ms (max " << held_max_.InMillisecondsF()
+              << "), between commits "
+              << (commit_gaps_ / std::max(1, frames_shown_ + frames_dropped_))
+                     .InMillisecondsF()
+              << " ms";
+    held_ = held_max_ = commit_gaps_ = base::TimeDelta();
     frames_shown_ = frames_dropped_ = 0;
     stats_since_ = now;
   }

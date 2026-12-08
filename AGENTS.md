@@ -17,9 +17,8 @@ Chromium scripts and dev args exist, the stand-in producer
 (`tools/embed-producer`) works, and the Metal side (dmabuf import, the
 `embed` node) is on mirin's `feat/metal-dmabuf-surface` branch
 (`../mirin-browser` worktree). The Ozone platform (`chromium/ozone-dashi/`)
-runs content_shell in a Metal window (`scripts/run-embed`), at about 23 fps
-until the host releases buffers sooner (`docs/research.md`, "M0 first
-light"). Decision 1's
+runs content_shell in a Metal window (`scripts/run-embed`); see
+`docs/research.md`, "M0 first light". Decision 1's
 recommendation is being tested, and decisions 2–4 are open
 (`docs/decisions.md`). Don't build past M0 on an open decision without the
 owner's answer.
