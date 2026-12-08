@@ -18,7 +18,7 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
   - [ ] ungoogled-chromium's patches
 - [ ] `ozone/platform/dashi`, minimal: one PlatformWindow; GBM buffers from the SurfaceFactory; frames handed to the Metal host over a unix socket (dmabuf fds by SCM_RIGHTS, 2 frames in flight, each one acknowledged)
   - [x] Written in `chromium/ozone-dashi/` (copied in by `scripts/sync-ozone`, found through `ozone_extra_path`, so no Chromium patch). Browser side: `DashiWindow` listens on the window's socket, turns Configure, Pointer, Scroll and Focus into aura's events, and sends frames (`FrameSender`: a frame is acked when the host releases the buffer before it). GPU side: `GbmSurfacelessDashi` (a `gl::Presenter`) waits on viz's fences, then commits the primary plane's buffer over mojo (`DashiBufferManager{Gpu,Host}`); `GbmPixmapDashi` allocates linear buffers on `--dashi-render-node` (or `$DASHI_RENDER_NODE`, default `/dev/dri/renderD128`)
-  - [x] Compiles, with its unit tests (`dashi_unittests` in `ozone_unittests`: the protocol, and acks over a real socket); `ozone_unittests` not built or run yet
+  - [x] Compiles, with its unit tests (`dashi_unittests` in `ozone_unittests`: the protocol, and acks over a real socket): all 12 pass (`ozone_unittests --gtest_filter=EmbedProtocolTest.*:FrameSenderTest.*`)
   - [x] `content_shell --ozone-platform=dashi` in an embed node on the laptop (`scripts/run-embed`): runs, no faults, ~23–28 fps on an animation, which is the window's power-saver cap of 30 (`docs/research.md`, "M0 first light")
   - [ ] The rate outside power-saver, window active; if the release chain costs frames, release when the GPU is done with the buffer (or with a fence) instead of a paint later
   - [ ] The owner sees it
