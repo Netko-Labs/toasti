@@ -16,7 +16,10 @@ M0 spike in progress (since 2026-12-07; checklist in `tasks/todo.md`). The
 Chromium scripts and dev args exist, the stand-in producer
 (`tools/embed-producer`) works, and the Metal side (dmabuf import, the
 `embed` node) is on mirin's `feat/metal-dmabuf-surface` branch
-(`../mirin-browser` worktree). The Ozone platform is next. Decision 1's
+(`../mirin-browser` worktree). The Ozone platform (`chromium/ozone-dashi/`)
+runs content_shell in a Metal window (`scripts/run-embed`), at about 23 fps
+until the host releases buffers sooner (`docs/research.md`, "M0 first
+light"). Decision 1's
 recommendation is being tested, and decisions 2–4 are open
 (`docs/decisions.md`). Don't build past M0 on an open decision without the
 owner's answer.
@@ -59,16 +62,20 @@ owner's answer.
 
 - `chromium/patches/`: the patch series against a pinned Chromium stable
   (ungoogled-chromium's on top, ours after).
-- `chromium/ozone-dashi/`: `ozone/platform/dashi`. A window is a rectangle
-  inside a Metal window. viz draws into GBM buffers (dmabufs) that
-  mirin-metal-host shows, and input comes from the host.
+- `chromium/ozone-dashi/`: there. `ozone/platform/dashi`. A window is a
+  rectangle inside a Metal window. viz draws into GBM buffers (dmabufs) that
+  mirin-metal-host shows, and input comes from the host. Edit it here:
+  `scripts/sync-ozone` copies it to `src/ui/ozone/platform/dashi` (and
+  `build-chromium` runs it first), and GN finds it through
+  `ozone_extra_path`, so Chromium's own files aren't patched.
 - `chromium/ui-bridge/`: Chrome's browser UI (Views) swapped for a bridge to
   the Metal UI, if the owner keeps Chrome's browser layer (decision 2).
 - `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
   Worker. This may move into dashiOS (decision 3).
 - `scripts/`: fetch, sync, patch, build and package. There:
-  `fetch-chromium` and `build-chromium [config] [targets]`, with the GN args
-  in `chromium/args/` and the pinned version in `chromium/VERSION`.
+  `fetch-chromium`, `sync-ozone` and `build-chromium [config] [targets]`,
+  with the GN args in `chromium/args/` and the pinned version in
+  `chromium/VERSION`.
 - `tools/embed-producer/`: there. A stand-in for the Ozone platform that
   serves GBM frames over the embed protocol (mirin's `docs/metal.md`,
   "Embedded surfaces (Linux)"), to check the Metal side without Chromium.
@@ -89,8 +96,14 @@ owner's answer.
 ## Verification
 
 - Docs-only changes: `git diff --check`.
-- Browser behavior is checked in the Dashi VM (`../dashiOS/vm/vm`), never on
-  the host session, and driven through `vm/agent` like other Dashi apps.
+- Browser behavior is checked in the Dashi VM (`../dashiOS/vm/vm`) and
+  driven through `vm/agent` like other Dashi apps. Compositor and shell
+  changes are never tried on the host session.
+- Embeds (a producer's dmabufs in a Metal window) can't be checked in the VM
+  (`docs/research.md`, "The VM and embeds"). The owner allows them on the
+  laptop's own session until the Deck or the Mac mini is set up: run only
+  the producer and `mirin-metal-host`, and watch `journalctl -k` for amdgpu
+  faults while they run.
 - When a check can't be run, record why and the remaining risk in the handoff.
 
 ## Git Rules

@@ -8,8 +8,10 @@ v8_symbol_level = 0
 dcheck_always_on = true
 treat_warnings_as_errors = false
 
-# Only the Ozone platforms in use: Wayland (the fallback, and to compare),
-# and headless. ozone/platform/dashi joins when it exists.
+# Only the Ozone platforms in use: dashi (ours, from chromium/ozone-dashi,
+# copied in by scripts/sync-ozone), Wayland (the fallback, and to compare),
+# and headless. Wayland stays the default until dashi runs a whole browser.
+ozone_extra_path = "//ui/ozone/platform/dashi/ozone_extra.gni"
 ozone_platform_x11 = false
 ozone_platform_wayland = true
 ozone_platform_headless = true

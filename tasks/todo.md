@@ -14,9 +14,15 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 
 - [ ] `scripts/`: fetch depot_tools, sync the pinned Chromium, apply ungoogled-chromium's patches, build `content_shell` and `ozone_unittests` with the dev args in `docs/research.md` ("Faster development builds")
   - [x] `scripts/fetch-chromium`, `scripts/build-chromium [config] [targets]`, `chromium/args/dev.gn`; the tree is synced (29 GB)
-  - [ ] First `content_shell` build (running; log in `chromium/build-dev.log`); record its time in `docs/research.md`
+  - [x] First `content_shell` build (no clean cold time: split across three runs; see `docs/research.md`, "M0 first light")
   - [ ] ungoogled-chromium's patches
 - [ ] `ozone/platform/dashi`, minimal: one PlatformWindow; GBM buffers from the SurfaceFactory; frames handed to the Metal host over a unix socket (dmabuf fds by SCM_RIGHTS, 2 frames in flight, each one acknowledged)
+  - [x] Written in `chromium/ozone-dashi/` (copied in by `scripts/sync-ozone`, found through `ozone_extra_path`, so no Chromium patch). Browser side: `DashiWindow` listens on the window's socket, turns Configure, Pointer, Scroll and Focus into aura's events, and sends frames (`FrameSender`: a frame is acked when the host releases the buffer before it). GPU side: `GbmSurfacelessDashi` (a `gl::Presenter`) waits on viz's fences, then commits the primary plane's buffer over mojo (`DashiBufferManager{Gpu,Host}`); `GbmPixmapDashi` allocates linear buffers on `--dashi-render-node` (or `$DASHI_RENDER_NODE`, default `/dev/dri/renderD128`)
+  - [x] Compiles, with its unit tests (`dashi_unittests` in `ozone_unittests`: the protocol, and acks over a real socket); `ozone_unittests` not built or run yet
+  - [x] `content_shell --ozone-platform=dashi` in an embed node on the laptop (`scripts/run-embed`): runs, no faults, ~23 fps on an animation (`docs/research.md`, "M0 first light")
+  - [ ] 60 fps: the host releases the previous buffer when the GPU is done with it, not a paint later (or with a fence)
+  - [ ] The owner sees it
+  - [ ] Keys (the protocol has none yet), and modifiers the host announces instead of linear
 - [x] A stand-in producer (`tools/embed-producer`: three linear GBM buffers drawn by the CPU, with pointer, clicks and scroll echoed back)
   - Found: a buffer from `gbm_bo_create` reports `DRM_FORMAT_MOD_INVALID`, and importing that made radv fault on the GPU (ring reset, session survived). Fixed both sides: the producer allocates with a modifier list, and the host refuses buffers whose layout it can't verify (mirin 705f0be)
   - Found: radv imports linear images only with 256-byte row pitch; the producer pads rows to 64 px

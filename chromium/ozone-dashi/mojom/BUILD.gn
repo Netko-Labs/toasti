@@ -1,0 +1,11 @@
+# Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+import("//mojo/public/tools/bindings/mojom.gni")
+
+mojom("mojom") {
+  sources = [ "dashi_buffer_manager.mojom" ]
+  public_deps = [
+    "//ui/gfx/geometry/mojom",
+    "//ui/gfx/mojom",
+  ]
+}

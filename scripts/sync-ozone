@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Copies chromium/ozone-dashi into Chromium's tree as ui/ozone/platform/dashi.
+# Edit the files here, never in chromium/src (the copy is overwritten).
+# build-chromium runs this first.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="$root/chromium/ozone-dashi/"
+dest="$root/chromium/src/ui/ozone/platform/dashi/"
+[[ -d "$root/chromium/src/ui/ozone/platform" ]] || {
+  echo "no Chromium tree: run scripts/fetch-chromium first" >&2; exit 1; }
+mkdir -p "$dest"
+# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing.
+rsync -a --checksum --delete "$src" "$dest"

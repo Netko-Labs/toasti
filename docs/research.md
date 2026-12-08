@@ -180,3 +180,42 @@ mirin-metal-host in the Dashi VM (Venus, on the laptop's AMD 890M).
   laptop (radv), the Deck, the Mac mini (Asahi).
 - Possible ways in: a producer that allocates with Vulkan under Venus and
   exports a dmabuf (Venus to Venus), or a newer virglrenderer. Not tried.
+
+## M0 first light (2026-12-08)
+
+`content_shell --ozone-platform=dashi` in a mirin-metal-host window
+(`scripts/run-embed`), on the laptop's own session (Radeon 890M, radv for
+the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
+
+- It runs. The host connects, configures the window (1552×1152 px at 2×),
+  and frames reach it with none dropped. A static page sends a handful of
+  frames and then none, as it should. No amdgpu faults in `journalctl -k`
+  across five runs.
+- Rate: an animated page holds about 23 frames a second (46–47 per 2 s;
+  about 30 with `--disable-frame-rate-limit --disable-gpu-vsync`), not 60.
+  The limit is the ack chain, not drawing: viz may run 2 swaps ahead of 3
+  buffers, and frame N is acked only when the host gives back N−1, which
+  it does one paint after painting N. Each frame then waits for host paint,
+  host release, the ack's trip through the browser and GPU processes, a
+  draw and its fence. Fix to try: the host releases N−1 as soon as the GPU
+  is done with the paint that last sampled it (wgpu's
+  `on_submitted_work_done`), or sends the release with a sync_file fence to
+  wait on (explicit sync, as linux-drm-syncobj does), instead of a paint
+  later.
+- What it took beyond the code written for it: ANGLE has to be told the
+  native display is GBM (`PlatformGLEGLUtility` adds
+  `EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE = EGL_PLATFORM_GBM_KHR`).
+  Without it ANGLE calls `eglGetDisplay(gbm_device)`, Mesa guesses Wayland
+  and crashes the GPU process in `dri2_initialize_wayland`. And every Ozone
+  platform must provide `CreateOzoneUIControlsTestHelper<Name>`, or
+  content_shell doesn't link (its test support names one per platform).
+- The laptop also has an NVIDIA GPU (`renderD129`); `renderD128` is the AMD
+  one the host draws with, and the default.
+- Not seen with eyes yet: no screenshot tool is allowed on the owner's
+  screen, the VM can't import the buffers, and the private-session route
+  (`bench/shot.tsx`) needs KWin, which this machine doesn't have (Weston's
+  headless backend has no seat, which sumi requires).
+- Build: the first `content_shell` (12,875 steps at -j12) was split across
+  three runs (the first cut short by the 2026-12-07 suspend; then 15 and 33
+  min), so there is no clean cold time. A rebuild after editing our Ozone
+  code takes seconds.
