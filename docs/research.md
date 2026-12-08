@@ -201,11 +201,19 @@ the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
   embed lines (mirin bf13c88) and the producer's 2 s log: a frame arrives
   2 ms after a paint and waits for the next allowed paint; commit to ack
   averages 70 ms, two frames in flight.
-- Still to measure: the rate with the balanced profile and the window
-  active. Where the release chain then costs frames, the host can release
-  the previous buffer once the GPU has finished the paint that last read it
-  (wgpu's `on_submitted_work_done`), or send a sync_file fence with the
-  release (explicit sync), instead of a paint later.
+- Out of power-saver (profile "performance", window active), the same page
+  runs at 60 frames a second, none dropped after the first 2 s: a commit
+  every 16.67 ms, the host drawing at the panel's 120 Hz (frames 8.3 ms
+  apart), and frames acked 0.4 ms after commit on average (17 ms at most).
+  The release chain costs nothing measurable, so the release stays as it
+  is. When the window went inactive and off screen it drew once a second,
+  as dashi-comp gives windows it doesn't show.
+- 60, not 120, is Chromium's own pace: viz ticks at its default 60 Hz
+  because the platform tells it nothing about the host's refresh, and the
+  presentation feedback says 60 Hz (`kAssumedInterval`). Next: the host
+  says its refresh interval (and each frame's presentation time) in the
+  protocol, and the platform feeds it to viz (the display's frequency, and
+  feedback with a real timestamp and `kVSync`).
 - What it took beyond the code written for it: ANGLE has to be told the
   native display is GBM (`PlatformGLEGLUtility` adds
   `EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE = EGL_PLATFORM_GBM_KHR`).
