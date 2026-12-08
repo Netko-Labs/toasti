@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Builds Chromium targets with chromium/args/<config>.gn into chromium/src/out/<Config>.
+# Usage: scripts/build-chromium [config] [target...]   (default: dev content_shell)
+# Jobs are capped by memory (about 2.5 GB per compile): DASHI_BUILD_JOBS overrides.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+config="${1:-dev}"; shift || true
+targets=("$@"); [[ ${#targets[@]} -gt 0 ]] || targets=(content_shell)
+export PATH="$root/chromium/depot_tools:$PATH"
+export DEPOT_TOOLS_UPDATE=0
+mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
+jobs="${DASHI_BUILD_JOBS:-$(( mem_gb * 10 / 25 ))}"
+out="out/${config^}"
+cd "$root/chromium/src"
+mkdir -p "$out"
+cp "$root/chromium/args/$config.gn" "$out/args.gn"
+gn gen "$out"
+echo "== building ${targets[*]} in $out with $jobs jobs"
+start=$(date +%s)
+autoninja -j "$jobs" -C "$out" "${targets[@]}"
+echo "== built in $(( ($(date +%s) - start) / 60 )) min"

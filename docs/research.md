@@ -162,3 +162,21 @@ Sources: Chromium's GN build configuration page and Linux build docs,
 2025 Siso PSA on chromium-dev, the FreeBSD forum thread "Insights from
 building ungoogled-chromium on a modern desktop machine", and NativeLink's
 docs.
+
+## The VM and embeds
+
+Checked 2026-12-07 with the stand-in producer (`tools/embed-producer`) and
+mirin-metal-host in the Dashi VM (Venus, on the laptop's AMD 890M).
+
+- In the guest, gbm allocates through virgl (the GL side of virtio-gpu),
+  and mirin-metal-host renders through Venus (the Vulkan side). Venus can't
+  import virgl's buffers. With tight rows (virgl's gbm packs them, 852 px →
+  stride 3408) `vkCreateImage` returns
+  `ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT`. With rows padded to
+  256 bytes, Venus aborts the process in `vkGetMemoryFdPropertiesKHR`
+  (`vn_relax`), which no caller can catch. The VM's session was unharmed.
+- Chromium's Ozone allocates through gbm too, so the VM can't show an
+  embedded page as it stands. Embeds are checked on real hardware: the
+  laptop (radv), the Deck, the Mac mini (Asahi).
+- Possible ways in: a producer that allocates with Vulkan under Venus and
+  exports a dmabuf (Venus to Venus), or a newer virglrenderer. Not tried.

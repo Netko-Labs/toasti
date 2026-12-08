@@ -1,0 +1,22 @@
+# Development build: fast to compile and relink, not for shipping
+# (docs/research.md, "Faster development builds").
+is_debug = false
+is_component_build = true
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+dcheck_always_on = true
+treat_warnings_as_errors = false
+
+# Only the Ozone platforms in use: Wayland (the fallback, and to compare),
+# and headless. ozone/platform/dashi joins when it exists.
+ozone_platform_x11 = false
+ozone_platform_wayland = true
+ozone_platform_headless = true
+ozone_platform = "wayland"
+
+# Codecs stay off until the owner decides (docs/decisions.md). PDF and
+# printing can't be turned off without breaking //chrome's test graph;
+# building only content_shell skips them anyway.
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"

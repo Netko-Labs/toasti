@@ -12,9 +12,14 @@ the same change.
 
 ## Status
 
-Planning (kickoff 2026-12-07). No code yet. The next step is the M0 spike
-(`tasks/todo.md`). Four decisions are open (`docs/decisions.md`). Don't
-build past M0 on an open decision without the owner's answer.
+M0 spike in progress (since 2026-12-07; checklist in `tasks/todo.md`). The
+Chromium scripts and dev args exist, the stand-in producer
+(`tools/embed-producer`) works, and the Metal side (dmabuf import, the
+`embed` node) is on mirin's `feat/metal-dmabuf-surface` branch
+(`../mirin-browser` worktree). The Ozone platform is next. Decision 1's
+recommendation is being tested, and decisions 2–4 are open
+(`docs/decisions.md`). Don't build past M0 on an open decision without the
+owner's answer.
 
 ## Source Of Truth
 
@@ -50,7 +55,7 @@ build past M0 on an open decision without the owner's answer.
   (`../dashiOS/docs/conventions.md`). In Chromium's tree, Chromium's style
   applies.
 
-## Planned Layout (nothing exists yet)
+## Layout (planned, unless marked as there)
 
 - `chromium/patches/`: the patch series against a pinned Chromium stable
   (ungoogled-chromium's on top, ours after).
@@ -61,7 +66,12 @@ build past M0 on an open decision without the owner's answer.
   the Metal UI, if the owner keeps Chrome's browser layer (decision 2).
 - `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
   Worker. This may move into dashiOS (decision 3).
-- `scripts/`: fetch, sync, patch, build and package.
+- `scripts/`: fetch, sync, patch, build and package. There:
+  `fetch-chromium` and `build-chromium [config] [targets]`, with the GN args
+  in `chromium/args/` and the pinned version in `chromium/VERSION`.
+- `tools/embed-producer/`: there. A stand-in for the Ozone platform that
+  serves GBM frames over the embed protocol (mirin's `docs/metal.md`,
+  "Embedded surfaces (Linux)"), to check the Metal side without Chromium.
 
 ## Sibling Checkouts
 

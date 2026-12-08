@@ -9,3 +9,8 @@
 node_modules/
 target/
 .claude/worktrees/
+/chromium/fetch.log
+/chromium/*.log
+/tools/*/target/
+/chromium/.gclient_previous_*
+/chromium/.gcs_entries
