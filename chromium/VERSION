@@ -1,0 +1,3 @@
+# The pinned Chromium stable and the ungoogled-chromium tag that matches it.
+CHROMIUM_VERSION=158.0.8127.107
+UNGOOGLED_TAG=158.0.8127.107-1

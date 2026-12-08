@@ -1,0 +1,96 @@
+# Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+#
+# ozone/platform/dashi: Chromium inside mirin Metal. Lives in dashi-browser
+# (chromium/ozone-dashi) and is copied into the tree by scripts/sync-ozone;
+# GN finds it through ozone_extra_path (chromium/args).
+
+visibility = [ "//ui/ozone/*" ]
+
+source_set("dashi") {
+  sources = [
+    "client_native_pixmap_factory_dashi.cc",
+    "client_native_pixmap_factory_dashi.h",
+    "common/embed_protocol.cc",
+    "common/embed_protocol.h",
+    "dashi_switches.h",
+    "gpu/dashi_buffer_manager_gpu.cc",
+    "gpu/dashi_buffer_manager_gpu.h",
+    "gpu/dashi_gl_egl_utility.cc",
+    "gpu/dashi_gl_egl_utility.h",
+    "gpu/dashi_surface_factory.cc",
+    "gpu/dashi_surface_factory.h",
+    "gpu/gbm_pixmap_dashi.cc",
+    "gpu/gbm_pixmap_dashi.h",
+    "gpu/gbm_surfaceless_dashi.cc",
+    "gpu/gbm_surfaceless_dashi.h",
+    "host/dashi_buffer.h",
+    "host/dashi_buffer_manager_connector.cc",
+    "host/dashi_buffer_manager_connector.h",
+    "host/dashi_buffer_manager_host.cc",
+    "host/dashi_buffer_manager_host.h",
+    "host/dashi_screen.cc",
+    "host/dashi_screen.h",
+    "host/dashi_window.cc",
+    "host/dashi_window.h",
+    "host/dashi_window_manager.cc",
+    "host/dashi_window_manager.h",
+    "host/embed_link.cc",
+    "host/embed_link.h",
+    "host/frame_sender.cc",
+    "host/frame_sender.h",
+    "ozone_platform_dashi.cc",
+    "ozone_platform_dashi.h",
+  ]
+
+  defines = [ "OZONE_IMPLEMENTATION" ]
+
+  deps = [
+    "mojom",
+    "//base",
+    "//build/config/linux/libdrm",
+    "//components/viz/common/resources:shared_image_format",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/platform",
+    "//skia",
+    "//third_party/abseil-cpp:absl",
+    "//third_party/angle:includes",
+    "//third_party/minigbm",
+    "//ui/base",
+    "//ui/base/cursor",
+    "//ui/base/ime",
+    "//ui/display",
+    "//ui/events",
+    "//ui/events/ozone/layout",
+    "//ui/events/platform",
+    "//ui/gfx",
+    "//ui/gfx:memory_buffer",
+    "//ui/gfx/geometry",
+    "//ui/gfx/linux:drm",
+    "//ui/gfx/linux:gbm",
+    "//ui/gl",
+    "//ui/ozone:ozone_base",
+    "//ui/ozone/common",
+    "//ui/platform_window",
+  ]
+}
+
+source_set("dashi_unittests") {
+  testonly = true
+  sources = [
+    "common/embed_protocol_unittest.cc",
+    "host/frame_sender_unittest.cc",
+  ]
+  deps = [
+    ":dashi",
+    "//base",
+    "//base/test:test_support",
+    "//testing/gtest",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("ui_test_support") {
+  testonly = true
+  sources = [ "test/dashi_ozone_ui_controls_test_helper.cc" ]
+  deps = [ "//base" ]
+}

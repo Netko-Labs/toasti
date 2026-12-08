@@ -162,3 +162,80 @@ Sources: Chromium's GN build configuration page and Linux build docs,
 2025 Siso PSA on chromium-dev, the FreeBSD forum thread "Insights from
 building ungoogled-chromium on a modern desktop machine", and NativeLink's
 docs.
+
+## The VM and embeds
+
+Checked 2026-12-07 with the stand-in producer (`tools/embed-producer`) and
+mirin-metal-host in the Dashi VM (Venus, on the laptop's AMD 890M).
+
+- In the guest, gbm allocates through virgl (the GL side of virtio-gpu),
+  and mirin-metal-host renders through Venus (the Vulkan side). Venus can't
+  import virgl's buffers. With tight rows (virgl's gbm packs them, 852 px →
+  stride 3408) `vkCreateImage` returns
+  `ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT`. With rows padded to
+  256 bytes, Venus aborts the process in `vkGetMemoryFdPropertiesKHR`
+  (`vn_relax`), which no caller can catch. The VM's session was unharmed.
+- Chromium's Ozone allocates through gbm too, so the VM can't show an
+  embedded page as it stands. Embeds are checked on real hardware: the
+  laptop (radv), the Deck, the Mac mini (Asahi).
+- Possible ways in: a producer that allocates with Vulkan under Venus and
+  exports a dmabuf (Venus to Venus), or a newer virglrenderer. Not tried.
+
+## M0 first light (2026-12-08)
+
+`content_shell --ozone-platform=dashi` in a mirin-metal-host window
+(`scripts/run-embed`), on the laptop's own session (Radeon 890M, radv for
+the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
+
+- It runs. The host connects, configures the window (1552×1152 px at 2×),
+  and frames reach it with none dropped. A static page sends a handful of
+  frames and then none, as it should. No amdgpu faults in `journalctl -k`
+  across five runs.
+- Rate: an animated page holds about 23–28 frames a second. That is the
+  Metal window's limit, not the embed's: the laptop was in power-saver,
+  and sumi holds every window to 30 frames a second then
+  (`low_power_frame_interval`; also when the window isn't active). The host
+  alone, flooded with updates, draws at the same 30 (25 and 41 ms frames,
+  3 and 5 refreshes of the 120 Hz panel), while glxgears on the same
+  session runs at 120. Measured with the host's `MIRIN_METAL_TRACE=1`
+  embed lines (mirin bf13c88) and the producer's 2 s log: a frame arrives
+  2 ms after a paint and waits for the next allowed paint; commit to ack
+  averages 70 ms, two frames in flight.
+- Out of power-saver (profile "performance", window active), the same page
+  runs at 60 frames a second, none dropped after the first 2 s: a commit
+  every 16.67 ms, the host drawing at the panel's 120 Hz (frames 8.3 ms
+  apart), and frames acked 0.4 ms after commit on average (17 ms at most).
+  The release chain costs nothing measurable, so the release stays as it
+  is. When the window went inactive and off screen it drew once a second,
+  as dashi-comp gives windows it doesn't show.
+- 60, not 120, was Chromium's own pace: viz ticks at its default 60 Hz
+  until presentation feedback says otherwise, and the platform said 60 Hz
+  (`kAssumedInterval`). Fixed with a host message, `21 presented` (frame
+  sequence, `CLOCK_MONOTONIC` time of its first paint, the display's
+  refresh interval; mirin's `docs/metal.md`). `DashiWindow` turns it into
+  the feedback of the frame it acks, with `kVSync`, and
+  `SkiaOutputSurfaceImpl::BufferPresented` retimes viz's BeginFrames to it.
+  The feedback of a frame acked before its paint (the first after idle)
+  carries the ack's time without `kVSync`, as viz refuses a time before the
+  draw. Measured on the same animation: 240 frames every 2 s, a commit
+  every 8.33 ms, none dropped after startup, the host painting ~123 new
+  frames a second, no amdgpu messages. Commit to ack is now ~15 ms (two
+  host frames: N's paint, then N−1's release on the next), from 0.4 ms
+  when the host had spare paints; that is the next latency to cut.
+- What it took beyond the code written for it: ANGLE has to be told the
+  native display is GBM (`PlatformGLEGLUtility` adds
+  `EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE = EGL_PLATFORM_GBM_KHR`).
+  Without it ANGLE calls `eglGetDisplay(gbm_device)`, Mesa guesses Wayland
+  and crashes the GPU process in `dri2_initialize_wayland`. And every Ozone
+  platform must provide `CreateOzoneUIControlsTestHelper<Name>`, or
+  content_shell doesn't link (its test support names one per platform).
+- The laptop also has an NVIDIA GPU (`renderD129`); `renderD128` is the AMD
+  one the host draws with, and the default.
+- Not seen with eyes yet: no screenshot tool is allowed on the owner's
+  screen, the VM can't import the buffers, and the private-session route
+  (`bench/shot.tsx`) needs KWin, which this machine doesn't have (Weston's
+  headless backend has no seat, which sumi requires).
+- Build: the first `content_shell` (12,875 steps at -j12) was split across
+  three runs (the first cut short by the 2026-12-07 suspend; then 15 and 33
+  min), so there is no clean cold time. A rebuild after editing our Ozone
+  code takes seconds.

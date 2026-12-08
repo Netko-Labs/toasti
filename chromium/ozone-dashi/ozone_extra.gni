@@ -1,0 +1,13 @@
+# Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+#
+# Adds the dashi Ozone platform without touching Chromium's build files.
+# chromium/args/*.gn point `ozone_extra_path` here
+# ("//ui/ozone/platform/dashi/ozone_extra.gni"); the variables replace
+# //build/config/ozone_extra.gni, so all of them are defined.
+
+ozone_external_platforms = [ "dashi" ]
+ozone_external_platform_deps = [ "platform/dashi" ]
+ozone_external_platform_test_deps = [ "platform/dashi:dashi_unittests" ]
+ozone_external_platform_integration_test_deps = []
+ozone_external_platform_ui_test_support_deps = [ "platform/dashi:ui_test_support" ]
+ozone_external_interactive_ui_tests_deps = []

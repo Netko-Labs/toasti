@@ -1,0 +1,13 @@
+[package]
+name = "embed-producer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A stand-in for Chromium's Ozone platform: draws frames into GBM buffers and serves them over the embed protocol"
+publish = false
+
+[dependencies]
+gbm = { version = "0.18", default-features = false }
+rustix = { version = "1", features = ["net", "event", "fs"] }
+
+[workspace]

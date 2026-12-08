@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Shows content_shell (--ozone-platform=dashi) in a Metal window: starts
+# mirin-metal-host with one full-window embed node, then content_shell
+# serving that node's socket. Embeds need real hardware (CLAUDE.md,
+# "Verification"); watch `journalctl -k -f` for amdgpu faults meanwhile.
+# Usage: scripts/run-embed [url] [-- extra content_shell flags]
+# Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
+#      CHROMIUM_OUT (default chromium/src/out/Dev).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+url="${1:-https://example.com}"; shift || true
+[[ "${1:-}" == "--" ]] && shift
+host="${MIRIN_METAL_HOST:-$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host}"
+out="${CHROMIUM_OUT:-$root/chromium/src/out/Dev}"
+socket="${XDG_RUNTIME_DIR:?no XDG_RUNTIME_DIR}/dashi-browser-embed.sock"
+logs="$(mktemp -d "${TMPDIR:-/tmp}/dashi-embed.XXXXXX")"
+[[ -x "$host" ]] || { echo "no host at $host (cargo build --release --bin mirin-metal-host)" >&2; exit 1; }
+[[ -x "$out/content_shell" ]] || { echo "no content_shell in $out (scripts/build-chromium)" >&2; exit 1; }
+
+tree=$(printf '{"type":"view","props":{"fill":true,"background":"#18181b","padding":12},"children":[{"type":"embed","props":{"id":"page","socket":"%s","fill":true,"cornerRadius":10}}]}' "$socket")
+
+cleanup() { kill "${shell_pid:-}" "${host_pid:-}" 2>/dev/null || true; }
+trap cleanup EXIT INT TERM
+
+# The host reads trees from stdin; this script holds it open on fd 3.
+mkfifo "$logs/tree"
+"$host" <"$logs/tree" >"$logs/host.out" 2>"$logs/host.err" &
+host_pid=$!
+exec 3>"$logs/tree"
+echo "$tree" >&3
+
+"$out/content_shell" --ozone-platform=dashi --dashi-embed-socket="$socket" \
+  "$@" "$url" >"$logs/shell.log" 2>&1 &
+shell_pid=$!
+
+echo "host $host_pid, content_shell $shell_pid; logs in $logs. Ctrl-C stops both."
+wait -n "$host_pid" "$shell_pid" || true

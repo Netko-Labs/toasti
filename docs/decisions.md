@@ -12,6 +12,7 @@ record, with dates and reasons.
 | 2026-12-07 | Use our own Chromium build, **not CEF** | The owner's choice. CEF was proposed first (prebuilt binaries, mirin already pins cef-rs 148). Chromium gives full control: codecs as a build flag, Web Store extensions, Widevine via the component updater, ungoogled patches |
 | 2026-12-07 | Base on ungoogled-chromium, never Helium | ungoogled-chromium's patches are BSD-3. Helium's are GPL-3.0, and they're why Ardia's build is GPL |
 | 2026-12-07 | Plans are pages with mockups (`plan.html`, published as an Artifact), not Markdown | The owner's preference |
+| 2026-12-07 | Start M0 on the recommendations: the Ozone platform first (decision 1's recommendation, which M0 tests) | The owner said "let's build". Decisions 2–4 don't block M0 |
 
 ## Open
 

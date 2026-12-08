@@ -6,17 +6,33 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 ## Before M0
 
 - [ ] Owner answers decisions 1–4 (`docs/decisions.md`)
-- [ ] Create the remote (`Netko-Labs/dashi-browser`, private) and push `main`
-- [ ] Pick the Chromium stable to pin, and the ungoogled-chromium tag that matches it
+- [x] Create the remote (`Netko-Labs/dashi-browser`, private) and push `main`
+- [x] Pick the Chromium stable to pin, and the ungoogled-chromium tag that matches it (`chromium/VERSION`: 158.0.8127.107, ungoogled 158.0.8127.107-1)
 - [ ] Builder: free disk on the laptop (about 100 GB per checkout plus output), or set up a build box
 
 ## M0 spike (gate: pass or fail decides decision 1)
 
 - [ ] `scripts/`: fetch depot_tools, sync the pinned Chromium, apply ungoogled-chromium's patches, build `content_shell` and `ozone_unittests` with the dev args in `docs/research.md` ("Faster development builds")
+  - [x] `scripts/fetch-chromium`, `scripts/build-chromium [config] [targets]`, `chromium/args/dev.gn`; the tree is synced (29 GB)
+  - [x] First `content_shell` build (no clean cold time: split across three runs; see `docs/research.md`, "M0 first light")
+  - [ ] ungoogled-chromium's patches
 - [ ] `ozone/platform/dashi`, minimal: one PlatformWindow; GBM buffers from the SurfaceFactory; frames handed to the Metal host over a unix socket (dmabuf fds by SCM_RIGHTS, 2 frames in flight, each one acknowledged)
-- [ ] A stand-in producer (a small GBM/Vulkan program that sends frames over the same socket), so the Metal side starts while Chromium's first build runs
-- [ ] mirin: `SurfaceSource::DmaBuf` in sumi-linux and sumi-wgpu (Vulkan import via wgpu-hal, cached per buffer, drawn with the element's corner radii)
-- [ ] mirin: a `<Surface>` element in `@mirinjs/metal`, with pointer, wheel and keys routed straight to the producer (not through the Worker)
+  - [x] Written in `chromium/ozone-dashi/` (copied in by `scripts/sync-ozone`, found through `ozone_extra_path`, so no Chromium patch). Browser side: `DashiWindow` listens on the window's socket, turns Configure, Pointer, Scroll and Focus into aura's events, and sends frames (`FrameSender`: a frame is acked when the host releases the buffer before it). GPU side: `GbmSurfacelessDashi` (a `gl::Presenter`) waits on viz's fences, then commits the primary plane's buffer over mojo (`DashiBufferManager{Gpu,Host}`); `GbmPixmapDashi` allocates linear buffers on `--dashi-render-node` (or `$DASHI_RENDER_NODE`, default `/dev/dri/renderD128`)
+  - [x] Compiles, with its unit tests (`dashi_unittests` in `ozone_unittests`: the protocol, and acks over a real socket): all 13 pass (`ozone_unittests --gtest_filter=EmbedProtocolTest.*:FrameSenderTest.*`)
+  - [x] `content_shell --ozone-platform=dashi` in an embed node on the laptop (`scripts/run-embed`): runs, no faults, ~23–28 fps on an animation, which is the window's power-saver cap of 30 (`docs/research.md`, "M0 first light")
+  - [x] The rate outside power-saver, window active: 60 fps, none dropped, acks 0.4 ms after commit; the release chain costs nothing
+  - [x] 120 Hz: the host sends `presented` (paint time and refresh interval) and viz paces to it: 240 frames every 2 s, none dropped (`docs/research.md`, "M0 first light")
+  - [ ] Commit to ack is ~15 ms at 120 (two host frames): release N−1 sooner, once N's paint has gone to the GPU
+  - [ ] The owner sees it
+  - [ ] Keys (the protocol has none yet), and modifiers the host announces instead of linear
+- [x] A stand-in producer (`tools/embed-producer`: three linear GBM buffers drawn by the CPU, with pointer, clicks and scroll echoed back)
+  - Found: a buffer from `gbm_bo_create` reports `DRM_FORMAT_MOD_INVALID`, and importing that made radv fault on the GPU (ring reset, session survived). Fixed both sides: the producer allocates with a modifier list, and the host refuses buffers whose layout it can't verify (mirin 705f0be)
+  - Found: radv imports linear images only with 256-byte row pitch; the producer pads rows to 64 px
+- [x] mirin: dmabuf import in sumi (`Window::paint_dmabuf`, `sumi-wgpu/src/wgpu_atlas/dmabuf.rs`: Vulkan import via wgpu-hal, cached per buffer, drawn as a polychrome sprite with corner radii). Branch `feat/metal-dmabuf-surface` in `../mirin-browser` (b625d19, 705f0be); spec in mirin's `docs/metal.md`, "Embedded surfaces (Linux)"
+- [ ] mirin: an `embed` node in `@mirinjs/metal`, with pointer, wheel and keys routed straight to the producer (not through the Worker)
+  - [x] The host side (`crates/mirin-metal/src/embed/`): pointer, wheel and focus go to the producer from the host; keys not yet
+  - [ ] The React element in `packages/mirin-metal`
+- [ ] See the stand-in in a Metal window. Not yet seen: the VM can't import gbm's buffers (see `docs/research.md`, "The VM and embeds"), so this needs real hardware (the laptop's own session, the Deck, or the Mac mini)
 - [ ] A bare Metal app showing one real page full-window
 - [ ] Measure: present-to-present latency, CPU and GPU per frame, memory against Helium on the same page. Check smooth scroll at 60 and 120 Hz, sharpness at 1.5× and 2.0×, and resize without tearing
 - [ ] Run on the laptop (AMD), in the VM (Venus), on the Deck, and on the Mac mini (Asahi); NVIDIA modifiers when a machine is available

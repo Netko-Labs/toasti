@@ -1,0 +1,45 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+module ui.ozone.mojom;
+
+import "ui/gfx/geometry/mojom/geometry.mojom";
+import "ui/gfx/mojom/accelerated_widget.mojom";
+import "ui/gfx/mojom/presentation_feedback.mojom";
+import "ui/gfx/mojom/swap_result.mojom";
+
+// The browser process's side. The GPU process registers the buffers viz
+// draws into and commits one per frame; the browser process hands them to
+// the Metal host over the embed protocol (mirin's docs/metal.md, "Embedded
+// surfaces (Linux)").
+interface DashiBufferManagerHost {
+  // A single-plane dmabuf, known by `buffer_id` until DestroyBuffer.
+  CreateDmabufBuffer(handle<platform> dmabuf_fd,
+                     gfx.mojom.Size size,
+                     uint32 stride,
+                     uint32 offset,
+                     uint64 modifier,
+                     uint32 fourcc,
+                     uint32 buffer_id);
+
+  DestroyBuffer(uint32 buffer_id);
+
+  // Frame `frame_id` of `widget` is finished in `buffer_id`.
+  CommitFrame(gfx.mojom.AcceleratedWidget widget,
+              uint32 frame_id,
+              uint32 buffer_id);
+};
+
+// The GPU process's side.
+interface DashiBufferManagerGpu {
+  Initialize(pending_remote<DashiBufferManagerHost> host);
+
+  // The frame was taken: the buffer of the frame before it may be drawn into
+  // again.
+  OnSubmission(gfx.mojom.AcceleratedWidget widget,
+               uint32 frame_id,
+               gfx.mojom.SwapResult swap_result);
+
+  OnPresentation(gfx.mojom.AcceleratedWidget widget,
+                 uint32 frame_id,
+                 gfx.mojom.PresentationFeedback feedback);
+};
