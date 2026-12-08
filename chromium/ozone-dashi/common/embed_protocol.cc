@@ -21,6 +21,7 @@ enum Kind : uint32_t {
   kPointer = 18,
   kScroll = 19,
   kFocus = 20,
+  kPresented = 21,
 };
 
 class Writer {
@@ -157,6 +158,15 @@ std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
       }
       break;
     }
+    case kPresented: {
+      auto sequence = reader.U64();
+      auto time_ns = reader.U64();
+      auto interval_ns = reader.U32();
+      if (sequence && time_ns && interval_ns) {
+        message = Presented{*sequence, *time_ns, *interval_ns};
+      }
+      break;
+    }
     default:
       return std::nullopt;
   }
@@ -195,6 +205,13 @@ std::vector<uint8_t> EncodeHostMessageForTest(const HostMessage& message) {
     }
     std::vector<uint8_t> operator()(const Focus& m) {
       return Writer(kFocus).U32(m.focused ? 1 : 0).Take();
+    }
+    std::vector<uint8_t> operator()(const Presented& m) {
+      return Writer(kPresented)
+          .U64(m.sequence)
+          .U64(m.time_ns)
+          .U32(m.interval_ns)
+          .Take();
     }
   };
   return std::visit(Visitor{}, message);

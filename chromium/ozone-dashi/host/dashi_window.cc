@@ -6,15 +6,17 @@
 #include <cmath>
 
 #include "base/functional/bind.h"
-#include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "base/logging.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/time/time.h"
+#include "third_party/abseil-cpp/absl/functional/overload.h"
 #include "ui/base/cursor/platform_cursor.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/types/event_type.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/presentation_feedback.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
@@ -53,6 +55,9 @@ int ButtonFlag(uint32_t button) {
       return 0;
   }
 }
+
+// The refresh assumed until the host says.
+constexpr base::TimeDelta kAssumedInterval = base::Hertz(60);
 
 }  // namespace
 
@@ -95,11 +100,50 @@ void DashiWindow::RetireBuffer(uint32_t buffer_id) {
   frames_->Retire(buffer_id);
 }
 
+void DashiWindow::OnPresented(const embed::Presented& presented) {
+  const base::TimeTicks now = base::TimeTicks::Now();
+  base::TimeTicks at =
+      base::TimeTicks() +
+      base::Nanoseconds(base::saturated_cast<int64_t>(presented.time_ns));
+  // Not our clock (a host in another namespace, or a bad one): when it
+  // arrived is close enough.
+  if (at > now || now - at > base::Seconds(1)) {
+    at = now;
+  }
+  shown_at_ = at;
+  const base::TimeDelta interval = base::Nanoseconds(presented.interval_ns);
+  if (interval >= base::Milliseconds(2) &&
+      interval <= base::Milliseconds(100) && interval != refresh_interval_) {
+    LOG(INFO) << "dashi: window " << widget_ << ": the host refreshes at "
+              << 1.0 / interval.InSecondsF() << " Hz";
+    refresh_interval_ = interval;
+  }
+}
+
 void DashiWindow::OnFrameTaken(uint32_t frame_id, bool presented) {
-  buffer_manager_->OnFrameTaken(widget_, frame_id, presented);
+  const base::TimeTicks now = base::TimeTicks::Now();
+  base::TimeTicks committed = now;
+  if (auto it = committed_at_.find(frame_id); it != committed_at_.end()) {
+    committed = it->second;
+  }
+  // Frame N is taken when the host releases N-1, a paint after N was first
+  // painted, so the last `presented` is N's (or a later frame's, if N was
+  // skipped). The first frame is taken before any paint: the last
+  // `presented` is older than it, and viz refuses a time before the draw.
+  gfx::PresentationFeedback feedback = gfx::PresentationFeedback::Failure();
+  if (presented && (shown_at_.is_null() || shown_at_ < committed)) {
+    feedback = gfx::PresentationFeedback(
+        now, refresh_interval_.is_zero() ? kAssumedInterval : refresh_interval_,
+        /*flags=*/0);
+  } else if (presented) {
+    feedback = gfx::PresentationFeedback(
+        shown_at_,
+        refresh_interval_.is_zero() ? kAssumedInterval : refresh_interval_,
+        refresh_interval_.is_zero() ? 0 : gfx::PresentationFeedback::kVSync);
+  }
+  buffer_manager_->OnFrameTaken(widget_, frame_id, feedback);
   // M0 diagnostics: what reached the host, every 2 s while frames flow.
   (presented ? frames_shown_ : frames_dropped_)++;
-  const base::TimeTicks now = base::TimeTicks::Now();
   if (auto it = committed_at_.find(frame_id); it != committed_at_.end()) {
     const base::TimeDelta held = now - it->second;
     held_ += held;
@@ -133,20 +177,22 @@ void DashiWindow::OnHostConnected() {
 void DashiWindow::OnHostDisconnected() {
   LOG(INFO) << "dashi: window " << widget_ << ": its Metal host went away";
   frames_->OnHostDisconnected();
+  shown_at_ = base::TimeTicks();
+  refresh_interval_ = base::TimeDelta();
   buttons_ = 0;
   SetActive(false);
 }
 
 void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
-  std::visit(
-      absl::Overload{
-          [&](const embed::Configure& m) { OnConfigure(m); },
-          [&](const embed::Release& m) { frames_->OnRelease(m.buffer); },
-          [&](const embed::Pointer& m) { OnPointer(m); },
-          [&](const embed::Scroll& m) { OnScroll(m); },
-          [&](const embed::Focus& m) { SetActive(m.focused); },
-      },
-      message);
+  std::visit(absl::Overload{
+                 [&](const embed::Configure& m) { OnConfigure(m); },
+                 [&](const embed::Release& m) { frames_->OnRelease(m.buffer); },
+                 [&](const embed::Pointer& m) { OnPointer(m); },
+                 [&](const embed::Scroll& m) { OnScroll(m); },
+                 [&](const embed::Focus& m) { SetActive(m.focused); },
+                 [&](const embed::Presented& m) { OnPresented(m); },
+             },
+             message);
 }
 
 void DashiWindow::OnConfigure(const embed::Configure& configure) {
@@ -157,9 +203,8 @@ void DashiWindow::OnConfigure(const embed::Configure& configure) {
   if (configure.width != static_cast<uint32_t>(bounds_.width()) ||
       configure.height != static_cast<uint32_t>(bounds_.height()) ||
       configure.scale != scale_) {
-    LOG(INFO) << "dashi: window " << widget_ << ": " << configure.width
-              << "x" << configure.height << " px at " << configure.scale
-              << "x";
+    LOG(INFO) << "dashi: window " << widget_ << ": " << configure.width << "x"
+              << configure.height << " px at " << configure.scale << "x";
   }
   if (configure.scale != scale_) {
     scale_ = configure.scale;
@@ -179,9 +224,9 @@ void DashiWindow::OnPointer(const embed::Pointer& pointer) {
   const base::TimeTicks now = base::TimeTicks::Now();
   switch (pointer.action) {
     case embed::PointerAction::kMove: {
-      MouseEvent event(buttons_ ? EventType::kMouseDragged
-                                : EventType::kMouseMoved,
-                       location, location, now, modifiers | buttons_, 0);
+      MouseEvent event(
+          buttons_ ? EventType::kMouseDragged : EventType::kMouseMoved,
+          location, location, now, modifiers | buttons_, 0);
       delegate_->DispatchEvent(&event);
       break;
     }
@@ -195,9 +240,9 @@ void DashiWindow::OnPointer(const embed::Pointer& pointer) {
       if (down) {
         buttons_ |= button;
       }
-      MouseEvent event(down ? EventType::kMousePressed
-                            : EventType::kMouseReleased,
-                       location, location, now, modifiers | buttons_, button);
+      MouseEvent event(
+          down ? EventType::kMousePressed : EventType::kMouseReleased, location,
+          location, now, modifiers | buttons_, button);
       event.SetClickCount(std::max(1, static_cast<int>(pointer.clicks)));
       if (!down) {
         buttons_ &= ~button;

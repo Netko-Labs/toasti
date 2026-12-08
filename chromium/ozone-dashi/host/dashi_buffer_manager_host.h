@@ -12,6 +12,7 @@
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "ui/gfx/native_ui_types.h"
+#include "ui/gfx/presentation_feedback.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/mojom/dashi_buffer_manager.mojom.h"
 
@@ -34,11 +35,11 @@ class DashiBufferManagerHost : public ozone::mojom::DashiBufferManagerHost {
   void SetGpu(mojo::Remote<ozone::mojom::DashiBufferManagerGpu> gpu);
   void OnChannelDestroyed();
 
-  // From a window: frame `frame_id` of `widget` was taken by its host (or,
-  // with `presented` false, dropped).
+  // From a window: frame `frame_id` of `widget` was taken by its host, and
+  // when (a failed `feedback` when it was dropped).
   void OnFrameTaken(gfx::AcceleratedWidget widget,
                     uint32_t frame_id,
-                    bool presented);
+                    const gfx::PresentationFeedback& feedback);
 
   // ozone::mojom::DashiBufferManagerHost:
   void CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,

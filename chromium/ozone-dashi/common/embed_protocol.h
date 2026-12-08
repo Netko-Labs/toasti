@@ -60,7 +60,12 @@ struct Release {
   uint64_t buffer = 0;
 };
 
-enum class PointerAction : uint32_t { kMove = 0, kDown = 1, kUp = 2, kLeave = 3 };
+enum class PointerAction : uint32_t {
+  kMove = 0,
+  kDown = 1,
+  kUp = 2,
+  kLeave = 3
+};
 
 struct Pointer {
   PointerAction action = PointerAction::kMove;
@@ -83,8 +88,17 @@ struct Focus {
   bool focused = false;
 };
 
+// Frame `sequence` was first painted at `time_ns` (CLOCK_MONOTONIC, the
+// clock base::TimeTicks reads on Linux), on a display that refreshes every
+// `interval_ns` (0 when the host doesn't know).
+struct Presented {
+  uint64_t sequence = 0;
+  uint64_t time_ns = 0;
+  uint32_t interval_ns = 0;
+};
+
 using HostMessage =
-    std::variant<Configure, Release, Pointer, Scroll, Focus>;
+    std::variant<Configure, Release, Pointer, Scroll, Focus, Presented>;
 
 // One packet from the host; nullopt for a malformed or unknown one.
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet);

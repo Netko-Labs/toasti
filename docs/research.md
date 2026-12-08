@@ -208,12 +208,20 @@ the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
   The release chain costs nothing measurable, so the release stays as it
   is. When the window went inactive and off screen it drew once a second,
   as dashi-comp gives windows it doesn't show.
-- 60, not 120, is Chromium's own pace: viz ticks at its default 60 Hz
-  because the platform tells it nothing about the host's refresh, and the
-  presentation feedback says 60 Hz (`kAssumedInterval`). Next: the host
-  says its refresh interval (and each frame's presentation time) in the
-  protocol, and the platform feeds it to viz (the display's frequency, and
-  feedback with a real timestamp and `kVSync`).
+- 60, not 120, was Chromium's own pace: viz ticks at its default 60 Hz
+  until presentation feedback says otherwise, and the platform said 60 Hz
+  (`kAssumedInterval`). Fixed with a host message, `21 presented` (frame
+  sequence, `CLOCK_MONOTONIC` time of its first paint, the display's
+  refresh interval; mirin's `docs/metal.md`). `DashiWindow` turns it into
+  the feedback of the frame it acks, with `kVSync`, and
+  `SkiaOutputSurfaceImpl::BufferPresented` retimes viz's BeginFrames to it.
+  The feedback of a frame acked before its paint (the first after idle)
+  carries the ack's time without `kVSync`, as viz refuses a time before the
+  draw. Measured on the same animation: 240 frames every 2 s, a commit
+  every 8.33 ms, none dropped after startup, the host painting ~123 new
+  frames a second, no amdgpu messages. Commit to ack is now ~15 ms (two
+  host frames: N's paint, then N−1's release on the next), from 0.4 ms
+  when the host had spare paints; that is the next latency to cut.
 - What it took beyond the code written for it: ANGLE has to be told the
   native display is GBM (`PlatformGLEGLUtility` adds
   `EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE = EGL_PLATFORM_GBM_KHR`).

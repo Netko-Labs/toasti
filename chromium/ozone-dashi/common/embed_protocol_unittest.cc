@@ -51,6 +51,7 @@ TEST(EmbedProtocolTest, HostMessagesRoundTrip) {
       Pointer{PointerAction::kDown, 1, 10.5f, 20.25f, kShift | kControl, 2},
       Scroll{1, 2, -3.5f, 40, kAlt},
       Focus{true},
+      Presented{9, 123'456'789'000, 8'333'333},
   };
   for (const HostMessage& message : messages) {
     std::vector<uint8_t> packet = EncodeHostMessageForTest(message);
@@ -77,6 +78,21 @@ TEST(EmbedProtocolTest, RejectsShortTrailingAndUnknown) {
   EXPECT_FALSE(ParseHostMessage(std::vector<uint8_t>{}));
   // A producer's message isn't a host's.
   EXPECT_FALSE(ParseHostMessage(EncodeHello()));
+}
+
+TEST(EmbedProtocolTest, PresentedLayout) {
+  std::vector<uint8_t> packet =
+      EncodeHostMessageForTest(Presented{2, 3, 8'333'333});
+  ASSERT_EQ(packet.size(), 24u);
+  EXPECT_EQ(packet[0], 21);
+  EXPECT_EQ(packet[4], 2);
+  EXPECT_EQ(packet[12], 3);
+  auto parsed = ParseHostMessage(packet);
+  ASSERT_TRUE(parsed);
+  const auto& presented = std::get<Presented>(*parsed);
+  EXPECT_EQ(presented.sequence, 2u);
+  EXPECT_EQ(presented.time_ns, 3u);
+  EXPECT_EQ(presented.interval_ns, 8'333'333u);
 }
 
 TEST(EmbedProtocolTest, RejectsUnknownPointerAction) {

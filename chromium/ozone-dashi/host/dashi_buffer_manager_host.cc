@@ -15,14 +15,6 @@
 
 namespace ui {
 
-namespace {
-
-// What the host's refreshes are assumed to take until it says (M1: the host
-// reports its presentation times).
-constexpr base::TimeDelta kAssumedInterval = base::Hertz(60);
-
-}  // namespace
-
 DashiBufferManagerHost::DashiBufferManagerHost(
     DashiWindowManager* window_manager)
     : window_manager_(window_manager) {}
@@ -58,19 +50,16 @@ void DashiBufferManagerHost::Reset() {
   gpu_.reset();
 }
 
-void DashiBufferManagerHost::OnFrameTaken(gfx::AcceleratedWidget widget,
-                                          uint32_t frame_id,
-                                          bool presented) {
+void DashiBufferManagerHost::OnFrameTaken(
+    gfx::AcceleratedWidget widget,
+    uint32_t frame_id,
+    const gfx::PresentationFeedback& feedback) {
   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
   if (!gpu_) {
     return;
   }
   gpu_->OnSubmission(widget, frame_id, gfx::SwapResult::SWAP_ACK);
-  gpu_->OnPresentation(
-      widget, frame_id,
-      presented ? gfx::PresentationFeedback(base::TimeTicks::Now(),
-                                            kAssumedInterval, /*flags=*/0)
-                : gfx::PresentationFeedback::Failure());
+  gpu_->OnPresentation(widget, frame_id, feedback);
 }
 
 void DashiBufferManagerHost::CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,
@@ -123,7 +112,7 @@ void DashiBufferManagerHost::CommitFrame(gfx::AcceleratedWidget widget,
   auto buffer = buffers_.find(buffer_id);
   if (!window || buffer == buffers_.end()) {
     // A window that's gone, or a buffer never made: viz draws on.
-    OnFrameTaken(widget, frame_id, /*presented=*/false);
+    OnFrameTaken(widget, frame_id, gfx::PresentationFeedback::Failure());
     return;
   }
   window->CommitFrame(frame_id, buffer->second);

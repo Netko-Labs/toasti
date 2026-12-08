@@ -87,6 +87,7 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   void OnPointer(const embed::Pointer& pointer);
   void OnScroll(const embed::Scroll& scroll);
   void SetActive(bool active);
+  void OnPresented(const embed::Presented& presented);
   void OnFrameTaken(uint32_t frame_id, bool presented);
 
   const raw_ptr<PlatformWindowDelegate> delegate_;
@@ -99,6 +100,10 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   bool active_ = false;
   // Mouse buttons held, as event flags.
   int buttons_ = 0;
+  // When the host last painted a new frame, and its display's refresh: viz
+  // paces its BeginFrames to them. Null until the host says.
+  base::TimeTicks shown_at_;
+  base::TimeDelta refresh_interval_;
   // Frames since `stats_since_`, for the log.
   int frames_shown_ = 0;
   int frames_dropped_ = 0;
