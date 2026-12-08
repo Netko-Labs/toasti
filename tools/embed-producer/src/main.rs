@@ -154,6 +154,7 @@ fn serve(gpu: &Device<File>, socket: &OwnedFd) -> rustix::io::Result<()> {
     let mut sequence = 0u64;
     let mut next_frame = Instant::now();
     let mut sent = 0u32;
+    let (mut moves, mut scrolled) = (0u32, 0f32);
     let mut window = Instant::now();
     loop {
         let wait = next_frame.saturating_duration_since(Instant::now());
@@ -200,14 +201,31 @@ fn serve(gpu: &Device<File>, socket: &OwnedFd) -> rustix::io::Result<()> {
                 18 => {
                     let (action, x, y) = (u32_at(packet, 0), f32_at(packet, 2), f32_at(packet, 3));
                     match action {
-                        0 => scene.pointer = Some((x, y)),
-                        1 => scene.clicks.push((x, y, Instant::now())),
+                        0 => {
+                            scene.pointer = Some((x, y));
+                            moves += 1;
+                        }
+                        1 => {
+                            eprintln!(
+                                "[embed-producer] button {} down at {x:.0},{y:.0} ({} clicks, modifiers {:#x})",
+                                u32_at(packet, 1),
+                                u32_at(packet, 5),
+                                u32_at(packet, 4)
+                            );
+                            scene.clicks.push((x, y, Instant::now()));
+                        }
                         3 => scene.pointer = None,
                         _ => {}
                     }
                 }
-                19 => scene.scroll += f32_at(packet, 3),
-                20 => scene.focused = u32_at(packet, 0) != 0,
+                19 => {
+                    scene.scroll += f32_at(packet, 3);
+                    scrolled += f32_at(packet, 3);
+                }
+                20 => {
+                    scene.focused = u32_at(packet, 0) != 0;
+                    eprintln!("[embed-producer] focused: {}", scene.focused);
+                }
                 kind => eprintln!("[embed-producer] unknown message {kind}"),
             }
             continue;
@@ -265,10 +283,10 @@ fn serve(gpu: &Device<File>, socket: &OwnedFd) -> rustix::io::Result<()> {
         sent += 1;
         if window.elapsed() >= Duration::from_secs(2) {
             eprintln!(
-                "[embed-producer] {:.1} frames/s",
+                "[embed-producer] {:.1} frames/s, {moves} pointer moves, scrolled {scrolled:.0} px",
                 sent as f32 / window.elapsed().as_secs_f32()
             );
-            (sent, window) = (0, Instant::now());
+            (sent, window, moves, scrolled) = (0, Instant::now(), 0, 0.0);
         }
     }
 }
