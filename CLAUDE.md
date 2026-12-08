@@ -109,6 +109,7 @@ owner's answer.
 
 - Branch off `main` before committing; commit at logical checkpoints, in
   Conventional Commits (`feat(ozone): …`, `docs(plan): …`).
-- Push branches as you go. The remote is not created yet (see `README.md`).
+- Push branches as you go to `origin` (`Netko-Labs/dashi-browser`, private),
+  and merge through PRs.
 - Never force-push, amend, rebase, squash, reset, or discard shared/user
   changes unless explicitly requested.
