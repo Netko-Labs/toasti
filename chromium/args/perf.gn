@@ -1,0 +1,29 @@
+# Performance build: what Speedometer and frame times are measured with
+# against Helium. An official build, as Chrome ships: one binary, no
+# DCHECKs, optimized with Chromium's PGO profile for this version
+# (scripts/build-chromium perf fetches it), ThinLTO and CFI. Hours to build
+# from scratch, and every change relinks the whole browser; use dev for
+# daily work.
+is_official_build = true
+is_debug = false
+is_component_build = false
+chrome_pgo_phase = 2
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+treat_warnings_as_errors = false
+
+# Only the Ozone platforms in use: dashi (ours, from chromium/ozone-dashi,
+# copied in by scripts/sync-ozone), Wayland (the fallback, and to compare),
+# and headless. Wayland stays the default until dashi runs a whole browser.
+ozone_extra_path = "//ui/ozone/platform/dashi/ozone_extra.gni"
+ozone_platform_x11 = false
+ozone_platform_wayland = true
+ozone_platform_headless = true
+ozone_platform = "wayland"
+
+# Codecs stay off until the owner decides (docs/decisions.md). PDF and
+# printing can't be turned off without breaking //chrome's test graph;
+# building only content_shell skips them anyway.
+proprietary_codecs = false
+ffmpeg_branding = "Chromium"
