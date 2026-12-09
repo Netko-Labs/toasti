@@ -13,6 +13,14 @@ jobs="${DASHI_BUILD_JOBS:-$(( mem_gb * 10 / 25 ))}"
 out="out/${config^}"
 "$root/scripts/sync-chromium"
 cd "$root/chromium/src"
+if [[ "$config" == perf ]]; then
+  # Chromium's PGO profile for this version (fetch-chromium skips it).
+  python3 tools/update_pgo_profiles.py --target=linux update \
+    --gs-url-base=chromium-optimization-profiles/pgo_profiles
+  # And V8's, for its builtins.
+  (cd v8 && python3 tools/builtins-pgo/download_profiles.py download \
+    --depot-tools "$root/chromium/depot_tools" --quiet)
+fi
 mkdir -p "$out"
 cp "$root/chromium/args/$config.gn" "$out/args.gn"
 gn gen "$out"
