@@ -6,6 +6,10 @@ symbol_level = 0
 blink_symbol_level = 0
 v8_symbol_level = 0
 dcheck_always_on = true
+# A failed DCHECK logs ("DCHECK failed" in chrome.log) instead of crashing:
+# real sites trip upstream Blink DCHECKs (a renderer died on one while
+# google.com resized). --enable-features=DcheckIsFatal makes them fatal again.
+dcheck_is_configurable = true
 treat_warnings_as_errors = false
 
 # Only the Ozone platforms in use: dashi (ours, from chromium/ozone-dashi,
