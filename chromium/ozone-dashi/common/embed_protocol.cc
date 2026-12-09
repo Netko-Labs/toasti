@@ -25,6 +25,7 @@ enum Kind : uint32_t {
   kFocus = 20,
   kPresented = 21,
   kKey = 22,
+  kModifiers = 23,
 };
 
 class Writer {
@@ -198,6 +199,23 @@ std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
       }
       break;
     }
+    case kModifiers: {
+      auto fourcc = reader.U32();
+      auto count = reader.U32();
+      if (!fourcc || !count || *count > kModifiersPerMessage) {
+        break;
+      }
+      Modifiers modifiers{*fourcc, {}};
+      for (uint32_t i = 0; i < *count; ++i) {
+        auto modifier = reader.U64();
+        if (!modifier) {
+          return std::nullopt;
+        }
+        modifiers.modifiers.push_back(*modifier);
+      }
+      message = std::move(modifiers);
+      break;
+    }
     default:
       return std::nullopt;
   }
@@ -247,6 +265,14 @@ std::vector<uint8_t> EncodeHostMessageForTest(const HostMessage& message) {
       out.insert(out.end(), value.begin(), value.end());
       out.resize(out.size() + kKeyBytes - value.size(), 0);
       return out;
+    }
+    std::vector<uint8_t> operator()(const Modifiers& m) {
+      Writer writer(kModifiers);
+      writer.U32(m.fourcc).U32(static_cast<uint32_t>(m.modifiers.size()));
+      for (uint64_t modifier : m.modifiers) {
+        writer.U64(modifier);
+      }
+      return writer.Take();
     }
     std::vector<uint8_t> operator()(const Presented& m) {
       return Writer(kPresented)

@@ -112,8 +112,25 @@ struct Key {
   std::string key;
 };
 
-using HostMessage =
-    std::variant<Configure, Release, Pointer, Scroll, Focus, Presented, Key>;
+// The most modifiers one message carries.
+inline constexpr size_t kModifiersPerMessage = 6;
+
+// Buffers of `fourcc` can be shown with these DRM format modifiers, one
+// plane each. Sent when the host connects, before configure, in as many
+// messages as it takes: each adds to the list.
+struct Modifiers {
+  uint32_t fourcc = 0;
+  std::vector<uint64_t> modifiers;
+};
+
+using HostMessage = std::variant<Configure,
+                                 Release,
+                                 Pointer,
+                                 Scroll,
+                                 Focus,
+                                 Presented,
+                                 Key,
+                                 Modifiers>;
 
 // One packet from the host; nullopt for a malformed or unknown one.
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet);

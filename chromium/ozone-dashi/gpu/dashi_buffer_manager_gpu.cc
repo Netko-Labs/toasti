@@ -16,6 +16,13 @@
 
 namespace ui {
 
+namespace {
+
+// The most modifiers kept for a format; drivers report a few dozen at most.
+constexpr size_t kMaxModifiers = 64;
+
+}  // namespace
+
 DashiBufferManagerGpu::DashiBufferManagerGpu(const base::FilePath& render_node)
     : render_node_fd_(HANDLE_EINTR(
           open(render_node.value().c_str(), O_RDWR | O_CLOEXEC))) {
@@ -174,6 +181,26 @@ void DashiBufferManagerGpu::SaveRunner(
 void DashiBufferManagerGpu::ForgetRunner(gfx::AcceleratedWidget widget) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(gpu_sequence_checker_);
   surface_runners_.erase(widget);
+}
+
+void DashiBufferManagerGpu::SetModifiers(
+    uint32_t fourcc,
+    const std::vector<uint64_t>& modifiers) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(gpu_sequence_checker_);
+  // The browser process checked them; a list this long is a bug there.
+  if (modifiers.size() > kMaxModifiers) {
+    receivers_.ReportBadMessage("dashi: too many modifiers");
+    return;
+  }
+  VLOG(1) << "dashi: " << modifiers.size() << " modifiers for " << fourcc;
+  base::AutoLock lock(lock_);
+  modifiers_[fourcc] = modifiers;
+}
+
+std::vector<uint64_t> DashiBufferManagerGpu::GetModifiers(uint32_t fourcc) {
+  base::AutoLock lock(lock_);
+  auto it = modifiers_.find(fourcc);
+  return it == modifiers_.end() ? std::vector<uint64_t>() : it->second;
 }
 
 uint32_t DashiBufferManagerGpu::AllocateBufferId() {

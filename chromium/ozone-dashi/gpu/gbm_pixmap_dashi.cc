@@ -6,6 +6,7 @@
 #include <gbm.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -41,11 +42,28 @@ bool GbmPixmapDashi::InitializeBuffer(gfx::Size size,
   }
   const uint32_t fourcc = GetFourCCFormatFromSharedImageFormat(format);
   const uint32_t flags = NativePixmapUsageToGbmFlags(usage);
-  // Linear until the host says which modifiers it imports (M1). It's what
-  // every GPU the Metal host runs on can sample from another device's
-  // buffer, and the host checks the layout before it imports.
-  gbm_bo_ = device->CreateBufferWithModifiers(fourcc, size, flags,
-                                              {DRM_FORMAT_MOD_LINEAR});
+  // The layouts the Metal host imports (it announces them when it
+  // connects), which the GPU draws into and reads faster, and linear, which
+  // every host can show. Buffers the CPU maps stay linear.
+  std::vector<uint64_t> modifiers;
+  if (!(flags & GBM_BO_USE_LINEAR)) {
+    modifiers = buffer_manager_->GetModifiers(fourcc);
+  }
+  if (!modifiers.empty()) {
+    if (!std::ranges::contains(modifiers, DRM_FORMAT_MOD_LINEAR)) {
+      modifiers.push_back(DRM_FORMAT_MOD_LINEAR);
+    }
+    gbm_bo_ = device->CreateBufferWithModifiers(fourcc, size, flags, modifiers);
+    // The host shows one plane; a driver may give a layout more (a
+    // compression plane) for the same modifier.
+    if (gbm_bo_ && gbm_bo_->GetNumPlanes() != 1) {
+      gbm_bo_.reset();
+    }
+  }
+  if (!gbm_bo_) {
+    gbm_bo_ = device->CreateBufferWithModifiers(fourcc, size, flags,
+                                                {DRM_FORMAT_MOD_LINEAR});
+  }
   if (!gbm_bo_) {
     LOG(ERROR) << "dashi: can't make a " << size.ToString() << " "
                << format.ToString() << " buffer";

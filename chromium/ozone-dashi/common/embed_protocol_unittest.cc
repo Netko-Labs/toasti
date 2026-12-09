@@ -53,6 +53,8 @@ TEST(EmbedProtocolTest, HostMessagesRoundTrip) {
       Focus{true},
       Presented{9, 123'456'789'000, 8'333'333},
       Key{KeyAction::kRepeat, 30, kShift, "A"},
+      Modifiers{kArgb8888, {0, 0x0200000018fb0d01, 1, 2, 3, 4}},
+      Modifiers{kAbgr8888, {}},
   };
   for (const HostMessage& message : messages) {
     std::vector<uint8_t> packet = EncodeHostMessageForTest(message);
@@ -123,6 +125,39 @@ TEST(EmbedProtocolTest, RejectsBadKeys) {
   std::vector<uint8_t> not_utf8 = packet;
   not_utf8[16] = 0xff;
   EXPECT_FALSE(ParseHostMessage(not_utf8));
+}
+
+TEST(EmbedProtocolTest, ModifiersLayout) {
+  std::vector<uint8_t> packet =
+      EncodeHostMessageForTest(Modifiers{kArgb8888, {0x0200000018fb0d01}});
+  ASSERT_EQ(packet.size(), 20u);
+  EXPECT_EQ(packet[0], 23);
+  EXPECT_EQ(packet[4], 0x41);  // 'A'
+  EXPECT_EQ(packet[8], 1);
+  EXPECT_EQ(packet[12], 0x01);
+  EXPECT_EQ(packet[19], 0x02);
+  auto parsed = ParseHostMessage(packet);
+  ASSERT_TRUE(parsed);
+  const auto& modifiers = std::get<Modifiers>(*parsed);
+  EXPECT_EQ(modifiers.fourcc, kArgb8888);
+  EXPECT_EQ(modifiers.modifiers,
+            (std::vector<uint64_t>{0x0200000018fb0d01}));
+}
+
+TEST(EmbedProtocolTest, RejectsBadModifiers) {
+  std::vector<uint8_t> packet =
+      EncodeHostMessageForTest(Modifiers{kArgb8888, {1, 2}});
+  // A count the packet doesn't hold.
+  std::vector<uint8_t> more = packet;
+  more[8] = 3;
+  EXPECT_FALSE(ParseHostMessage(more));
+  std::vector<uint8_t> fewer = packet;
+  fewer[8] = 1;
+  EXPECT_FALSE(ParseHostMessage(fewer));
+  // More than a message carries.
+  std::vector<uint8_t> too_many = EncodeHostMessageForTest(
+      Modifiers{kArgb8888, {1, 2, 3, 4, 5, 6, 7}});
+  EXPECT_FALSE(ParseHostMessage(too_many));
 }
 
 TEST(EmbedProtocolTest, RejectsUnknownPointerAction) {

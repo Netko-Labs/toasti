@@ -6,6 +6,8 @@
 #include <cstdint>
 
 #include "base/containers/flat_map.h"
+#include "base/containers/flat_set.h"
+#include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
 #include "base/threading/thread_checker.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -41,6 +43,11 @@ class DashiBufferManagerHost : public ozone::mojom::DashiBufferManagerHost {
                     uint32_t frame_id,
                     const gfx::PresentationFeedback& feedback);
 
+  // From a window's Metal host: buffers of `fourcc` can be shown with these
+  // modifiers. Every host on this machine imports with the same GPU, so the
+  // lists add up across windows and outlive a GPU process.
+  void AddModifiers(uint32_t fourcc, base::span<const uint64_t> modifiers);
+
   // ozone::mojom::DashiBufferManagerHost:
   void CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,
                           const gfx::Size& size,
@@ -59,6 +66,7 @@ class DashiBufferManagerHost : public ozone::mojom::DashiBufferManagerHost {
 
   const raw_ptr<DashiWindowManager> window_manager_;
   base::flat_map<uint32_t, DashiBuffer> buffers_;
+  base::flat_map<uint32_t, base::flat_set<uint64_t>> modifiers_;
   mojo::Receiver<ozone::mojom::DashiBufferManagerHost> receiver_{this};
   mojo::Remote<ozone::mojom::DashiBufferManagerGpu> gpu_;
   THREAD_CHECKER(thread_checker_);

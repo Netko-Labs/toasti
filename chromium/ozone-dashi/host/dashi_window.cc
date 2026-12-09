@@ -193,6 +193,9 @@ void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
                  [&](const embed::Focus& m) { SetActive(m.focused); },
                  [&](const embed::Presented& m) { OnPresented(m); },
                  [&](const embed::Key& m) { OnKey(m); },
+                 [&](const embed::Modifiers& m) {
+                   buffer_manager_->AddModifiers(m.fourcc, m.modifiers);
+                 },
              },
              message);
 }
