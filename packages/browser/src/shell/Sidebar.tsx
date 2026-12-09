@@ -64,6 +64,7 @@ export function Sidebar({
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
       material={floating ? look.material : undefined}
+      materialTint={floating ? look.materialTint : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
       {floating ? <GlassTint color={look.tint} radius={11} /> : null}

@@ -59,6 +59,7 @@ export function GlassPanel({
         accessibilityLabel="Sidebar glass"
         occlude
         material={look.material}
+        materialTint={look.materialTint}
         style={{
           position: "absolute",
           left: SIDEBAR_WIDTH + 12,
