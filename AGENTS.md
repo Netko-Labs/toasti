@@ -83,7 +83,9 @@ owner's answer.
   `bun packages/browser/src/main.tsx [--dark | --light] [--chrome [url]]`
   (`bun install` there first); light or dark follows the desktop unless
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
-  switches it; `--chrome` runs real pages in `chrome` through the
+  switches it; the sidebar's glass is customized from the palette button
+  in the Spaces row, and the theme, the glass and the sidebar's pinning are
+  kept in a settings file (`docs/settings.md`); `--chrome` runs real pages in `chrome` through the
   bridge (Linux);
   `bun test` and `bun run typecheck` there check it.
 - `scripts/`: fetch, sync, patch, build and package. There:

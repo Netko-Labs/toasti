@@ -5,18 +5,20 @@
  * palette.
  *
  * Light or dark follows the setting (`ThemeSetting`: the desktop's, or one
- * kept). On glass (Dashi's Frost, `useWindowGlass().drawing`) the window's
- * background, the floating sidebar and the command bar are the compositor's
- * blur, and the fills on them turn translucent (`onGlass`); where there is
- * no glass those views paint `toolbar` and `panel`, the solid twins.
+ * kept). The window's background, the floating sidebar and the command bar
+ * wear the sidebar's glass as the person sets it (`glass.ts`): frosted on
+ * Dashi's Frost with a tint over it, or solid. The words and fills on them
+ * follow the ink that surface takes, not the theme (`themeFor` with a
+ * look); the page keeps the plain colors.
  */
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
+import type { GlassLook } from "./glass.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
 export interface Theme {
   dark: boolean;
-  /** The compositor draws the glass now: fills on it are translucent. */
+  /** The compositor draws the glass now, the tint laid over it. */
   glass: boolean;
   /** Behind everything: the sidebar sits on it (glass's solid twin). */
   toolbar: string;
@@ -83,28 +85,48 @@ export const DARK: Theme = {
   scrim: "#00000059",
 };
 
-/** What changes on glass: the mockup's translucent fills (the window's Frost behind them). */
-const ON_GLASS: Record<"light" | "dark", Partial<Theme>> = {
+/**
+ * What changes on the sidebar's glass (`glass.ts`), by the ink its surface
+ * takes rather than by the theme: light words get light fills, dark words
+ * white pills, as the glass mockup draws them.
+ */
+const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
   light: {
-    field: "#262B2812",
-    fieldHover: "#262B281F",
-    active: "#FFFFFFCC",
-    inset: "#00000000",
-    line: "#262B281F",
-  },
-  dark: {
-    field: "#FFFFFF12",
-    fieldHover: "#FFFFFF1C",
-    active: "#FFFFFF21",
+    field: "#FFFFFF14",
+    fieldHover: "#FFFFFF1F",
+    active: "#FFFFFF24",
     inset: "#00000000",
     line: "#FFFFFF1A",
+    accentWash: "#FFFFFF24",
+    scrim: "#00000059",
+  },
+  dark: {
+    field: "#0000000F",
+    fieldHover: "#0000001A",
+    active: "#FFFFFFD9",
+    inset: "#00000000",
+    line: "#0000001A",
+    accentWash: "#FFFFFFD9",
   },
 };
 
-/** The colors for light or dark, on glass or on the solid twins. */
-export function themeFor(dark: boolean, onGlass: boolean): Theme {
+/**
+ * The colors for light or dark: the plain ones (the page's), or, given a
+ * surface's glass look (`glassLook`), the ones for words and fills on it:
+ * its ink, its solid twin as `toolbar` and `panel`, and fills for that ink.
+ */
+export function themeFor(dark: boolean, look?: GlassLook): Theme {
   const base = dark ? DARK : LIGHT;
-  return onGlass ? { ...base, ...ON_GLASS[dark ? "dark" : "light"], glass: true } : base;
+  if (!look) return base;
+  return {
+    ...base,
+    ...ON_INK[look.ink.light ? "light" : "dark"],
+    glass: look.tint !== null,
+    toolbar: look.solid,
+    panel: look.solid,
+    ink: look.ink.ink,
+    mute: look.ink.mute,
+  };
 }
 
 /** Whether the shell is dark: the setting, or the desktop's appearance (light until it says). */

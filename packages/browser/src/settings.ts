@@ -1,0 +1,129 @@
+/**
+ * What Toasti keeps between runs (docs/settings.md): the theme setting, the
+ * sidebar's glass and whether the sidebar is pinned, in one small JSON
+ * file in the platform's config folder. Read once at start; written a
+ * moment after a change (debounced), whole, through a temporary file
+ * renamed over it. A file that is missing, unreadable or wrong gives the
+ * defaults for what it can't say; nothing else is kept.
+ */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
+import type { ThemeSetting } from "./state/types.ts";
+
+export interface Settings {
+  theme: ThemeSetting;
+  glass: GlassSettings;
+  /** Pinned beside the page, or hidden (a peek is kept as hidden). */
+  sidebar: "pinned" | "hidden";
+}
+
+export const DEFAULT_SETTINGS: Settings = { theme: "system", glass: DEFAULT_GLASS, sidebar: "pinned" };
+
+/** How long after the last change the file is written. */
+export const SAVE_DELAY_MS = 400;
+
+/**
+ * The settings file: `$XDG_CONFIG_HOME/toasti/settings.json` on Linux
+ * (`~/.config` without it), Application Support on macOS, `%APPDATA%` on
+ * Windows. `TOASTI_SETTINGS` names another file (tests, a clean run).
+ */
+export function settingsPath(
+  env: Record<string, string | undefined> = process.env,
+  os: string = process.platform,
+  home: string = homedir(),
+): string {
+  if (env.TOASTI_SETTINGS) return env.TOASTI_SETTINGS;
+  if (os === "darwin") return join(home, "Library", "Application Support", "Toasti", "settings.json");
+  if (os === "win32") return join(env.APPDATA ?? join(home, "AppData", "Roaming"), "Toasti", "settings.json");
+  const config = env.XDG_CONFIG_HOME?.startsWith("/") ? env.XDG_CONFIG_HOME : join(home, ".config");
+  return join(config, "toasti", "settings.json");
+}
+
+/** The settings in a file's text: what is valid of them, the defaults for the rest. */
+export function parseSettings(text: string): Settings {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+  if (typeof value !== "object" || value === null) return DEFAULT_SETTINGS;
+  const read = new Map<string, unknown>(Object.entries(value));
+  const theme = read.get("theme");
+  const sidebar = read.get("sidebar");
+  return {
+    theme: theme === "system" || theme === "light" || theme === "dark" ? theme : DEFAULT_SETTINGS.theme,
+    glass: parseGlass(read.get("glass")),
+    sidebar: sidebar === "pinned" || sidebar === "hidden" ? sidebar : DEFAULT_SETTINGS.sidebar,
+  };
+}
+
+export function serializeSettings(settings: Settings): string {
+  return `${JSON.stringify({ version: 1, ...settings }, null, 2)}\n`;
+}
+
+/** The settings at `path`, or the defaults when there are none to read. */
+export function loadSettings(path: string = settingsPath()): Settings {
+  try {
+    return parseSettings(readFileSync(path, "utf8"));
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+/** Write the settings at once; false (and a line on stderr) when it can't. */
+export function writeSettings(settings: Settings, path: string = settingsPath()): boolean {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, serializeSettings(settings));
+    renameSync(temporary, path);
+    return true;
+  } catch (error) {
+    console.error(`toasti: settings not saved to ${path}: ${error instanceof Error ? error.message : error}`);
+    return false;
+  }
+}
+
+export interface Saver {
+  /** Keep these, a moment from now (a later call in the meantime wins). */
+  save(settings: Settings): void;
+  /** Write what waits now (at exit). */
+  flush(): void;
+}
+
+/**
+ * A debounced writer: the last settings given are written `delay` ms after
+ * the last change, and never when they equal what was last written.
+ */
+export function settingsSaver(
+  write: (settings: Settings) => void,
+  last: Settings,
+  delay = SAVE_DELAY_MS,
+  timers: { set: typeof setTimeout; clear: typeof clearTimeout } = { set: setTimeout, clear: clearTimeout },
+): Saver {
+  let written = serializeSettings(last);
+  let pending: Settings | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = (): void => {
+    if (timer !== null) timers.clear(timer);
+    timer = null;
+    if (pending === null) return;
+    const text = serializeSettings(pending);
+    const settings = pending;
+    pending = null;
+    if (text === written) return;
+    written = text;
+    write(settings);
+  };
+  return {
+    save(settings) {
+      pending = settings;
+      if (timer !== null) timers.clear(timer);
+      timer = timers.set(flush, delay);
+    },
+    flush,
+  };
+}

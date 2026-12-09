@@ -1,5 +1,6 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
 import type { EngineTab } from "../bridge/protocol.ts";
+import type { GlassSettings } from "../glass.ts";
 
 export interface Tab {
   id: string;
@@ -64,6 +65,10 @@ export interface BrowserState {
   engine: boolean;
   sidebar: SidebarMode;
   theme: ThemeSetting;
+  /** The sidebar's glass, as the person sets it (`glass.ts`). */
+  glass: GlassSettings;
+  /** The "Sidebar glass" panel is open. */
+  customize: boolean;
 }
 
 export type Action =
@@ -84,4 +89,9 @@ export type Action =
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge (`open`), or left the floating sidebar. */
   | { type: "peekSidebar"; open: boolean }
-  | { type: "setTheme"; theme: ThemeSetting };
+  | { type: "setTheme"; theme: ThemeSetting }
+  /** Change some of the glass; a new tint takes its own default opacity. */
+  | { type: "setGlass"; glass: Partial<GlassSettings> }
+  | { type: "resetGlass" }
+  /** Open or close the "Sidebar glass" panel. */
+  | { type: "customize"; open: boolean };

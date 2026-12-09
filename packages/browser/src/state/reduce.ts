@@ -1,4 +1,5 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
+import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs } from "./engine-tabs.ts";
 import type { Action, BrowserState, Space, Tab } from "./types.ts";
@@ -95,7 +96,7 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     case "switchSpace":
       return state.spaces.some((space) => space.id === action.space) ? settled({ ...state, space: action.space }) : state;
     case "openCommand":
-      return { ...state, editingAddress: false, command: { query: "", selected: 0, newTab: action.newTab } };
+      return { ...state, editingAddress: false, customize: false, command: { query: "", selected: 0, newTab: action.newTab } };
     case "closeCommand":
       return { ...state, command: null };
     case "query":
@@ -122,5 +123,17 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
       return state.sidebar === "peek" ? { ...state, sidebar: "hidden" } : state;
     case "setTheme":
       return settled({ ...state, theme: action.theme });
+    case "setGlass": {
+      const change = action.glass;
+      const glass = { ...state.glass, ...change };
+      // A new tint starts at its own opacity, unless one comes with it.
+      if (change.tint !== undefined && change.tint !== state.glass.tint && change.opacity === undefined) glass.opacity = null;
+      if (glass.opacity !== null) glass.opacity = clampOpacity(glass.opacity);
+      return { ...state, glass };
+    }
+    case "resetGlass":
+      return { ...state, glass: DEFAULT_GLASS };
+    case "customize":
+      return action.open ? { ...settled(state), customize: true } : { ...state, customize: false };
   }
 }

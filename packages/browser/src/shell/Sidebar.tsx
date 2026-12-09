@@ -7,19 +7,20 @@
  * move the window, as a title bar's would.
  *
  * It stands beside the page (pinned), or, hidden, floats out over the page
- * from the window's left edge (`floating`): inset, rounded, on thick glass,
- * until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
+ * from the window's left edge (`floating`): inset, rounded, on its own
+ * pane of the sidebar's glass (`look`, the tint over it), until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
  * pins it back. Either way it fills the shell's sliding layer (`slide.ts`).
  */
-import { Text, TextInput, useWindowChrome, useWindowGlass, View, type ViewStyle } from "@mirinjs/metal";
+import { Text, TextInput, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
 import { useState } from "react";
+import type { GlassLook } from "../glass.ts";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState, Space, Tab } from "../state/types.ts";
 import { type Theme, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, IconButton } from "./parts.tsx";
+import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 
 export const SIDEBAR_WIDTH = 250;
 const PAD_X = 10;
@@ -32,15 +33,17 @@ export function Sidebar({
   state,
   dispatch,
   platform,
+  look,
   floating = false,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
   platform: Platform;
+  /** The sidebar's glass (`glassLook`): the floating sidebar wears it on its own pane. */
+  look: GlassLook;
   floating?: boolean;
 }): React.ReactElement {
   const theme = useTheme();
-  const glass = useWindowGlass();
   const space = currentSpace(state);
   const base: ViewStyle = { width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 };
   const float: ViewStyle = {
@@ -60,9 +63,10 @@ export function Sidebar({
     <View
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
-      material={floating && glass.available ? "thick" : undefined}
+      material={floating ? look.material : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
+      {floating ? <GlassTint color={look.tint} radius={11} /> : null}
       <TopRow tab={activeTab(state)} dispatch={dispatch} left={floating ? FLOAT_INSET : 0} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
@@ -143,7 +147,7 @@ function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch 
           fontSize: 13,
           color: theme.ink,
           placeholderColor: theme.mute,
-          backgroundColor: theme.panel,
+          backgroundColor: theme.active,
           borderRadius: 9,
           paddingLeft: 10,
           paddingRight: 10,
@@ -311,6 +315,14 @@ function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }
           </View>
         );
       })}
+      <View style={{ marginLeft: "auto" }}>
+        <IconButton
+          icon="palette"
+          label="Customize sidebar"
+          on={state.customize}
+          onPress={() => dispatch({ type: "customize", open: !state.customize })}
+        />
+      </View>
     </View>
   );
 }

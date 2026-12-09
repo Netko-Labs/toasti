@@ -3,25 +3,28 @@
  * the page, never an HTML popup. Typing filters; Up and Down move, Enter
  * runs, Escape or a press outside closes (the shell's window keys).
  */
-import { Text, TextInput, useWindowGlass, View } from "@mirinjs/metal";
+import { Text, TextInput, View } from "@mirinjs/metal";
+import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon } from "./parts.tsx";
+import { Favicon, GlassTint } from "./parts.tsx";
 
 export function CommandBar({
   state,
   dispatch,
   platform,
+  look,
 }: {
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
+  /** The raised surfaces' glass (`glassLook(…, true)`); its words take `useTheme()`'s ink for it. */
+  look: GlassLook;
 }): React.ReactElement | null {
   const theme = useTheme();
-  const glass = useWindowGlass();
   const command = state.command;
   if (!command) return null;
   const items = commandItems(state, platform);
@@ -38,8 +41,8 @@ export function CommandBar({
         <View
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
-          // Thick glass where the compositor draws it; the panel elsewhere.
-          material={glass.available ? "thick" : undefined}
+          // Thick glass with the sidebar's tint over it, or solid (`glass.ts`).
+          material={look.material}
           style={{
             width: 600,
             backgroundColor: theme.panel,
@@ -51,6 +54,7 @@ export function CommandBar({
             paddingBottom: 6,
           }}
         >
+          <GlassTint color={look.tint} radius={13} />
           <TextInput
             value={command.query}
             autoFocus
