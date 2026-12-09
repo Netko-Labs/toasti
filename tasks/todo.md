@@ -40,3 +40,25 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 - [ ] Measure: present-to-present latency, CPU and GPU per frame, memory against Helium on the same page. Check smooth scroll at 60 and 120 Hz, sharpness at 1.5× and 2.0×, and resize without tearing
 - [ ] Run on the laptop (AMD), in the VM (Venus), on the Deck, and on the Mac mini (Asahi); NVIDIA modifiers when a machine is available
 - [ ] Record results in `docs/research.md`, and the verdict in `docs/decisions.md`
+
+## The browser's UI (since 2026-12-08)
+
+The owner: "lets work in the ui og the browser". Decisions 2 and 3 taken
+(Chrome's browser layer; the UI in `packages/browser`), and the M2 shell
+first, on stub data. Dashi first, not Dashi only.
+
+- [x] The shell from the plan's "Browsing" mockup in Metal: sidebar (the
+  platform's window controls kept clear, back, forward, reload, the
+  address, pins, the Space's tabs, new tab, Spaces) and a stand-in page
+- [x] The command bar (Mod+L; Mod+T opens it for a new tab): the typed
+  address or a search first, tabs from every Space, actions; Up, Down,
+  Enter, Escape
+- [x] Shortcuts on the platform's key (❖ Dashi, ⌘ macOS, Ctrl elsewhere),
+  Ctrl+Tab between tabs, Mod+W closes
+- [ ] The owner looks at it (`bun packages/browser/src/main.tsx`)
+- [ ] The rest of the mockups: split view, peek, tab overview, the agent bar
+- [ ] Dark from the system, not a flag
+- [ ] Drag tabs to reorder and between Spaces
+- [ ] The bridge: Chrome's browser layer (`chrome` target on the dashi Ozone
+  platform), its Views UI swapped for the shell; a real page per tab in an
+  `<Embed>`

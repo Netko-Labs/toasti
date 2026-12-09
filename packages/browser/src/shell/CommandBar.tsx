@@ -1,0 +1,123 @@
+/**
+ * The command bar (the plan's "Command bar" mockup): one Metal surface over
+ * the page, never an HTML popup. Typing filters; Up and Down move, Enter
+ * runs, Escape or a press outside closes (the shell's window keys).
+ */
+import { Text, TextInput, View } from "@mirinjs/metal";
+import type { Platform } from "../platform.ts";
+import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
+import type { Action, BrowserState } from "../state/types.ts";
+import { useTheme } from "../theme.ts";
+import { Icon } from "./icons.tsx";
+import { Favicon } from "./parts.tsx";
+
+export function CommandBar({
+  state,
+  dispatch,
+  platform,
+}: {
+  state: BrowserState;
+  dispatch: (action: Action) => void;
+  platform: Platform;
+}): React.ReactElement | null {
+  const theme = useTheme();
+  const command = state.command;
+  if (!command) return null;
+  const items = commandItems(state, platform);
+  const selected = Math.min(command.selected, Math.max(0, items.length - 1));
+  let group: CommandGroup | null = null;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+      <View
+        accessibilityLabel="Close the command bar"
+        onPress={() => dispatch({ type: "closeCommand" })}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.scrim }}
+      />
+      <View style={{ alignItems: "center", paddingTop: 80 }}>
+        <View
+          accessibilityRole="dialog"
+          accessibilityLabel="Command bar"
+          style={{
+            width: 600,
+            backgroundColor: theme.panel,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: theme.line,
+            shadow: "xl",
+            overflow: "hidden",
+            paddingBottom: 6,
+          }}
+        >
+          <TextInput
+            value={command.query}
+            autoFocus
+            placeholder={command.newTab ? "Open a new tab: search or type an address" : "Search tabs, go somewhere, or do something"}
+            onChangeText={(text) => dispatch({ type: "query", text })}
+            onSubmitEditing={() => {
+              const item = items[selected];
+              if (item) dispatch(item.action);
+            }}
+            style={{
+              height: 56,
+              fontSize: 18,
+              color: theme.ink,
+              placeholderColor: theme.mute,
+              backgroundColor: theme.panel,
+              paddingLeft: 18,
+              paddingRight: 18,
+              borderColor: theme.panel,
+              focusBorderColor: theme.panel,
+            }}
+          />
+          <View style={{ height: 1, backgroundColor: theme.line }} />
+          {items.map((item, index) => {
+            const header = item.group !== group ? item.group : null;
+            group = item.group;
+            return (
+              <View key={item.id}>
+                {header ? (
+                  <View style={{ paddingLeft: 18, paddingTop: 10, paddingBottom: 4 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
+                  </View>
+                ) : null}
+                <Row item={item} selected={index === selected} onPress={() => dispatch(item.action)} />
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean; onPress: () => void }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={item.label}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        height: 36,
+        paddingHorizontal: 18,
+        backgroundColor: selected ? theme.accentWash : undefined,
+        hoverBackgroundColor: selected ? undefined : theme.field,
+      }}
+    >
+      {item.tab ? (
+        <Favicon color={item.tab.color} letter={item.tab.letter} />
+      ) : (
+        <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
+      )}
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ fontSize: 14, color: theme.ink }}>
+          {item.label}
+        </Text>
+      </View>
+      {item.detail ? <Text style={{ fontSize: 12, color: theme.mute }}>{item.detail}</Text> : null}
+    </View>
+  );
+}
