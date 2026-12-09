@@ -17,6 +17,7 @@ record, with dates and reasons.
 | 2026-12-08 | **Decision 3: the Metal UI lives here**, in `packages/browser` | The owner took the recommendation: engine and UI change in one PR. It can move to dashiOS later |
 | 2026-12-08 | The UI starts as the M2 shell from the plan's mockups, on stub data, wired up piece by piece after | The owner's choice over an M1 toolbar wired first: see the whole look sooner |
 | 2026-12-08 | **Dashi first, not Dashi only**: the browser runs on macOS, Windows and other Linux desktops too | The owner's words: "this browser is not dashi exclusive, is dashi first but multiplatform". Dashi's channels (vault, actions, agents) are features found at run time with fallbacks; window controls are the platform's (Metal's `useWindowChrome`); the Ozone platform is Linux's way to present, and macOS and Windows get theirs (sumi's surfaces) later |
+| 2026-12-08 | **Decision 4, the name: Toasti**, and its mascot is a toast | The owner's words: "browser name is toasti, yes, the mascot is a toasy". The color is still open. Internal names (the `dashi` Ozone platform, the `dashi` C++ namespace, the repo) stay for now |
 
 ## Open
 
@@ -39,7 +40,8 @@ record, with dates and reasons.
    repo either way, since Chromium's tree can't live in dashiOS. The Metal UI
    (`packages/browser`) could live here or in dashiOS next to the other
    first-party apps.
-4. **Name and color.** "Dashi Browser" is a working name. No color is chosen.
+4. **Name and color.** *The name is decided (2026-12-08): Toasti, with a toast
+   for a mascot.* No color is chosen.
    The plan page uses Dashi's kombu accent (`#4A9A7E`) for Metal and mizu
    (`#3D7AB0`) for web pixels. Note: the `sora` palette
    (`#00bbe9 · #009edd · #0087c7`) comes from one exploratory vision option

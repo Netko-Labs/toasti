@@ -49,7 +49,7 @@ function Browser() {
 }
 
 const transport = spawnNativeHost(host, {
-  title: "Dashi Browser (M0)",
+  title: "Toasti (M0)",
   appId: "dev.dashi.browser.m0",
   width: 1280,
   height: 820,

@@ -1,4 +1,4 @@
-<title>Dashi Browser Plan</title>
+<title>Toasti Plan</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -159,7 +159,7 @@ footer{color:var(--mute);font-size:13px}
 
 <section class="band"><div class="wrap top">
   <div>
-    <h1>Dashi Browser: Metal draws everything but the page</h1>
+    <h1>Toasti: Metal draws everything but the page</h1>
     <p class="lede">Dashi's flagship browser, MIT licensed. The page comes from our own Chromium build, drawn straight into GPU buffers that Metal shows. Every other pixel (sidebar, tabs, command bar, menus, sheets, split view) is React on mirin Metal. The browser reaches the OS through Dashi's own channels, not an extension's sandbox.</p>
     <p class="sub">Draft kickoff plan, 7 Dec 2026. References: Ardia (GPUI + Chromium, GPL-3.0) and Melon (native chrome + bare Chromium, Apache-2.0).</p>
   </div>
@@ -238,7 +238,7 @@ footer{color:var(--mute);font-size:13px}
     <tbody>
       <tr><td>Ardia</td><td>Chromium 158 with Helium's patches, WebKit fallback</td><td>Rust on Zed's GPUI (Mac); Linux paused until GPUI</td><td>GPL-3.0 build</td><td>Address bar in the sidebar, drag a tab onto the page to split, stale tabs frozen and swept, agent pill with Stop</td></tr>
       <tr><td>Melon</td><td>ungoogled-chromium as a framework, bare WebContents</td><td>Swift (AppKit, SwiftUI); tools are React web apps</td><td>Apache-2.0</td><td>Spaces as projects, a peek window for links from elsewhere, Ctrl-Tab with previews, archive of untouched tabs</td></tr>
-      <tr class="us"><td>Dashi Browser</td><td>Our Chromium build on ungoogled-chromium (BSD), Ozone platform "dashi"</td><td>React on mirin Metal, drawn by sumi</td><td>MIT</td><td>All of the above, plus the whole OS behind it</td></tr>
+      <tr class="us"><td>Toasti</td><td>Our Chromium build on ungoogled-chromium (BSD), Ozone platform "dashi"</td><td>React on mirin Metal, drawn by sumi</td><td>MIT</td><td>All of the above, plus the whole OS behind it</td></tr>
     </tbody></table></div>
 </div></section>
 
@@ -275,14 +275,14 @@ footer{color:var(--mute);font-size:13px}
       <div class="opt rec"><b>Ozone platform "dashi"</b><span>Frames go straight into Metal, so Metal can draw over the page; the compositor path is the fallback</span></div>
       <div class="opt"><b>Ozone Wayland + compositor</b><span>Less Chromium code of ours, native video overlays, but only on Dashi and with less Metal</span></div></div>
     <div class="box" style="background:var(--bg)"><h3>2. Layer</h3>
-      <div class="opt rec"><b>Chrome's browser layer, UI swapped</b><span>Keeps extensions, profiles, downloads and permissions; we replace Views with Metal (Ardia's way)</span></div>
+      <div class="opt rec"><b>Decided: Chrome's browser layer, UI swapped</b><span>(2026-12-08) Keeps extensions, profiles, downloads and permissions; we replace Views with Metal (Ardia's way)</span></div>
       <div class="opt"><b>Bare content layer</b><span>Leaner and fewer patches, but we rebuild everything Chrome gives (Melon's way)</span></div></div>
     <div class="box" style="background:var(--bg)"><h3>3. Home</h3>
-      <div class="opt rec"><b>Inside dashiOS</b><span>packages/browser in dashiOS (already MIT); the Chromium patches in their own repo, since Chromium's tree can't live in dashiOS; Metal parts go to mirin</span></div>
+      <div class="opt rec"><b>Decided: this repo</b><span>The Metal UI is packages/browser here, next to the Chromium patches (2026-12-08)</span></div>
+      <div class="opt"><b>Inside dashiOS</b><span>packages/browser in dashiOS (already MIT); the Chromium patches in their own repo, since Chromium's tree can't live in dashiOS; Metal parts go to mirin</span></div>
       <div class="opt"><b>Own Netko-Labs repo</b><span>Stands alone like Ardia and Melon; ships on other distros sooner</span></div></div>
     <div class="box" style="background:var(--bg)"><h3>4. Name and color</h3>
-      <div class="opt"><b>Dashi Browser for now</b><span>A plain working name; the page uses Dashi's kombu accent until you choose</span></div>
-      <div class="opt"><b>A codename and its own color</b><span>An ingredient, like the rest of the family</span></div></div>
+      <div class="opt rec"><b>Decided: Toasti</b><span>Its mascot is a toast (2026-12-08). The color is still open; the page uses Dashi's kombu accent until you choose</span></div></div>
   </div>
 </div></section>
 
