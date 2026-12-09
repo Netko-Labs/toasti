@@ -90,6 +90,7 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   void SetActive(bool active);
   void OnPresented(const embed::Presented& presented);
   void OnFrameTaken(uint32_t frame_id, bool presented);
+  void SetState(PlatformWindowState state);
 
   const raw_ptr<PlatformWindowDelegate> delegate_;
   const raw_ptr<DashiWindowManager> manager_;
@@ -99,6 +100,7 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   float scale_ = 1.f;
   bool visible_ = false;
   bool active_ = false;
+  PlatformWindowState state_ = PlatformWindowState::kNormal;
   // Mouse buttons held, as event flags.
   int buttons_ = 0;
   // When the host last painted a new frame, and its display's refresh: viz

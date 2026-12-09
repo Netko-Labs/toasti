@@ -164,7 +164,7 @@ void DashiBridge::Handle(const bridge::Command& command) {
         return;
       }
       NavigateParams params(browser, command.url, transition);
-      params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+      params.disposition = WindowOpenDisposition::kNewForegroundTab;
       Navigate(&params);
       return;
     }

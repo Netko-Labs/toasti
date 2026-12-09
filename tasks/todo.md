@@ -59,6 +59,14 @@ first, on stub data. Dashi first, not Dashi only.
 - [ ] The rest of the mockups: split view, peek, tab overview, the agent bar
 - [ ] Dark from the system, not a flag
 - [ ] Drag tabs to reorder and between Spaces
-- [ ] The bridge: Chrome's browser layer (`chrome` target on the dashi Ozone
-  platform), its Views UI swapped for the shell; a real page per tab in an
-  `<Embed>`
+- [x] `chrome` builds on the dashi Ozone platform (34 min from the
+  content_shell build) and runs fullscreen in the shell's page area: 120 fps,
+  none dropped, no amdgpu messages (2026-12-08)
+- [x] The bridge (docs/bridge.md): Chrome's tabs into the shell's Spaces, the
+  shell's go, back, forward, reload, stop, activate and close into Chrome
+  (`bun packages/browser/src/main.tsx --chrome [url]`; `TOASTI_TRACE=1`
+  logs the bridge)
+- [ ] The owner drives it: typing an address, tabs, back and forward
+- [ ] Popups (menus, `<select>`, bubbles) as their own embeds
+- [ ] The shell's shortcuts while the page has the keyboard (mirin's embed)
+- [ ] Chrome's Views UI swapped for a `BrowserWindow` with no Views chrome

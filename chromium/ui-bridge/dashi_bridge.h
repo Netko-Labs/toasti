@@ -10,6 +10,7 @@
 #include "base/files/file_descriptor_watcher_posix.h"
 #include "base/files/file_path.h"
 #include "base/files/scoped_file.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker.h"
@@ -49,9 +50,9 @@ class DashiBridge : public TabStripModelObserver,
 
  private:
   struct Found {
-    TabStripModel* model;
+    raw_ptr<TabStripModel> model;
     int index;
-    content::WebContents* contents;
+    raw_ptr<content::WebContents> contents;
   };
 
   void OnReadable();

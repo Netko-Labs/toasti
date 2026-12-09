@@ -14,7 +14,7 @@ namespace dashi::bridge {
 
 namespace {
 
-std::string Line(base::Value::Dict message) {
+std::string Line(base::DictValue message) {
   std::string out;
   base::JSONWriter::Write(message, &out);
   out.push_back('\n');
@@ -24,13 +24,13 @@ std::string Line(base::Value::Dict message) {
 }  // namespace
 
 std::string EncodeHello() {
-  return Line(base::Value::Dict().Set("type", "hello").Set("version", kVersion));
+  return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
 }
 
 std::string EncodeTabs(const std::vector<Tab>& tabs) {
-  base::Value::List list;
+  base::ListValue list;
   for (const Tab& tab : tabs) {
-    list.Append(base::Value::Dict()
+    list.Append(base::DictValue()
                     .Set("id", tab.id)
                     .Set("window", tab.window)
                     .Set("title", tab.title)
@@ -41,14 +41,14 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("active", tab.active));
   }
   return Line(
-      base::Value::Dict().Set("type", "tabs").Set("tabs", std::move(list)));
+      base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
 }
 
 std::optional<Command> ParseCommand(std::string_view line) {
   if (line.size() > kMaxLine) {
     return std::nullopt;
   }
-  std::optional<base::Value::Dict> message =
+  std::optional<base::DictValue> message =
       base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
   if (!message) {
     return std::nullopt;

@@ -43,6 +43,8 @@ export function startEngine(options: EngineOptions): Engine {
   const profile = options.profile ?? defaultProfile();
   mkdirSync(profile, { recursive: true });
 
+  // TOASTI_TRACE=1 logs what crosses the bridge.
+  const trace = process.env.TOASTI_TRACE === "1";
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
@@ -58,6 +60,7 @@ export function startEngine(options: EngineOptions): Engine {
       },
       data(_socket, data) {
         for (const line of reader.push(decoder.decode(data, { stream: true }))) {
+          if (trace) console.error(`toasti: chrome → ${line}`);
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
@@ -93,6 +96,7 @@ export function startEngine(options: EngineOptions): Engine {
     pageSocket,
     send(command) {
       const line = encodeCommand(command);
+      if (trace) console.error(`toasti: shell → ${line.trimEnd()}`);
       if (peer) peer.write(line);
       else queued.push(line);
     },

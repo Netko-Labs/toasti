@@ -3,7 +3,7 @@
  * in Metal, on stub data, until the bridge to Chrome's browser layer gives it
  * real tabs (docs/decisions.md, 2026-12-08).
  *
- *   bun src/main.tsx [--dark | --light] [--chrome [url]]
+ *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
  *
  * With --chrome the pages are real: Chrome (scripts/build-chromium dev
  * chrome) runs on the dashi Ozone platform as the page area's embed, and
@@ -28,7 +28,10 @@ if (!existsSync(host)) {
   process.exit(1);
 }
 
-const args = Bun.argv.slice(2);
+const all = Bun.argv.slice(2);
+const split = all.indexOf("--");
+const args = split === -1 ? all : all.slice(0, split);
+const chromeFlags = split === -1 ? [] : all.slice(split + 1);
 const theme = args.includes("--dark") ? DARK : LIGHT;
 const platform = detectPlatform();
 
@@ -39,7 +42,7 @@ if (chromeAt !== -1) {
   const url = next && !next.startsWith("--") ? next : undefined;
   const out = process.env.CHROMIUM_OUT ?? resolve(root, "chromium/src/out/Dev");
   try {
-    engine = startEngine({ chrome: join(out, "chrome"), url });
+    engine = startEngine({ chrome: join(out, "chrome"), url, extraFlags: chromeFlags });
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
