@@ -7,7 +7,7 @@
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { isSearch, toUrl } from "./address.ts";
 import { activeTab, currentSpace } from "./reduce.ts";
-import type { Action, BrowserState, Tab } from "./types.ts";
+import type { Action, BrowserState, Tab, ThemeSetting } from "./types.ts";
 
 export type CommandGroup = "Go" | "Tabs" | "Actions";
 
@@ -18,11 +18,17 @@ export interface CommandItem {
   /** Muted, on the right: where a tab lives, or the shortcut. */
   detail?: string;
   tab?: Tab;
-  icon?: "search" | "globe" | "plus" | "close" | "split";
+  icon?: "search" | "globe" | "plus" | "close" | "split" | "sidebar" | "sun" | "moon" | "monitor";
   action: Action;
 }
 
 const MOST = 8;
+
+const THEMES: { theme: ThemeSetting; label: string; icon: "monitor" | "sun" | "moon" }[] = [
+  { theme: "system", label: "Theme: System", icon: "monitor" },
+  { theme: "light", label: "Theme: Light", icon: "sun" },
+  { theme: "dark", label: "Theme: Dark", icon: "moon" },
+];
 
 function matches(query: string, ...fields: string[]): boolean {
   const haystack = fields.join(" ").toLowerCase();
@@ -97,6 +103,22 @@ export function commandItems(state: BrowserState, platform: Platform): CommandIt
         label: `Go to Space “${space.name}”`,
         action: { type: "switchSpace", space: space.id } as Action,
       })),
+    {
+      id: "sidebar",
+      group: "Actions",
+      label: state.sidebar === "pinned" ? "Hide sidebar" : "Show sidebar",
+      detail: shortcutLabel(platform, "S"),
+      icon: "sidebar",
+      action: { type: "toggleSidebar" },
+    },
+    ...THEMES.map(({ theme, label, icon }) => ({
+      id: `theme:${theme}`,
+      group: "Actions" as const,
+      label,
+      detail: state.theme === theme ? "Current" : undefined,
+      icon,
+      action: { type: "setTheme", theme } as Action,
+    })),
   ];
   items.push(...actions.filter((item) => query === "" || matches(query, item.label)));
 

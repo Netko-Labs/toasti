@@ -3,7 +3,7 @@
  * the page, never an HTML popup. Typing filters; Up and Down move, Enter
  * runs, Escape or a press outside closes (the shell's window keys).
  */
-import { Text, TextInput, View } from "@mirinjs/metal";
+import { Text, TextInput, useWindowGlass, View } from "@mirinjs/metal";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
@@ -21,6 +21,7 @@ export function CommandBar({
   platform: Platform;
 }): React.ReactElement | null {
   const theme = useTheme();
+  const glass = useWindowGlass();
   const command = state.command;
   if (!command) return null;
   const items = commandItems(state, platform);
@@ -37,6 +38,8 @@ export function CommandBar({
         <View
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
+          // Thick glass where the compositor draws it; the panel elsewhere.
+          material={glass.available ? "thick" : undefined}
           style={{
             width: 600,
             backgroundColor: theme.panel,
@@ -62,11 +65,11 @@ export function CommandBar({
               fontSize: 18,
               color: theme.ink,
               placeholderColor: theme.mute,
-              backgroundColor: theme.panel,
+              backgroundColor: theme.inset,
               paddingLeft: 18,
               paddingRight: 18,
-              borderColor: theme.panel,
-              focusBorderColor: theme.panel,
+              borderColor: theme.inset,
+              focusBorderColor: theme.inset,
             }}
           />
           <View style={{ height: 1, backgroundColor: theme.line }} />

@@ -2,7 +2,7 @@
  * The prototype's data: the plan's mockups (docs/plan.html), until the
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
-import type { BrowserState, Pin, Space, Tab } from "./types.ts";
+import type { BrowserState, Pin, Space, Tab, ThemeSetting } from "./types.ts";
 
 const tab = (id: string, title: string, url: string, color: string, letter: string): Tab => ({
   id,
@@ -53,7 +53,7 @@ const PINS: Pin[] = [
 ];
 
 /** The prototype's Spaces and tabs, or (with Chrome as the engine) the Spaces alone: Chrome reports the tabs. */
-export function stubState(engine = false): BrowserState {
+export function stubState(engine = false, theme: ThemeSetting = "system"): BrowserState {
   return {
     spaces: SPACES.map((space) =>
       engine ? { ...space, tabs: [], active: null } : { ...space, tabs: space.tabs.map((t) => ({ ...t })) },
@@ -64,5 +64,7 @@ export function stubState(engine = false): BrowserState {
     editingAddress: false,
     nextId: 1,
     engine,
+    sidebar: "pinned",
+    theme,
   };
 }

@@ -27,12 +27,15 @@ export function IconButton({
   label,
   onPress,
   enabled = true,
+  on = false,
   size = 26,
 }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
   enabled?: boolean;
+  /** Shown pressed in (a toggle that is on). */
+  on?: boolean;
   size?: number;
 }): React.ReactElement {
   const theme = useTheme();
@@ -47,6 +50,7 @@ export function IconButton({
         borderRadius: 6,
         alignItems: "center",
         justifyContent: "center",
+        backgroundColor: on ? theme.field : undefined,
         hoverBackgroundColor: enabled ? theme.fieldHover : undefined,
         opacity: enabled ? 1 : 0.4,
       }}

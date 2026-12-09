@@ -114,5 +114,13 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
       return state;
     case "engineTabs":
       return applyEngineTabs(state, action.tabs);
+    case "toggleSidebar":
+      return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned" };
+    case "peekSidebar":
+      // Only a hidden sidebar floats out, and only a floating one goes back.
+      if (action.open) return state.sidebar === "hidden" ? { ...state, sidebar: "peek" } : state;
+      return state.sidebar === "peek" ? { ...state, sidebar: "hidden" } : state;
+    case "setTheme":
+      return settled({ ...state, theme: action.theme });
   }
 }

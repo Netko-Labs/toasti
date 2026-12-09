@@ -80,8 +80,10 @@ owner's answer.
   Worker (decision 3: here). It starts as the M2 shell from the plan's
   mockups on stub data. Window controls come from the platform
   (`useWindowChrome`), never drawn by us. Run it with
-  `bun packages/browser/src/main.tsx [--dark] [--chrome [url]]` (`bun
-  install` there first); `--chrome` runs real pages in `chrome` through the
+  `bun packages/browser/src/main.tsx [--dark | --light] [--chrome [url]]`
+  (`bun install` there first); light or dark follows the desktop unless
+  `--dark` or `--light` keeps one, and the command bar's "Theme: …"
+  switches it; `--chrome` runs real pages in `chrome` through the
   bridge (Linux);
   `bun test` and `bun run typecheck` there check it.
 - `scripts/`: fetch, sync, patch, build and package. There:
