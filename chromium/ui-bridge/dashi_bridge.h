@@ -27,7 +27,7 @@ namespace dashi {
 
 // Chrome's end of the bridge to the Metal shell: tells it every window's
 // tabs whenever one changes, and does what it asks (go, back, close, …).
-// Chrome's own tab strip and toolbar are hidden (the window is fullscreen);
+// Chrome's own tab strip and toolbar aren't shown (patch 0002);
 // the shell draws them. Lives on the UI thread.
 class DashiBridge : public TabStripModelObserver,
                     public BrowserTabStripTrackerDelegate {

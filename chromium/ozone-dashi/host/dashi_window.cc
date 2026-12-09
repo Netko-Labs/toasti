@@ -362,6 +362,8 @@ void DashiWindow::SetState(PlatformWindowState state) {
   if (state == state_) {
     return;
   }
+  VLOG(1) << "dashi: window " << widget_ << " state "
+          << static_cast<int>(state_) << " -> " << static_cast<int>(state);
   const PlatformWindowState old_state = std::exchange(state_, state);
   delegate_->OnWindowStateChanged(old_state, state_);
 }

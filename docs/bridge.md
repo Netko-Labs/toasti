@@ -1,11 +1,24 @@
 # The bridge: Chrome and the Metal shell
 
 Toasti keeps Chrome's browser layer (decision 2) and draws its UI in Metal
-(`packages/browser`). The bridge connects the two. Chrome's window is
-fullscreen, which hides Chrome's own tab strip and toolbar, and it is the
-page area's `<Embed>` (the embed protocol, mirin's `docs/metal.md`). The
-bridge tells the shell about Chrome's tabs and carries the shell's
-commands to Chrome.
+(`packages/browser`). The bridge connects the two. Chrome's window is the
+page area's `<Embed>` (the embed protocol, mirin's `docs/metal.md`), and
+it shows only the page. The bridge tells the shell about Chrome's tabs and
+carries the shell's commands to Chrome.
+
+## Chrome's own UI
+
+With the bridge on, a normal window doesn't show Chrome's tab strip,
+toolbar, location bar or bookmark bar (`chromium/patches/toasti/0002-…`, in
+`WindowFeatureController`). The window still *can* have them, so new tabs
+open in it rather than in a new window. Other Chromium browsers that draw
+their own UI work the same way: they decide which window features exist
+instead of hiding them afterwards. Vivaldi does this, and Chrome's own
+app windows have none of these features.
+
+Fullscreen was tried first. It hides the same parts, but Chrome entered it
+and left it again at once (normal, fullscreen, normal), and F11 would bring
+the parts back.
 
 - **Chrome's side:** `chromium/ui-bridge/`, copied to `chrome/browser/dashi/`
   by `scripts/sync-chromium`. It starts from one `AddParts` line and some
@@ -73,5 +86,5 @@ current Space (`state/engine-tabs.ts`).
   Chrome's own Ctrl+T and Ctrl+W already work through the bridge.
 - **Favicons, the NTP and the omnibox.** Chrome's location bar is hidden;
   its suggestions will come over the bridge later.
-- **Chrome's Views UI.** Fullscreen is the first step. The real swap gives
+- **Chrome's Views UI.** Hiding its parts is the first step. The real swap gives
   Chrome a `BrowserWindow` with no Views chrome at all.

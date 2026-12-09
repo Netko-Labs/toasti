@@ -1,0 +1,57 @@
+--- a/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
++++ b/chrome/browser/ui/window_feature_controller/window_feature_controller.cc
+@@ -6,12 +6,26 @@
+ 
+ #include "base/check.h"
+ #include "base/check_deref.h"
++#include "base/command_line.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/ui/fullscreen/browser_window_fullscreen_controller.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ 
+ DEFINE_USER_DATA(WindowFeatureController);
+ 
++namespace {
++
++// Toasti: with the bridge to its Metal shell (chrome/browser/dashi), the shell
++// draws the tab strip, toolbar and address, so normal windows show only the
++// page. They can still support them, so tabs keep opening in them.
++bool ShellDrawsBrowserUi() {
++  static const bool draws = base::CommandLine::ForCurrentProcess()->HasSwitch(
++      "dashi-bridge-socket");
++  return draws;
++}
++
++}  // namespace
++
+ WindowFeatureController::WindowFeatureController(
+     BrowserWindowFullscreenController* fullscreen_controller,
+     web_app::AppBrowserController* app_controller,
+@@ -80,11 +94,11 @@
+     bool check_can_support) const {
+   switch (feature) {
+     case WindowFeature::kFeatureBookmarkBar:
+-      return true;
++      return check_can_support || !ShellDrawsBrowserUi();
+     case WindowFeature::kFeatureTabStrip:
+     case WindowFeature::kFeatureToolbar:
+     case WindowFeature::kFeatureLocationBar:
+-      return check_can_support || !IsFullscreen();
++      return check_can_support || (!IsFullscreen() && !ShellDrawsBrowserUi());
+     case WindowFeature::kFeatureTitleBar:
+     case WindowFeature::kFeatureNone:
+       return false;
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -202,7 +202,10 @@
+     return ToolbarView::DisplayMode::kCustomTab;
+   }
+ 
+-  if (WindowFeatureController::From(browser)->SupportsWindowFeature(
++  // Toasti: whether the window can have a tab strip, not whether it shows
++  // one now; a window whose tab strip the Metal shell draws still has the
++  // normal toolbar, unseen.
++  if (WindowFeatureController::From(browser)->CanSupportWindowFeature(
+           WindowFeatureController::WindowFeature::kFeatureTabStrip)) {
+     return ToolbarView::DisplayMode::kNormal;
+   }

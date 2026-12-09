@@ -1,7 +1,8 @@
 /**
  * Chrome as the shell's engine: listens on the bridge socket, starts Chrome
  * on the dashi Ozone platform (its window is the page area's `<Embed>`,
- * fullscreen so Chrome's own tab strip and toolbar are hidden), and passes
+ * showing only the page: with the bridge, Chrome has no tab strip or
+ * toolbar of its own), and passes
  * tabs and commands across. Linux for now; macOS and Windows present pages
  * their own way later (docs/decisions.md, 2026-12-08).
  */
@@ -79,7 +80,6 @@ export function startEngine(options: EngineOptions): Engine {
       "--ozone-platform=dashi",
       `--dashi-embed-socket=${pageSocket}`,
       `--dashi-bridge-socket=${bridgeSocket}`,
-      "--start-fullscreen",
       `--user-data-dir=${profile}`,
       "--no-first-run",
       "--no-default-browser-check",

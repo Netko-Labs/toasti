@@ -60,7 +60,7 @@ first, on stub data. Dashi first, not Dashi only.
 - [ ] Dark from the system, not a flag
 - [ ] Drag tabs to reorder and between Spaces
 - [x] `chrome` builds on the dashi Ozone platform (34 min from the
-  content_shell build) and runs fullscreen in the shell's page area: 120 fps,
+  content_shell build) and runs in the shell's page area: 120 fps,
   none dropped, no amdgpu messages (2026-12-08)
 - [x] The bridge (docs/bridge.md): Chrome's tabs into the shell's Spaces, the
   shell's go, back, forward, reload, stop, activate and close into Chrome
