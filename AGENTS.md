@@ -5,7 +5,9 @@ Chromium build, presented into a window that mirin Metal draws. Every pixel
 that is not page content is React on `@mirinjs/metal`. The browser reaches
 the OS through Dashi's own channels (actions, vault, agents, files,
 notifications), not through an extension's sandbox. It replaces Helium as
-Dashi's default browser.
+Dashi's default browser. It is Dashi first, not Dashi only: it also runs on
+macOS, Windows and other Linux desktops, so anything of Dashi's is found at
+run time and has a fallback.
 
 Keep `CLAUDE.md` and `AGENTS.md` equivalent. If one changes, update the other in
 the same change.
@@ -19,7 +21,8 @@ Chromium scripts and dev args exist, the stand-in producer
 worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
 `docs/research.md`, "M0 first light". Decision 1's
-recommendation is being tested, and decisions 2–4 are open
+recommendation is being tested; decisions 2 (Chrome's browser layer) and
+3 (the UI lives here) are decided, and 4 is open
 (`docs/decisions.md`). Don't build past M0 on an open decision without the
 owner's answer.
 
@@ -70,7 +73,11 @@ owner's answer.
 - `chromium/ui-bridge/`: Chrome's browser UI (Views) swapped for a bridge to
   the Metal UI, if the owner keeps Chrome's browser layer (decision 2).
 - `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
-  Worker. This may move into dashiOS (decision 3).
+  Worker (decision 3: here). It starts as the M2 shell from the plan's
+  mockups on stub data. Window controls come from the platform
+  (`useWindowChrome`), never drawn by us. Run it with
+  `bun packages/browser/src/main.tsx [--dark]` (`bun install` there first);
+  `bun test` and `bun run typecheck` there check it.
 - `scripts/`: fetch, sync, patch, build and package. There:
   `fetch-chromium`, `sync-ozone` and `build-chromium [config] [targets]`,
   with the GN args in `chromium/args/` and the pinned version in
