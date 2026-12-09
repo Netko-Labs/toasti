@@ -59,3 +59,16 @@ export function IconButton({
     </View>
   );
 }
+
+/**
+ * The glass's tint, laid over a material view while the compositor draws
+ * its glass (mirin paints no `backgroundColor` on a material view then):
+ * the view's first child, filling it under everything else. Nothing when
+ * `color` is null.
+ */
+export function GlassTint({ color, radius = 0 }: { color: string | null; radius?: number }): React.ReactElement | null {
+  if (color === null) return null;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: color }} />
+  );
+}

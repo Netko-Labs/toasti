@@ -1,0 +1,138 @@
+import { describe, expect, test } from "bun:test";
+import {
+  BODY_CONTRAST,
+  contrast,
+  DEFAULT_GLASS,
+  type GlassSettings,
+  glassLook,
+  INK,
+  inkFor,
+  MAX_OPACITY,
+  MIN_OPACITY,
+  MUTE_CONTRAST,
+  mix,
+  parseGlass,
+  raisedOpacity,
+  solidColor,
+  surfaceColor,
+  TINTS,
+} from "../src/glass.ts";
+import { keyAction } from "../src/shell/Shell.tsx";
+import { commandItems } from "../src/state/commands.ts";
+import { reduce } from "../src/state/reduce.ts";
+import { stubState } from "../src/state/stub.ts";
+
+const drawing = { available: true, drawing: true };
+const key = (k: string) => ({ key: k, ctrl: false, meta: false, alt: false, shift: false, repeat: false });
+
+describe("the ink on the glass", () => {
+  // Every swatch, in Light and Dark, at both ends of the slider, frosted and solid,
+  // on the sidebar and on the raised surfaces (the command bar, the panel).
+  for (const tint of TINTS) {
+    for (const dark of [false, true]) {
+      test(`${tint.name} in ${dark ? "Dark" : "Light"} keeps body text at 4.5:1 and secondary at 3:1`, () => {
+        for (const opacity of [MIN_OPACITY, MAX_OPACITY]) {
+          const glass: GlassSettings = { ...DEFAULT_GLASS, tint: tint.id, opacity };
+          const surfaces = [
+            surfaceColor(glass, dark, true),
+            surfaceColor(glass, dark, true, raisedOpacity(glass, dark)),
+            surfaceColor(glass, dark, false),
+          ];
+          for (const surface of surfaces) {
+            const ink = inkFor(surface);
+            expect(contrast(ink.ink, surface)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+            expect(contrast(ink.mute, surface)).toBeGreaterThanOrEqual(MUTE_CONTRAST);
+          }
+        }
+      });
+    }
+  }
+
+  test("picks by contrast, not by the theme", () => {
+    const host = drawing;
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host).ink.light).toBe(true);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "white" }, true, host).ink.light).toBe(false);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "broth", opacity: 95 }, true, host).ink.light).toBe(false);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "mizu", opacity: 35 }, true, host).ink.light).toBe(true);
+  });
+
+  test("keeps the soft inks where they read, deepens them where they don't", () => {
+    expect(inkFor("#F6F6F6")).toEqual({ light: false, ...INK.dark });
+    expect(inkFor("#1D1D1F")).toEqual({ light: true, ...INK.light });
+    // Mizu at 95% over Light's backdrop: neither soft ink keeps 4.5:1, black-ward does.
+    const mizu = surfaceColor({ ...DEFAULT_GLASS, tint: "mizu", opacity: 95 }, false, true);
+    expect(contrast(INK.dark.ink, mizu)).toBeLessThan(BODY_CONTRAST);
+    expect(inkFor(mizu).light).toBe(false);
+    expect(contrast(inkFor(mizu).ink, mizu)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+  });
+});
+
+describe("the glass's look", () => {
+  test("Auto is a white frost in Light and a graphite one in Dark", () => {
+    const light = glassLook(DEFAULT_GLASS, false, drawing);
+    expect(light).toMatchObject({ material: "regular", tint: "#FFFFFF94", ink: { light: false } });
+    const dark = glassLook(DEFAULT_GLASS, true, drawing);
+    expect(dark).toMatchObject({ material: "regular", tint: "#1C1C1E9E", ink: { light: true } });
+    // Colored tints start at 40%.
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "kombu" }, false, drawing).tint).toBe("#4A9A7E66");
+  });
+
+  test("the blur picks the level; raised surfaces are thick and denser", () => {
+    expect(glassLook({ ...DEFAULT_GLASS, blur: "thin" }, false, drawing).material).toBe("thin");
+    expect(glassLook({ ...DEFAULT_GLASS, blur: "thin" }, false, drawing, true)).toMatchObject({
+      material: "thick",
+      tint: "#FFFFFFC2",
+    });
+    expect(raisedOpacity({ ...DEFAULT_GLASS, opacity: 90 }, false)).toBe(92);
+  });
+
+  test("off, or with no glass drawn, it is solid: neutrals as they are, colors mixed 35%", () => {
+    const off = glassLook({ ...DEFAULT_GLASS, on: false }, false, drawing);
+    expect(off).toMatchObject({ material: undefined, tint: null, solid: "#FFFFFF" });
+    expect(solidColor(DEFAULT_GLASS, true)).toBe("#1C1C1E");
+    expect(solidColor({ ...DEFAULT_GLASS, tint: "ume" }, false)).toBe(mix("#D0596F", "#E9E9EA", 0.35));
+    // The host takes glass but the compositor isn't drawing yet: the level is asked, the solid shows.
+    const waiting = glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, { available: true, drawing: false });
+    expect(waiting).toMatchObject({ material: "regular", tint: null, solid: "#1C1C1E", ink: { light: true } });
+    // A host without glass gets no material at all.
+    expect(glassLook(DEFAULT_GLASS, false, { available: false, drawing: false }).material).toBeUndefined();
+  });
+
+  test("settings from a file: what is valid, defaults for the rest, opacity held to its range", () => {
+    expect(parseGlass(null)).toEqual(DEFAULT_GLASS);
+    expect(parseGlass({ on: false, tint: "ume", opacity: 120, blur: "thick" })).toEqual({
+      on: false,
+      tint: "ume",
+      opacity: 95,
+      blur: "thick",
+    });
+    expect(parseGlass({ on: "yes", tint: "pink", opacity: "50", blur: 3 })).toEqual(DEFAULT_GLASS);
+    expect(parseGlass({ opacity: 10 }).opacity).toBe(35);
+  });
+});
+
+describe("customizing the glass", () => {
+  test("a tint takes its own opacity; the slider is held to 35–95; Reset goes back", () => {
+    let state = reduce(stubState(), { type: "setGlass", glass: { opacity: 80 } });
+    expect(state.glass.opacity).toBe(80);
+    state = reduce(state, { type: "setGlass", glass: { tint: "mizu" } });
+    expect(state.glass).toMatchObject({ tint: "mizu", opacity: null });
+    expect(reduce(state, { type: "setGlass", glass: { opacity: 99.6 } }).glass.opacity).toBe(95);
+    expect(reduce(state, { type: "setGlass", glass: { opacity: 12 } }).glass.opacity).toBe(35);
+    state = reduce(state, { type: "setGlass", glass: { on: false, blur: "thick" } });
+    expect(state.glass).toEqual({ on: false, tint: "mizu", opacity: null, blur: "thick" });
+    expect(reduce(state, { type: "resetGlass" }).glass).toEqual(DEFAULT_GLASS);
+  });
+
+  test("the panel opens from the command bar, closes with Escape, and gives way to the command bar", () => {
+    let state = reduce(stubState(), { type: "openCommand", newTab: false });
+    state = reduce(state, { type: "query", text: "customize" });
+    const item = commandItems(state, "dashi").find((entry) => entry.label === "Customize sidebar");
+    expect(item?.action).toEqual({ type: "customize", open: true });
+    state = reduce(state, item?.action ?? { type: "closeCommand" });
+    expect(state).toMatchObject({ customize: true, command: null });
+    expect(keyAction(state, "dashi", key("escape"))).toEqual({ type: "customize", open: false });
+    expect(reduce(state, { type: "openCommand", newTab: false }).customize).toBe(false);
+    expect(reduce(state, { type: "customize", open: false }).customize).toBe(false);
+  });
+});

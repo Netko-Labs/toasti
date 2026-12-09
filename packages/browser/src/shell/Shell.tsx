@@ -1,23 +1,28 @@
 /**
- * The browser window: the sidebar on the window's glass (or the toolbar's
- * color where there is none), the page beside it with its own corners, and
+ * The browser window: the sidebar on the window's glass as the person sets
+ * it (`glass.ts`: a tint over the compositor's glass, or solid), the page beside it with its own corners, and
  * the command bar over both. Hidden, the sidebar leaves the page the window
  * (an 8px gutter round it still moves the window) and floats out from the
  * window's left edge; it slides as it comes and goes (`slide.ts`). Shortcuts take the platform's key (❖ on Dashi, ⌘ on
- * macOS, Ctrl elsewhere).
+ * macOS, Ctrl elsewhere). The theme, the glass and the sidebar's pinning are
+ * kept between runs (`settings.ts`), through `onSettings`.
  */
 import { useHostProtocol, useWindowAppearance, useWindowGlass, View, type WindowKeyInfo } from "@mirinjs/metal";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
+import { glassLook } from "../glass.ts";
 import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
+import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
 import { CommandBar } from "./CommandBar.tsx";
+import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
+import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
@@ -32,6 +37,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "up") return { type: "select", by: -1, count };
   }
   if (key.key === "escape" && state.editingAddress) return { type: "editAddress", editing: false };
+  if (key.key === "escape" && state.customize) return { type: "customize", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   if (!holdsShortcutKey(platform, key) || key.shift) return null;
   const tab = activeTab(state);
@@ -52,17 +58,35 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
 export function Shell({
   platform,
   engine,
-  theme: initialTheme = "system",
+  settings = DEFAULT_SETTINGS,
+  theme: keptTheme,
+  onSettings,
 }: {
   platform: Platform;
   engine?: Engine;
+  /** What was kept from the last run. */
+  settings?: Settings;
+  /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
   theme?: ThemeSetting;
+  /** The settings to keep, after each change (debounced by the caller). */
+  onSettings?: (settings: Settings) => void;
 }): React.ReactElement {
-  const [state, apply] = useReducer(reduce, undefined, () => stubState(engine !== undefined, initialTheme));
+  const [state, apply] = useReducer(reduce, undefined, () =>
+    stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar),
+  );
   const appearance = useWindowAppearance();
   const glass = useWindowGlass();
   const dark = isDark(state.theme, appearance);
-  const theme = useMemo(() => themeFor(dark, glass.drawing), [dark, glass.drawing]);
+  const { available, drawing } = glass;
+  const look = useMemo(() => glassLook(state.glass, dark, { available, drawing }), [state.glass, dark, available, drawing]);
+  const raised = useMemo(
+    () => glassLook(state.glass, dark, { available, drawing }, true),
+    [state.glass, dark, available, drawing],
+  );
+  // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
+  const theme = useMemo(() => themeFor(dark, look), [dark, look]);
+  const raisedTheme = useMemo(() => themeFor(dark, raised), [dark, raised]);
+  const plain = themeFor(dark);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -70,6 +94,18 @@ export function Shell({
   useEffect(() => {
     if (known) engine?.send({ type: "colorScheme", scheme: dark ? "dark" : "light" });
   }, [engine, known, dark]);
+  // A theme kept for this run is saved only once the person picks one.
+  const startTheme = useRef(state.theme);
+  const themePicked = useRef(false);
+  if (state.theme !== startTheme.current) themePicked.current = true;
+  const savedSidebar = state.sidebar === "pinned" ? "pinned" : "hidden";
+  useEffect(() => {
+    onSettings?.({
+      theme: themePicked.current || keptTheme === undefined ? state.theme : settings.theme,
+      glass: state.glass,
+      sidebar: savedSidebar,
+    });
+  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme]);
   const latest = useRef(state);
   latest.current = state;
   // Every action moves the shell's state; with Chrome as the engine it also
@@ -91,18 +127,21 @@ export function Shell({
   return (
     <ThemeContext.Provider value={theme}>
       <View
-        // The window's background is glass where the compositor draws it.
-        material={glass.available ? "regular" : undefined}
+        // The window's background is the sidebar's glass (the tint over it), or solid.
+        material={look.material}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar }}
         onWindowKeyDown={(key) => {
           const action = keyAction(state, platform, key);
           if (action) dispatch(action);
         }}
       >
+        <GlassTint color={look.tint} />
         {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
             and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
         <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
-          <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
+          <ThemeContext.Provider value={plain}>
+            <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
+          </ThemeContext.Provider>
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
         {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
@@ -121,9 +160,14 @@ export function Shell({
             transitionMs: side.ms,
           }}
         >
-          {side.drawn ? <Sidebar state={state} dispatch={dispatch} platform={platform} floating={floating} /> : null}
+          {side.drawn ? (
+            <Sidebar state={state} dispatch={dispatch} platform={platform} look={look} floating={floating} />
+          ) : null}
         </View>
-        <CommandBar state={state} dispatch={dispatch} platform={platform} />
+        <ThemeContext.Provider value={raisedTheme}>
+          {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+          <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+        </ThemeContext.Provider>
       </View>
     </ThemeContext.Provider>
   );

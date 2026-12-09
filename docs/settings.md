@@ -1,0 +1,90 @@
+# Settings
+
+What Toasti keeps between runs, and the sidebar's glass it keeps there.
+
+## The file
+
+One JSON file, read once at start and written a moment (400 ms) after the
+last change, whole, through a temporary file renamed over it
+(`packages/browser/src/settings.ts`). Nothing else is kept yet.
+
+| Platform | Path |
+| --- | --- |
+| Linux | `$XDG_CONFIG_HOME/toasti/settings.json` (`~/.config/toasti/settings.json` when it is unset or not absolute) |
+| macOS | `~/Library/Application Support/Toasti/settings.json` |
+| Windows | `%APPDATA%\Toasti\settings.json` |
+
+`TOASTI_SETTINGS` names another file (a clean run, tests).
+
+```json
+{
+  "version": 1,
+  "theme": "system",
+  "glass": { "on": true, "tint": "auto", "opacity": null, "blur": "regular" },
+  "sidebar": "pinned"
+}
+```
+
+- `theme`: `system` (follows the desktop), `light` or `dark`. `--light` and
+  `--dark` keep one for that run only: the file keeps its theme until the
+  person picks one in the command bar.
+- `glass`: the sidebar's glass (below). `opacity` is a percent, 35 to 95, or
+  `null` for the tint's own default.
+- `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
+  is kept as hidden).
+
+A missing, unreadable or broken file gives the defaults; a field that is
+wrong gives its default and the rest is kept. Unknown fields are dropped on
+the next write.
+
+## The sidebar's glass
+
+The palette button at the right end of the Spaces row, or the command bar's
+"Customize sidebar", opens the "Sidebar glass" panel (the glass mockup,
+https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`). Escape or a
+press outside closes it. Every change applies at once.
+
+- **Frosted glass**: on, the window's background (the sidebar and the
+  gutter), the floating sidebar and the command bar are the compositor's
+  glass with the tint laid over it (a translucent fill under everything
+  else: mirin paints no background on a material view while the
+  compositor draws it). Off, they are solid: Auto, White and Graphite as
+  that color (Auto is White in Light and Graphite in Dark), a colored tint
+  mixed 35% into the theme's base (`#E9E9EA` in Light, `#202022` in Dark).
+  Where no compositor draws glass (macOS, Windows, other Linux desktops, or
+  before Dashi says it does), the solid look shows too.
+- **Tint**: Auto, White `#FFFFFF`, Graphite `#1C1C1E`, Kombu `#4A9A7E`, Mizu
+  `#3D7AB0`, Ume `#D0596F`, Broth `#E5B13F`. A new tint starts at its own
+  opacity: 58% for the neutral ones in Light, 62% in Dark, 40% for a color.
+- **Opacity**: 35 to 95%. Below 35% the backdrop, not the tint, would decide
+  whether the words read (Zen keeps its window's alpha at 0.35 or more too;
+  the idea only, Zen is MPL and no code is taken).
+- **Blur**: Light, Medium, Strong, the glass levels `thin`, `regular` and
+  `thick`, for the window's background and the floating sidebar. The
+  command bar and the panel are always `thick`, at 18 points more of the
+  tint (92% at most).
+
+### Contrast
+
+Words on the glass take dark or light ink by contrast against the color the
+surface comes out as, not by the theme (`glass.ts`, `inkFor`): the tint at
+its opacity over a neutral standing in for the blurred backdrop (the base
+colors above), or the solid color. The softer pair (`#1F2321` and `#545852`
+dark, `#ECECEE` and `#A4A4AA` light) is kept where it reads; otherwise the
+ink is moved toward black or white until body text keeps 4.5:1 and
+secondary text 3:1, and where even pure white or black of that side can't,
+the other side is taken (one of the two always keeps 4.58:1). The fields,
+the active tab and the command bar's selected row follow the ink. The page
+keeps the plain theme. `test/glass.test.ts` checks every tint in Light and
+Dark at both ends of the slider, frosted and solid, on the sidebar and the
+raised surfaces.
+
+### On Dashi
+
+Dashi's compositor tints each glass level itself (`dashi_glass_v1`; the
+levels' tints are near-neutral greys with a least alpha of 0.42 to 0.72) and
+raises that tint where its own ink needs it (the plain floor). Toasti's tint
+lies over that. A neutral level without the compositor's tint and floor
+(blur, saturation, rim and keel only, as an app's plain blur region gets)
+would let the opacity slider and the colored tints show as chosen; that is
+Dashi's to add.

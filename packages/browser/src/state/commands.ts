@@ -18,7 +18,7 @@ export interface CommandItem {
   /** Muted, on the right: where a tab lives, or the shortcut. */
   detail?: string;
   tab?: Tab;
-  icon?: "search" | "globe" | "plus" | "close" | "split" | "sidebar" | "sun" | "moon" | "monitor";
+  icon?: "search" | "globe" | "plus" | "close" | "split" | "sidebar" | "sun" | "moon" | "monitor" | "palette";
   action: Action;
 }
 
@@ -110,6 +110,14 @@ export function commandItems(state: BrowserState, platform: Platform): CommandIt
       detail: shortcutLabel(platform, "S"),
       icon: "sidebar",
       action: { type: "toggleSidebar" },
+    },
+    {
+      id: "customize",
+      group: "Actions",
+      label: "Customize sidebar",
+      detail: "Glass",
+      icon: "palette",
+      action: { type: "customize", open: true },
     },
     ...THEMES.map(({ theme, label, icon }) => ({
       id: `theme:${theme}`,

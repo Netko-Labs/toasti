@@ -6,6 +6,7 @@ import { keyAction } from "../src/shell/Shell.tsx";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
+import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { DARK, isDark, LIGHT, themeFor } from "../src/theme.ts";
 
 const meta = (k: string) => ({ key: k, ctrl: false, meta: true, alt: false, shift: false, repeat: false });
@@ -66,13 +67,16 @@ describe("light and dark", () => {
     expect(stubState(false, "light").theme).toBe("light");
   });
 
-  test("on glass the fills turn translucent; without, the solid twins stay", () => {
-    expect(themeFor(false, false)).toBe(LIGHT);
-    expect(themeFor(true, false)).toBe(DARK);
-    const glass = themeFor(true, true);
-    expect(glass).toMatchObject({ dark: true, glass: true, toolbar: DARK.toolbar, panel: DARK.panel });
-    expect(glass.field).toBe("#FFFFFF12");
-    expect(themeFor(false, true).active).toBe("#FFFFFFCC");
+  test("the glass's surfaces take their ink; the page keeps the plain colors", () => {
+    expect(themeFor(false)).toBe(LIGHT);
+    expect(themeFor(true)).toBe(DARK);
+    const host = { available: true, drawing: true };
+    const graphite = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host));
+    // Graphite glass in Light: light words, light fills, the page's colors untouched.
+    expect(graphite).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
+    expect(contrast(graphite.ink, "#FFFFFF")).toBeLessThan(1.2);
+    const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
+    expect(auto).toMatchObject({ glass: false, toolbar: "#1C1C1E", panel: "#1C1C1E", ink: "#ECECEE" });
   });
 
   test("Chrome hears the scheme as a bridge line", () => {

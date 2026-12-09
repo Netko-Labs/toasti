@@ -1,0 +1,245 @@
+/**
+ * The sidebar's glass, as the person sets it (the "Sidebar glass" panel,
+ * https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`): frosted or
+ * not, a tint, its opacity and how much blur. Auto is a white frost in
+ * Light and a graphite frost in Dark.
+ *
+ * It applies to the window's background (the sidebar and the gutter), the
+ * floating sidebar and the command bar. Frosted, the compositor draws the
+ * level's glass and the shell lays the tint over it at its opacity; not
+ * frosted (or where no compositor draws glass), those views are solid: the
+ * neutral tints as their own color, a colored tint mixed 35% into the
+ * theme's base.
+ *
+ * Words on it take dark or light ink by contrast against the color the
+ * surface comes out as (`surfaceColor`: the tint at its opacity over a
+ * neutral standing in for the blurred backdrop), not by the theme, and
+ * the ink is deepened until body text keeps 4.5:1 and secondary text 3:1
+ * (`inkFor`). Zen keeps its window's alpha at 0.35 or more and picks text
+ * by the higher contrast; the idea only (Zen is MPL, no code taken).
+ */
+import type { Material } from "@mirinjs/metal";
+
+export type GlassTint = "auto" | "white" | "graphite" | "kombu" | "mizu" | "ume" | "broth";
+
+/** The levels the Blur control picks: Light, Medium, Strong. */
+export type GlassBlur = "thin" | "regular" | "thick";
+
+export interface GlassSettings {
+  /** Frosted glass, or solid. */
+  on: boolean;
+  tint: GlassTint;
+  /** Percent, 35 to 95; null takes the tint's default for the theme (`defaultOpacity`). */
+  opacity: number | null;
+  blur: GlassBlur;
+}
+
+export const DEFAULT_GLASS: GlassSettings = { on: true, tint: "auto", opacity: null, blur: "regular" };
+
+export const TINTS: readonly { id: GlassTint; name: string; hex: string | null }[] = [
+  { id: "auto", name: "Auto", hex: null },
+  { id: "white", name: "White", hex: "#FFFFFF" },
+  { id: "graphite", name: "Graphite", hex: "#1C1C1E" },
+  { id: "kombu", name: "Kombu", hex: "#4A9A7E" },
+  { id: "mizu", name: "Mizu", hex: "#3D7AB0" },
+  { id: "ume", name: "Ume", hex: "#D0596F" },
+  { id: "broth", name: "Broth", hex: "#E5B13F" },
+];
+
+export const BLURS: readonly { id: GlassBlur; name: string }[] = [
+  { id: "thin", name: "Light" },
+  { id: "regular", name: "Medium" },
+  { id: "thick", name: "Strong" },
+];
+
+/** The opacity slider's ends: below 35% the backdrop would decide the words' contrast. */
+export const MIN_OPACITY = 35;
+export const MAX_OPACITY = 95;
+
+/** What stands in for the blurred backdrop when the ink is chosen. */
+const BACKDROP = { light: "#E9E9EA", dark: "#202022" };
+/** How much of a colored tint a solid surface takes. */
+const SOLID_MIX = 0.35;
+/** The command bar and the panel sit on more of the tint than the sidebar. */
+const RAISED_EXTRA = 18;
+const RAISED_MAX = 92;
+
+/** The inks: soft by default, deepened toward black or white when the surface needs it. */
+export const INK = {
+  light: { ink: "#ECECEE", mute: "#A4A4AA" },
+  dark: { ink: "#1F2321", mute: "#545852" },
+};
+/** Body text and secondary text keep these against the surface. */
+export const BODY_CONTRAST = 4.5;
+export const MUTE_CONTRAST = 3;
+
+const neutral = (tint: GlassTint): boolean => tint === "auto" || tint === "white" || tint === "graphite";
+
+export function tintHex(tint: GlassTint, dark: boolean): string {
+  const hex = TINTS.find((entry) => entry.id === tint)?.hex;
+  return hex ?? (dark ? "#1C1C1E" : "#FFFFFF");
+}
+
+export function tintName(tint: GlassTint): string {
+  return tint === "auto" ? "Auto: follows Light and Dark" : (TINTS.find((entry) => entry.id === tint)?.name ?? "");
+}
+
+/** Neutral frosts are denser than colored ones. */
+export function defaultOpacity(tint: GlassTint, dark: boolean): number {
+  if (!neutral(tint)) return 40;
+  return dark ? 62 : 58;
+}
+
+export function clampOpacity(value: number): number {
+  return Math.round(Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, value)));
+}
+
+/** The opacity in use, percent. */
+export function glassOpacity(glass: GlassSettings, dark: boolean): number {
+  return clampOpacity(glass.opacity ?? defaultOpacity(glass.tint, dark));
+}
+
+function channels(hex: string): [number, number, number] {
+  return [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+}
+
+function toHex(values: number[]): string {
+  return `#${values
+    .map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase()}`;
+}
+
+/** `a` over `b` at weight `w` (0 to 1), as `#RRGGBB`. */
+export function mix(a: string, b: string, w: number): string {
+  const x = channels(a);
+  const y = channels(b);
+  return toHex(x.map((v, i) => v * w + (y[i] as number) * (1 - w)));
+}
+
+/** `#RRGGBB` at an opacity (0 to 1), as `#RRGGBBAA`. */
+export function withAlpha(hex: string, alpha: number): string {
+  return `${hex.slice(0, 7).toUpperCase()}${Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+    .toString(16)
+    .padStart(2, "0")
+    .toUpperCase()}`;
+}
+
+/** WCAG relative luminance. */
+export function luminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio, 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** The solid color for the glass when it is off, or where no compositor draws it. */
+export function solidColor(glass: GlassSettings, dark: boolean): string {
+  const hex = tintHex(glass.tint, dark);
+  return neutral(glass.tint) ? hex : mix(hex, dark ? BACKDROP.dark : BACKDROP.light, SOLID_MIX);
+}
+
+/**
+ * The color a surface comes out as: the tint at `opacity` (percent) over
+ * the backdrop's stand-in while frosted, the solid color otherwise.
+ */
+export function surfaceColor(glass: GlassSettings, dark: boolean, frosted: boolean, opacity = glassOpacity(glass, dark)): string {
+  if (!frosted) return solidColor(glass, dark);
+  return mix(tintHex(glass.tint, dark), dark ? BACKDROP.dark : BACKDROP.light, opacity / 100);
+}
+
+/** The opacity of a raised surface's tint (the command bar, the glass panel), percent. */
+export function raisedOpacity(glass: GlassSettings, dark: boolean): number {
+  return Math.min(RAISED_MAX, glassOpacity(glass, dark) + RAISED_EXTRA);
+}
+
+/** `ink` moved toward `pure` until it keeps `ratio` on `surface`, or `pure` itself. */
+function deepen(ink: string, pure: string, surface: string, ratio: number): string {
+  for (let step = 0; step <= 10; step++) {
+    const tried = mix(pure, ink, step / 10);
+    if (contrast(tried, surface) >= ratio) return tried;
+  }
+  return pure;
+}
+
+export interface Ink {
+  /** Light words (on a dark surface), or dark ones. */
+  light: boolean;
+  ink: string;
+  mute: string;
+}
+
+/**
+ * The ink for words on `surface`: the soft pair that reads better, deepened
+ * until body text keeps 4.5:1 and secondary text 3:1. Where even pure white
+ * or black of that side can't keep 4.5:1, the other side (which then can:
+ * one of black and white always keeps 4.58:1).
+ */
+export function inkFor(surface: string): Ink {
+  let light = contrast(INK.light.ink, surface) > contrast(INK.dark.ink, surface);
+  if (contrast(light ? "#FFFFFF" : "#000000", surface) < BODY_CONTRAST) light = !light;
+  const soft = light ? INK.light : INK.dark;
+  const pure = light ? "#FFFFFF" : "#000000";
+  return {
+    light,
+    ink: deepen(soft.ink, pure, surface, BODY_CONTRAST),
+    mute: deepen(soft.mute, pure, surface, MUTE_CONTRAST),
+  };
+}
+
+/** How one surface wears the glass: its material, its tint over that, its solid twin, its ink. */
+export interface GlassLook {
+  /** The compositor's level, when frosted and the host takes glass. */
+  material: Material | undefined;
+  /** The translucent tint laid over the material while the compositor draws it. */
+  tint: string | null;
+  /** What the view paints where there is no glass. */
+  solid: string;
+  ink: Ink;
+}
+
+/**
+ * The look of the sidebar's surfaces (`raised` false: the window's
+ * background and the floating sidebar) or the raised ones (the command bar,
+ * the glass panel), given whether the host takes glass (`available`) and
+ * the compositor draws it now (`drawing`).
+ */
+export function glassLook(
+  glass: GlassSettings,
+  dark: boolean,
+  host: { available: boolean; drawing: boolean },
+  raised = false,
+): GlassLook {
+  const asked = glass.on && host.available;
+  const frosted = asked && host.drawing;
+  const opacity = raised ? raisedOpacity(glass, dark) : glassOpacity(glass, dark);
+  const solid = solidColor(glass, dark);
+  return {
+    material: asked ? (raised ? "thick" : glass.blur) : undefined,
+    tint: frosted ? withAlpha(tintHex(glass.tint, dark), opacity / 100) : null,
+    solid,
+    ink: inkFor(surfaceColor(glass, dark, frosted, opacity)),
+  };
+}
+
+/** Glass settings read from outside (the settings file): what is valid of them, the defaults for the rest. */
+export function parseGlass(value: unknown): GlassSettings {
+  if (typeof value !== "object" || value === null) return DEFAULT_GLASS;
+  const read = new Map<string, unknown>(Object.entries(value));
+  const on = read.get("on");
+  const opacity = read.get("opacity");
+  return {
+    on: typeof on === "boolean" ? on : DEFAULT_GLASS.on,
+    tint: TINTS.find((entry) => entry.id === read.get("tint"))?.id ?? DEFAULT_GLASS.tint,
+    opacity: typeof opacity === "number" && Number.isFinite(opacity) ? clampOpacity(opacity) : null,
+    blur: BLURS.find((entry) => entry.id === read.get("blur"))?.id ?? DEFAULT_GLASS.blur,
+  };
+}

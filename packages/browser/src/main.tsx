@@ -6,14 +6,17 @@
  *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
  *
  * Light or dark follows the desktop (the theme setting `system`, which the
- * command bar's "Theme: …" changes); --dark or --light keeps one instead.
+ * command bar's "Theme: …" changes); --dark or --light keeps one for this
+ * run. The theme, the sidebar's glass and whether the sidebar is pinned are
+ * kept in the settings file (settings.ts, docs/settings.md).
  *
  * With --chrome the pages are real: Chrome (scripts/build-chromium dev
  * chrome) runs on the dashi Ozone platform as the page area's embed, and
  * the tabs are its own, through the bridge (docs/bridge.md). Linux only.
  *
  * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
- * CHROMIUM_OUT (default chromium/src/out/Dev).
+ * CHROMIUM_OUT (default chromium/src/out/Dev), TOASTI_SETTINGS (another
+ * settings file).
  */
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,6 +24,7 @@ import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
+import { loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { Shell } from "./shell/Shell.tsx";
 import type { ThemeSetting } from "./state/types.ts";
 
@@ -36,8 +40,12 @@ const all = Bun.argv.slice(2);
 const split = all.indexOf("--");
 const args = split === -1 ? all : all.slice(0, split);
 const chromeFlags = split === -1 ? [] : all.slice(split + 1);
-const theme: ThemeSetting = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : "system";
+const kept: ThemeSetting | undefined = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : undefined;
 const platform = detectPlatform();
+const path = settingsPath();
+const settings = loadSettings(path);
+const theme = kept ?? settings.theme;
+const saver = settingsSaver((next) => writeSettings(next, path), settings);
 
 let engine: Engine | undefined;
 const chromeAt = args.indexOf("--chrome");
@@ -65,6 +73,7 @@ const transport = spawnNativeHost(host, {
   titleBar: "unified",
 });
 function stop(code: number): void {
+  saver.flush();
   engine?.stop();
   transport.close();
   process.exit(code);
@@ -76,4 +85,7 @@ engine?.exited.then((code) => {
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
 
-render(<Shell platform={platform} engine={engine} theme={theme} />, transport);
+render(
+  <Shell platform={platform} engine={engine} settings={settings} theme={kept} onSettings={saver.save} />,
+  transport,
+);
