@@ -8,7 +8,7 @@
  *
  * It stands beside the page (pinned), or, hidden, floats out over the page
  * from the window's left edge (`floating`): inset, rounded, on thick glass,
- * until the pointer leaves it. The button left of Back (and ❖S) hides it and
+ * until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
  * pins it back.
  */
 import { Text, TextInput, useWindowChrome, useWindowGlass, View, type ViewStyle } from "@mirinjs/metal";
@@ -61,7 +61,6 @@ export function Sidebar({
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
       material={floating && glass.available ? "thick" : undefined}
-      onHoverChange={floating ? (hovered) => hovered || dispatch({ type: "peekSidebar", open: false }) : undefined}
       style={floating ? { ...base, ...float } : base}
     >
       <TopRow tab={activeTab(state)} dispatch={dispatch} left={floating ? FLOAT_INSET : 0} pinned={!floating} />
