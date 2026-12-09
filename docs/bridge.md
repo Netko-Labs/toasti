@@ -1,0 +1,77 @@
+# The bridge: Chrome and the Metal shell
+
+Toasti keeps Chrome's browser layer (decision 2) and draws its UI in Metal
+(`packages/browser`). The bridge connects the two. Chrome's window is
+fullscreen, which hides Chrome's own tab strip and toolbar, and it is the
+page area's `<Embed>` (the embed protocol, mirin's `docs/metal.md`). The
+bridge tells the shell about Chrome's tabs and carries the shell's
+commands to Chrome.
+
+- **Chrome's side:** `chromium/ui-bridge/`, copied to `chrome/browser/dashi/`
+  by `scripts/sync-chromium`. It starts from one `AddParts` line and some
+  build sources (`chromium/patches/toasti/0001-…`). It runs only with
+  `--dashi-bridge-socket`.
+- **The shell's side:** `packages/browser/src/bridge/`. The shell starts
+  Chrome with `bun src/main.tsx --chrome [url]`.
+
+## Version 1
+
+- **Transport.** A Unix `SOCK_STREAM` socket. The shell listens on it, at
+  `<run>/bridge.sock` next to the page's `<run>/page.sock`, and Chrome
+  connects at startup.
+- **Framing.** One JSON object per line, UTF-8, and at most 1 MiB a line.
+- **Unknown input.** A side skips a line it doesn't know and keeps going.
+
+### Chrome to the shell
+
+| `type` | Fields | When |
+| --- | --- | --- |
+| `hello` | `version` (1) | First, on connecting. |
+| `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
+
+Each tab has these fields:
+
+- `id`: its `SessionID`.
+- `window`: its window's `SessionID`.
+- `title`: the page's title, or empty before it has one.
+- `url`: the visible URL.
+- `loading`.
+- `back` and `forward`: whether it can go back or forward.
+- `active`: whether it is its window's active tab, the one the page area
+  shows.
+
+The message always lists every tab, not just the changes. That costs
+little for tens of tabs and can't drift.
+
+### The shell to Chrome
+
+| `type` | Fields | Does |
+| --- | --- | --- |
+| `go` | `url`, and `tab` (optional) | Loads `url` in `tab` as a typed navigation, or in a new foreground tab when `tab` is missing. `javascript:` URLs are refused. |
+| `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
+| `activate` | `tab` | Shows `tab`. |
+| `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
+
+The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
+only ever receives URLs.
+
+## Spaces
+
+Spaces belong to the shell. Chrome knows windows and tabs, so a tab stays
+in the Space where it first appeared, and Chrome's active tab decides the
+current Space (`state/engine-tabs.ts`).
+
+## Not yet
+
+- **Popups.** Menus, `<select>` and permission bubbles are separate windows
+  in Chromium, and the shell doesn't show them yet. The fix is to announce
+  each window's role and place over the embed protocol, then give each
+  popup an embed.
+- **Shortcuts while the page has the keyboard.** The embed sends every key
+  to Chrome, so ❖L reaches Chrome rather than the shell. Fixing it needs a
+  mirin change: the embed should let the shell's shortcuts through.
+  Chrome's own Ctrl+T and Ctrl+W already work through the bridge.
+- **Favicons, the NTP and the omnibox.** Chrome's location bar is hidden;
+  its suggestions will come over the bridge later.
+- **Chrome's Views UI.** Fullscreen is the first step. The real swap gives
+  Chrome a `BrowserWindow` with no Views chrome at all.

@@ -1,0 +1,103 @@
+import { describe, expect, test } from "bun:test";
+import { engineCommands } from "../src/bridge/commands.ts";
+import { type EngineTab, encodeCommand, LineReader, parseEngineLine } from "../src/bridge/protocol.ts";
+import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
+import { stubState } from "../src/state/stub.ts";
+
+const tab = (id: number, url: string, active = false, title = ""): EngineTab => ({
+  id,
+  window: 1,
+  title,
+  url,
+  loading: false,
+  back: false,
+  forward: false,
+  active,
+});
+
+describe("protocol", () => {
+  test("reads Chrome's lines, and nothing malformed", () => {
+    expect(parseEngineLine('{"type":"hello","version":1}')).toEqual({ type: "hello", version: 1 });
+    const tabs = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] }));
+    expect(tabs).toEqual({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] });
+    expect(parseEngineLine('{"type":"tabs","tabs":[{"id":"4"}]}')).toBeNull();
+    expect(parseEngineLine("not json")).toBeNull();
+    expect(parseEngineLine('{"type":"later"}')).toBeNull();
+  });
+
+  test("writes one line per command, and splits a stream into lines", () => {
+    expect(encodeCommand({ type: "back", tab: 3 })).toBe('{"type":"back","tab":3}\n');
+    const reader = new LineReader();
+    expect(reader.push('{"a":1}\n{"b"')).toEqual(['{"a":1}']);
+    expect(reader.push(":2}\n\n")).toEqual(['{"b":2}']);
+  });
+});
+
+describe("Chrome's tabs in Spaces", () => {
+  test("new tabs join the current Space, and Chrome's active tab is shown", () => {
+    let state = stubState(true);
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true, "A")] });
+    expect(activeTab(state)).toMatchObject({ id: "e1", title: "A", letter: "A" });
+    state = reduce(state, { type: "switchSpace", space: "home" });
+    state = reduce(state, {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)],
+    });
+    expect(state.space).toBe("home");
+    expect(currentSpace(state).tabs.map((t) => t.id)).toEqual(["e2"]);
+    expect(state.spaces.find((s) => s.id === "work")?.tabs.map((t) => t.id)).toEqual(["e1"]);
+  });
+
+  test("Chrome showing a tab of another Space goes to that Space", () => {
+    let state = stubState(true);
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
+    state = reduce(state, { type: "switchSpace", space: "home" });
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
+    expect(state.space).toBe("work");
+  });
+
+  test("a closed tab leaves its Space, and an untitled one is named by its site", () => {
+    let state = stubState(true);
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true), tab(2, "https://www.b.example/x")] });
+    state = reduce(state, { type: "engineTabs", tabs: [tab(2, "https://www.b.example/x", true)] });
+    expect(currentSpace(state).tabs).toHaveLength(1);
+    expect(activeTab(state)).toMatchObject({ id: "e2", title: "www.b.example", letter: "B" });
+  });
+});
+
+describe("commands for Chrome", () => {
+  const withTabs = () =>
+    reduce(stubState(true), {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.example/", true), tab(2, "https://mail.example")],
+    });
+
+  test("typing goes in the shown tab, or a new one", () => {
+    const state = withTabs();
+    expect(engineCommands(state, { type: "go", text: "example.com", newTab: false })).toEqual([
+      { type: "go", url: "https://example.com", tab: 1 },
+    ]);
+    expect(engineCommands(state, { type: "go", text: "example.com", newTab: true })).toEqual([
+      { type: "go", url: "https://example.com" },
+    ]);
+    expect(engineCommands(state, { type: "go", text: " ", newTab: false })).toEqual([]);
+  });
+
+  test("tabs, pins, Spaces and the page's buttons", () => {
+    const state = withTabs();
+    expect(engineCommands(state, { type: "close", tab: "e2" })).toEqual([{ type: "close", tab: 2 }]);
+    expect(engineCommands(state, { type: "cycle", by: 1 })).toEqual([{ type: "activate", tab: 2 }]);
+    expect(engineCommands(state, { type: "openPin", pin: "mail" })).toEqual([{ type: "activate", tab: 2 }]);
+    expect(engineCommands(state, { type: "openPin", pin: "wiki" })).toEqual([
+      { type: "go", url: "https://wiki.example" },
+    ]);
+    expect(engineCommands(state, { type: "reload" })).toEqual([{ type: "reload", tab: 1 }]);
+    expect(engineCommands(state, { type: "switchSpace", space: "home" })).toEqual([]);
+    expect(engineCommands(stubState(), { type: "close", tab: "trails" })).toEqual([]);
+  });
+
+  test("with Chrome as the engine, the shell doesn't make tabs itself", () => {
+    const state = reduce(withTabs(), { type: "go", text: "example.com", newTab: true });
+    expect(currentSpace(state).tabs).toHaveLength(2);
+  });
+});

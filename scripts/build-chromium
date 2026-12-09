@@ -11,7 +11,7 @@ export DEPOT_TOOLS_UPDATE=0
 mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
 jobs="${DASHI_BUILD_JOBS:-$(( mem_gb * 10 / 25 ))}"
 out="out/${config^}"
-"$root/scripts/sync-ozone"
+"$root/scripts/sync-chromium"
 cd "$root/chromium/src"
 mkdir -p "$out"
 cp "$root/chromium/args/$config.gn" "$out/args.gn"

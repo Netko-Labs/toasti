@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Puts our sources and patches into Chromium's tree: the Ozone platform
+# (scripts/sync-ozone), the bridge to the Metal shell (chromium/ui-bridge, as
+# chrome/browser/dashi), and the patch series in chromium/patches/toasti,
+# applied once each. Edit the files here, never in chromium/src.
+# build-chromium runs this first.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="$root/chromium/src"
+"$root/scripts/sync-ozone"
+mkdir -p "$src/chrome/browser/dashi"
+# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing.
+rsync -a --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
+shopt -s nullglob
+for patch in "$root"/chromium/patches/toasti/*.patch; do
+  if git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
+    continue  # already in
+  fi
+  git -C "$src" apply "$patch" || {
+    echo "$(basename "$patch") doesn't apply: rebase it on this Chromium" >&2; exit 1; }
+  echo "applied $(basename "$patch")"
+done

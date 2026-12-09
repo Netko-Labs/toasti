@@ -1,0 +1,64 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#ifndef CHROME_BROWSER_DASHI_DASHI_BRIDGE_MESSAGES_H_
+#define CHROME_BROWSER_DASHI_DASHI_BRIDGE_MESSAGES_H_
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "url/gurl.h"
+
+// The bridge protocol, version 1: what Chrome's browser layer and the Metal
+// shell (packages/browser) say about tabs. A SOCK_STREAM socket the shell
+// listens on (--dashi-bridge-socket), one JSON object per line. The
+// specification is docs/bridge.md; the shell's side is
+// packages/browser/src/bridge/.
+namespace dashi::bridge {
+
+inline constexpr int kVersion = 1;
+
+// The longest line either side takes.
+inline constexpr size_t kMaxLine = 1 << 20;
+
+// A tab as the shell shows it.
+struct Tab {
+  int32_t id = 0;      // the tab's SessionID
+  int32_t window = 0;  // its browser window's SessionID
+  std::string title;
+  std::string url;
+  bool loading = false;
+  bool can_go_back = false;
+  bool can_go_forward = false;
+  bool active = false;  // the window's active tab
+};
+
+std::string EncodeHello();
+// Every tab of every window, in each window's order.
+std::string EncodeTabs(const std::vector<Tab>& tabs);
+
+enum class CommandKind {
+  kGo,  // `url` in `tab`, or in a new tab when there is none
+  kBack,
+  kForward,
+  kReload,
+  kStop,
+  kClose,
+  kActivate,
+};
+
+struct Command {
+  CommandKind kind = CommandKind::kGo;
+  std::optional<int32_t> tab;
+  GURL url;  // kGo only
+};
+
+// One line from the shell; nullopt for a malformed or unknown one, or a URL
+// the shell may not open (javascript:).
+std::optional<Command> ParseCommand(std::string_view line);
+
+}  // namespace dashi::bridge
+
+#endif  // CHROME_BROWSER_DASHI_DASHI_BRIDGE_MESSAGES_H_

@@ -1,0 +1,80 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#ifndef CHROME_BROWSER_DASHI_DASHI_BRIDGE_H_
+#define CHROME_BROWSER_DASHI_DASHI_BRIDGE_H_
+
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "base/files/file_descriptor_watcher_posix.h"
+#include "base/files/file_path.h"
+#include "base/files/scoped_file.h"
+#include "base/memory/weak_ptr.h"
+#include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/ui/browser_tab_strip_tracker.h"
+#include "chrome/browser/ui/browser_tab_strip_tracker_delegate.h"
+#include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+
+class TabStripModel;
+
+namespace content {
+class WebContents;
+}
+
+namespace dashi {
+
+// Chrome's end of the bridge to the Metal shell: tells it every window's
+// tabs whenever one changes, and does what it asks (go, back, close, …).
+// Chrome's own tab strip and toolbar are hidden (the window is fullscreen);
+// the shell draws them. Lives on the UI thread.
+class DashiBridge : public TabStripModelObserver,
+                    public BrowserTabStripTrackerDelegate {
+ public:
+  // Connects to the shell at `socket`; does nothing more if it can't.
+  explicit DashiBridge(const base::FilePath& socket);
+  DashiBridge(const DashiBridge&) = delete;
+  DashiBridge& operator=(const DashiBridge&) = delete;
+  ~DashiBridge() override;
+
+  // TabStripModelObserver:
+  void OnTabStripModelChanged(TabStripModel* tab_strip_model,
+                              const TabStripModelChange& change,
+                              const TabStripSelectionChange& selection) override;
+  void OnTabChangedAt(tabs::TabInterface* tab,
+                      TabChangeType change_type) override;
+
+  // BrowserTabStripTrackerDelegate:
+  bool ShouldTrackBrowser(BrowserWindowInterface* browser) override;
+
+ private:
+  struct Found {
+    TabStripModel* model;
+    int index;
+    content::WebContents* contents;
+  };
+
+  void OnReadable();
+  void OnWritable();
+  void Write(std::string bytes);
+  void Flush();
+  void Disconnect();
+  // Coalesces changes into one `tabs` message per task.
+  void ScheduleTabs();
+  void SendTabs();
+  void Handle(const bridge::Command& command);
+  std::optional<Found> FindTab(int32_t id);
+
+  base::ScopedFD fd_;
+  std::unique_ptr<base::FileDescriptorWatcher::Controller> read_watch_;
+  std::unique_ptr<base::FileDescriptorWatcher::Controller> write_watch_;
+  std::string read_buffer_;
+  std::string write_buffer_;
+  bool tabs_scheduled_ = false;
+  BrowserTabStripTracker tracker_{this, this};
+  base::WeakPtrFactory<DashiBridge> weak_factory_{this};
+};
+
+}  // namespace dashi
+
+#endif  // CHROME_BROWSER_DASHI_DASHI_BRIDGE_H_

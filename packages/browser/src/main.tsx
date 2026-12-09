@@ -3,13 +3,19 @@
  * in Metal, on stub data, until the bridge to Chrome's browser layer gives it
  * real tabs (docs/decisions.md, 2026-12-08).
  *
- *   bun src/main.tsx [--dark | --light]
+ *   bun src/main.tsx [--dark | --light] [--chrome [url]]
  *
- * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host).
+ * With --chrome the pages are real: Chrome (scripts/build-chromium dev
+ * chrome) runs on the dashi Ozone platform as the page area's embed, and
+ * the tabs are its own, through the bridge (docs/bridge.md). Linux only.
+ *
+ * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
+ * CHROMIUM_OUT (default chromium/src/out/Dev).
  */
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
+import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { DARK, LIGHT, ThemeContext } from "./theme.ts";
@@ -26,6 +32,20 @@ const args = Bun.argv.slice(2);
 const theme = args.includes("--dark") ? DARK : LIGHT;
 const platform = detectPlatform();
 
+let engine: Engine | undefined;
+const chromeAt = args.indexOf("--chrome");
+if (chromeAt !== -1) {
+  const next = args[chromeAt + 1];
+  const url = next && !next.startsWith("--") ? next : undefined;
+  const out = process.env.CHROMIUM_OUT ?? resolve(root, "chromium/src/out/Dev");
+  try {
+    engine = startEngine({ chrome: join(out, "chrome"), url });
+  } catch (error) {
+    console.error(`toasti: ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
+}
+
 const transport = spawnNativeHost(host, {
   title: "Dashi Browser",
   appId: "dev.dashi.browser",
@@ -35,17 +55,21 @@ const transport = spawnNativeHost(host, {
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
 });
-transport.onClose(() => process.exit(0));
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.on(signal, () => {
-    transport.close();
-    process.exit(0);
-  });
+function stop(code: number): void {
+  engine?.stop();
+  transport.close();
+  process.exit(code);
 }
+transport.onClose(() => stop(0));
+engine?.exited.then((code) => {
+  console.error(`toasti: Chrome exited (${code})`);
+  stop(code === 0 ? 0 : 1);
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
 
 render(
   <ThemeContext.Provider value={theme}>
-    <Shell platform={platform} />
+    <Shell platform={platform} engine={engine} />
   </ThemeContext.Provider>,
   transport,
 );

@@ -1,0 +1,116 @@
+/**
+ * Chrome as the shell's engine: listens on the bridge socket, starts Chrome
+ * on the dashi Ozone platform (its window is the page area's `<Embed>`,
+ * fullscreen so Chrome's own tab strip and toolbar are hidden), and passes
+ * tabs and commands across. Linux for now; macOS and Windows present pages
+ * their own way later (docs/decisions.md, 2026-12-08).
+ */
+import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Socket } from "bun";
+import { type EngineCommand, type EngineTab, encodeCommand, LineReader, parseEngineLine } from "./protocol.ts";
+
+export interface Engine {
+  /** The socket the page area's `<Embed>` serves Chrome's window on. */
+  pageSocket: string;
+  send(command: EngineCommand): void;
+  /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
+  onTabs(listener: (tabs: EngineTab[]) => void): () => void;
+  /** Chrome stopped, with its exit code. */
+  exited: Promise<number>;
+  stop(): void;
+}
+
+export interface EngineOptions {
+  chrome: string;
+  /** Chrome's profile; its own folder, never the person's other browsers'. */
+  profile?: string;
+  url?: string;
+  extraFlags?: string[];
+}
+
+function defaultProfile(): string {
+  const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
+  return join(data, "toasti", "dev-profile");
+}
+
+export function startEngine(options: EngineOptions): Engine {
+  if (!existsSync(options.chrome)) throw new Error(`no Chrome at ${options.chrome} (scripts/build-chromium dev chrome)`);
+  const run = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "toasti."));
+  const pageSocket = join(run, "page.sock");
+  const bridgeSocket = join(run, "bridge.sock");
+  const profile = options.profile ?? defaultProfile();
+  mkdirSync(profile, { recursive: true });
+
+  const listeners: ((tabs: EngineTab[]) => void)[] = [];
+  let peer: Socket<undefined> | null = null;
+  const queued: string[] = [];
+  const reader = new LineReader();
+  const decoder = new TextDecoder();
+
+  const server = Bun.listen<undefined>({
+    unix: bridgeSocket,
+    socket: {
+      open(socket) {
+        peer = socket;
+        for (const line of queued.splice(0)) socket.write(line);
+      },
+      data(_socket, data) {
+        for (const line of reader.push(decoder.decode(data, { stream: true }))) {
+          const message = parseEngineLine(line);
+          if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
+          else if (message === null) console.error("toasti: a bridge line that isn't a message");
+        }
+      },
+      close() {
+        peer = null;
+      },
+    },
+  });
+
+  const log = openSync(join(run, "chrome.log"), "w");
+  const chrome = Bun.spawn(
+    [
+      options.chrome,
+      "--ozone-platform=dashi",
+      `--dashi-embed-socket=${pageSocket}`,
+      `--dashi-bridge-socket=${bridgeSocket}`,
+      "--start-fullscreen",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--password-store=basic",
+      ...(options.extraFlags ?? []),
+      ...(options.url ? [options.url] : []),
+    ],
+    { stdout: log, stderr: log },
+  );
+  console.error(`toasti: Chrome ${chrome.pid}; its log is ${join(run, "chrome.log")}`);
+
+  let stopped = false;
+  return {
+    pageSocket,
+    send(command) {
+      const line = encodeCommand(command);
+      if (peer) peer.write(line);
+      else queued.push(line);
+    },
+    onTabs(listener) {
+      listeners.push(listener);
+      return () => {
+        const index = listeners.indexOf(listener);
+        if (index !== -1) listeners.splice(index, 1);
+      };
+    },
+    exited: chrome.exited,
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      chrome.kill();
+      server.stop(true);
+      rmSync(pageSocket, { force: true });
+      rmSync(bridgeSocket, { force: true });
+    },
+  };
+}

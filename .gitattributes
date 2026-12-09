@@ -1,0 +1,2 @@
+# A patch's blank context lines are a single space: whitespace checks skip them.
+*.patch -whitespace

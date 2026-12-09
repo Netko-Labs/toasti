@@ -1,5 +1,6 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
 import { titleFor, toUrl } from "./address.ts";
+import { applyEngineTabs } from "./engine-tabs.ts";
 import type { Action, BrowserState, Space, Tab } from "./types.ts";
 
 const FAVICON_COLORS = ["#3F8F5A", "#0087C7", "#C66F22", "#3D7AB0", "#6F8A2A", "#D0596F", "#2B8597"];
@@ -45,6 +46,8 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
       return settled(updateSpace({ ...state, space: owner.id }, owner.id, (space) => ({ ...space, active: action.tab })));
     }
     case "close": {
+      // Chrome closes it and reports the tabs left.
+      if (state.engine) return settled(state);
       const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === action.tab));
       if (!owner) return state;
       return settled(
@@ -67,7 +70,7 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     }
     case "go": {
       const url = toUrl(action.text);
-      if (url === null) return settled(state);
+      if (url === null || state.engine) return settled(state);
       const tab = activeTab(state);
       if (action.newTab || tab === null) return settled(openInNewTab(state, url));
       return settled(
@@ -80,6 +83,7 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return state;
+      if (state.engine) return settled(state);
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
       if (open) return reduce(state, { type: "activate", tab: open.id });
       const [next, tab] = newTab(state, pin.url, pin.title);
@@ -103,5 +107,12 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     }
     case "editAddress":
       return { ...state, editingAddress: action.editing, command: action.editing ? null : state.command };
+    case "back":
+    case "forward":
+    case "reload":
+    case "stop":
+      return state;
+    case "engineTabs":
+      return applyEngineTabs(state, action.tabs);
   }
 }

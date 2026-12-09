@@ -1,0 +1,38 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#ifndef CHROME_BROWSER_DASHI_CHROME_BROWSER_MAIN_EXTRA_PARTS_DASHI_H_
+#define CHROME_BROWSER_DASHI_CHROME_BROWSER_MAIN_EXTRA_PARTS_DASHI_H_
+
+#include <memory>
+
+#include "chrome/browser/chrome_browser_main_extra_parts.h"
+
+namespace dashi {
+
+class DashiBridge;
+
+// The switch that names the Metal shell's bridge socket; without it Chrome
+// runs as it always does.
+inline constexpr char kDashiBridgeSocket[] = "dashi-bridge-socket";
+
+// Starts the bridge to the Metal shell once the browser is up.
+class ChromeBrowserMainExtraPartsDashi : public ChromeBrowserMainExtraParts {
+ public:
+  ChromeBrowserMainExtraPartsDashi();
+  ChromeBrowserMainExtraPartsDashi(const ChromeBrowserMainExtraPartsDashi&) =
+      delete;
+  ChromeBrowserMainExtraPartsDashi& operator=(
+      const ChromeBrowserMainExtraPartsDashi&) = delete;
+  ~ChromeBrowserMainExtraPartsDashi() override;
+
+  // ChromeBrowserMainExtraParts:
+  void PostBrowserStart() override;
+  void PostMainMessageLoopRun() override;
+
+ private:
+  std::unique_ptr<DashiBridge> bridge_;
+};
+
+}  // namespace dashi
+
+#endif  // CHROME_BROWSER_DASHI_CHROME_BROWSER_MAIN_EXTRA_PARTS_DASHI_H_

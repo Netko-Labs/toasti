@@ -1,4 +1,5 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
+import type { EngineTab } from "../bridge/protocol.ts";
 
 export interface Tab {
   id: string;
@@ -7,6 +8,10 @@ export interface Tab {
   /** The stand-in favicon: a letter on a color. */
   color: string;
   letter: string;
+  /** What Chrome says, when it is the engine. */
+  loading?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
 }
 
 export interface Pin {
@@ -45,6 +50,8 @@ export interface BrowserState {
   /** The address field takes typing instead of showing the address. */
   editingAddress: boolean;
   nextId: number;
+  /** Chrome owns the tabs: the shell asks it, and shows what it reports. */
+  engine: boolean;
 }
 
 export type Action =
@@ -58,4 +65,6 @@ export type Action =
   | { type: "closeCommand" }
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
-  | { type: "editAddress"; editing: boolean };
+  | { type: "editAddress"; editing: boolean }
+  | { type: "back" | "forward" | "reload" | "stop" }
+  | { type: "engineTabs"; tabs: EngineTab[] };

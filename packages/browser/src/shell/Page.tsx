@@ -1,34 +1,52 @@
 /**
- * Where the page goes. In the prototype it is a stand-in drawn from the
- * tab (its site's color and name, lines for text) and says so; the bridge
- * to Chrome's browser layer puts the tab's real page here as an `<Embed>`.
+ * Where the page goes. With Chrome as the engine it is Chrome's window, an
+ * `<Embed>` showing the active tab; without, a stand-in drawn from the tab
+ * (its site's color and name, lines for text) that says so.
  */
-import { Text, View } from "@mirinjs/metal";
+import { Embed, Text, View } from "@mirinjs/metal";
 import type { Tab } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
-export function Page({ tab }: { tab: Tab | null }): React.ReactElement {
+export function Page({ tab, pageSocket }: { tab: Tab | null; pageSocket?: string }): React.ReactElement {
+  if (pageSocket === undefined) return tab === null ? <NoTabs /> : <StubPage tab={tab} />;
+  // The embed stays while a Space is empty (Chrome still shows a tab), under
+  // the empty Space's panel.
+  return (
+    <View style={{ flex: 1 }}>
+      <Embed socket={pageSocket} style={{ flex: 1, borderRadius: 10 }} />
+      {tab === null ? (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <NoTabs />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function NoTabs(): React.ReactElement {
   const theme = useTheme();
-  if (tab === null) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          borderRadius: 10,
-          backgroundColor: theme.panel,
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-        }}
-      >
-        <Text style={{ fontSize: 15, color: theme.ink, fontWeight: "semibold" }}>No tabs in this Space</Text>
-        <Text style={{ fontSize: 13, color: theme.mute }}>Open one from the sidebar or the command bar.</Text>
-      </View>
-    );
-  }
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderRadius: 10,
+        backgroundColor: theme.panel,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+      }}
+    >
+      <Text style={{ fontSize: 15, color: theme.ink, fontWeight: "semibold" }}>No tabs in this Space</Text>
+      <Text style={{ fontSize: 13, color: theme.mute }}>Open one from the sidebar or the command bar.</Text>
+    </View>
+  );
+}
+
+function StubPage({ tab }: { tab: Tab }): React.ReactElement {
+  const theme = useTheme();
   const site = new URL(tab.url).host;
   return (
     <View style={{ flex: 1, borderRadius: 10, overflow: "hidden", backgroundColor: "#FFFFFF", shadow: "sm" }}>
