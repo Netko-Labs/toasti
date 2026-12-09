@@ -52,6 +52,7 @@ TEST(EmbedProtocolTest, HostMessagesRoundTrip) {
       Scroll{1, 2, -3.5f, 40, kAlt},
       Focus{true},
       Presented{9, 123'456'789'000, 8'333'333},
+      Key{KeyAction::kRepeat, 30, kShift, "A"},
   };
   for (const HostMessage& message : messages) {
     std::vector<uint8_t> packet = EncodeHostMessageForTest(message);
@@ -93,6 +94,35 @@ TEST(EmbedProtocolTest, PresentedLayout) {
   EXPECT_EQ(presented.sequence, 2u);
   EXPECT_EQ(presented.time_ns, 3u);
   EXPECT_EQ(presented.interval_ns, 8'333'333u);
+}
+
+TEST(EmbedProtocolTest, KeyLayout) {
+  std::vector<uint8_t> packet =
+      EncodeHostMessageForTest(Key{KeyAction::kUp, 28, 0, "Enter"});
+  ASSERT_EQ(packet.size(), 16u + kKeyBytes);
+  EXPECT_EQ(packet[0], 22);
+  EXPECT_EQ(packet[4], 1);
+  EXPECT_EQ(packet[8], 28);
+  EXPECT_EQ(packet[16], 'E');
+  EXPECT_EQ(packet[21], 0);
+  auto parsed = ParseHostMessage(packet);
+  ASSERT_TRUE(parsed);
+  EXPECT_EQ(std::get<Key>(*parsed).key, "Enter");
+  EXPECT_EQ(std::get<Key>(*parsed).action, KeyAction::kUp);
+}
+
+TEST(EmbedProtocolTest, RejectsBadKeys) {
+  std::vector<uint8_t> packet =
+      EncodeHostMessageForTest(Key{KeyAction::kDown, 0, 0, "a"});
+  std::vector<uint8_t> unknown_action = packet;
+  unknown_action[4] = 3;
+  EXPECT_FALSE(ParseHostMessage(unknown_action));
+  std::vector<uint8_t> empty = packet;
+  empty[16] = 0;
+  EXPECT_FALSE(ParseHostMessage(empty));
+  std::vector<uint8_t> not_utf8 = packet;
+  not_utf8[16] = 0xff;
+  EXPECT_FALSE(ParseHostMessage(not_utf8));
 }
 
 TEST(EmbedProtocolTest, RejectsUnknownPointerAction) {

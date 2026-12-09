@@ -28,6 +28,8 @@ source_set("dashi") {
     "host/dashi_buffer_manager_connector.h",
     "host/dashi_buffer_manager_host.cc",
     "host/dashi_buffer_manager_host.h",
+    "host/dashi_keys.cc",
+    "host/dashi_keys.h",
     "host/dashi_screen.cc",
     "host/dashi_screen.h",
     "host/dashi_window.cc",
@@ -60,6 +62,7 @@ source_set("dashi") {
     "//ui/base/ime",
     "//ui/display",
     "//ui/events",
+    "//ui/events:dom_keycode_converter",
     "//ui/events/ozone/layout",
     "//ui/events/platform",
     "//ui/gfx",
@@ -78,6 +81,7 @@ source_set("dashi_unittests") {
   testonly = true
   sources = [
     "common/embed_protocol_unittest.cc",
+    "host/dashi_keys_unittest.cc",
     "host/frame_sender_unittest.cc",
   ]
   deps = [
@@ -85,6 +89,7 @@ source_set("dashi_unittests") {
     "//base",
     "//base/test:test_support",
     "//testing/gtest",
+    "//ui/events",
     "//ui/gfx/geometry",
   ]
 }

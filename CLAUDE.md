@@ -15,8 +15,8 @@ the same change.
 M0 spike in progress (since 2026-12-07; checklist in `tasks/todo.md`). The
 Chromium scripts and dev args exist, the stand-in producer
 (`tools/embed-producer`) works, and the Metal side (dmabuf import, the
-`embed` node) is on mirin's `feat/metal-dmabuf-surface` branch
-(`../mirin-browser` worktree). The Ozone platform (`chromium/ozone-dashi/`)
+`embed` node) is on mirin's `main` (PR #75; `../mirin-browser` is the
+worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
 `docs/research.md`, "M0 first light". Decision 1's
 recommendation is being tested, and decisions 2–4 are open

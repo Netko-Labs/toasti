@@ -4,9 +4,11 @@
 
 #include <bit>
 #include <cstring>
+#include <string_view>
 
 #include "base/memory/stack_allocated.h"
 #include "base/numerics/byte_conversions.h"
+#include "base/strings/string_util.h"
 
 namespace ui::embed {
 
@@ -22,6 +24,7 @@ enum Kind : uint32_t {
   kScroll = 19,
   kFocus = 20,
   kPresented = 21,
+  kKey = 22,
 };
 
 class Writer {
@@ -63,6 +66,23 @@ class Reader {
     }
     uint64_t value = base::U64FromLittleEndian(bytes_.first<8>());
     bytes_ = bytes_.subspan(8u);
+    return value;
+  }
+  // `size` bytes of UTF-8 padded with zeros, without the padding.
+  std::optional<std::string> PaddedString(size_t size) {
+    if (bytes_.size() < size) {
+      return std::nullopt;
+    }
+    base::span<const uint8_t> field = bytes_.first(size);
+    bytes_ = bytes_.subspan(size);
+    size_t length = 0;
+    while (length < field.size() && field[length] != 0) {
+      ++length;
+    }
+    std::string value(field.begin(), field.begin() + length);
+    if (!base::IsStringUTF8(value)) {
+      return std::nullopt;
+    }
     return value;
   }
   std::optional<float> F32() {
@@ -167,6 +187,17 @@ std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
       }
       break;
     }
+    case kKey: {
+      auto action = reader.U32();
+      auto code = reader.U32();
+      auto modifiers = reader.U32();
+      auto key = reader.PaddedString(kKeyBytes);
+      if (action && *action <= 2 && code && modifiers && key && !key->empty()) {
+        message = Key{static_cast<KeyAction>(*action), *code, *modifiers,
+                      std::move(*key)};
+      }
+      break;
+    }
     default:
       return std::nullopt;
   }
@@ -205,6 +236,17 @@ std::vector<uint8_t> EncodeHostMessageForTest(const HostMessage& message) {
     }
     std::vector<uint8_t> operator()(const Focus& m) {
       return Writer(kFocus).U32(m.focused ? 1 : 0).Take();
+    }
+    std::vector<uint8_t> operator()(const Key& m) {
+      std::vector<uint8_t> out = Writer(kKey)
+                                     .U32(static_cast<uint32_t>(m.action))
+                                     .U32(m.code)
+                                     .U32(m.modifiers)
+                                     .Take();
+      std::string value = m.key.substr(0, kKeyBytes);
+      out.insert(out.end(), value.begin(), value.end());
+      out.resize(out.size() + kKeyBytes - value.size(), 0);
+      return out;
     }
     std::vector<uint8_t> operator()(const Presented& m) {
       return Writer(kPresented)

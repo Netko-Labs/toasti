@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -97,8 +98,22 @@ struct Presented {
   uint32_t interval_ns = 0;
 };
 
+enum class KeyAction : uint32_t { kDown = 0, kUp = 1, kRepeat = 2 };
+
+// The bytes a key message gives its value.
+inline constexpr size_t kKeyBytes = 24;
+
+// A key, while the embed has the keyboard.
+struct Key {
+  KeyAction action = KeyAction::kDown;
+  uint32_t code = 0;  // Linux evdev code; 0 when the host doesn't know it
+  uint32_t modifiers = 0;
+  // The W3C KeyboardEvent.key value: "a", "A", "Enter", "ArrowLeft".
+  std::string key;
+};
+
 using HostMessage =
-    std::variant<Configure, Release, Pointer, Scroll, Focus, Presented>;
+    std::variant<Configure, Release, Pointer, Scroll, Focus, Presented, Key>;
 
 // One packet from the host; nullopt for a malformed or unknown one.
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet);

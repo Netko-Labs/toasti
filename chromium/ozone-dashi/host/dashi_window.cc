@@ -19,6 +19,7 @@
 #include "ui/gfx/presentation_feedback.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
+#include "ui/ozone/platform/dashi/host/dashi_keys.h"
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
 #include "ui/ozone/platform/dashi/host/frame_sender.h"
 
@@ -191,6 +192,7 @@ void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
                  [&](const embed::Scroll& m) { OnScroll(m); },
                  [&](const embed::Focus& m) { SetActive(m.focused); },
                  [&](const embed::Presented& m) { OnPresented(m); },
+                 [&](const embed::Key& m) { OnKey(m); },
              },
              message);
 }
@@ -269,6 +271,14 @@ void DashiWindow::OnScroll(const embed::Scroll& scroll) {
                     static_cast<int>(std::lround(-scroll.dy))),
       location, location, base::TimeTicks::Now(),
       ModifierFlags(scroll.modifiers), 0);
+  delegate_->DispatchEvent(&event);
+}
+
+void DashiWindow::OnKey(const embed::Key& key) {
+  // aura sends it on to the focused view, and the input method types its
+  // character.
+  KeyEvent event = KeyEventFromHost(key, ModifierFlags(key.modifiers),
+                                    base::TimeTicks::Now());
   delegate_->DispatchEvent(&event);
 }
 
