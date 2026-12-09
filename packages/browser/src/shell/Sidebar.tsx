@@ -9,7 +9,7 @@
  * It stands beside the page (pinned), or, hidden, floats out over the page
  * from the window's left edge (`floating`): inset, rounded, on thick glass,
  * until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
- * pins it back.
+ * pins it back. Either way it fills the shell's sliding layer (`slide.ts`).
  */
 import { Text, TextInput, useWindowChrome, useWindowGlass, View, type ViewStyle } from "@mirinjs/metal";
 import { useState } from "react";
@@ -61,7 +61,7 @@ export function Sidebar({
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
       material={floating && glass.available ? "thick" : undefined}
-      style={floating ? { ...base, ...float } : base}
+      style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
       <TopRow tab={activeTab(state)} dispatch={dispatch} left={floating ? FLOAT_INSET : 0} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />

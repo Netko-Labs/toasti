@@ -3,10 +3,10 @@
  * color where there is none), the page beside it with its own corners, and
  * the command bar over both. Hidden, the sidebar leaves the page the window
  * (an 8px gutter round it still moves the window) and floats out from the
- * window's left edge. Shortcuts take the platform's key (❖ on Dashi, ⌘ on
+ * window's left edge; it slides as it comes and goes (`slide.ts`). Shortcuts take the platform's key (❖ on Dashi, ⌘ on
  * macOS, Ctrl elsewhere).
  */
-import { useWindowAppearance, useWindowGlass, View, type WindowKeyInfo } from "@mirinjs/metal";
+import { useHostProtocol, useWindowAppearance, useWindowGlass, View, type WindowKeyInfo } from "@mirinjs/metal";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -19,9 +19,7 @@ import { isDark, ThemeContext, themeFor } from "../theme.ts";
 import { CommandBar } from "./CommandBar.tsx";
 import { Page } from "./Page.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
-
-/** The gutter round the page. */
-const GUTTER = 8;
+import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
 const EDGE = 12;
 
@@ -85,6 +83,11 @@ export function Shell({
   );
   useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs })), [engine]);
   const pinned = state.sidebar === "pinned";
+  // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
+  const motion = useHostProtocol()?.motion === true;
+  const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
+  const side = sidebarLayout(state.sidebar, held, motion);
+  const floating = side.look === "floating";
   return (
     <ThemeContext.Provider value={theme}>
       <View
@@ -96,22 +99,30 @@ export function Shell({
           if (action) dispatch(action);
         }}
       >
-        {pinned ? <Sidebar state={state} dispatch={dispatch} platform={platform} /> : null}
-        {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek. */}
-        <View style={{ flex: 1, padding: GUTTER, paddingLeft: pinned ? 0 : GUTTER }}>
+        {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
+            and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
+        <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
           <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
-        {state.sidebar === "peek" ? (
-          // The floating sidebar and the inset round it: the pointer leaving both puts it away.
-          <View
-            dragRegion
-            onHoverChange={(hovered) => hovered || dispatch({ type: "peekSidebar", open: false })}
-            style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: SIDEBAR_WIDTH + 2 * FLOAT_INSET }}
-          >
-            <Sidebar state={state} dispatch={dispatch} platform={platform} floating />
-          </View>
-        ) : null}
+        {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
+            Floating, the pointer leaving it and its inset puts it away. */}
+        <View
+          dragRegion
+          onHoverChange={
+            floating ? (hovered) => hovered || dispatch({ type: "peekSidebar", open: false }) : undefined
+          }
+          style={{
+            position: "absolute",
+            left: side.left,
+            top: 0,
+            bottom: 0,
+            width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
+            transitionMs: side.ms,
+          }}
+        >
+          {side.drawn ? <Sidebar state={state} dispatch={dispatch} platform={platform} floating={floating} /> : null}
+        </View>
         <CommandBar state={state} dispatch={dispatch} platform={platform} />
       </View>
     </ThemeContext.Provider>
