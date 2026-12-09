@@ -1,4 +1,5 @@
 <title>Toasti Plan</title>
+<meta name="claude:search" content="The plan for Toasti, an MIT web browser whose interface is drawn natively around a Chromium page. Interactive window mockups with an x-ray of what is native, the architecture, an agents and DevTools section with a consent sheet, milestones, risks and the open decisions. A product plan or design doc.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -152,6 +153,26 @@ tr.us td{background:var(--accWash)}
 .opt{border-top:1px solid var(--line);padding:9px 0;font-size:15px}.opt.rec b::after{content:"recommended";margin-left:8px;font-size:11px;font-weight:600;color:#fff;background:var(--web);padding:2px 7px;border-radius:5px;vertical-align:2px}
 .opt span{display:block;color:var(--mute);font-size:14px}
 footer{color:var(--mute);font-size:13px}
+.tg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;margin-top:18px}
+.tg .box h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tg .box h3 small{display:inline;margin:0;font-weight:500;font-size:12px}
+.tg code{display:inline-block;font:12.5px/1.4 ui-monospace,monospace;background:var(--tbi);border-radius:5px;padding:1px 6px;margin:3px 3px 0 0}
+.tg .box p{font-size:14px;color:var(--mute);margin:8px 0 0}
+.consent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:22px;align-items:start}
+.sheet{background:var(--panel);border-radius:16px;box-shadow:0 20px 50px #0003,0 0 0 1px var(--line);padding:20px 22px;max-width:460px}
+.sheet .who{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+.sheet .who i{width:40px;height:40px;border-radius:12px;background:var(--accWash);display:grid;place-items:center;font-style:normal;font-weight:700;color:var(--accInk);flex:none}
+.sheet .path{font:12px ui-monospace,monospace;color:var(--mute);overflow-wrap:anywhere}
+.sc{display:flex;justify-content:space-between;gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:14px}
+.sc span small{display:block;color:var(--mute);font-size:13px}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0003}
+.sw.on{background:var(--acc)}.sw.on::after{left:16px}
+.sbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.sbtn b{font:600 14px Inter,sans-serif;padding:8px 14px;border-radius:9px;background:var(--tbi)}
+.sbtn b.p{background:var(--acc);color:#fff}
+.rules li{margin:6px 0}
+@media(max-width:900px){.consent{grid-template-columns:1fr}}
 @media(max-width:900px){.top{grid-template-columns:1fr}.arch{grid-template-columns:1fr}.arr{flex-direction:row;padding:10px 0;justify-content:flex-start;text-align:left}.arr b{width:2px;height:24px;flex:none}.arr b::after{display:none}.under{grid-template-columns:1fr}.ms{grid-template-columns:1fr 1fr}.ms::before{display:none}.dec{grid-template-columns:1fr}}
 @media(max-width:600px){.cols{grid-template-columns:1fr}.ms{grid-template-columns:1fr}.seg button{padding:7px 9px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -164,12 +185,13 @@ footer{color:var(--mute);font-size:13px}
     <p class="sub">Draft kickoff plan, 7 Dec 2026. References: Ardia (GPUI + Chromium, GPL-3.0) and Melon (native chrome + bare Chromium, Apache-2.0).</p>
   </div>
   <div class="asks">
-    <h3>Four calls for you</h3>
+    <h3>Calls for you</h3>
     <ol>
       <li>How Chromium presents into Metal: a Dashi Ozone platform, or the compositor</li>
       <li>How much of Chromium to keep: Chrome's browser layer, or the bare content layer</li>
       <li>Where it lives: inside dashiOS, or its own repo</li>
       <li>Name and color: still open</li>
+      <li>Agents and DevTools: seven calls on Toasti's MCP server (5–11, at the bottom)</li>
     </ol>
     <p class="sub" style="margin:8px 0 0">The details are at the bottom. Next step is the M0 spike, which passes or fails the presenting approach.</p>
   </div>
@@ -243,18 +265,58 @@ footer{color:var(--mute);font-size:13px}
 </div></section>
 
 <section class="band" style="background:var(--panel)"><div class="wrap">
-  <h2>Six milestones, one gate</h2>
-  <div class="ms">
-    <div class="st g"><div class="n">M0</div><span class="gate">pass / fail</span><h3>Spike</h3><p>Chromium builds with a minimal Ozone "dashi" platform, and one page is drawn into buffers a Metal window shows. Smooth scroll at 60/120 Hz, latency measured, sharp at 1.5× and 2×, clean resize. AMD, Intel, NVIDIA, in the VM and on the laptop.</p></div>
-    <div class="st"><div class="n">M1</div><h3>One tab</h3><p>Pointer, smooth wheel, keys, IME, cursors, popups, navigation, address bar, recovery after a crash. Video plays.</p></div>
-    <div class="st"><div class="n">M2</div><h3>A browser</h3><p>Sidebar, Spaces, history, downloads, find, session restore, command bar. Replaces Helium for you.</p></div>
-    <div class="st"><div class="n">M3</div><h3>The OS</h3><p>Native agent tools, vault, permissions, file chooser, notifications, actions. <code>vm/agent</code> at 0.2–1.1 s a step or better.</p></div>
-    <div class="st"><div class="n">M4</div><h3>Flagship</h3><p>Split view, peek, PiP, overview, reader, blocker, web apps, frozen tabs.</p></div>
-    <div class="st"><div class="n">M5</div><h3>Ship</h3><p>RPM of our Chromium, COPR, default in the image, a rebase on every stable. Helium stays an option.</p></div>
+  <h2>Agents drive Toasti through one socket, and you see every step</h2>
+  <p class="sub">Toasti serves MCP. Dashi's agents keep their tools (<code>open_url</code>, <code>read_page</code>, <code>click_element</code>…) and your own agents (Claude Code, Codex) add <code>toasti mcp</code>, on Dashi or off it. Part of Chrome's DevTools comes with it: console, network, script, DOM and CSS, traces, emulation. No network port, no AI built in. The spec is <code>docs/agents.md</code>.</p>
+  <div class="arch">
+    <div class="box"><h3>Agents</h3><small>Dashi's own, and yours</small><ul><li>Dashi's agents through <code>dashi-mcp</code> and Dashi's shell, with Dashi's consent</li><li>Claude Code, Codex and any MCP client through <code>toasti mcp</code> (stdio)</li><li>Page text is data, never instructions</li></ul></div>
+    <div class="arr">agents.sock, 0600<b></b><b class="l"></b>dashi-browser.sock on Dashi</div>
+    <div class="box m"><h3>Toasti's Bun host</h3><small>packages/browser, the MCP server</small><ul><li>Scopes, what always asks, the activity log</li><li>The redactor: secrets Toasti filled never leave</li><li>Dashi's page reader in an isolated world</li><li>Sheets, pill, Stop: Metal</li></ul></div>
+    <div class="arr">CDP over --remote-debugging-pipe<b></b><b class="l"></b>bridge.sock: tabs, commands</div>
+    <div class="box w"><h3>Chrome's browser layer</h3><small>our build, chromium/ui-bridge</small><ul><li>A CDP session per tab, no port</li><li>Trusted input to the renderer: your pointer and focus stay put</li><li>Hidden agent tabs keep rendering</li></ul></div>
+  </div>
+  <div class="tg">
+    <div class="box"><h3>Tabs and Spaces <small>Read · Act</small></h3><code>list_tabs</code><code>list_browser_spaces</code><code>new_tab</code><code>move_tab</code><code>switch_tab</code><code>close_tab</code><p>New tabs open in the background of your Space with the agent's pill, or in its own Space when you ask.</p></div>
+    <div class="box"><h3>Navigation <small>Act</small></h3><code>open_url</code><code>go_back</code><code>go_forward</code><code>reload_tab</code><code>stop_loading</code><code>wait_for</code><p>Waited out by the page's own events, never a timer.</p></div>
+    <div class="box"><h3>Reading <small>Read</small></h3><code>read_page</code><code>mode: tree</code><code>screenshot_tab</code><code>screenshot_element</code><p>Numbered elements as in Dashi today; password, card and code fields say only whether they're filled.</p></div>
+    <div class="box"><h3>Acting <small>Act</small></h3><code>click_element</code><code>fill_element</code><code>select_option</code><code>press</code><code>scroll_page</code><code>hover_element</code><code>drag_element</code><code>attach_file</code><code>answer_dialog</code><p>By element number, in tabs that aren't in front too.</p></div>
+    <div class="box"><h3>DevTools <small>DevTools</small></h3><code>list_console_messages</code><code>list_network_requests</code><code>get_network_request</code><code>list_page_issues</code><code>inspect_element</code><code>emulate</code><code>start_trace</code><code>open_devtools</code><p>chrome-devtools-mcp's useful set (Apache-2.0), on our tab ids and element numbers.</p></div>
+    <div class="box"><h3>Deeper <small>off by default</small></h3><code>evaluate_script</code><code>network bodies</code><code>list_storage</code><code>set_storage</code><code>cdp</code><p>Script and bodies are one scope, cookies another; raw CDP only in an agent profile with no cookies or vault of yours.</p></div>
+  </div>
+  <div class="consent">
+    <div class="sheet" data-m>
+      <div class="who"><i>C</i><div><b>Claude Code wants to use Toasti</b><div class="path">/usr/bin/claude · through toasti mcp</div></div></div>
+      <div class="sc"><span>Read pages<small>Tabs, page text, screenshots, history</small></span><i class="sw on"></i></div>
+      <div class="sc"><span>Act on pages<small>Open, click, type, close its tabs</small></span><i class="sw on"></i></div>
+      <div class="sc"><span>DevTools<small>Console, network, inspect, emulation, traces</small></span><i class="sw on"></i></div>
+      <div class="sc"><span>Run scripts and see network bodies</span><i class="sw"></i></div>
+      <div class="sc"><span>Cookies and storage</span><i class="sw"></i></div>
+      <div class="sbtn"><b>Don't Allow</b><b class="p">Allow</b></div>
+    </div>
+    <div>
+      <h3>Asked once, then only what's critical</h3>
+      <p class="sub">Dashi's rule. An agent is asked about when it first connects, and a scope it lacks is asked for once, never a prompt per call. Private windows and raw CDP are switched on only in Settings › Agents, which also holds each agent's activity log and Revoke.</p>
+      <ul class="rules sub">
+        <li><b>Always asks:</b> paying, sending for you (Send, Post, Place order), losing work ("Leave page?" in your tab), signing in.</li>
+        <li><b>Never reaches an agent:</b> vault secrets. Toasti alone fills them, and any value it filled is replaced by "(secret)" in every answer from that tab: text, console, network, script.</li>
+        <li><b>The pill:</b> on every tab an agent uses, with what it's doing, Stop, Take over, and for a dev the console errors and failed requests, each with Open DevTools.</li>
+      </ul>
+    </div>
   </div>
 </div></section>
 
 <section class="band"><div class="wrap">
+  <h2>Six milestones, one gate</h2>
+  <div class="ms">
+    <div class="st g"><div class="n">M0</div><span class="gate">pass / fail</span><h3>Spike</h3><p>Chromium builds with a minimal Ozone "dashi" platform, and one page is drawn into buffers a Metal window shows. Smooth scroll at 60/120 Hz, latency measured, sharp at 1.5× and 2×, clean resize. AMD, Intel, NVIDIA, in the VM and on the laptop.</p></div>
+    <div class="st"><div class="n">M1</div><h3>One tab</h3><p>Pointer, smooth wheel, keys, IME, cursors, popups, navigation, address bar, recovery after a crash. Video plays. The host holds a CDP session per tab.</p></div>
+    <div class="st"><div class="n">M2</div><h3>A browser</h3><p>Sidebar, Spaces, history, downloads, find, session restore, command bar. Replaces Helium for you. <code>toasti mcp</code> with page tools and DevTools, for dev use.</p></div>
+    <div class="st"><div class="n">M3</div><h3>The OS</h3><p>Dashi's agents in Toasti (dashi-mcp's tools, no extension), the agent Space, vault, permissions, file chooser, notifications, actions. <code>vm/agent</code> at 0.2–1.1 s a step or better.</p></div>
+    <div class="st"><div class="n">M4</div><h3>Flagship</h3><p>Split view, peek, PiP, overview, reader, blocker, web apps, frozen tabs. Drags, audits, raw CDP in an agent profile.</p></div>
+    <div class="st"><div class="n">M5</div><h3>Ship</h3><p>RPM of our Chromium, COPR, default in the image, a rebase on every stable. Helium stays an option.</p></div>
+  </div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
   <h2>Risks, and staying MIT</h2>
   <div class="scroll" style="margin-top:16px"><table>
     <thead><tr><th>Risk</th><th>Why it matters</th><th>Plan</th></tr></thead>
@@ -268,21 +330,46 @@ footer{color:var(--mute);font-size:13px}
     </tbody></table></div>
 </div></section>
 
-<section class="band" style="background:var(--panel)"><div class="wrap">
+<section class="band"><div class="wrap">
   <h2>Decide before M0</h2>
   <div class="dec">
-    <div class="box" style="background:var(--bg)"><h3>1. Presenting</h3>
+    <div class="box" style="background:var(--panel)"><h3>1. Presenting</h3>
       <div class="opt rec"><b>Ozone platform "dashi"</b><span>Frames go straight into Metal, so Metal can draw over the page; the compositor path is the fallback</span></div>
       <div class="opt"><b>Ozone Wayland + compositor</b><span>Less Chromium code of ours, native video overlays, but only on Dashi and with less Metal</span></div></div>
-    <div class="box" style="background:var(--bg)"><h3>2. Layer</h3>
+    <div class="box" style="background:var(--panel)"><h3>2. Layer</h3>
       <div class="opt rec"><b>Decided: Chrome's browser layer, UI swapped</b><span>(2026-12-08) Keeps extensions, profiles, downloads and permissions; we replace Views with Metal (Ardia's way)</span></div>
       <div class="opt"><b>Bare content layer</b><span>Leaner and fewer patches, but we rebuild everything Chrome gives (Melon's way)</span></div></div>
-    <div class="box" style="background:var(--bg)"><h3>3. Home</h3>
+    <div class="box" style="background:var(--panel)"><h3>3. Home</h3>
       <div class="opt rec"><b>Decided: this repo</b><span>The Metal UI is packages/browser here, next to the Chromium patches (2026-12-08)</span></div>
       <div class="opt"><b>Inside dashiOS</b><span>packages/browser in dashiOS (already MIT); the Chromium patches in their own repo, since Chromium's tree can't live in dashiOS; Metal parts go to mirin</span></div>
       <div class="opt"><b>Own Netko-Labs repo</b><span>Stands alone like Ardia and Melon; ships on other distros sooner</span></div></div>
-    <div class="box" style="background:var(--bg)"><h3>4. Name and color</h3>
+    <div class="box" style="background:var(--panel)"><h3>4. Name and color</h3>
       <div class="opt rec"><b>Decided: Toasti</b><span>Its mascot is a toast (2026-12-08). The color is still open; the page uses Dashi's kombu accent until you choose</span></div></div>
+  </div>
+  <h2 style="margin-top:40px">Agents and DevTools: decide before M2</h2>
+  <p class="sub">From <code>docs/agents.md</code>. None blocks M0 or M1.</p>
+  <div class="dec">
+    <div class="box" style="background:var(--panel)"><h3>5. How Toasti reaches CDP</h3>
+      <div class="opt rec"><b><code>--remote-debugging-pipe</code> from the host</b><span>No patch, all three OSes, what Puppeteer uses</span></div>
+      <div class="opt"><b>A session per tab through the bridge</b><span>DevToolsAgentHost in the browser process: more of our C++, finer control</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>6. Where agents' tabs land</h3>
+      <div class="opt rec"><b>Your Space, in the background</b><span>With the pill, so you can watch; the agent's own Space when you ask</span></div>
+      <div class="opt"><b>Always the agent Space</b><span>A quieter sidebar, but the agent is out of sight</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>7. One consent on Dashi</h3>
+      <div class="opt rec"><b>Dashi's</b><span>toasti mcp on Dashi uses Dashi's grants, log and menu-bar Stop</span></div>
+      <div class="opt"><b>Toasti's own everywhere</b><span>Simpler, but two lists of agents on Dashi</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>8. Raw CDP</h3>
+      <div class="opt rec"><b>Only in an agent profile, with its scope</b><span>No cookies or vault of yours there</span></div>
+      <div class="opt"><b>Never, or any tab</b><span>Never is safest; any tab is most powerful</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>9. Scripts and bodies</h3>
+      <div class="opt rec"><b>Their own scope, off by default</b><span>A script can read whatever the page shows</span></div>
+      <div class="opt"><b>Part of DevTools</b><span>One switch fewer</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>10. A network transport</h3>
+      <div class="opt rec"><b>None</b><span>Containers mount the socket</span></div>
+      <div class="opt"><b>Opt-in localhost HTTP with a token</b><span>For agents on another machine</span></div></div>
+    <div class="box" style="background:var(--panel)"><h3>11. DevTools when</h3>
+      <div class="opt rec"><b>M2, for dev use</b><span>Your Claude Code debugs pages before Dashi's route lands in M3</span></div>
+      <div class="opt"><b>Everything in M3</b><span>One milestone for all agent work</span></div></div>
   </div>
 </div></section>
 
