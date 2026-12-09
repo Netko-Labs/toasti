@@ -267,17 +267,18 @@ void DashiWindow::OnPointer(const embed::Pointer& pointer) {
 }
 
 void DashiWindow::OnScroll(const embed::Scroll& scroll) {
-  const gfx::Point location(static_cast<int>(scroll.x * scale_),
-                            static_cast<int>(scroll.y * scale_));
-  if (!std::isfinite(scroll.dx) || !std::isfinite(scroll.dy)) {
+  if (!std::isfinite(scroll.x) || !std::isfinite(scroll.y) ||
+      !std::isfinite(scroll.dx) || !std::isfinite(scroll.dy)) {
     return;
   }
+  const gfx::Point location(base::saturated_cast<int>(scroll.x * scale_),
+                            base::saturated_cast<int>(scroll.y * scale_));
   // The host's deltas are logical pixels, positive right and down (the way
   // the view moves); Chromium's wheel offset is logical pixels too, positive
   // up and left, and whole: the fractions wait for the next scroll.
   scroll_rest_ += gfx::Vector2dF(-scroll.dx, -scroll.dy);
-  const gfx::Vector2d offset(static_cast<int>(scroll_rest_.x()),
-                             static_cast<int>(scroll_rest_.y()));
+  const gfx::Vector2d offset(base::saturated_cast<int>(scroll_rest_.x()),
+                             base::saturated_cast<int>(scroll_rest_.y()));
   VLOG(1) << "dashi: window " << widget_ << ": scroll " << scroll.dx << ","
           << scroll.dy << " at " << location.ToString() << " -> "
           << offset.ToString();
