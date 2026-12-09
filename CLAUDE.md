@@ -36,6 +36,8 @@ owner's answer.
   with mockups, not Markdown.
 - `docs/decisions.md`: what is decided, what is open, and why. Add a row when
   something is decided.
+- `docs/agents.md`: Toasti for agents: the MCP server (`toasti mcp`), its
+  tools and DevTools access, scopes and consent, and how it's built.
 - `docs/research.md`: the reference browsers, the engine options, facts
   checked in the sibling repos, and the build machines.
 - `tasks/todo.md`: the current plan and its checkpoints.

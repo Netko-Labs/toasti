@@ -22,6 +22,7 @@ record, with dates and reasons.
 | 2026-12-09 | **The sidebar slides** as it hides, pins and floats out, eased by the host (mirin's `transitionMs`, mirin PR #84) | The owner's words, after "no slide" was reported: "lets work on this". One sidebar stays in a layer at the window's left edge and moves off the window and back (~180 ms out of the edge, ~140 ms back), changing between its pinned and floating looks only off the window. The page moves once per hide or show, never per frame: showing a pinned sidebar narrows the page first, hiding it widens the page once the sidebar has gone, and a peek never resizes Chrome. A host without `motion` moves it at once (`packages/browser/src/shell/slide.ts`) |
 | 2026-12-09 | **The sidebar's glass is the person's**: frosted or solid, a tint, its opacity and blur, kept in a settings file (`docs/settings.md`; the glass mockup, https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz `GlassTint`) | The owner's words: "let customize the frosted glass sidebar, like colors, opacity, also current frosted glass opacity i dont like it, i want like a dark frosted and a white frosted depending in the theme color by default", then "beware of contrast, also add option to toggle on or off frosted glass". Auto is a white frost (58%) in Light and a graphite one (62%) in Dark, replacing the warm tint; six more tints, opacity 35–95%, blur thin/regular/thick, and a switch to go solid. Words pick dark or light ink by WCAG contrast on the surface's color and are deepened to keep 4.5:1. The theme, the glass and the sidebar's pinning are kept in `settings.json` in the platform's config folder, Toasti's first saved state |
 | 2026-12-09 | **The person's tint is the whole tint** (Dashi's untinted glass, dashi-chrome-v1 version 5; mirin's `materialTint: false`, PR #86; Dashi decisions D1440–D1449) | Under Toasti's tint Dashi drew each level's own tint (42–72%, raised by its contrast floor), so low opacities couldn't get clearer, colours washed toward white or graphite, and Graphite in Light got white under it. Where `useWindowGlass().untinted` says the compositor can, the window's background, the floating sidebar, the command bar and the Sidebar glass panel ask for their level without its tint: the blur, lift, grain and edges stay, and the person's tint at its opacity is all there is, which is exactly the mockup's look, so the defaults (58% white, 62% graphite, 40% for a colour) stay. With Dashi's floor gone, the words are read over the tint on the compositor's `tone` of the backdrop instead of a fixed stand-in, so body text keeps 4.5:1 and secondary 3:1 over a black or a white backdrop at every opacity. On an older Dashi nothing changes |
+| 2026-12-09 | **Toasti exposes an MCP server for agents, with DevTools access** (`docs/agents.md`) | The owner's words: "the browser should expose an mcp so agents like dashi and other can manipulated and also access to some chrome dev tools, to super power the dev and control experience". `toasti mcp` (stdio) joins the running Toasti over a per-user 0600 socket, never a network port; Dashi's tools keep their names; DevTools (console, network, inspect, emulation, traces, script) come as scopes granted once, not a prompt per call; vault secrets never reach agents. How it's reached and what's left are decisions 5–11 below |
 
 ## Open
 
@@ -51,6 +52,24 @@ record, with dates and reasons.
    (`#00bbe9 · #009edd · #0087c7`) comes from one exploratory vision option
    (`../dashi-0.10.0-design/vision-v1/bright/vision.md`, "Hare"). It is
    **not** adopted, and an early draft wrongly said it was.
+
+5. **How Toasti reaches CDP** (`docs/agents.md`). Recommended:
+   `--remote-debugging-pipe` from the Bun host: no patch, all three OSes.
+   Alternative: a session per tab in the browser process through the bridge.
+6. **Where an agent's new tabs land.** Recommended: the background of the
+   owner's current Space, with the pill; the agent's own Space when asked.
+   Alternative: always the agent Space.
+7. **One consent on Dashi.** Recommended: Dashi's grants, log and Stop, also
+   for `toasti mcp` on Dashi. Alternative: Toasti's own grants everywhere.
+8. **Raw CDP.** Recommended: only with the Raw protocol scope, only in an
+   agent profile without the owner's cookies or vault. Alternatives: never,
+   or any tab.
+9. **Script and network bodies.** Recommended: their own scope (Inspect
+   deeply), off by default. Alternative: part of the DevTools scope.
+10. **A network transport.** Recommended: none; containers mount the
+    socket. Alternative: opt-in localhost Streamable HTTP with a token.
+11. **DevTools in M2.** Recommended: yes, for dev use, before Dashi's route
+    in M3. Alternative: everything in M3.
 
 Also waiting on the owner, not blocking M0:
 
