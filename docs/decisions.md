@@ -13,6 +13,10 @@ record, with dates and reasons.
 | 2026-12-07 | Base on ungoogled-chromium, never Helium | ungoogled-chromium's patches are BSD-3. Helium's are GPL-3.0, and they're why Ardia's build is GPL |
 | 2026-12-07 | Plans are pages with mockups (`plan.html`, published as an Artifact), not Markdown | The owner's preference |
 | 2026-12-07 | Start M0 on the recommendations: the Ozone platform first (decision 1's recommendation, which M0 tests) | The owner said "let's build". Decisions 2–4 don't block M0 |
+| 2026-12-08 | **Decision 2: keep Chrome's browser layer**, its Views UI swapped for a bridge to Metal | The owner took the recommendation: extensions and the Web Store, profiles, downloads and permissions come with it. Builds the `chrome` target |
+| 2026-12-08 | **Decision 3: the Metal UI lives here**, in `packages/browser` | The owner took the recommendation: engine and UI change in one PR. It can move to dashiOS later |
+| 2026-12-08 | The UI starts as the M2 shell from the plan's mockups, on stub data, wired up piece by piece after | The owner's choice over an M1 toolbar wired first: see the whole look sooner |
+| 2026-12-08 | **Dashi first, not Dashi only**: the browser runs on macOS, Windows and other Linux desktops too | The owner's words: "this browser is not dashi exclusive, is dashi first but multiplatform". Dashi's channels (vault, actions, agents) are features found at run time with fallbacks; window controls are the platform's (Metal's `useWindowChrome`); the Ozone platform is Linux's way to present, and macOS and Windows get theirs (sumi's surfaces) later |
 
 ## Open
 
@@ -26,12 +30,12 @@ record, with dates and reasons.
    `dashi-chrome-v1`). That's less Chromium code of ours and keeps native
    video overlays, but it only works on Dashi and gives less Metal. M0 decides
    between them.
-2. **How much of Chromium to keep.** Recommended: Chrome's browser layer with
+2. **How much of Chromium to keep.** *Decided 2026-12-08: Chrome's browser layer.* Recommended: Chrome's browser layer with
    its Views UI swapped for a bridge to Metal (roughly Ardia's way). That keeps
    extensions, profiles, downloads and permissions. Alternative: the bare
    content layer (Melon's "Mode B", bare WebContents). It's leaner with fewer
    patches, but we'd rebuild everything Chrome gives, and the Web Store is lost.
-3. **Where the code lives.** The Chromium patches and Ozone platform need this
+3. **Where the code lives.** *Decided 2026-12-08: here.* The Chromium patches and Ozone platform need this
    repo either way, since Chromium's tree can't live in dashiOS. The Metal UI
    (`packages/browser`) could live here or in dashiOS next to the other
    first-party apps.

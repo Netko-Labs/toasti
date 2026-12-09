@@ -1,0 +1,54 @@
+/** What the address field and the command bar make of typed text, and how an address is shown. */
+
+const SCHEME = /^(https?|file|about|chrome|dashi|data|view-source):/i;
+const HOST = /^(localhost|[\w-]+(\.[\w-]+)+|\d{1,3}(\.\d{1,3}){3})(:\d{1,5})?([/?#].*)?$/i;
+
+/** The engine typed words go to until settings exist. */
+export const SEARCH = "https://duckduckgo.com/?q=";
+
+/** Where typed text goes: an address as given, a bare host over https, anything else a search. Null for nothing. */
+export function toUrl(text: string): string | null {
+  const typed = text.trim();
+  if (typed === "") return null;
+  if (SCHEME.test(typed)) return typed;
+  if (!/\s/.test(typed) && HOST.test(typed)) {
+    const local = /^(localhost|127\.|\[::1\])/i.test(typed);
+    return `${local ? "http" : "https"}://${typed}`;
+  }
+  return SEARCH + encodeURIComponent(typed);
+}
+
+/** Whether typed text would be searched rather than opened. */
+export function isSearch(text: string): boolean {
+  return toUrl(text)?.startsWith(SEARCH) ?? false;
+}
+
+export interface ShownAddress {
+  secure: boolean;
+  /** The site, shown in ink. */
+  host: string;
+  /** The rest, shown muted. */
+  rest: string;
+}
+
+/** An address as the sidebar shows it: the host, then the path, no scheme. */
+export function showAddress(url: string): ShownAddress {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      const rest = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+      return { secure: parsed.protocol === "https:", host: parsed.host, rest };
+    }
+  } catch {
+    // Not an address URL parses: show it whole.
+  }
+  return { secure: false, host: url, rest: "" };
+}
+
+/** A new tab's name before its page says one: the site. */
+export function titleFor(url: string): string {
+  if (url.startsWith(SEARCH)) {
+    return decodeURIComponent(url.slice(SEARCH.length).replace(/\+/g, " "));
+  }
+  return showAddress(url).host;
+}

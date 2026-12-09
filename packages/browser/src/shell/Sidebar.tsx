@@ -1,0 +1,259 @@
+/**
+ * The sidebar, as the plan's "Browsing" mockup draws it: the window
+ * controls' place and the page's buttons, the address, the pins, the
+ * Space's tabs, and the Spaces. The window controls are the platform's
+ * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
+ * it (Dashi, macOS) and draws nothing of its own for them.
+ */
+import { Text, TextInput, useWindowChrome, View } from "@mirinjs/metal";
+import { useState } from "react";
+import { type Platform, shortcutLabel } from "../platform.ts";
+import { showAddress } from "../state/address.ts";
+import { activeTab, currentSpace } from "../state/reduce.ts";
+import type { Action, BrowserState, Space, Tab } from "../state/types.ts";
+import { type Theme, useTheme } from "../theme.ts";
+import { Icon } from "./icons.tsx";
+import { Favicon, IconButton } from "./parts.tsx";
+
+export const SIDEBAR_WIDTH = 250;
+const PAD_X = 10;
+
+type Dispatch = (action: Action) => void;
+
+export function Sidebar({
+  state,
+  dispatch,
+  platform,
+}: {
+  state: BrowserState;
+  dispatch: Dispatch;
+  platform: Platform;
+}): React.ReactElement {
+  const space = currentSpace(state);
+  return (
+    <View style={{ width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 }}>
+      <TopRow hasPage={activeTab(state) !== null} />
+      <Address state={state} dispatch={dispatch} />
+      <Pins state={state} dispatch={dispatch} />
+      <View style={{ flex: 1, gap: 2, overflow: "scroll" }}>
+        <View style={{ paddingLeft: 6, paddingTop: 4, paddingBottom: 2 }}>
+          <Text style={{ fontSize: 12, color: useTheme().mute }}>Today</Text>
+        </View>
+        {space.tabs.map((tab) => (
+          <TabRow key={tab.id} tab={tab} active={tab.id === space.active} dispatch={dispatch} />
+        ))}
+        <NewTab dispatch={dispatch} platform={platform} />
+      </View>
+      <Spaces state={state} dispatch={dispatch} />
+    </View>
+  );
+}
+
+function TopRow({ hasPage }: { hasPage: boolean }): React.ReactElement {
+  const chrome = useWindowChrome();
+  // Window pixels the controls take, less the sidebar's own padding.
+  const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
+  const reserve = controls ? Math.max(0, controls.x + controls.width - PAD_X + 8) : 0;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", height: 28, paddingLeft: 2 }}>
+      <View style={{ width: reserve }} />
+      <View style={{ flexDirection: "row", gap: 2, marginLeft: "auto" }}>
+        <IconButton icon="back" label="Back" enabled={false} />
+        <IconButton icon="forward" label="Forward" enabled={false} />
+        <IconButton icon="reload" label="Reload" enabled={hasPage} onPress={() => {}} />
+      </View>
+    </View>
+  );
+}
+
+function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  const tab = activeTab(state);
+  const [typed, setTyped] = useState("");
+  if (state.editingAddress) {
+    return (
+      <TextInput
+        value={typed}
+        autoFocus
+        placeholder="Search or type an address"
+        onChangeText={setTyped}
+        onSubmitEditing={(text) => dispatch({ type: "go", text, newTab: false })}
+        onFocusChange={(event) => {
+          if (!event.focused) dispatch({ type: "editAddress", editing: false });
+        }}
+        style={{
+          height: 34,
+          fontSize: 13,
+          color: theme.ink,
+          placeholderColor: theme.mute,
+          backgroundColor: theme.panel,
+          borderRadius: 9,
+          paddingLeft: 10,
+          paddingRight: 10,
+          borderColor: theme.line,
+          focusBorderColor: theme.accent,
+        }}
+      />
+    );
+  }
+  const shown = tab ? showAddress(tab.url) : null;
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
+      onPress={() => {
+        setTyped(tab?.url ?? "");
+        dispatch({ type: "editAddress", editing: true });
+      }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        height: 34,
+        paddingHorizontal: 10,
+        borderRadius: 9,
+        backgroundColor: theme.field,
+        hoverBackgroundColor: theme.fieldHover,
+      }}
+    >
+      <Icon name={shown?.secure ? "lock" : "search"} size={13} color={theme.mute} />
+      {shown ? (
+        <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
+          <Text numberOfLines={1} style={{ fontSize: 13, color: theme.ink }}>
+            {shown.host}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 13, color: theme.mute }}>
+            {shown.rest}
+          </Text>
+        </View>
+      ) : (
+        <Text style={{ fontSize: 13, color: theme.mute }}>Search or type an address</Text>
+      )}
+    </View>
+  );
+}
+
+function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", gap: 6 }}>
+      {state.pins.map((pin) => (
+        <View
+          key={pin.id}
+          accessibilityRole="button"
+          accessibilityLabel={pin.title}
+          onPress={() => dispatch({ type: "openPin", pin: pin.id })}
+          style={{
+            flex: 1,
+            height: 40,
+            borderRadius: 9,
+            backgroundColor: theme.field,
+            hoverBackgroundColor: theme.fieldHover,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Favicon color={pin.color} letter={pin.letter} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function TabRow({ tab, active, dispatch }: { tab: Tab; active: boolean; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="tab"
+      accessibilityLabel={tab.title}
+      accessibilityState={{ selected: active }}
+      onPress={() => dispatch({ type: "activate", tab: tab.id })}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        height: 32,
+        paddingLeft: 8,
+        paddingRight: 4,
+        borderRadius: 8,
+        backgroundColor: active ? theme.panel : undefined,
+        hoverBackgroundColor: active ? undefined : theme.fieldHover,
+        shadow: active ? "xs" : undefined,
+      }}
+    >
+      <Favicon color={tab.color} letter={tab.letter} />
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ fontSize: 13, color: theme.ink }}>
+          {tab.title}
+        </Text>
+      </View>
+      {active ? (
+        <IconButton icon="close" label={`Close ${tab.title}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
+      ) : null}
+    </View>
+  );
+}
+
+function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel="New tab"
+      onPress={() => dispatch({ type: "openCommand", newTab: true })}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        height: 32,
+        paddingHorizontal: 8,
+        borderRadius: 8,
+        hoverBackgroundColor: theme.fieldHover,
+      }}
+    >
+      <Icon name="plus" size={14} color={theme.mute} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 13, color: theme.mute }}>New tab</Text>
+      </View>
+      <Text style={{ fontSize: 12, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
+    </View>
+  );
+}
+
+function spaceColor(theme: Theme, space: Space): string {
+  return theme[space.color];
+}
+
+function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", gap: 6, alignItems: "center", padding: 4 }}>
+      {state.spaces.map((space) => {
+        const on = space.id === state.space;
+        return (
+          <View
+            key={space.id}
+            accessibilityRole="tab"
+            accessibilityLabel={`Space ${space.name}`}
+            accessibilityState={{ selected: on }}
+            onPress={() => dispatch({ type: "switchSpace", space: space.id })}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingVertical: 5,
+              paddingHorizontal: 10,
+              borderRadius: 20,
+              backgroundColor: on ? theme.panel : undefined,
+              hoverBackgroundColor: on ? undefined : theme.fieldHover,
+              shadow: on ? "xs" : undefined,
+            }}
+          >
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: spaceColor(theme, space) }} />
+            <Text style={{ fontSize: 12, fontWeight: "semibold", color: on ? theme.ink : theme.mute }}>{space.name}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
