@@ -66,6 +66,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"stop", CommandKind::kStop},
           {"close", CommandKind::kClose},
           {"activate", CommandKind::kActivate},
+          {"colorScheme", CommandKind::kColorScheme},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -75,6 +76,14 @@ std::optional<Command> ParseCommand(std::string_view line) {
   command.kind = kind->second;
   if (std::optional<int> tab = message->FindInt("tab")) {
     command.tab = *tab;
+  }
+  if (command.kind == CommandKind::kColorScheme) {
+    const std::string* scheme = message->FindString("scheme");
+    if (!scheme || (*scheme != "dark" && *scheme != "light")) {
+      return std::nullopt;
+    }
+    command.dark = *scheme == "dark";
+    return command;
   }
   if (command.kind == CommandKind::kGo) {
     const std::string* url = message->FindString("url");

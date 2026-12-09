@@ -41,6 +41,16 @@ export interface CommandState {
   newTab: boolean;
 }
 
+/** Light or dark: the desktop's (`system`), or one kept whatever it says. */
+export type ThemeSetting = "system" | "light" | "dark";
+
+/**
+ * Where the sidebar is: beside the page (`pinned`), out of the way
+ * (`hidden`: the page takes the window), or floating over the page while
+ * the pointer is on it (`peek`, from the window's left edge while hidden).
+ */
+export type SidebarMode = "pinned" | "hidden" | "peek";
+
 export interface BrowserState {
   spaces: Space[];
   space: string;
@@ -52,6 +62,8 @@ export interface BrowserState {
   nextId: number;
   /** Chrome owns the tabs: the shell asks it, and shows what it reports. */
   engine: boolean;
+  sidebar: SidebarMode;
+  theme: ThemeSetting;
 }
 
 export type Action =
@@ -67,4 +79,9 @@ export type Action =
   | { type: "select"; by: number; count: number }
   | { type: "editAddress"; editing: boolean }
   | { type: "back" | "forward" | "reload" | "stop" }
-  | { type: "engineTabs"; tabs: EngineTab[] };
+  | { type: "engineTabs"; tabs: EngineTab[] }
+  /** Hide the sidebar, or pin it back (from hidden or floating). */
+  | { type: "toggleSidebar" }
+  /** The pointer reached the window's left edge (`open`), or left the floating sidebar. */
+  | { type: "peekSidebar"; open: boolean }
+  | { type: "setTheme"; theme: ThemeSetting };

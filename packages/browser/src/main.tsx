@@ -5,6 +5,9 @@
  *
  *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
  *
+ * Light or dark follows the desktop (the theme setting `system`, which the
+ * command bar's "Theme: …" changes); --dark or --light keeps one instead.
+ *
  * With --chrome the pages are real: Chrome (scripts/build-chromium dev
  * chrome) runs on the dashi Ozone platform as the page area's embed, and
  * the tabs are its own, through the bridge (docs/bridge.md). Linux only.
@@ -15,10 +18,11 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
+import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { Shell } from "./shell/Shell.tsx";
-import { DARK, LIGHT, ThemeContext } from "./theme.ts";
+import type { ThemeSetting } from "./state/types.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const host =
@@ -32,7 +36,7 @@ const all = Bun.argv.slice(2);
 const split = all.indexOf("--");
 const args = split === -1 ? all : all.slice(0, split);
 const chromeFlags = split === -1 ? [] : all.slice(split + 1);
-const theme = args.includes("--dark") ? DARK : LIGHT;
+const theme: ThemeSetting = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : "system";
 const platform = detectPlatform();
 
 let engine: Engine | undefined;
@@ -42,7 +46,9 @@ if (chromeAt !== -1) {
   const url = next && !next.startsWith("--") ? next : undefined;
   const out = process.env.CHROMIUM_OUT ?? resolve(root, "chromium/src/out/Dev");
   try {
-    engine = startEngine({ chrome: join(out, "chrome"), url, extraFlags: chromeFlags });
+    // Chrome starts in the shell's scheme; the bridge tells it each change.
+    const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
+    engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
@@ -70,9 +76,4 @@ engine?.exited.then((code) => {
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
 
-render(
-  <ThemeContext.Provider value={theme}>
-    <Shell platform={platform} engine={engine} />
-  </ThemeContext.Provider>,
-  transport,
-);
+render(<Shell platform={platform} engine={engine} theme={theme} />, transport);

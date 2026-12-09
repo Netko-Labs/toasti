@@ -69,6 +69,13 @@ little for tens of tabs and can't drift.
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
+| `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
+
+A Chrome from before a command takes it as unknown and drops it (it logs a
+warning), so a newer shell works with an older build. That's why Chrome also
+starts in the shell's scheme: `--force-dark-mode` when the shell starts dark
+(`bridge/engine.ts`; following the desktop, `bridge/appearance.ts` reads
+xdg-desktop-portal's `color-scheme` before Chrome starts).
 
 The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
 only ever receives URLs.
@@ -86,7 +93,7 @@ current Space (`state/engine-tabs.ts`).
   each window's role and place over the embed protocol, then give each
   popup an embed.
 - **Shortcuts while the page has the keyboard.** The embed sends every key
-  to Chrome, so ❖L reaches Chrome rather than the shell. Fixing it needs a
+  to Chrome, so ❖L (and ❖S, the sidebar) reaches Chrome rather than the shell. Fixing it needs a
   mirin change: the embed should let the shell's shortcuts through.
   Chrome's own Ctrl+T and Ctrl+W already work through the bridge.
 - **Favicons, the NTP and the omnibox.** Chrome's location bar is hidden;

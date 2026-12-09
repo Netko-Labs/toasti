@@ -5,8 +5,13 @@
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
  * it (Dashi, macOS) and draws nothing of its own for them. Its empty places
  * move the window, as a title bar's would.
+ *
+ * It stands beside the page (pinned), or, hidden, floats out over the page
+ * from the window's left edge (`floating`): inset, rounded, on thick glass,
+ * until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
+ * pins it back.
  */
-import { Text, TextInput, useWindowChrome, View } from "@mirinjs/metal";
+import { Text, TextInput, useWindowChrome, useWindowGlass, View, type ViewStyle } from "@mirinjs/metal";
 import { useState } from "react";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
@@ -18,6 +23,8 @@ import { Favicon, IconButton } from "./parts.tsx";
 
 export const SIDEBAR_WIDTH = 250;
 const PAD_X = 10;
+/** The floating sidebar's inset from the window's edges. */
+export const FLOAT_INSET = 8;
 
 type Dispatch = (action: Action) => void;
 
@@ -25,17 +32,38 @@ export function Sidebar({
   state,
   dispatch,
   platform,
+  floating = false,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
   platform: Platform;
+  floating?: boolean;
 }): React.ReactElement {
+  const theme = useTheme();
+  const glass = useWindowGlass();
   const space = currentSpace(state);
+  const base: ViewStyle = { width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 };
+  const float: ViewStyle = {
+    position: "absolute",
+    left: FLOAT_INSET,
+    top: FLOAT_INSET,
+    bottom: FLOAT_INSET,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.line,
+    backgroundColor: theme.toolbar,
+    shadow: "xl",
+  };
   return (
     // The sidebar is the window's title bar: its empty places move the window
     // (double-click zooms it), and its buttons, tabs and fields keep their clicks.
-    <View dragRegion style={{ width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 }}>
-      <TopRow tab={activeTab(state)} dispatch={dispatch} />
+    <View
+      dragRegion
+      accessibilityLabel={floating ? "Sidebar" : undefined}
+      material={floating && glass.available ? "thick" : undefined}
+      style={floating ? { ...base, ...float } : base}
+    >
+      <TopRow tab={activeTab(state)} dispatch={dispatch} left={floating ? FLOAT_INSET : 0} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
       <View style={{ flex: 1, gap: 2, overflow: "scroll" }}>
@@ -52,15 +80,32 @@ export function Sidebar({
   );
 }
 
-function TopRow({ tab, dispatch }: { tab: Tab | null; dispatch: Dispatch }): React.ReactElement {
+function TopRow({
+  tab,
+  dispatch,
+  left,
+  pinned,
+}: {
+  tab: Tab | null;
+  dispatch: Dispatch;
+  /** Where the sidebar starts in the window. */
+  left: number;
+  pinned: boolean;
+}): React.ReactElement {
   const chrome = useWindowChrome();
-  // Window pixels the controls take, less the sidebar's own padding.
+  // Window pixels the controls take, less where the sidebar starts and its own padding.
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = controls ? Math.max(0, controls.x + controls.width - PAD_X + 8) : 0;
+  const reserve = controls ? Math.max(0, controls.x + controls.width - left - PAD_X + 8) : 0;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", height: 28, paddingLeft: 2 }}>
       <View style={{ width: reserve }} />
       <View style={{ flexDirection: "row", gap: 2, marginLeft: "auto" }}>
+        <IconButton
+          icon="sidebar"
+          label={pinned ? "Hide sidebar" : "Pin sidebar"}
+          on={!pinned}
+          onPress={() => dispatch({ type: "toggleSidebar" })}
+        />
         <IconButton icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
         <IconButton
           icon="forward"
@@ -188,9 +233,9 @@ function TabRow({ tab, active, dispatch }: { tab: Tab; active: boolean; dispatch
         paddingLeft: 8,
         paddingRight: 4,
         borderRadius: 8,
-        backgroundColor: active ? theme.panel : undefined,
+        backgroundColor: active ? theme.active : undefined,
         hoverBackgroundColor: active ? undefined : theme.fieldHover,
-        shadow: active ? "xs" : undefined,
+        shadow: active && !theme.dark ? "xs" : undefined,
       }}
     >
       <Favicon color={tab.color} letter={tab.letter} />
@@ -256,9 +301,9 @@ function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }
               paddingVertical: 5,
               paddingHorizontal: 10,
               borderRadius: 20,
-              backgroundColor: on ? theme.panel : undefined,
+              backgroundColor: on ? theme.active : undefined,
               hoverBackgroundColor: on ? undefined : theme.fieldHover,
-              shadow: on ? "xs" : undefined,
+              shadow: on && !theme.dark ? "xs" : undefined,
             }}
           >
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: spaceColor(theme, space) }} />

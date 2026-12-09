@@ -47,16 +47,19 @@ enum class CommandKind {
   kStop,
   kClose,
   kActivate,
+  kColorScheme,  // `dark`: the color scheme pages are told they prefer
 };
 
 struct Command {
   CommandKind kind = CommandKind::kGo;
   std::optional<int32_t> tab;
-  GURL url;  // kGo only
+  GURL url;          // kGo only
+  bool dark = false;  // kColorScheme only
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL
-// the shell may not open (javascript:).
+// the shell may not open (javascript:). An older Chrome takes a newer
+// command as unknown, and drops it.
 std::optional<Command> ParseCommand(std::string_view line);
 
 }  // namespace dashi::bridge

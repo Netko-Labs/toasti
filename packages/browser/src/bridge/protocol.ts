@@ -23,7 +23,9 @@ export type EngineMessage = { type: "hello"; version: number } | { type: "tabs";
 
 export type EngineCommand =
   | { type: "go"; url: string; tab?: number }
-  | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number };
+  | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
+  /** The scheme pages are told they prefer; a Chrome from before drops it. */
+  | { type: "colorScheme"; scheme: "light" | "dark" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

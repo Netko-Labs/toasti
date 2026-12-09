@@ -28,6 +28,7 @@
 #include "content/public/browser/web_contents.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/native_theme/native_theme.h"
 #include "url/url_constants.h"
 
 namespace dashi {
@@ -141,6 +142,14 @@ std::optional<DashiBridge::Found> DashiBridge::FindTab(int32_t id) {
 }
 
 void DashiBridge::Handle(const bridge::Command& command) {
+  if (command.kind == bridge::CommandKind::kColorScheme) {
+    // The shell's light or dark, for every page's `prefers-color-scheme`
+    // and Chrome's own controls; it takes over from --force-dark-mode.
+    ui::NativeTheme::SetPreferredColorSchemeOverride(
+        command.dark ? ui::NativeTheme::PreferredColorScheme::kDark
+                     : ui::NativeTheme::PreferredColorScheme::kLight);
+    return;
+  }
   std::optional<Found> found;
   if (command.tab) {
     found = FindTab(*command.tab);
@@ -205,6 +214,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kActivate:
       found->model->ActivateTabAt(found->index);
       return;
+    case bridge::CommandKind::kColorScheme:
+      return;  // handled above
   }
 }
 

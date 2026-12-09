@@ -28,6 +28,8 @@ export interface EngineOptions {
   /** Chrome's profile; its own folder, never the person's other browsers'. */
   profile?: string;
   url?: string;
+  /** Start dark (`--force-dark-mode`): pages prefer dark until the shell says otherwise. */
+  dark?: boolean;
   extraFlags?: string[];
 }
 
@@ -91,6 +93,7 @@ export function startEngine(options: EngineOptions): Engine {
       // scroll (verbose level 1).
       "--enable-logging=stderr",
       "--vmodule=dashi_window=1",
+      ...(options.dark ? ["--force-dark-mode"] : []),
       ...(options.extraFlags ?? []),
       ...(options.url ? [options.url] : []),
     ],
