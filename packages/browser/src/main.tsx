@@ -1,5 +1,5 @@
 /**
- * Dashi Browser's shell, the M2 prototype: the plan's window (docs/plan.html)
+ * Toasti's shell, the M2 prototype: the plan's window (docs/plan.html)
  * in Metal, on stub data, until the bridge to Chrome's browser layer gives it
  * real tabs (docs/decisions.md, 2026-12-08).
  *
@@ -27,8 +27,8 @@ const theme = args.includes("--dark") ? DARK : LIGHT;
 const platform = detectPlatform();
 
 const transport = spawnNativeHost(host, {
-  title: "Dashi Browser",
-  appId: "dev.dashi.browser",
+  title: "Toasti",
+  appId: "dev.netko.toasti",
   width: 1280,
   height: 820,
   // The controls sit in the sidebar where the platform allows it (Dashi,
