@@ -4,6 +4,8 @@
 
 #include <drm_fourcc.h>
 
+#include <vector>
+
 #include "base/logging.h"
 #include "base/time/time.h"
 #include "mojo/public/cpp/bindings/message.h"
@@ -14,6 +16,13 @@
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
 
 namespace ui {
+
+namespace {
+
+// The most modifiers kept for a format (the GPU process takes as many).
+constexpr size_t kMaxModifiers = 64;
+
+}  // namespace
 
 DashiBufferManagerHost::DashiBufferManagerHost(
     DashiWindowManager* window_manager)
@@ -32,6 +41,36 @@ void DashiBufferManagerHost::SetGpu(
     mojo::Remote<ozone::mojom::DashiBufferManagerGpu> gpu) {
   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
   gpu_ = std::move(gpu);
+  for (const auto& [fourcc, modifiers] : modifiers_) {
+    gpu_->SetModifiers(fourcc, std::vector<uint64_t>(modifiers.begin(),
+                                                     modifiers.end()));
+  }
+}
+
+void DashiBufferManagerHost::AddModifiers(
+    uint32_t fourcc,
+    base::span<const uint64_t> modifiers) {
+  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+  // Only the formats the host draws, and a list a GPU process takes.
+  if (fourcc != embed::kArgb8888 && fourcc != embed::kAbgr8888) {
+    return;
+  }
+  base::flat_set<uint64_t>& known = modifiers_[fourcc];
+  const size_t before = known.size();
+  for (uint64_t modifier : modifiers) {
+    if (modifier != DRM_FORMAT_MOD_INVALID && known.size() < kMaxModifiers) {
+      known.insert(modifier);
+    }
+  }
+  if (known.size() == before) {
+    return;
+  }
+  LOG(INFO) << "dashi: the Metal host shows " << known.size()
+            << " layouts of format " << fourcc;
+  if (gpu_) {
+    gpu_->SetModifiers(fourcc,
+                       std::vector<uint64_t>(known.begin(), known.end()));
+  }
 }
 
 void DashiBufferManagerHost::OnChannelDestroyed() {
@@ -83,6 +122,8 @@ void DashiBufferManagerHost::CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,
     VLOG(1) << "dashi: buffer " << buffer_id << " has format " << fourcc
             << ", which the Metal host doesn't draw";
   }
+  VLOG(1) << "dashi: buffer " << buffer_id << " " << size.ToString()
+          << " modifier 0x" << std::hex << modifier;
   DashiBuffer buffer;
   buffer.id = buffer_id;
   buffer.fd = std::move(fd);

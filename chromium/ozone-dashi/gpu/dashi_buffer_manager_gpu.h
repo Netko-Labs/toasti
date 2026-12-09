@@ -60,6 +60,8 @@ class DashiBufferManagerGpu : public ozone::mojom::DashiBufferManagerGpu {
   void OnPresentation(gfx::AcceleratedWidget widget,
                       uint32_t frame_id,
                       const gfx::PresentationFeedback& feedback) override;
+  void SetModifiers(uint32_t fourcc,
+                    const std::vector<uint64_t>& modifiers) override;
 
   void AddBinding(
       mojo::PendingReceiver<ozone::mojom::DashiBufferManagerGpu> receiver);
@@ -73,6 +75,10 @@ class DashiBufferManagerGpu : public ozone::mojom::DashiBufferManagerGpu {
   DashiSurfaceGpu* GetSurface(gfx::AcceleratedWidget widget);
 
   uint32_t AllocateBufferId();
+
+  // Any thread. The modifiers the Metal host shows `fourcc` buffers with,
+  // besides linear; empty until it says.
+  std::vector<uint64_t> GetModifiers(uint32_t fourcc);
 
   // Any thread.
   void CreateDmabufBuffer(base::ScopedFD fd,
@@ -121,6 +127,7 @@ class DashiBufferManagerGpu : public ozone::mojom::DashiBufferManagerGpu {
   base::flat_map<gfx::AcceleratedWidget, raw_ptr<DashiSurfaceGpu>> surfaces_
       GUARDED_BY(lock_);
   uint32_t next_buffer_id_ GUARDED_BY(lock_) = 0;
+  base::flat_map<uint32_t, std::vector<uint64_t>> modifiers_ GUARDED_BY(lock_);
 
   SEQUENCE_CHECKER(gpu_sequence_checker_);
 };

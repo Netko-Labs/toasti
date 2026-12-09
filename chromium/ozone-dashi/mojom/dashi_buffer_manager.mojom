@@ -33,6 +33,11 @@ interface DashiBufferManagerHost {
 interface DashiBufferManagerGpu {
   Initialize(pending_remote<DashiBufferManagerHost> host);
 
+  // Buffers of DRM format `fourcc` can be shown with these modifiers (one
+  // plane each), besides linear: what the Metal host's renderer imports.
+  // Replaces the list the GPU process had for `fourcc`.
+  SetModifiers(uint32 fourcc, array<uint64> modifiers);
+
   // The frame was taken: the buffer of the frame before it may be drawn into
   // again.
   OnSubmission(gfx.mojom.AcceleratedWidget widget,
