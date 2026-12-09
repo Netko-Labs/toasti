@@ -3,7 +3,8 @@
  * controls' place and the page's buttons, the address, the pins, the
  * Space's tabs, and the Spaces. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
- * it (Dashi, macOS) and draws nothing of its own for them.
+ * it (Dashi, macOS) and draws nothing of its own for them. Its empty places
+ * move the window, as a title bar's would.
  */
 import { Text, TextInput, useWindowChrome, View } from "@mirinjs/metal";
 import { useState } from "react";
@@ -31,7 +32,9 @@ export function Sidebar({
 }): React.ReactElement {
   const space = currentSpace(state);
   return (
-    <View style={{ width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 }}>
+    // The sidebar is the window's title bar: its empty places move the window
+    // (double-click zooms it), and its buttons, tabs and fields keep their clicks.
+    <View dragRegion style={{ width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 }}>
       <TopRow hasPage={activeTab(state) !== null} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
