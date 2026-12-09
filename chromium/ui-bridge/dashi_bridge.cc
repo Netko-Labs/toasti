@@ -194,9 +194,14 @@ void DashiBridge::Handle(const bridge::Command& command) {
             ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
         return;
       }
-      found->model->CloseWebContentsAt(found->index,
-                                       TabCloseTypes::CLOSE_USER_GESTURE);
+    {
+      // `found` points at the tab: let it go before the tab does.
+      TabStripModel* model = found->model;
+      const int index = found->index;
+      found.reset();
+      model->CloseWebContentsAt(index, TabCloseTypes::CLOSE_USER_GESTURE);
       return;
+    }
     case bridge::CommandKind::kActivate:
       found->model->ActivateTabAt(found->index);
       return;

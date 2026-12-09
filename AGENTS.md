@@ -74,7 +74,7 @@ owner's answer.
 - `chromium/ui-bridge/`: there. The bridge between Chrome's browser layer
   and the Metal UI (`docs/bridge.md`): Chrome tells the shell its tabs and
   takes its commands, with Chrome's own tab strip and toolbar hidden
-  (fullscreen) for now. `scripts/sync-chromium` copies it to
+  (`chromium/patches/toasti/0002-…`) for now. `scripts/sync-chromium` copies it to
   `src/chrome/browser/dashi`, and `chromium/patches/toasti/0001-…` starts it.
 - `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
   Worker (decision 3: here). It starts as the M2 shell from the plan's
