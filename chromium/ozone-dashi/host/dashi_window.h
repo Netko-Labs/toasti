@@ -86,6 +86,7 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   void OnConfigure(const embed::Configure& configure);
   void OnPointer(const embed::Pointer& pointer);
   void OnScroll(const embed::Scroll& scroll);
+  void OnKey(const embed::Key& key);
   void SetActive(bool active);
   void OnPresented(const embed::Presented& presented);
   void OnFrameTaken(uint32_t frame_id, bool presented);
