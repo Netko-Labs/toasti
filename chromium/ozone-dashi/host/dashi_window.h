@@ -12,6 +12,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/ozone/platform/dashi/host/embed_link.h"
 #include "ui/platform_window/platform_window.h"
@@ -103,6 +104,9 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   PlatformWindowState state_ = PlatformWindowState::kNormal;
   // Mouse buttons held, as event flags.
   int buttons_ = 0;
+  // What the host scrolled that a whole-pixel wheel event hasn't carried
+  // yet, in logical pixels: a touchpad moves in fractions.
+  gfx::Vector2dF scroll_rest_;
   // When the host last painted a new frame, and its display's refresh: viz
   // paces its BeginFrames to them. Null until the host says.
   base::TimeTicks shown_at_;

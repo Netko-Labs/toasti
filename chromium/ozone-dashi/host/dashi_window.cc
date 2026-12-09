@@ -182,6 +182,7 @@ void DashiWindow::OnHostDisconnected() {
   shown_at_ = base::TimeTicks();
   refresh_interval_ = base::TimeDelta();
   buttons_ = 0;
+  scroll_rest_ = gfx::Vector2dF();
   SetActive(false);
 }
 
@@ -268,13 +269,24 @@ void DashiWindow::OnPointer(const embed::Pointer& pointer) {
 void DashiWindow::OnScroll(const embed::Scroll& scroll) {
   const gfx::Point location(static_cast<int>(scroll.x * scale_),
                             static_cast<int>(scroll.y * scale_));
+  if (!std::isfinite(scroll.dx) || !std::isfinite(scroll.dy)) {
+    return;
+  }
   // The host's deltas are logical pixels, positive right and down (the way
-  // the view moves); Chromium's wheel offset is positive up and left.
-  MouseWheelEvent event(
-      gfx::Vector2d(static_cast<int>(std::lround(-scroll.dx)),
-                    static_cast<int>(std::lround(-scroll.dy))),
-      location, location, base::TimeTicks::Now(),
-      ModifierFlags(scroll.modifiers), 0);
+  // the view moves); Chromium's wheel offset is logical pixels too, positive
+  // up and left, and whole: the fractions wait for the next scroll.
+  scroll_rest_ += gfx::Vector2dF(-scroll.dx, -scroll.dy);
+  const gfx::Vector2d offset(static_cast<int>(scroll_rest_.x()),
+                             static_cast<int>(scroll_rest_.y()));
+  VLOG(1) << "dashi: window " << widget_ << ": scroll " << scroll.dx << ","
+          << scroll.dy << " at " << location.ToString() << " -> "
+          << offset.ToString();
+  if (offset.IsZero()) {
+    return;
+  }
+  scroll_rest_ -= gfx::Vector2dF(offset.x(), offset.y());
+  MouseWheelEvent event(offset, location, location, base::TimeTicks::Now(),
+                        ModifierFlags(scroll.modifiers), 0);
   delegate_->DispatchEvent(&event);
 }
 

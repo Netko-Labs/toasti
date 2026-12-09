@@ -20,6 +20,11 @@ Fullscreen was tried first. It hides the same parts, but Chrome entered it
 and left it again at once (normal, fullscreen, normal), and F11 would bring
 the parts back.
 
+Bubbles that Chrome anchors to a hidden part can't show. The "restore
+pages?" bubble, which anchors to the app menu, crashed Chrome after an
+unclean exit, so the shell starts Chrome with `--hide-crash-restore-bubble`.
+Offering to restore pages is now the shell's job.
+
 - **Chrome's side:** `chromium/ui-bridge/`, copied to `chrome/browser/dashi/`
   by `scripts/sync-chromium`. It starts from one `AddParts` line and some
   build sources (`chromium/patches/toasti/0001-…`). It runs only with

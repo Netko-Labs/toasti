@@ -84,6 +84,13 @@ export function startEngine(options: EngineOptions): Engine {
       "--no-first-run",
       "--no-default-browser-check",
       "--password-store=basic",
+      // Chrome anchors its "restore pages?" bubble to its app menu, which
+      // the shell hides (docs/bridge.md); the shell will ask instead.
+      "--hide-crash-restore-bubble",
+      // chrome.log says what the page's window got: its sizes, and each
+      // scroll (verbose level 1).
+      "--enable-logging=stderr",
+      "--vmodule=dashi_window=1",
       ...(options.extraFlags ?? []),
       ...(options.url ? [options.url] : []),
     ],
