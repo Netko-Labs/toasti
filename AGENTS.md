@@ -75,6 +75,12 @@ owner's answer.
   `fetch-chromium`, `sync-ozone` and `build-chromium [config] [targets]`,
   with the GN args in `chromium/args/` and the pinned version in
   `chromium/VERSION`.
+- `tools/bare-browser/`: there. M0's bare browser: a Metal window (React on
+  `@mirinjs/metal`, from `../mirin-browser` by a `file:` dependency) with one
+  `<Embed>`, and content_shell on the dashi platform filling it
+  (`bun tools/bare-browser/main.tsx [url]`; `bun install` there after
+  mirin's package changes). `scripts/run-embed` does the same without
+  React. Both keep the page's socket in their run's temporary folder.
 - `tools/embed-producer/`: there. A stand-in for the Ozone platform that
   serves GBM frames over the embed protocol (mirin's `docs/metal.md`,
   "Embedded surfaces (Linux)"), to check the Metal side without Chromium.
