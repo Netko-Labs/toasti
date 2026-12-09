@@ -52,13 +52,17 @@ const PINS: Pin[] = [
   { id: "music", title: "Music", url: "https://music.example", color: "#2B8597", letter: "♪" },
 ];
 
-export function stubState(): BrowserState {
+/** The prototype's Spaces and tabs, or (with Chrome as the engine) the Spaces alone: Chrome reports the tabs. */
+export function stubState(engine = false): BrowserState {
   return {
-    spaces: SPACES.map((space) => ({ ...space, tabs: space.tabs.map((t) => ({ ...t })) })),
+    spaces: SPACES.map((space) =>
+      engine ? { ...space, tabs: [], active: null } : { ...space, tabs: space.tabs.map((t) => ({ ...t })) },
+    ),
     space: "work",
     pins: PINS,
     command: null,
     editingAddress: false,
     nextId: 1,
+    engine,
   };
 }

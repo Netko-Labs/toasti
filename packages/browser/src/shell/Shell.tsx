@@ -4,7 +4,9 @@
  * the platform's key (❖ on Dashi, ⌘ on macOS, Ctrl elsewhere).
  */
 import { View, type WindowKeyInfo } from "@mirinjs/metal";
-import { useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef } from "react";
+import { engineCommands } from "../bridge/commands.ts";
+import type { Engine } from "../bridge/engine.ts";
 import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
@@ -39,9 +41,21 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   }
 }
 
-export function Shell({ platform }: { platform: Platform }): React.ReactElement {
+export function Shell({ platform, engine }: { platform: Platform; engine?: Engine }): React.ReactElement {
   const theme = useTheme();
-  const [state, dispatch] = useReducer(reduce, undefined, stubState);
+  const [state, apply] = useReducer(reduce, engine !== undefined, stubState);
+  const latest = useRef(state);
+  latest.current = state;
+  // Every action moves the shell's state; with Chrome as the engine it also
+  // asks Chrome, read against the state before it.
+  const dispatch = useCallback(
+    (action: Action) => {
+      if (engine) for (const command of engineCommands(latest.current, action)) engine.send(command);
+      apply(action);
+    },
+    [engine],
+  );
+  useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs })), [engine]);
   return (
     <View
       style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar }}
@@ -52,7 +66,7 @@ export function Shell({ platform }: { platform: Platform }): React.ReactElement 
     >
       <Sidebar state={state} dispatch={dispatch} platform={platform} />
       <View style={{ flex: 1, paddingTop: 8, paddingRight: 8, paddingBottom: 8 }}>
-        <Page tab={activeTab(state)} />
+        <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
       </View>
       <CommandBar state={state} dispatch={dispatch} platform={platform} />
     </View>

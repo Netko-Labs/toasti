@@ -63,23 +63,30 @@ owner's answer.
 ## Layout (planned, unless marked as there)
 
 - `chromium/patches/`: the patch series against a pinned Chromium stable
-  (ungoogled-chromium's on top, ours after).
+  (ungoogled-chromium's on top, ours after). There: `toasti/`, ours,
+  applied once each by `scripts/sync-chromium`.
 - `chromium/ozone-dashi/`: there. `ozone/platform/dashi`. A window is a
   rectangle inside a Metal window. viz draws into GBM buffers (dmabufs) that
   mirin-metal-host shows, and input comes from the host. Edit it here:
   `scripts/sync-ozone` copies it to `src/ui/ozone/platform/dashi` (and
-  `build-chromium` runs it first), and GN finds it through
+  `build-chromium` runs it first, through `sync-chromium`), and GN finds it through
   `ozone_extra_path`, so Chromium's own files aren't patched.
-- `chromium/ui-bridge/`: Chrome's browser UI (Views) swapped for a bridge to
-  the Metal UI, if the owner keeps Chrome's browser layer (decision 2).
+- `chromium/ui-bridge/`: there. The bridge between Chrome's browser layer
+  and the Metal UI (`docs/bridge.md`): Chrome tells the shell its tabs and
+  takes its commands, with Chrome's own tab strip and toolbar hidden
+  (fullscreen) for now. `scripts/sync-chromium` copies it to
+  `src/chrome/browser/dashi`, and `chromium/patches/toasti/0001-…` starts it.
 - `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
   Worker (decision 3: here). It starts as the M2 shell from the plan's
   mockups on stub data. Window controls come from the platform
   (`useWindowChrome`), never drawn by us. Run it with
-  `bun packages/browser/src/main.tsx [--dark]` (`bun install` there first);
+  `bun packages/browser/src/main.tsx [--dark] [--chrome [url]]` (`bun
+  install` there first); `--chrome` runs real pages in `chrome` through the
+  bridge (Linux);
   `bun test` and `bun run typecheck` there check it.
 - `scripts/`: fetch, sync, patch, build and package. There:
-  `fetch-chromium`, `sync-ozone` and `build-chromium [config] [targets]`,
+  `fetch-chromium`, `sync-ozone`, `sync-chromium` and `build-chromium
+  [config] [targets]`,
   with the GN args in `chromium/args/` and the pinned version in
   `chromium/VERSION`.
 - `tools/bare-browser/`: there. M0's bare browser: a Metal window (React on

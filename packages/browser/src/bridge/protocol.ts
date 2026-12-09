@@ -1,0 +1,74 @@
+/**
+ * The bridge protocol, version 1 (docs/bridge.md): JSON lines between the
+ * shell and Chrome's browser layer over a Unix stream socket the shell
+ * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
+ */
+
+export const BRIDGE_VERSION = 1;
+
+/** A tab as Chrome reports it. */
+export interface EngineTab {
+  id: number;
+  window: number;
+  title: string;
+  url: string;
+  loading: boolean;
+  back: boolean;
+  forward: boolean;
+  /** Its window's active tab: the one the page area shows. */
+  active: boolean;
+}
+
+export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] };
+
+export type EngineCommand =
+  | { type: "go"; url: string; tab?: number }
+  | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parseTab(value: unknown): EngineTab | null {
+  if (!isRecord(value)) return null;
+  const { id, window, title, url, loading, back, forward, active } = value;
+  if (typeof id !== "number" || typeof window !== "number") return null;
+  if (typeof title !== "string" || typeof url !== "string") return null;
+  if (typeof loading !== "boolean" || typeof back !== "boolean") return null;
+  if (typeof forward !== "boolean" || typeof active !== "boolean") return null;
+  return { id, window, title, url, loading, back, forward, active };
+}
+
+/** One line from Chrome; null for a malformed or unknown one. */
+export function parseEngineLine(line: string): EngineMessage | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value)) return null;
+  if (value.type === "hello" && typeof value.version === "number") {
+    return { type: "hello", version: value.version };
+  }
+  if (value.type === "tabs" && Array.isArray(value.tabs)) {
+    const tabs = value.tabs.map(parseTab);
+    return tabs.every((tab) => tab !== null) ? { type: "tabs", tabs: tabs as EngineTab[] } : null;
+  }
+  return null;
+}
+
+export function encodeCommand(command: EngineCommand): string {
+  return `${JSON.stringify(command)}\n`;
+}
+
+/** Splits a stream into lines, keeping the unfinished end for the next chunk. */
+export class LineReader {
+  #pending = "";
+
+  push(chunk: string): string[] {
+    this.#pending += chunk;
+    const lines = this.#pending.split("\n");
+    this.#pending = lines.pop() ?? "";
+    return lines.filter((line) => line.length > 0);
+  }
+}

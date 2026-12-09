@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "base/functional/bind.h"
 #include "base/logging.h"
@@ -341,13 +342,32 @@ bool DashiWindow::HasCapture() const {
   return false;
 }
 
-void DashiWindow::SetFullscreen(bool fullscreen, int64_t target_display_id) {}
-void DashiWindow::Maximize() {}
-void DashiWindow::Minimize() {}
-void DashiWindow::Restore() {}
+// The host decides the window's size whatever its state; the state is what
+// Views asked for, told back at once (it checks right after asking).
+void DashiWindow::SetFullscreen(bool fullscreen, int64_t target_display_id) {
+  SetState(fullscreen ? PlatformWindowState::kFullScreen
+                      : PlatformWindowState::kNormal);
+}
+void DashiWindow::Maximize() {
+  SetState(PlatformWindowState::kMaximized);
+}
+void DashiWindow::Minimize() {
+  SetState(PlatformWindowState::kMinimized);
+}
+void DashiWindow::Restore() {
+  SetState(PlatformWindowState::kNormal);
+}
+
+void DashiWindow::SetState(PlatformWindowState state) {
+  if (state == state_) {
+    return;
+  }
+  const PlatformWindowState old_state = std::exchange(state_, state);
+  delegate_->OnWindowStateChanged(old_state, state_);
+}
 
 PlatformWindowState DashiWindow::GetPlatformWindowState() const {
-  return PlatformWindowState::kNormal;
+  return state_;
 }
 
 void DashiWindow::Activate() {

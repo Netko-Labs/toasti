@@ -1,0 +1,96 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#include "chrome/browser/dashi/dashi_bridge_messages.h"
+
+#include <utility>
+
+#include "base/containers/fixed_flat_map.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
+#include "base/values.h"
+#include "url/url_constants.h"
+
+namespace dashi::bridge {
+
+namespace {
+
+std::string Line(base::DictValue message) {
+  std::string out;
+  base::JSONWriter::Write(message, &out);
+  out.push_back('\n');
+  return out;
+}
+
+}  // namespace
+
+std::string EncodeHello() {
+  return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
+}
+
+std::string EncodeTabs(const std::vector<Tab>& tabs) {
+  base::ListValue list;
+  for (const Tab& tab : tabs) {
+    list.Append(base::DictValue()
+                    .Set("id", tab.id)
+                    .Set("window", tab.window)
+                    .Set("title", tab.title)
+                    .Set("url", tab.url)
+                    .Set("loading", tab.loading)
+                    .Set("back", tab.can_go_back)
+                    .Set("forward", tab.can_go_forward)
+                    .Set("active", tab.active));
+  }
+  return Line(
+      base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
+}
+
+std::optional<Command> ParseCommand(std::string_view line) {
+  if (line.size() > kMaxLine) {
+    return std::nullopt;
+  }
+  std::optional<base::DictValue> message =
+      base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
+  if (!message) {
+    return std::nullopt;
+  }
+  const std::string* type = message->FindString("type");
+  if (!type) {
+    return std::nullopt;
+  }
+  static constexpr auto kKinds =
+      base::MakeFixedFlatMap<std::string_view, CommandKind>({
+          {"go", CommandKind::kGo},
+          {"back", CommandKind::kBack},
+          {"forward", CommandKind::kForward},
+          {"reload", CommandKind::kReload},
+          {"stop", CommandKind::kStop},
+          {"close", CommandKind::kClose},
+          {"activate", CommandKind::kActivate},
+      });
+  auto kind = kKinds.find(*type);
+  if (kind == kKinds.end()) {
+    return std::nullopt;
+  }
+  Command command;
+  command.kind = kind->second;
+  if (std::optional<int> tab = message->FindInt("tab")) {
+    command.tab = *tab;
+  }
+  if (command.kind == CommandKind::kGo) {
+    const std::string* url = message->FindString("url");
+    if (!url) {
+      return std::nullopt;
+    }
+    command.url = GURL(*url);
+    // The shell turns typed text into an address; a script isn't one.
+    if (!command.url.is_valid() ||
+        command.url.SchemeIs(url::kJavaScriptScheme)) {
+      return std::nullopt;
+    }
+  } else if (!command.tab) {
+    return std::nullopt;
+  }
+  return command;
+}
+
+}  // namespace dashi::bridge

@@ -35,7 +35,7 @@ export function Sidebar({
     // The sidebar is the window's title bar: its empty places move the window
     // (double-click zooms it), and its buttons, tabs and fields keep their clicks.
     <View dragRegion style={{ width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 }}>
-      <TopRow hasPage={activeTab(state) !== null} />
+      <TopRow tab={activeTab(state)} dispatch={dispatch} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
       <View style={{ flex: 1, gap: 2, overflow: "scroll" }}>
@@ -52,7 +52,7 @@ export function Sidebar({
   );
 }
 
-function TopRow({ hasPage }: { hasPage: boolean }): React.ReactElement {
+function TopRow({ tab, dispatch }: { tab: Tab | null; dispatch: Dispatch }): React.ReactElement {
   const chrome = useWindowChrome();
   // Window pixels the controls take, less the sidebar's own padding.
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
@@ -61,9 +61,18 @@ function TopRow({ hasPage }: { hasPage: boolean }): React.ReactElement {
     <View style={{ flexDirection: "row", alignItems: "center", height: 28, paddingLeft: 2 }}>
       <View style={{ width: reserve }} />
       <View style={{ flexDirection: "row", gap: 2, marginLeft: "auto" }}>
-        <IconButton icon="back" label="Back" enabled={false} />
-        <IconButton icon="forward" label="Forward" enabled={false} />
-        <IconButton icon="reload" label="Reload" enabled={hasPage} onPress={() => {}} />
+        <IconButton icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
+        <IconButton
+          icon="forward"
+          label="Forward"
+          enabled={tab?.canGoForward ?? false}
+          onPress={() => dispatch({ type: "forward" })}
+        />
+        {tab?.loading ? (
+          <IconButton icon="close" label="Stop" onPress={() => dispatch({ type: "stop" })} />
+        ) : (
+          <IconButton icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
+        )}
       </View>
     </View>
   );
