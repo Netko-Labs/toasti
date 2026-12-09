@@ -7,7 +7,14 @@
  * macOS, Ctrl elsewhere). The theme, the glass and the sidebar's pinning are
  * kept between runs (`settings.ts`), through `onSettings`.
  */
-import { useHostProtocol, useWindowAppearance, useWindowGlass, View, type WindowKeyInfo } from "@mirinjs/metal";
+import {
+  useHideWindowControls,
+  useHostProtocol,
+  useWindowAppearance,
+  useWindowGlass,
+  View,
+  type WindowKeyInfo,
+} from "@mirinjs/metal";
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -127,6 +134,9 @@ export function Shell({
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
+  // The window controls sit in the sidebar's top row: they go with it (pinned or
+  // peeking keeps them), on a compositor that can hide them.
+  useHideWindowControls(state.sidebar === "hidden");
   return (
     <ThemeContext.Provider value={theme}>
       <View
