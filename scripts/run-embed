@@ -12,14 +12,14 @@ url="${1:-https://example.com}"; shift || true
 [[ "${1:-}" == "--" ]] && shift
 host="${MIRIN_METAL_HOST:-$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host}"
 out="${CHROMIUM_OUT:-$root/chromium/src/out/Dev}"
-socket="${XDG_RUNTIME_DIR:?no XDG_RUNTIME_DIR}/dashi-browser-embed.sock"
 logs="$(mktemp -d "${TMPDIR:-/tmp}/dashi-embed.XXXXXX")"
+socket="$logs/page.sock"
 [[ -x "$host" ]] || { echo "no host at $host (cargo build --release --bin mirin-metal-host)" >&2; exit 1; }
 [[ -x "$out/content_shell" ]] || { echo "no content_shell in $out (scripts/build-chromium)" >&2; exit 1; }
 
 tree=$(printf '{"type":"view","props":{"fill":true,"background":"#18181b","padding":12},"children":[{"type":"embed","props":{"id":"page","socket":"%s","fill":true,"cornerRadius":10}}]}' "$socket")
 
-cleanup() { kill "${shell_pid:-}" "${host_pid:-}" 2>/dev/null || true; }
+cleanup() { kill "${shell_pid:-}" "${host_pid:-}" 2>/dev/null || true; rm -f "$socket"; }
 trap cleanup EXIT INT TERM
 
 # The host reads trees from stdin; this script holds it open on fd 3.

@@ -25,7 +25,8 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
   - [ ] Commit to ack is ~15 ms at 120 (two host frames): release N−1 sooner, once N's paint has gone to the GPU
   - [ ] The owner sees it
   - [x] Keys: the host sends `22 key` (W3C key value, evdev code when known; mirin #78), `DashiWindow` dispatches it as a KeyEvent (`host/dashi_keys.cc`, unit tested). Typing into a page: the owner checks it
-  - [ ] The evdev code from sumi's key events (sends 0 now; the physical key is guessed from a US layout), and modifier keys alone as key events
+  - [x] The evdev code from sumi's key events (`KeyDownEvent::key_code`, mirin #80)
+  - [ ] Modifier keys alone as key events (sumi reports them only as modifier changes)
   - [ ] Modifiers the host announces instead of linear buffers
 - [x] A stand-in producer (`tools/embed-producer`: three linear GBM buffers drawn by the CPU, with pointer, clicks and scroll echoed back)
   - Found: a buffer from `gbm_bo_create` reports `DRM_FORMAT_MOD_INVALID`, and importing that made radv fault on the GPU (ring reset, session survived). Fixed both sides: the producer allocates with a modifier list, and the host refuses buffers whose layout it can't verify (mirin 705f0be)
@@ -33,9 +34,9 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 - [x] mirin: dmabuf import in sumi (`Window::paint_dmabuf`, `sumi-wgpu/src/wgpu_atlas/dmabuf.rs`: Vulkan import via wgpu-hal, cached per buffer, drawn as a polychrome sprite with corner radii). Branch `feat/metal-dmabuf-surface` in `../mirin-browser` (b625d19, 705f0be); spec in mirin's `docs/metal.md`, "Embedded surfaces (Linux)"
 - [ ] mirin: an `embed` node in `@mirinjs/metal`, with pointer, wheel and keys routed straight to the producer (not through the Worker)
   - [x] The host side (`crates/mirin-metal/src/embed/`): pointer, wheel, focus and keys go to the producer from the host
-  - [ ] The React element in `packages/mirin-metal`
+  - [x] The React element in `packages/mirin-metal`: `<Embed socket style />` (mirin #79)
 - [ ] See the stand-in in a Metal window. Not yet seen: the VM can't import gbm's buffers (see `docs/research.md`, "The VM and embeds"), so this needs real hardware (the laptop's own session, the Deck, or the Mac mini)
-- [ ] A bare Metal app showing one real page full-window
+- [x] A bare Metal app showing one real page full-window: `tools/bare-browser` (`bun tools/bare-browser/main.tsx [url]`), React's `<Embed>` (mirin #79) with content_shell in it; 240 frames every 2 s on the laptop, none dropped
 - [ ] Measure: present-to-present latency, CPU and GPU per frame, memory against Helium on the same page. Check smooth scroll at 60 and 120 Hz, sharpness at 1.5× and 2.0×, and resize without tearing
 - [ ] Run on the laptop (AMD), in the VM (Venus), on the Deck, and on the Mac mini (Asahi); NVIDIA modifiers when a machine is available
 - [ ] Record results in `docs/research.md`, and the verdict in `docs/decisions.md`
