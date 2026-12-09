@@ -48,6 +48,28 @@ describe("the ink on the glass", () => {
     }
   }
 
+  // Untinted (Dashi draws no tint of its own under the person's): the ink is read over the
+  // compositor's tone of the backdrop, and holds over a black, a white and a mid backdrop.
+  for (const tone of ["#000000", "#FFFFFF", "#7F7F7F", "#3D7AB0"]) {
+    test(`untinted over ${tone}, every swatch and opacity keeps body text at 4.5:1 and secondary at 3:1`, () => {
+      for (const tint of TINTS) {
+        for (const dark of [false, true]) {
+          for (const opacity of [MIN_OPACITY, 58, 62, MAX_OPACITY]) {
+            const glass: GlassSettings = { ...DEFAULT_GLASS, tint: tint.id, opacity };
+            for (const raised of [false, true]) {
+              const host = { ...drawing, untinted: true, tone };
+              const look = glassLook(glass, dark, host, raised);
+              const used = raised ? raisedOpacity(glass, dark) : opacity;
+              const surface = surfaceColor(glass, dark, true, used, tone);
+              expect(contrast(look.ink.ink, surface)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+              expect(contrast(look.ink.mute, surface)).toBeGreaterThanOrEqual(MUTE_CONTRAST);
+            }
+          }
+        }
+      }
+    });
+  }
+
   test("picks by contrast, not by the theme", () => {
     const host = drawing;
     expect(glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host).ink.light).toBe(true);
@@ -75,6 +97,23 @@ describe("the glass's look", () => {
     expect(dark).toMatchObject({ material: "regular", tint: "#1C1C1E9E", ink: { light: true } });
     // Colored tints start at 40%.
     expect(glassLook({ ...DEFAULT_GLASS, tint: "kombu" }, false, drawing).tint).toBe("#4A9A7E66");
+  });
+
+  test("untinted where the compositor can: the same tint is the whole tint", () => {
+    const host = { ...drawing, untinted: true, tone: "#000000" };
+    const light = glassLook(DEFAULT_GLASS, false, host);
+    expect(light).toMatchObject({ material: "regular", materialTint: false, tint: "#FFFFFF94", ink: { light: false } });
+    // A white frost over a black backdrop: the words are read over what it comes out as.
+    expect(contrast(light.ink.mute, surfaceColor(DEFAULT_GLASS, false, true, 58, "#000000"))).toBeGreaterThanOrEqual(
+      MUTE_CONTRAST,
+    );
+    expect(glassLook(DEFAULT_GLASS, true, host, true)).toMatchObject({ material: "thick", materialTint: false });
+    // An older Dashi tints under it: no materialTint, and the ink keeps the stand-in, whatever the tone.
+    const old = glassLook(DEFAULT_GLASS, false, { ...drawing, tone: "#000000" });
+    expect(old.materialTint).toBeUndefined();
+    expect(old.ink).toEqual(glassLook(DEFAULT_GLASS, false, drawing).ink);
+    // Glass off: nothing asked.
+    expect(glassLook({ ...DEFAULT_GLASS, on: false }, false, host).materialTint).toBeUndefined();
   });
 
   test("the blur picks the level; raised surfaces are thick and denser", () => {

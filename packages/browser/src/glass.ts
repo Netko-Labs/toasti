@@ -6,14 +6,18 @@
  *
  * It applies to the window's background (the sidebar and the gutter), the
  * floating sidebar and the command bar. Frosted, the compositor draws the
- * level's glass and the shell lays the tint over it at its opacity; not
+ * level's glass and the shell lays the tint over it at its opacity: on a
+ * Dashi that can (dashi-chrome-v1 version 5, mirin's `materialTint: false`,
+ * `useWindowGlass().untinted`) the level's glass without its own tint, so
+ * the person's tint is the whole tint; on an older one over Dashi's. Not
  * frosted (or where no compositor draws glass), those views are solid: the
  * neutral tints as their own color, a colored tint mixed 35% into the
  * theme's base.
  *
  * Words on it take dark or light ink by contrast against the color the
- * surface comes out as (`surfaceColor`: the tint at its opacity over a
- * neutral standing in for the blurred backdrop), not by the theme, and
+ * surface comes out as (`surfaceColor`: the tint at its opacity over the
+ * blurred backdrop: the compositor's `tone` of it while the glass is
+ * untinted, else a neutral standing in for it), not by the theme, and
  * the ink is deepened until body text keeps 4.5:1 and secondary text 3:1
  * (`inkFor`). Zen keeps its window's alpha at 0.35 or more and picks text
  * by the higher contrast; the idea only (Zen is MPL, no code taken).
@@ -147,13 +151,24 @@ export function solidColor(glass: GlassSettings, dark: boolean): string {
   return neutral(glass.tint) ? hex : mix(hex, dark ? BACKDROP.dark : BACKDROP.light, SOLID_MIX);
 }
 
+/** What stands for the blurred backdrop: the compositor's `tone` of it when given, else the theme's neutral. */
+export function backdropFor(dark: boolean, tone: string | null = null): string {
+  return tone !== null && /^#[0-9a-f]{6}$/i.test(tone) ? tone : dark ? BACKDROP.dark : BACKDROP.light;
+}
+
 /**
  * The color a surface comes out as: the tint at `opacity` (percent) over
- * the backdrop's stand-in while frosted, the solid color otherwise.
+ * the backdrop (`backdropFor`) while frosted, the solid color otherwise.
  */
-export function surfaceColor(glass: GlassSettings, dark: boolean, frosted: boolean, opacity = glassOpacity(glass, dark)): string {
+export function surfaceColor(
+  glass: GlassSettings,
+  dark: boolean,
+  frosted: boolean,
+  opacity = glassOpacity(glass, dark),
+  backdrop = backdropFor(dark),
+): string {
   if (!frosted) return solidColor(glass, dark);
-  return mix(tintHex(glass.tint, dark), dark ? BACKDROP.dark : BACKDROP.light, opacity / 100);
+  return mix(tintHex(glass.tint, dark), backdrop, opacity / 100);
 }
 
 /** The opacity of a raised surface's tint (the command bar, the glass panel), percent. */
@@ -199,6 +214,8 @@ export function inkFor(surface: string): Ink {
 export interface GlassLook {
   /** The compositor's level, when frosted and the host takes glass. */
   material: Material | undefined;
+  /** `false` when the compositor draws the level without its own tint (mirin's `materialTint`). */
+  materialTint: false | undefined;
   /** The translucent tint laid over the material while the compositor draws it. */
   tint: string | null;
   /** What the view paints where there is no glass. */
@@ -206,27 +223,37 @@ export interface GlassLook {
   ink: Ink;
 }
 
+/** What the window's host and compositor say of its glass (mirin's `useWindowGlass()`). */
+export interface HostGlass {
+  available: boolean;
+  drawing: boolean;
+  /** The compositor leaves its tint out of an untinted pane: the person's tint is the whole tint. */
+  untinted?: boolean;
+  /** The blurred backdrop's mean color, `#rrggbb`, or null until the compositor says. */
+  tone?: string | null;
+}
+
 /**
  * The look of the sidebar's surfaces (`raised` false: the window's
  * background and the floating sidebar) or the raised ones (the command bar,
- * the glass panel), given whether the host takes glass (`available`) and
- * the compositor draws it now (`drawing`).
+ * the glass panel), given whether the host takes glass (`available`), the
+ * compositor draws it now (`drawing`) and leaves its own tint out
+ * (`untinted`). Untinted, the ink is read over the backdrop's `tone`, as
+ * Dashi's floor read its own words over it.
  */
-export function glassLook(
-  glass: GlassSettings,
-  dark: boolean,
-  host: { available: boolean; drawing: boolean },
-  raised = false,
-): GlassLook {
+export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass, raised = false): GlassLook {
   const asked = glass.on && host.available;
   const frosted = asked && host.drawing;
+  const untinted = asked && host.untinted === true;
   const opacity = raised ? raisedOpacity(glass, dark) : glassOpacity(glass, dark);
   const solid = solidColor(glass, dark);
+  const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
   return {
     material: asked ? (raised ? "thick" : glass.blur) : undefined,
+    materialTint: untinted ? false : undefined,
     tint: frosted ? withAlpha(tintHex(glass.tint, dark), opacity / 100) : null,
     solid,
-    ink: inkFor(surfaceColor(glass, dark, frosted, opacity)),
+    ink: inkFor(surfaceColor(glass, dark, frosted, opacity, backdrop)),
   };
 }
 

@@ -43,6 +43,7 @@ export function CommandBar({
           accessibilityLabel="Command bar"
           // Thick glass with the sidebar's tint over it, or solid (`glass.ts`).
           material={look.material}
+          materialTint={look.materialTint}
           style={{
             width: 600,
             backgroundColor: theme.panel,

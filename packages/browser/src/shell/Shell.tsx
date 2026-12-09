@@ -77,11 +77,14 @@ export function Shell({
   const appearance = useWindowAppearance();
   const glass = useWindowGlass();
   const dark = isDark(state.theme, appearance);
-  const { available, drawing } = glass;
-  const look = useMemo(() => glassLook(state.glass, dark, { available, drawing }), [state.glass, dark, available, drawing]);
+  const { available, drawing, untinted, tone } = glass;
+  const look = useMemo(
+    () => glassLook(state.glass, dark, { available, drawing, untinted, tone }),
+    [state.glass, dark, available, drawing, untinted, tone],
+  );
   const raised = useMemo(
-    () => glassLook(state.glass, dark, { available, drawing }, true),
-    [state.glass, dark, available, drawing],
+    () => glassLook(state.glass, dark, { available, drawing, untinted, tone }, true),
+    [state.glass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
   const theme = useMemo(() => themeFor(dark, look), [dark, look]);
@@ -129,6 +132,7 @@ export function Shell({
       <View
         // The window's background is the sidebar's glass (the tint over it), or solid.
         material={look.material}
+        materialTint={look.materialTint}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar }}
         onWindowKeyDown={(key) => {
           const action = keyAction(state, platform, key);
