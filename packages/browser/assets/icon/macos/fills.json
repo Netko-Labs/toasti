@@ -1,0 +1,62 @@
+{
+  "default-tostada": {
+    "light": [
+      "#3E86D0",
+      "#76B6EC"
+    ],
+    "dark": [
+      "#1F2940",
+      "#121826"
+    ]
+  },
+  "default-classic": {
+    "light": [
+      "#3E86D0",
+      "#76B6EC"
+    ],
+    "dark": [
+      "#1F2940",
+      "#121826"
+    ]
+  },
+  "planet-tostada": {
+    "light": [
+      "#3E86D0",
+      "#A6D2F4"
+    ],
+    "dark": [
+      "#0C1226",
+      "#2C3A78"
+    ]
+  },
+  "planet-classic": {
+    "light": [
+      "#3E86D0",
+      "#A6D2F4"
+    ],
+    "dark": [
+      "#0C1226",
+      "#2C3A78"
+    ]
+  },
+  "8bit-tostada": {
+    "light": [
+      "#3E86D0",
+      "#8CC4F0"
+    ],
+    "dark": [
+      "#1A2240",
+      "#38508C"
+    ]
+  },
+  "8bit-classic": {
+    "light": [
+      "#3E86D0",
+      "#8CC4F0"
+    ],
+    "dark": [
+      "#1A2240",
+      "#38508C"
+    ]
+  }
+}

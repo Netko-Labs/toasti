@@ -95,8 +95,12 @@ owner's answer.
   the search box is the default, Planet and 8-bit are optional, each as
   `light`, `dark`, `classic-light` and `classic-dark` (classic is the boring
   mode: the paw-branded toast, no mascot). They are full-bleed 1024 px
-  squares; the icon's shape comes from the platform. macOS layers for Icon
-  Composer come later, cut from these drawings.
+  squares; the icon's shape comes from the platform. `macos/<icon>/` holds
+  each one for Icon Composer: folders are groups and files are layers,
+  numbered back to front, in the default appearance; the background is
+  Icon Composer's gradient fill (`macos/fills.json`, light and dark), not a
+  layer; `preview-light.svg` and `preview-dark.svg` show the whole icon.
+  Dark per-layer overrides aren't drawn yet.
 - `scripts/`: fetch, sync, patch, build and package. There:
   `fetch-chromium`, `sync-ozone`, `sync-chromium` and `build-chromium
   [config] [targets]`,
