@@ -24,6 +24,10 @@ record, with dates and reasons.
 | 2026-12-09 | **The person's tint is the whole tint** (Dashi's untinted glass, dashi-chrome-v1 version 5; mirin's `materialTint: false`, PR #86; Dashi decisions D1440–D1449) | Under Toasti's tint Dashi drew each level's own tint (42–72%, raised by its contrast floor), so low opacities couldn't get clearer, colours washed toward white or graphite, and Graphite in Light got white under it. Where `useWindowGlass().untinted` says the compositor can, the window's background, the floating sidebar, the command bar and the Sidebar glass panel ask for their level without its tint: the blur, lift, grain and edges stay, and the person's tint at its opacity is all there is, which is exactly the mockup's look, so the defaults (58% white, 62% graphite, 40% for a colour) stay. With Dashi's floor gone, the words are read over the tint on the compositor's `tone` of the backdrop instead of a fixed stand-in, so body text keeps 4.5:1 and secondary 3:1 over a black or a white backdrop at every opacity. On an older Dashi nothing changes |
 | 2026-12-09 | **Toasti exposes an MCP server for agents, with DevTools access** (`docs/agents.md`) | The owner's words: "the browser should expose an mcp so agents like dashi and other can manipulated and also access to some chrome dev tools, to super power the dev and control experience". `toasti mcp` (stdio) joins the running Toasti over a per-user 0600 socket, never a network port; Dashi's tools keep their names; DevTools (console, network, inspect, emulation, traces, script) come as scopes granted once, not a prompt per call; vault secrets never reach agents. How it's reached and what's left are decisions 5–11 below |
 | 2026-12-09 | **Toasti's logo is Tostada, the border collie made of toast, peeking over a search box** (the logo canvas, https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z; the drawings in `packages/browser/assets/icon/`) | The owner's words: "here is the logo for dashi toasti". Over the search box is the icon everyone gets; Planet and 8-bit are optional icons picked in Settings › App icon. Each has light and dark versions that follow the system, and a classic (boring) mode with no mascot, only toast with her paw print burned in: twelve drawings. Settings › App icon is drawn on the logo canvas and isn't built yet. Then "new browser icons", and "new logo is different": the drawings follow the logo canvas as it is now, and the owner kept "Default · Over the search box" as the logo, with Planet and 8-bit as extras. The macOS layers cut from the earlier drawings were removed; the canvas's flat butter-tile glyphs (04 Toasti-chan, 05 Tostada) weren't chosen. Then "i did a last update": macOS layers cut from the current drawings, without grain, texture or glow (Liquid Glass adds its own; SVG filters don't import), the background as Icon Composer's fill (`macos/`) |
+| 2026-12-10 | **Decision 4's colour: Toasti blue `#2566AD` with butter `#FFD95E`**, and the rest of the redesign as drawn (the decisions page, https://claude.ai/artifact/DmdoUteyDuBLZ12AR7JkLA; the experience canvas, https://claude.ai/artifact/QHDZkusMhBVJi5umHCHoBM) | The owner chose on the decisions page ("well all decided"). The accent comes from the logo's sky and butter. Titles in Bricolage Grotesque, shipped with its OFL notice. Warm neutrals on every platform, not only Dashi. Classic (Tostada off everywhere) and the app icon are **separate** settings. No Tostada in the sidebar when a download finishes, only the download card. Kombu green stays a Space colour, and Space colours come as whole palettes built from Dashi's colours plus a custom colour ("whole pallets of options based on … dashi colo[r] pallets and custom color option"). White letters sit only on tiles dark enough for them (amber `#8A5A0E`, rose `#A8435A`) |
+| 2026-12-10 | **Agents: decisions 5–11** (`docs/agents.md`) | All as recommended except 6: CDP over `--remote-debugging-pipe`; Dashi's consent on Dashi; raw CDP only with its scope in an agent profile; Inspect deeply its own scope, off by default; no network transport; DevTools in M2. **6: an agent's new tabs always land in its own Space**, not in the background of the owner's, with a working dot in the Spaces row. One agent colour for all agents, told apart by name and a letter icon. The first connection offers Allow, Only this session (until Toasti quits) and Don't allow |
+| 2026-12-10 | **The screens' questions** (A–G and the review's) | No extension row in the sidebar; one or two pinned extensions live elsewhere in the one chrome row (the owner's note: "let's try show 1 or two pinned somewhere in the ui"). Private windows as drawn: no pinned tabs, the vault fills but saves nothing, extensions only if allowed, a plum-graphite tint. Continuing over plain HTTP lasts until the tab closes, and the vault fills there after a warning. Sync is between computers, end-to-end encrypted through a Toasti server. First run has a search-engine step with none pre-picked. On-device translation is allowed as a tool, downloaded when asked, never an assistant. A notification request held quietly tells the site nothing (it stays "ask"). When Toasti is uninstalled, Dashi's default browser goes back to the previous default, else Helium |
+| 2026-12-10 | **Codecs: ship H.264 and AAC** (`proprietary_codecs`) | The owner's choice, "check what other browsers do": see `research.md`, "Codecs". Chrome, Edge and Vivaldi ship them; Chromium's own builds don't; Firefox uses Cisco's OpenH264. The AVC licence (Via LA) has no royalty for the first 100,000 units a year, then $0.20 each, so the terms are checked before M5 |
 
 ## Open
 
@@ -37,44 +41,9 @@ record, with dates and reasons.
    `dashi-chrome-v1`). That's less Chromium code of ours and keeps native
    video overlays, but it only works on Dashi and gives less Metal. M0 decides
    between them.
-2. **How much of Chromium to keep.** *Decided 2026-12-08: Chrome's browser layer.* Recommended: Chrome's browser layer with
-   its Views UI swapped for a bridge to Metal (roughly Ardia's way). That keeps
-   extensions, profiles, downloads and permissions. Alternative: the bare
-   content layer (Melon's "Mode B", bare WebContents). It's leaner with fewer
-   patches, but we'd rebuild everything Chrome gives, and the Web Store is lost.
-3. **Where the code lives.** *Decided 2026-12-08: here.* The Chromium patches and Ozone platform need this
-   repo either way, since Chromium's tree can't live in dashiOS. The Metal UI
-   (`packages/browser`) could live here or in dashiOS next to the other
-   first-party apps.
-4. **Name and color.** *The name is decided (2026-12-08): Toasti, with a toast
-   for a mascot.* No color is chosen.
-   The plan page uses Dashi's kombu accent (`#4A9A7E`) for Metal and mizu
-   (`#3D7AB0`) for web pixels. Note: the `sora` palette
-   (`#00bbe9 · #009edd · #0087c7`) comes from one exploratory vision option
-   (`../dashi-0.10.0-design/vision-v1/bright/vision.md`, "Hare"). It is
-   **not** adopted, and an early draft wrongly said it was.
 
-5. **How Toasti reaches CDP** (`docs/agents.md`). Recommended:
-   `--remote-debugging-pipe` from the Bun host: no patch, all three OSes.
-   Alternative: a session per tab in the browser process through the bridge.
-6. **Where an agent's new tabs land.** Recommended: the background of the
-   owner's current Space, with the pill; the agent's own Space when asked.
-   Alternative: always the agent Space.
-7. **One consent on Dashi.** Recommended: Dashi's grants, log and Stop, also
-   for `toasti mcp` on Dashi. Alternative: Toasti's own grants everywhere.
-8. **Raw CDP.** Recommended: only with the Raw protocol scope, only in an
-   agent profile without the owner's cookies or vault. Alternatives: never,
-   or any tab.
-9. **Script and network bodies.** Recommended: their own scope (Inspect
-   deeply), off by default. Alternative: part of the DevTools scope.
-10. **A network transport.** Recommended: none; containers mount the
-    socket. Alternative: opt-in localhost Streamable HTTP with a token.
-11. **DevTools in M2.** Recommended: yes, for dev use, before Dashi's route
-    in M3. Alternative: everything in M3.
+Decisions 2–11 are decided (above). Decision 1 is M0's to settle.
 
 Also waiting on the owner, not blocking M0:
 
-- **Codecs.** Shipping H.264 and AAC (`proprietary_codecs`) raises patent
-  licensing questions (Fedora's Chromium leaves them out). The alternative is
-  openh264 plus system FFmpeg. Decide before M5.
 - **Build machines.** See `research.md`, "Build machines".

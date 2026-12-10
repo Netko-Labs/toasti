@@ -85,6 +85,23 @@ the vendors' own and haven't been checked.
 - **Dashi's architectures**: dashi-comp builds for `x86_64` and `aarch64`
   (`../dashiOS/spin/rpm/dashi-comp.spec`). Some packages are `x86_64` only.
 
+## Codecs (checked 2026-12-10)
+
+The owner chose to ship H.264 and AAC (`proprietary_codecs=true`,
+`ffmpeg_branding="Chrome"`) and asked what other browsers do:
+
+- **Chromium** builds leave them out by default, for the patent licences
+  that FFmpeg's software decoders need; Chrome and Edge ship them, licensed.
+- **Vivaldi** has shipped them since 2016; on Linux it loads a separate
+  FFmpeg library, which sometimes lags (https://vivaldi.com/blog/proprietary-media-support/).
+- **Firefox** uses Cisco's OpenH264 (Cisco pays the licence) and the OS's
+  or system FFmpeg's decoders for AAC.
+- **The AVC licence** (Via LA, once MPEG LA) charges nothing for the first
+  100,000 units a year, then $0.20 a unit up to 5 million and $0.10 after,
+  with a yearly cap (https://www.via-la.com/licensing-2/avc-h-264/avc-h-264-license-fees).
+  Whether a free download counts as a unit, and how Brave and others are
+  licensed, wasn't found: check the terms before M5.
+
 ## Build machines
 
 | Machine | CPU | RAM | Use |

@@ -22,8 +22,8 @@ worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
 `docs/research.md`, "M0 first light". Decision 1's
 recommendation is being tested; decisions 2 (Chrome's browser layer) and
-3 (the UI lives here) are decided, and 4's name is Toasti (its color is open)
-(`docs/decisions.md`). Don't build past M0 on an open decision without the
+3 (the UI lives here) are decided, and so are 4 (Toasti, in Toasti blue
+with butter) and 5–11 (agents) (`docs/decisions.md`). Don't build past M0 on an open decision without the
 owner's answer.
 
 ## Source Of Truth
