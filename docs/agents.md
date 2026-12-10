@@ -20,7 +20,7 @@ stops them.
 | Agent | Route | Whose consent |
 | --- | --- | --- |
 | Dashi's agents (through `dashi-mcp`) | agent → Dashi's shell → Toasti | Dashi's: the agent's grant and "Use websites", as today |
-| The owner's agents on Dashi (Claude Code, Codex…) | the same as above when they use `dashi-mcp`; or `toasti mcp` | Dashi's (open decision 7) |
+| The owner's agents on Dashi (Claude Code, Codex…) | the same as above when they use `dashi-mcp`; or `toasti mcp` | Dashi's (decision 7) |
 | The owner's agents off Dashi (macOS, Windows, other Linux desktops) | `toasti mcp` | Toasti's own first-connection sheet |
 
 Dashi's tools keep their names and contracts (`open_url`, `read_page`,
@@ -49,7 +49,7 @@ only: a stdio server takes its credentials from its environment
   - The socket is 0600 inside a 0700 folder.
 - **No network port by default.** Never `--remote-debugging-port`, and no
   localhost HTTP. An agent in a container gets the socket mounted
-  (open decision 10).
+  (decision 10: no network transport).
 - **Streamable HTTP** isn't served at first. Few clients speak HTTP over a
   Unix socket, and stdio covers every agent we know. It can be added on the
   same socket later without changing the tools.
@@ -158,7 +158,7 @@ read and parts taken with its notice; we take its ideas and write our own.
 | `set_storage {kind, key, value \| delete}` | Cookies and storage | A change to one item of the tab's site; logged |
 | `open_devtools {tab?, panel?}` | DevTools | Opens DevTools for the owner on a tab, at a panel (Console, Network): the pill's "Open DevTools" does the same |
 | `audit_page {categories?}` | DevTools | Later (M4): Lighthouse-style scores, only if Lighthouse (Apache-2.0) runs cheaply against our CDP pipe. Until then `list_page_issues` plus the accessibility tree |
-| `cdp {method, params}` | Raw protocol | Raw CDP to one tab, only in the agent profile (open decision 8) |
+| `cdp {method, params}` | Raw protocol | Raw CDP to one tab, only in the agent profile (decision 8) |
 
 ### MCP resources and notifications
 
@@ -171,16 +171,12 @@ answers with a scope request (see below) rather than vanishing, and
 
 ## Where agents work
 
-- **Background tabs, the owner's Space.** `open_url` and `new_tab` open
-  tabs in the background of the Space the owner is in: the owner keeps the
-  page they're on, and the agent's tabs show in the sidebar with its pill.
-  Clicking one shows the agent at work. This follows Dashi's rule ("work
-  where they are, so they can watch") without taking the owner's page
-  (open decision 6).
-- **An agent Space.** When the owner asks an agent to keep out of the way
-  (Dashi's `work_in_space`), or in Settings › Agents for that agent, its
-  tabs go to its own Space, named after it ("Claude Code"), made on first
-  use and removed when empty. Its tabs keep rendering while hidden
+- **An agent Space, always.** `open_url` and `new_tab` open tabs in the
+  agent's own Space, named after it ("Claude Code"), made on first use and
+  removed when empty (decision 6, the owner's choice over background tabs
+  in the owner's Space). The owner keeps their page and their sidebar; the
+  agent's Space shows a working dot in the Spaces row, and the pill says
+  which Space it's in, so the owner can go and watch. Its tabs keep rendering while hidden
   (Chrome's capturer count, as tab capture does), so screenshots and
   traces are real.
 - **In the owner's tab.** Only on the owner's tab ids from `list_tabs`, and
@@ -303,7 +299,7 @@ dashi-mcp ──> Dashi's shell ──dashi-browser.sock──┤
   It already starts Chrome, so it starts it with `--remote-debugging-pipe`
   too: CDP on file descriptors 3 and 4, no port, the whole browser in one
   pipe, one flattened session per tab (`Target.attachToTarget`). That needs
-  no Chromium patch (open decision 5). The MCP server uses
+  no Chromium patch (decision 5). The MCP server uses
   `@modelcontextprotocol/sdk` (MIT). Policy (scopes, what asks, the
   redactor, the log) lives in the host, in TypeScript, tested without a
   browser.
@@ -361,28 +357,22 @@ load plus 50 ms.
 - **M5 (ship):** the Windows pipe and macOS socket in the packages; `toasti
   mcp` on `PATH` in each.
 
-## Open decisions
+## Decisions
 
-5. **How Toasti reaches CDP.** Recommended: `--remote-debugging-pipe` from
-   the Bun host, no patch, works on all three OSes, what Puppeteer uses.
-   Alternative: a session per tab in the browser process through the bridge
-   (`DevToolsAgentHost`), more of our C++ but finer control.
-6. **Where an agent's new tabs land.** Recommended: in the background of
-   the owner's current Space, with the pill, and the agent Space when asked.
-   Alternative: always the agent Space, which keeps the sidebar quiet but
-   hides the agent from the owner.
-7. **One consent on Dashi.** Recommended: Dashi's. On Dashi, `toasti mcp`
-   asks Dashi's shell for the agent's grant, so there is one list of agents,
-   one log and one Stop (the menu bar's). Alternative: Toasti keeps its own
-   grants everywhere, simpler but two lists on Dashi.
-8. **Raw CDP.** Recommended: only with the Raw protocol scope, only in an
-   agent profile without the owner's cookies or vault. Alternatives: never,
-   or any tab with the scope.
-9. **Script and bodies.** Recommended: their own scope (Inspect deeply), off
-   by default, since a script can read what the page shows. Alternative:
-   part of DevTools.
-10. **A network transport.** Recommended: none; containers mount the
-    socket. Alternative: an opt-in localhost Streamable HTTP port with a
-    bearer token, for agents on another machine.
-11. **DevTools in M2.** Recommended: yes, for dev use, before Dashi's route
-    in M3. Alternative: everything in M3.
+Decided by the owner on 2026-12-10 (`docs/decisions.md`):
+
+5. **How Toasti reaches CDP:** `--remote-debugging-pipe` from the Bun host.
+6. **Where an agent's new tabs land:** always the agent's own Space (not
+   the recommendation, background tabs in the owner's Space).
+7. **One consent on Dashi:** Dashi's grants, log and Stop, also for
+   `toasti mcp` on Dashi; Toasti's own grants off Dashi.
+8. **Raw CDP:** only with the Raw protocol scope, only in an agent profile
+   without the owner's cookies or vault.
+9. **Script and network bodies:** their own scope, Inspect deeply, off by
+   default.
+10. **A network transport:** none; containers mount the socket.
+11. **DevTools in M2:** yes, for dev use, before Dashi's route in M3.
+
+The first connection offers Allow (until revoked), Only this session
+(until Toasti quits) and Don't allow (question B). Every agent wears one
+agent colour, told apart by its name and a letter icon.
