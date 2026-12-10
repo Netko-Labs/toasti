@@ -95,7 +95,9 @@ owner's answer.
   the search box is the default, Planet and 8-bit are optional, each as
   `light`, `dark`, `classic-light` and `classic-dark` (classic is the boring
   mode: the paw-branded toast, no mascot). They are full-bleed 1024 px
-  squares; the icon's shape comes from the platform.
+  squares; the icon's shape comes from the platform. `macos/<icon>/<light|dark>/`
+  holds each one split into numbered layers, back to front, for Icon
+  Composer (Liquid Glass), also full-bleed with no mask.
 - `scripts/`: fetch, sync, patch, build and package. There:
   `fetch-chromium`, `sync-ozone`, `sync-chromium` and `build-chromium
   [config] [targets]`,
