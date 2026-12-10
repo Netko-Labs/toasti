@@ -1,6 +1,6 @@
 # CLAUDE.md - Toasti
 
-Toasti (its mascot is a toast) is Dashi's flagship web browser: our own
+Toasti (its mascot is Tostada, a border collie made of toast) is Dashi's flagship web browser: our own
 Chromium build, presented into a window that mirin Metal draws. Every pixel
 that is not page content is React on `@mirinjs/metal`. The browser reaches
 the OS through Dashi's own channels (actions, vault, agents, files,
