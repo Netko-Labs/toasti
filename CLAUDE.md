@@ -90,6 +90,12 @@ owner's answer.
   kept in a settings file (`docs/settings.md`); `--chrome` runs real pages in `chrome` through the
   bridge (Linux);
   `bun test` and `bun run typecheck` there check it.
+- `packages/browser/assets/icon/`: there. Toasti's app icon, from the logo
+  canvas (https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z): Tostada over
+  the search box is the default, Planet and 8-bit are optional, each as
+  `light`, `dark`, `classic-light` and `classic-dark` (classic is the boring
+  mode: the paw-branded toast, no mascot). They are full-bleed 1024 px
+  squares; the icon's shape comes from the platform.
 - `scripts/`: fetch, sync, patch, build and package. There:
   `fetch-chromium`, `sync-ozone`, `sync-chromium` and `build-chromium
   [config] [targets]`,
