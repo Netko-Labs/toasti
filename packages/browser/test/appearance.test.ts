@@ -76,8 +76,8 @@ describe("light and dark", () => {
     expect(themeFor(true)).toBe(DARK);
     const host = { available: true, drawing: true };
     const graphite = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host));
-    // Graphite glass in Light: light words, light fills, the page's colors untouched.
-    expect(graphite).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
+    // Graphite glass in Light: light words, solid graphite fills (glass-contrast), the page's colors untouched.
+    expect(graphite).toMatchObject({ dark: false, glass: true, field: "#4A4A4C", accent: LIGHT.accent });
     expect(contrast(graphite.ink, "#FFFFFF")).toBeLessThan(1.2);
     const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
     expect(auto).toMatchObject({ glass: false, toolbar: "#1C1C1E", panel: "#1C1C1E", ink: "#F5F5F7" });

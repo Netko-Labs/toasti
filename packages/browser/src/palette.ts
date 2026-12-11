@@ -7,9 +7,11 @@
  *
  * Each colour has its fill (a letter tile's ground, white letters on it at
  * 4.5:1 or better) and a dot for the Spaces row, lighter in Dark so it keeps
- * 3:1 on graphite.
+ * 3:1 on graphite up to the brightest fill under it (`GLASS_FILL_CAP`, the
+ * active Space's pill on glass).
  */
 import { contrast, mix } from "./glass.ts";
+import { GLASS_FILL_CAP } from "./theme.ts";
 
 export interface PaletteColor {
   id: string;
@@ -67,15 +69,19 @@ export function tileColor(color: string): string {
   return "#000000";
 }
 
-/** The dot in the Spaces row: the fill by day, a lighter twin by night that keeps 3:1 on graphite. */
+/**
+ * The dot in the Spaces row: the fill by day, a lighter twin by night that
+ * keeps 3:1 on every graphite fill it sits on, the brightest
+ * (`GLASS_FILL_CAP`, the active pill on glass) included.
+ */
 export function dotColor(color: string, dark: boolean): string {
   const fill = tileColor(color);
   if (!dark) return fill;
   const night = NIGHT[color];
-  if (night) return night;
-  for (let step = 4; step <= 10; step++) {
-    const tried = mix("#FFFFFF", fill, step / 10);
-    if (contrast(tried, "#2C2C2E") >= 3) return tried;
+  if (night && contrast(night, GLASS_FILL_CAP) >= 3) return night;
+  for (let step = 1; step <= 20; step++) {
+    const tried = mix("#FFFFFF", night ?? fill, step / 20);
+    if (contrast(tried, GLASS_FILL_CAP) >= 3) return tried;
   }
   return "#FFFFFF";
 }

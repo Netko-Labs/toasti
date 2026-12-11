@@ -461,17 +461,19 @@ changes:
 
 The shell (`state/now-playing.ts`, `shell/NowPlaying.tsx`) shows a row at
 the bottom of the sidebar for any tab that plays and isn't the one in front,
-in any Space: the most recent, with "N more" listing the others. The row
-opens into a card with the artwork, the title, the site and Space,
-play/pause, previous and next when the page offers them, mute, and "Go to
-tab". A paused source stays 10 minutes; a closed tab goes at once. With the
-sidebar hidden, a pill shows for 6 s when something starts playing or its
-title changes. A tab that plays without a session (`audible` alone) shows
-with the mute button instead of play/pause.
+in any Space: the most recent, with "N more" listing the others (two rows,
+then they scroll). The row opens into a card with the artwork, the title
+(two lines), the site, play/pause, previous and next when the page offers
+them, mute, and "Go to tab"; the card folds back to its row before the tabs
+would keep less than three rows. A paused source stays 10 minutes; a closed
+tab goes at once. With the sidebar hidden, a pill shows for 6 s when
+something starts playing or its title changes, once the sidebar has slid
+away; a peek puts it away. A tab that plays without a session (`audible`
+alone) shows with the mute button instead of play/pause.
 
-Picture in Picture is a disabled button on the card for video, marked
-"later": Chrome's PiP window isn't drawn under Toasti yet (Document PiP is
-off, `docs/decisions.md`).
+The card offers no Picture in Picture: Chrome's PiP window isn't drawn
+under Toasti yet (Document PiP is off, `docs/decisions.md`), and the
+disabled button it had is gone until it is (the design picks of 2026-12-11).
 
 ## Not yet
 

@@ -6,7 +6,7 @@ import { faviconFile, parseFaviconUrl } from "../src/favicon-files.ts";
 import { contrast, mix } from "../src/glass.ts";
 import { dotColor, isSpaceColor, PALETTE, tileColor } from "../src/palette.ts";
 import { MARKS, markOf } from "../src/shell/marks.ts";
-import { DARK, LIGHT } from "../src/theme.ts";
+import { DARK, GLASS_FILL_CAP, LIGHT } from "../src/theme.ts";
 
 /** An 8-bit alpha over a ground, as the eye gets it. */
 const over = (color: string, ground: string): string =>
@@ -45,6 +45,7 @@ describe("a Space's colours", () => {
     for (const entry of PALETTE) {
       expect(contrast("#FFFFFF", tileColor(entry.id))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(dotColor(entry.id, true), "#2C2C2E")).toBeGreaterThanOrEqual(3);
+      expect(contrast(dotColor(entry.id, true), GLASS_FILL_CAP)).toBeGreaterThanOrEqual(3);
     }
   });
 
