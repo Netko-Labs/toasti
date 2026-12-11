@@ -8,7 +8,7 @@
  * move the window, as a title bar's would.
  *
  * It stands beside the page (pinned), or, hidden, floats out over the page
- * from the window's left edge (`floating`): inset, rounded, on its own
+ * from the window's edge on its side, left or right (`floating`): inset, rounded, on its own
  * pane of the sidebar's glass (`look`, the tint over it), until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
  * pins it back. Either way it fills the shell's sliding layer (`slide.ts`).
  * Where the controls sit in it, its first row is centred on their line and
@@ -26,7 +26,7 @@ import type { Action, BrowserState, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
-import { ROW, sidebarFrame } from "./lights.ts";
+import { lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 import { SpaceTabs } from "./SidebarTabs.tsx";
@@ -57,7 +57,8 @@ export function Sidebar({
   const geometry = useMemo(newGeometry, []);
   const swipe = useRef<Swipe>(NO_SWIPE);
   const controls = chrome.titleBar === "unified" ? chrome.controls : null;
-  const frame = sidebarFrame(controls, floating);
+  // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
+  const frame = sidebarFrame(controls, floating, chrome.movable === true);
   const base: ViewStyle = {
     width: SIDEBAR_WIDTH,
     paddingTop: frame.padTop,
@@ -118,9 +119,9 @@ function TopRow({
   pinned: boolean;
 }): React.ReactElement {
   const chrome = useWindowChrome();
-  // Window pixels the controls take, less where the row starts.
+  // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = controls ? Math.max(0, controls.x + controls.width - start + 8) : 0;
+  const reserve = lightsReserve(controls, start, chrome.movable === true);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", height: ROW, paddingLeft: 2 }}>
       <View style={{ width: reserve }} />

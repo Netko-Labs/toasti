@@ -8,7 +8,6 @@
  * kept between runs (`settings.ts`), through `onSettings`.
  */
 import {
-  useHideWindowControls,
   useHostProtocol,
   useWindowAppearance,
   useWindowGlass,
@@ -33,7 +32,7 @@ import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
-import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
+import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
 import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import { type FieldKey, FieldKeysContext, fieldKeyInfo } from "./field-keys.ts";
@@ -56,6 +55,7 @@ import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
+import { useWindowLights } from "./window-lights.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
 /** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
@@ -411,9 +411,23 @@ export function Shell({
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
+  // Which edge of the window the sidebar is on; the page's box keeps the gutter on the other.
+  const sidebarSide = state.prefs.sidebarSide;
+  const right = sidebarSide === "right";
+  const pageLeft = right ? GUTTER : side.pageStart;
+  const pageRight = right ? side.pageStart : GUTTER;
+  const [windowWidth, setWindowWidth] = useState(0);
   // The window controls sit in the sidebar's top row: they go with it (pinned or
-  // peeking keeps them), on a compositor that can hide them.
-  useHideWindowControls(state.sidebar === "hidden" || filled);
+  // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
+  useWindowLights({
+    mode: state.sidebar,
+    side: sidebarSide,
+    floating,
+    filled,
+    windowWidth,
+    sidebarWidth: SIDEBAR_WIDTH,
+    slideMs: side.ms,
+  });
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
   const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled);
   const windowKey = (key: WindowKeyInfo): void => {
@@ -437,12 +451,13 @@ export function Shell({
         materialTint={look.materialTint}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={windowKey}
+        onLayout={(bounds) => setWindowWidth(bounds.width)}
       >
         <FieldKeysContext.Provider value={fieldKey}>
           <GlassTint color={look.tint} />
           {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
               and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
-          <View style={filled ? { flex: 1 } : { flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
+          <View style={filled ? { flex: 1 } : { flex: 1, padding: GUTTER, paddingLeft: pageLeft, paddingRight: pageRight }}>
             <ThemeContext.Provider value={plain}>
               <Page
                 tab={activeTab(state)}
@@ -455,36 +470,36 @@ export function Shell({
               />
             </ThemeContext.Provider>
             {state.find ? (
-              <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
+              <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: pageRight + SPACE.md }}>
                 <ThemeContext.Provider value={raisedTheme}>
                   <FindBar find={state.find} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
             {library.card ? (
-              <View style={{ position: "absolute", right: GUTTER + SPACE.md, bottom: GUTTER + SPACE.md }}>
+              <View style={{ position: "absolute", right: pageRight + SPACE.md, bottom: GUTTER + SPACE.md }}>
                 <ThemeContext.Provider value={raisedTheme}>
                   <DownloadCard library={library} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
             {nowPlaying.pill ? (
-              <View style={{ position: "absolute", left: side.pageLeft + SPACE.md, bottom: GUTTER + SPACE.md }}>
+              <View style={{ position: "absolute", left: pageLeft + SPACE.md, bottom: GUTTER + SPACE.md }}>
                 <ThemeContext.Provider value={raisedTheme}>
                   <NowPlayingPill source={nowPlaying.pill} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
             {shownRequests.length > 0 ? (
-              <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
+              <View style={{ position: "absolute", left: pageLeft, top: GUTTER, right: pageRight, bottom: GUTTER }}>
                 <ThemeContext.Provider value={raisedTheme}>
                   <Requests requests={shownRequests} answer={answer} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
           </View>
-          {filled ? null : <Gutter pinned={pinned} dispatch={dispatch} />}
-          {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
+          {filled ? null : <Gutter pinned={pinned} side={sidebarSide} dispatch={dispatch} />}
+          {/* The sidebar's layer, always there, sliding in and out of the window's edge on its side.
               Floating, the pointer leaving it and its inset puts it away, unless something opened
               from it is up (`settlePeek`); coming back onto it holds it out again. */}
           <View
@@ -498,7 +513,7 @@ export function Shell({
             }
             style={{
               position: "absolute",
-              left: filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.left,
+              ...edge(sidebarSide, filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.offset),
               top: 0,
               bottom: 0,
               width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
@@ -561,22 +576,35 @@ function ownPage(
 
 /**
  * The gutter round the page moves the window, as the sidebar's empty places
- * do; with the sidebar hidden, its left edge brings the sidebar out.
+ * do; with the sidebar hidden, its edge on the sidebar's side brings the sidebar out.
  */
-function Gutter({ pinned, dispatch }: { pinned: boolean; dispatch: (action: Action) => void }): React.ReactElement {
+function Gutter({
+  pinned,
+  side,
+  dispatch,
+}: {
+  pinned: boolean;
+  side: SidebarSide;
+  dispatch: (action: Action) => void;
+}): React.ReactElement {
   const strip = { position: "absolute" as const };
   return (
     <>
       <View dragRegion style={{ ...strip, top: 0, left: 0, right: 0, height: GUTTER }} />
       <View dragRegion style={{ ...strip, bottom: 0, left: 0, right: 0, height: GUTTER }} />
-      <View dragRegion style={{ ...strip, top: 0, bottom: 0, right: 0, width: GUTTER }} />
+      <View dragRegion style={{ ...strip, top: 0, bottom: 0, ...edge(side === "right" ? "left" : "right", 0), width: GUTTER }} />
       {pinned ? null : (
         <View
           dragRegion
           onHoverChange={(hovered) => hovered && dispatch({ type: "peekSidebar", open: true })}
-          style={{ ...strip, top: 0, bottom: 0, left: 0, width: EDGE }}
+          style={{ ...strip, top: 0, bottom: 0, ...edge(side, 0), width: EDGE }}
         />
       )}
     </>
   );
+}
+
+/** An offset from the window's edge on `side`. */
+function edge(side: SidebarSide, by: number): { left: number } | { right: number } {
+  return side === "right" ? { right: by } : { left: by };
 }

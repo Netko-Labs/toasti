@@ -1,6 +1,6 @@
 /**
  * What Toasti keeps between runs (docs/settings.md): the theme setting, the
- * sidebar's glass, whether the sidebar is pinned and the Spaces, in one JSON
+ * sidebar's glass, whether the sidebar is pinned and on which side, and the Spaces, in one JSON
  * file in the platform's config folder. Read once at start; written a
  * moment after a change (debounced), whole, through a temporary file
  * renamed over it. A file that is missing, unreadable or wrong gives the
@@ -12,7 +12,14 @@ import { dirname, join } from "node:path";
 import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
 import { parseSavedSpaces, type SavedSpaces } from "./state/saved.ts";
 import { type EngineId, isEngineId } from "./state/search.ts";
-import { type CleanupAfter, type ContrastSetting, DEFAULT_PREFS, type Prefs, type ThemeSetting } from "./state/types.ts";
+import {
+  type CleanupAfter,
+  type ContrastSetting,
+  DEFAULT_PREFS,
+  type Prefs,
+  type SidebarSide,
+  type ThemeSetting,
+} from "./state/types.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -31,6 +38,8 @@ export interface Settings {
   cleanup: CleanupAfter;
   /** High contrast in Dark: the desktop's, or kept on or off. */
   contrast: ContrastSetting;
+  /** Which side of the window the sidebar is on. */
+  sidebarSide: SidebarSide;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -42,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   restore: DEFAULT_PREFS.restore,
   cleanup: DEFAULT_PREFS.cleanup,
   contrast: DEFAULT_PREFS.contrast,
+  sidebarSide: DEFAULT_PREFS.sidebarSide,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -51,10 +61,12 @@ export const prefsOf = (settings: Settings): Prefs => ({
   restore: settings.restore,
   cleanup: settings.cleanup,
   contrast: settings.contrast,
+  sidebarSide: settings.sidebarSide,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
+const SIDES: readonly SidebarSide[] = ["left", "right"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -98,6 +110,7 @@ export function parseSettings(text: string): Settings {
     restore: typeof read.get("restore") === "boolean" ? (read.get("restore") as boolean) : DEFAULT_SETTINGS.restore,
     cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
     contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
+    sidebarSide: SIDES.find((value) => value === read.get("sidebarSide")) ?? DEFAULT_SETTINGS.sidebarSide,
   };
 }
 

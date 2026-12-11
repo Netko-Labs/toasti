@@ -2,9 +2,16 @@
  * Where the sidebar's first row sits so the window's controls (the traffic
  * lights, drawn by the platform: `useWindowChrome().controls`) line up with
  * it: the row of page buttons centred on the lights' middle line, and the
- * sidebar's content starting where the first light does, pinned or
- * floating. The lights can't be moved (dashi-chrome-v1 has no request for
- * it), so the sidebar moves to them.
+ * sidebar's content starting where the first light does.
+ *
+ * Where the platform places the lights (`useWindowChrome().movable`: Dashi's
+ * dashi-chrome-v1 version 6), the lights follow the sidebar: the shell puts
+ * them at the start of its first row (`lightsOrigin`), pinned on the left
+ * (where they always were), pinned on the right, or in the floating pane
+ * as it peeks in, laid out there as the pinned sidebar is in the window.
+ * Elsewhere (an older Dashi) they can't be moved, so the sidebar moves to
+ * them at the window's top-left, pinned or floating; a sidebar on the right
+ * keeps its own padding and the lights stay over the page's corner.
  *
  * Dashi reports the lights' area with its margins, `0,0,76,38`
  * (dashi-comp's `render/titlebar.rs`, `CONTROLS`): the lights are centred
@@ -13,6 +20,7 @@
  * keeps its own padding.
  */
 import type { Bounds } from "@mirinjs/metal";
+import type { SidebarSide } from "../state/types.ts";
 
 /** The row of page buttons, and the sidebar's own padding where no controls sit in it. */
 export const ROW = 28;
@@ -24,9 +32,11 @@ export const FLOAT_INSET = 8;
 export const LIGHTS_LEFT = 14;
 /** The least room above the row inside a floating sidebar. */
 const FLOAT_PAD_TOP = 2;
+/** Room between the lights and the row's first button. */
+export const LIGHTS_GAP = 8;
 
 export interface SidebarFrame {
-  /** Where the sidebar starts in the window (the floating one is inset). */
+  /** Where the sidebar starts in its layer (the floating one is inset). */
   top: number;
   left: number;
   /** Its padding above the first row, and at its sides. */
@@ -34,11 +44,21 @@ export interface SidebarFrame {
   padX: number;
 }
 
-/** The sidebar's frame, given the window's controls (null: none sit in it) and whether it floats. */
-export function sidebarFrame(controls: Bounds | null, floating: boolean): SidebarFrame {
+/**
+ * The sidebar's frame, given the window's controls (null: none sit in it),
+ * whether it floats, and whether the platform places the lights where the
+ * sidebar wants them (`placed`), so that the controls' place doesn't matter,
+ * only their size.
+ */
+export function sidebarFrame(controls: Bounds | null, floating: boolean, placed = false): SidebarFrame {
   const left = floating ? FLOAT_INSET : 0;
   if (!controls) {
     return { top: floating ? FLOAT_INSET : 0, left, padTop: PAD_TOP, padX: PAD_X };
+  }
+  if (placed) {
+    // The pinned sidebar's first row as it always was in the window; floating, the same in the pane.
+    const home = sidebarFrame({ ...controls, x: 0, y: 0 }, false);
+    return { ...home, top: floating ? FLOAT_INSET : 0, left };
   }
   const middle = controls.y + controls.height / 2;
   const rowTop = middle - ROW / 2;
@@ -49,5 +69,36 @@ export function sidebarFrame(controls: Bounds | null, floating: boolean): Sideba
     left,
     padTop: Math.max(0, rowTop - top),
     padX: Math.max(4, controls.x + LIGHTS_LEFT - left),
+  };
+}
+
+/** The room the first row keeps for the lights: from where it starts to past the lights and a gap. */
+export function lightsReserve(controls: Bounds | null, rowStart: number, placed: boolean): number {
+  if (!controls) return 0;
+  if (placed) return controls.width - LIGHTS_LEFT + LIGHTS_GAP;
+  return Math.max(0, controls.x + controls.width - rowStart + LIGHTS_GAP);
+}
+
+/** How wide the sidebar's layer is: the floating one has its inset on both sides. */
+export const layerWidth = (sidebarWidth: number, floating: boolean): number =>
+  floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth;
+
+/**
+ * Where the platform should put the lights' area (its top-left, window
+ * pixels) for a sidebar `sidebarWidth` wide on `side` of a window
+ * `windowWidth` wide, pinned or floating: at the start of its first row,
+ * the first light where the row's content starts, centred on the row.
+ * Null while the window's width isn't known.
+ */
+export function lightsOrigin(
+  controls: Bounds,
+  { side, floating, windowWidth, sidebarWidth }: { side: SidebarSide; floating: boolean; windowWidth: number; sidebarWidth: number },
+): { x: number; y: number } | null {
+  if (windowWidth <= 0) return null;
+  const layerX = side === "left" ? 0 : windowWidth - layerWidth(sidebarWidth, floating);
+  const frame = sidebarFrame(controls, floating, true);
+  return {
+    x: Math.max(0, Math.round(layerX + frame.left + frame.padX - LIGHTS_LEFT)),
+    y: Math.round(frame.top + frame.padTop + ROW / 2 - controls.height / 2),
   };
 }

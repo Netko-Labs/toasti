@@ -27,6 +27,7 @@ last change, whole, through a temporary file renamed over it
   "restore": true,
   "cleanup": "off",
   "contrast": "system",
+  "sidebarSide": "left",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -51,6 +52,11 @@ last change, whole, through a temporary file renamed over it
   `null` for the tint's own default.
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
+- `sidebarSide`: the side of the window the sidebar sits on, pinned or
+  floating out: `left` (the default) or `right`. Set in Settings ›
+  Appearance › Sidebar or with "Move sidebar to the right" ("… to the
+  left") in the command bar. The window's controls go with it where the
+  platform can place them (`shell/window-lights.ts`).
 - `spaces`: the Spaces (below, "Spaces").
 - `classic`: Tostada off everywhere (the new tab page, first run).
 - `search`: the search engine typed words go to: `startpage`,
@@ -73,7 +79,7 @@ last change, whole, through a temporary file renamed over it
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
 (`state/settings-page.ts`, `shell/SettingsPage.tsx`): Appearance (theme,
-Classic, the sidebar's glass), Search (the engines, none pre-picked),
+Classic, the sidebar's side and glass), Search (the engines, none pre-picked),
 Spaces (yours, with Edit; how new ones clean up; their keys), Startup,
 Privacy (clearing browsing data by range, only with a Chrome whose
 bridge `hello` lists `clearData`), Agents (the agents allowed in, with

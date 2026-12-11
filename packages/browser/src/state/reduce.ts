@@ -361,7 +361,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return { ...shown, customize: false, overlay: null, command: { query: "", selected: 0, newTab: true, address: false, mode: "go" } };
     }
     case "setPrefs":
-      return { ...state, prefs: { ...state.prefs, ...action.prefs } };
+      // From the command bar ("Move sidebar to the right"), the bar is put away as for every other action.
+      return { ...state, command: null, prefs: { ...state.prefs, ...action.prefs } };
     case "pickEngine": {
       const asked = state.askEngine;
       const picked = { ...state, askEngine: null, prefs: { ...state.prefs, search: action.engine } };
