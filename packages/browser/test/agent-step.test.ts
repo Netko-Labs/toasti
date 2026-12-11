@@ -14,7 +14,8 @@ describe("the agent bar's step", () => {
     const step = () => hub.snapshot().agents.find((a) => a.key === identityKey(identity))?.step ?? null;
     const browser = {
       tab: () => tab,
-      list: () => [tab],
+      // Two tabs: closing Chrome's last one shows the new tab page instead.
+      list: () => [tab, { id: "t2", url: "https://b.test/", title: "B" }],
       front: async () => tab,
       refresh: async () => void seen.push(step()),
       close: async () => void seen.push(step()),

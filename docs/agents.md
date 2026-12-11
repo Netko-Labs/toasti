@@ -173,7 +173,7 @@ Each group names the scope it needs (see "Scopes").
 | `switch_tab {tab}` | Shows a tab to the owner. Only when they ask: the tool's description says so |
 | `new_tab {url?, space?, background?}` | Opens a tab, by default in the background (see "Where agents work") |
 | `move_tab {tab, space}` | Moves one of the agent's tabs between Spaces. Moving the owner's tabs needs the owner's words |
-| `close_tab {tab?}` | Closes a tab. No question: nothing is lost for good (Dashi's D274) |
+| `close_tab {tab?}` | Closes a tab. No question: nothing is lost for good (Dashi's D274). Chrome's last tab isn't closed (Chrome, and Toasti, would quit): it shows the new tab page instead, as the shell's own close does |
 
 ### Navigation (Act)
 
