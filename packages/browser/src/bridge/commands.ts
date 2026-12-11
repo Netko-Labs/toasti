@@ -127,14 +127,15 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
   }
 }
 
-/**
- * The Chrome tab to show when `id` closes: the Space's next (`nextInSpace`), or, when that is one
- * of the shell's own pages, the nearest of Chrome's in the Space, so Chrome never picks another Space's.
- */
+/** Whether Chrome has a tab besides `id`, in any Space. */
 function otherChromeTab(state: BrowserState, id: string): boolean {
   return state.spaces.some((space) => space.tabs.some((tab) => tab.id !== id && engineId(tab.id) !== null));
 }
 
+/**
+ * The Chrome tab to show when `id` closes: the Space's next (`nextInSpace`), or, when that is one
+ * of the shell's own pages, the nearest of Chrome's in the Space, so Chrome never picks another Space's.
+ */
 function nextChromeTab(space: Space, id: string): string | null {
   const next = nextInSpace(space, id);
   if (next === null || engineId(next) !== null) return next;
