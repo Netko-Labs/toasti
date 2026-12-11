@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Platform } from "../src/platform.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
-import { passKeys } from "../src/shell/pass-keys.ts";
+import { DROPPED_KEYS, passKeys } from "../src/shell/pass-keys.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
@@ -26,11 +26,18 @@ describe("the shortcuts the page passes to the shell", () => {
 
   for (const platform of ["dashi", "linux"] as Platform[]) {
     test(`each does something in the shell (${platform})`, () => {
-      for (const accelerator of passKeys(platform)) {
+      for (const accelerator of passKeys(platform).filter((key) => !DROPPED_KEYS.includes(key))) {
         expect([accelerator, keyAction(state, platform, keyOf(accelerator))]).not.toEqual([accelerator, null]);
       }
     });
   }
+
+  test("F7 never reaches Chrome, whose caret browsing dialog would hold the keyboard, and the shell does nothing with it", () => {
+    for (const platform of ["dashi", "linux", "mac"] as Platform[]) {
+      expect(passKeys(platform)).toContain("f7");
+      expect(keyAction(state, platform, keyOf("f7"))).toBeNull();
+    }
+  });
 
   test("where Ctrl is the shortcut key, the page keeps save and redo", () => {
     expect(passKeys("linux")).not.toContain("ctrl+s");
