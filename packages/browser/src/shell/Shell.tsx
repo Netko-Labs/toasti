@@ -55,15 +55,13 @@ import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
-import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
+import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
 import { useWindowLights } from "./window-lights.ts";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
 /** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
 const RESTORE_MS = 5000;
-/** How far in from the window's left edge the pointer brings out a hidden sidebar. */
-const EDGE = 12;
 /** How often Spaces that clean up look for idle tabs. */
 const SWEEP_MS = 60_000;
 
@@ -604,6 +602,14 @@ function Gutter({
   dispatch: (action: Action) => void;
 }): React.ReactElement {
   const strip = { position: "absolute" as const };
+  // The edge brings the sidebar out after the pointer rests on it (`PEEK_DELAY_MS`); leaving or pressing it
+  // (moving the window) first doesn't. Only the gutter: none of it lies over the page.
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancel = useCallback(() => {
+    if (wait.current) clearTimeout(wait.current);
+    wait.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
   return (
     <>
       <View dragRegion style={{ ...strip, top: 0, left: 0, right: 0, height: GUTTER }} />
@@ -612,8 +618,12 @@ function Gutter({
       {pinned ? null : (
         <View
           dragRegion
-          onHoverChange={(hovered) => hovered && dispatch({ type: "peekSidebar", open: true })}
-          style={{ ...strip, top: 0, bottom: 0, ...edge(side, 0), width: EDGE }}
+          onHoverChange={(hovered) => {
+            cancel();
+            if (hovered) wait.current = setTimeout(() => dispatch({ type: "peekSidebar", open: true }), PEEK_DELAY_MS);
+          }}
+          onPointer={(event) => event.phase === "down" && cancel()}
+          style={{ ...strip, top: 0, bottom: 0, ...edge(side, 0), width: GUTTER }}
         />
       )}
     </>

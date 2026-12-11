@@ -144,7 +144,7 @@ export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.R
   const others = sources.slice(1);
   return (
     <View accessibilityLabel="Now playing" style={{ gap: SPACE.xs }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, paddingLeft: SPACE.sm, minHeight: 20 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, paddingLeft: SPACE.sm, minHeight: HEIGHT.small }}>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
             {stateLabel(front)}
@@ -156,19 +156,24 @@ export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.R
             accessibilityLabel={listing ? "Hide the others playing" : `${others.length} more playing`}
             accessibilityState={{ expanded: listing }}
             onPress={() => setListing(!listing)}
-            style={{
-              height: 20,
-              paddingHorizontal: SPACE.sm,
-              borderRadius: RADIUS.chip,
-              justifyContent: "center",
-              // A solid ground on glass: the accent's ink keeps 4.5:1 whatever the backdrop (`cue`).
-              backgroundColor: theme.cue,
-              hoverBackgroundColor: theme.fieldHover,
-            }}
+            // A 28 px target of its own (`hit-targets`), round a 20 px chip.
+            style={{ height: HEIGHT.small, paddingHorizontal: 2, justifyContent: "center" }}
           >
-            <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.accentInk }}>
-              {listing ? "Less" : `${others.length} more`}
-            </Text>
+            <View
+              style={{
+                height: 20,
+                paddingHorizontal: SPACE.sm - 2,
+                borderRadius: RADIUS.chip,
+                justifyContent: "center",
+                // A solid ground on glass: the accent's ink keeps 4.5:1 whatever the backdrop (`cue`).
+                backgroundColor: theme.cue,
+                hoverBackgroundColor: theme.fieldHover,
+              }}
+            >
+              <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.accentInk }}>
+                {listing ? "Less" : `${others.length} more`}
+              </Text>
+            </View>
           </View>
         ) : null}
       </View>

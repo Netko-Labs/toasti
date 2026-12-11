@@ -1,9 +1,12 @@
 /**
  * The Spaces row at the sidebar's foot (the owner's picks,
  * https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj): your Spaces as dots,
- * the one you are in with its name, the others named while the pointer is
- * on them; a press switches, a long press or a right click opens the full
- * list (`SpaceOverlays.tsx`). After a divider, the agents' Spaces, each a
+ * the one you are in with its name (cut past 80 px), the others as fixed
+ * 28 px tiles named in a tip above them while the pointer or the keyboard
+ * is on them, so nothing moves under the pointer; those that don't fit go
+ * behind a `+N` that opens the Spaces sheet (the design picks of 2026-12-11,
+ * `spaces-row`). A press switches, a long press or a right click opens the
+ * full list (`SpaceOverlays.tsx`). After a divider, the agents' Spaces, each a
  * shiso pill, folded into one past two; while an agent works, its pill's
  * dot wears a soft ring (the canvas's working dot: no sound, no banner;
  * `WorkingSpaces` in `Agents.tsx`). A tab dragged onto a pill moves
@@ -18,6 +21,7 @@ import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { IconButton, surfaceIsDark } from "./parts.tsx";
+import { CAPTION_ADVANCE, currentPillWidth, SPACE_LABEL_MAX, SPACE_TILE, spacesFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -42,24 +46,59 @@ export function SpacesRow({
   const agents = state.spaces.filter((space) => space.agent);
   const folded = agents.length > AGENT_PILLS;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
+  // The row's width, once laid out: until then, the sidebar's less its padding and the palette button.
+  const [width, setWidth] = useState(250 - 2 * 10 - 2 * SPACE.xs - SPACE.xs - HEIGHT.small);
+  const current = yours.find((space) => space.id === state.space);
+  const agentsWidth =
+    agents.length === 0
+      ? 0
+      : 1 + 4 + SPACE.xs + (folded ? 2 * SPACE.sm + 8 + SPACE.xs + Math.ceil(`${agents.length} agents`.length * CAPTION_ADVANCE) : agents.length * (SPACE_TILE + SPACE.xs));
+  const fit = spacesFit(
+    yours,
+    state.space,
+    current ? currentPillWidth(current.name, playsSound(current)) : 0,
+    width,
+    agentsWidth,
+  );
   return (
     <View
       onContextMenu={() => dispatch({ type: "openSpaces" })}
       style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", padding: SPACE.xs }}
     >
-      <View style={{ flex: 1, flexDirection: "row", gap: SPACE.xs, alignItems: "center", overflow: "hidden" }}>
-        {yours.map((space) => (
+      <View
+        onLayout={(bounds) => setWidth((was) => (Math.abs(was - bounds.width) < 1 ? was : bounds.width))}
+        style={{ flex: 1, flexDirection: "row", gap: SPACE.xs, alignItems: "center" }}
+      >
+        {fit.shown.map((space) => (
           <Pill
             key={space.id}
             space={space}
             on={space.id === state.space}
-            named={space.id === state.space || hovered === space.id}
+            named={hovered === space.id}
             target={state.drag?.over !== null && state.drag?.over !== undefined && "space" in state.drag.over && state.drag.over.space === space.id}
             dispatch={dispatch}
             geometry={geometry}
             onHover={hover(space.id)}
           />
         ))}
+        {fit.hidden > 0 ? (
+          <View
+            accessibilityRole="button"
+            accessibilityLabel={`${fit.hidden} more Spaces`}
+            onPress={() => dispatch({ type: "openSpaces" })}
+            style={{
+              width: SPACE_TILE,
+              height: SPACE_TILE,
+              borderRadius: RADIUS.pill,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: theme.field,
+              hoverBackgroundColor: theme.fieldHover,
+            }}
+          >
+            <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`+${fit.hidden}`}</Text>
+          </View>
+        ) : null}
         {agents.length > 0 ? <View style={{ width: 1, height: 16, backgroundColor: theme.line, marginLeft: 2, marginRight: 2 }} /> : null}
         {folded ? (
           <AgentsPill
@@ -74,7 +113,7 @@ export function SpacesRow({
               key={space.id}
               space={space}
               on={space.id === state.space}
-              named={space.id === state.space || hovered === space.id}
+              named={hovered === space.id}
               target={false}
               working={working.has(space.id)}
               dispatch={dispatch}
@@ -105,7 +144,9 @@ function Pill({
   onHover,
 }: {
   space: Space;
+  /** The current Space: its name beside its dot. */
   on: boolean;
+  /** The pointer or the keyboard is on it: its name in a tip above it (not for the current one). */
   named: boolean;
   /** A dragged tab is over it. */
   target: boolean;
@@ -128,12 +169,31 @@ function Pill({
   );
   const dot = space.agent ? (dark ? theme.agentInk : theme.agent) : dotColor(space.color, dark);
   // A tab in it plays sound (and isn't muted): a speaker on the tile, so sound is never from nowhere.
-  const playing = space.tabs.some((tab) => tab.audible && !tab.muted);
+  const playing = playsSound(space);
+  const nameColor = space.agent ? theme.agentInk : on ? theme.activeInk : theme.mute;
+  // A dragged tab over it, or high contrast's outline on the current one (`activeRing`).
+  const ring = target ? theme.focus : on ? theme.activeRing : undefined;
+  const speaker = (
+    <View
+      style={{
+        width: 14,
+        height: 14,
+        borderRadius: squircle(14),
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: theme.cue,
+      }}
+    >
+      <Icon name="sound" size={10} color={theme.accentInk} />
+    </View>
+  );
   return (
     <View
       accessibilityRole="tab"
       accessibilityLabel={`${space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`}${playing ? ", playing sound" : ""}`}
       accessibilityState={{ selected: on }}
+      focusable
+      onFocusChange={(info) => onHover(info.focused && info.visible)}
       onLayout={(bounds) => geometry.spaces.set(space.id, bounds)}
       onHoverChange={onHover}
       onPointer={(event) => {
@@ -155,48 +215,61 @@ function Pill({
       style={{
         flexDirection: "row",
         alignItems: "center",
+        justifyContent: "center",
         gap: SPACE.xs,
         height: HEIGHT.small,
-        paddingHorizontal: SPACE.sm,
+        ...(on ? { paddingHorizontal: SPACE.sm - (ring ? 2 : 0) } : { width: SPACE_TILE }),
+        flexShrink: 0,
         borderRadius: RADIUS.pill,
-        flexShrink: on ? 0 : 1,
-        // A dragged tab over it, or high contrast's outline on the current one (`activeRing`).
-        borderWidth: target || (on && theme.activeRing) ? 2 : 0,
-        borderColor: target ? theme.focus : on ? theme.activeRing : undefined,
+        borderWidth: ring ? 2 : 0,
+        borderColor: ring,
         backgroundColor: on ? theme.active : target ? theme.accentWash : undefined,
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
         shadow: on && !dark ? SHADOW.lift : undefined,
       }}
     >
       <Dot color={dot} working={working} />
-      {named ? (
-        <Text
-          numberOfLines={1}
-          style={{
-            fontSize: TYPE.caption,
-            fontWeight: "semibold",
-            color: space.agent ? theme.agentInk : on ? theme.activeInk : theme.mute,
-          }}
-        >
-          {space.name}
-        </Text>
-      ) : null}
-      {playing ? (
-        <View
-          style={{
-            width: 14,
-            height: 14,
-            borderRadius: squircle(14),
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: theme.cue,
-          }}
-        >
-          <Icon name="sound" size={10} color={theme.accentInk} />
+      {on ? (
+        <View style={{ maxWidth: SPACE_LABEL_MAX }}>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: nameColor }}>
+            {space.name}
+          </Text>
         </View>
       ) : null}
+      {playing && on ? speaker : null}
+      {playing && !on ? <View style={{ position: "absolute", top: -3, right: -3 }}>{speaker}</View> : null}
+      {named && !on ? <Tip text={space.name} /> : null}
     </View>
   );
+}
+
+/** A Space's name over its tile, while the pointer or the keyboard is on it: in the ink's colour, words in the ground's. */
+function Tip({ text }: { text: string }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        position: "absolute",
+        bottom: HEIGHT.small + SPACE.xs,
+        left: 0,
+        height: 22,
+        paddingHorizontal: SPACE.sm,
+        borderRadius: RADIUS.chip,
+        justifyContent: "center",
+        backgroundColor: theme.ink,
+        shadow: SHADOW.lift,
+      }}
+    >
+      <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.toolbar }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+/** A tab in it plays sound and isn't muted. */
+function playsSound(space: Space): boolean {
+  return space.tabs.some((tab) => tab.audible && !tab.muted);
 }
 
 /** Three agents or more: one pill that opens the list. */

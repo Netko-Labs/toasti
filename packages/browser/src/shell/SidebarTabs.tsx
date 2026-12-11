@@ -1,7 +1,8 @@
 /**
  * The Space's tabs in the sidebar, as the Spaces board draws them: its
  * pinned tabs, its folders (one level, opened and closed from their row),
- * then Today's, and New tab. A click shows a tab; ⇧ click adds the range to
+ * then Today's (headed only when it has tabs); New tab is the sidebar's, just
+ * under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
  * the selection and ❖ click (Ctrl elsewhere) toggles one; a right click
  * opens the tab's menu (`SpaceOverlays.tsx`). Pressing a tab and moving
  * drags it: to a place in the list, or onto a Space's pill to move it
@@ -62,10 +63,9 @@ export function SpaceTabs({
           {folder.open ? space.tabs.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
         </View>
       ))}
-      <Heading text="Today" />
+      {today.length > 0 ? <Heading text="Today" /> : null}
       {today.map((tab) => row(tab))}
       {landing === "end" ? <DropLine /> : null}
-      <NewTab dispatch={dispatch} platform={platform} />
     </>
   );
 }
@@ -114,7 +114,7 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
         </Text>
       </View>
       {count === 0 ? (
-        <IconButton icon="trash" label={`Delete folder ${folder.name}`} size={22} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
+        <IconButton icon="trash" label={`Delete folder ${folder.name}`} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
       ) : (
         <View style={{ paddingRight: SPACE.sm }}>
           <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{count}</Text>
@@ -216,7 +216,7 @@ function TabRow({
       {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
       {tab.pinned ? <Icon name="pin" size={12} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
-        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
+        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
     </View>
   );
@@ -224,7 +224,8 @@ function TabRow({
 
 /**
  * The canvas's status tile for sound (Tab row states): a speaker in the accent while the tab plays,
- * a crossed speaker on a quiet tile while it is muted; a press mutes or unmutes it.
+ * a crossed speaker on a quiet tile while it is muted; a press mutes or unmutes it. The tile is
+ * 20 px, its target 28 px of its own beside the close button's (`hit-targets`).
  */
 function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
@@ -235,21 +236,31 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
       accessibilityLabel={muted ? `Unmute ${tabLabel(tab)}` : `Mute ${tabLabel(tab)}`}
       onPress={() => dispatch({ type: "mute", tab: tab.id, muted: !muted })}
       style={{
-        width: 20,
-        height: 20,
-        borderRadius: squircle(20),
+        width: HEIGHT.small,
+        height: HEIGHT.small,
+        borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: muted ? theme.field : theme.cue,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: squircle(20),
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: muted ? theme.field : theme.cue,
+        }}
+      >
+        <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
+      </View>
     </View>
   );
 }
 
-function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
+export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
   const theme = useTheme();
   return (
     <View
