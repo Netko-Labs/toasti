@@ -57,6 +57,7 @@ Offering to restore pages is now the shell's job.
 | `downloads` | `downloads`: the profile's downloads, newest first (at most 100) | On connecting, and when one starts, changes or goes, at most four times a second. |
 | `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
 | `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
+| `show` | `what`: `history`, `downloads`, `find`, `findNext`, `findPrevious`, `address`, `newTab`, `settings` or `clearBrowsingData` | A Chrome command for something the shell draws (Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L, Ctrl+T while the page has the keys, or a menu): Chrome does nothing more (`ShellTakesCommand`, patch `0006`), so its WebUI pages and Views bars stay unused. |
 
 Each tab has these fields:
 
@@ -198,6 +199,18 @@ types and lists the pages that match after the open tabs, leaving out the
 open ones. ❖Y (or "History") opens the history view, a sheet to search
 history, open a page in a new tab, remove a page, and clear the last hour,
 the last day or all time.
+
+## Keys with the page focused
+
+A press on the page gives it the keyboard, and mirin's embed sends it
+every key, modifier keys alone included. The shell's own shortcuts skip it:
+the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
+❖G, ❖⇧G, ❖J, ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M (and ❖S, ❖Y
+where ❖ is Super; where Ctrl is the shortcut key, the page keeps Ctrl+S and
+Ctrl+Y). Chrome's own shortcuts that reach it anyway (Ctrl+H on Dashi, say)
+come back as `show`. Text an input method commits types each character;
+composition isn't shown yet. The page's cursor goes to the host as the
+embed protocol's `cursor` message (`ozone-dashi`, `DashiWindow::SetCursor`).
 
 ## Session restore
 

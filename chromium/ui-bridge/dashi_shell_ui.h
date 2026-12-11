@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/functional/callback.h"
@@ -85,6 +86,10 @@ class ShellUi {
   // The shell's UI, while a shell is connected.
   static ShellUi* Get();
 
+  // Asks the shell to show `what` (history, downloads, find, …), for a
+  // Chrome command it does itself (`ShellTakesCommand`).
+  void Show(std::string_view what);
+
   // The shell answered request `answer.id`.
   void OnAnswer(const bridge::Answer& answer);
   // The shell went away: everything it showed is dismissed.
@@ -120,6 +125,12 @@ class ShellUi {
 // Whether the Metal shell draws Chrome's dialogs: Chrome runs with the
 // bridge (--dashi-bridge-socket). The patched Views factories ask this.
 bool ShellDrawsDialogs();
+
+// For BrowserCommandController: true when the shell does command `id`
+// itself (it draws history, downloads, find, the new tab's command bar,
+// settings and clearing browsing data; Chrome's WebUI and Views for them
+// stay unused). Chrome then does nothing more.
+bool ShellTakesCommand(int id);
 
 // For chrome_web_contents_view_delegate_views.cc: true when the shell shows
 // the menu.

@@ -1,0 +1,40 @@
+import { describe, expect, test } from "bun:test";
+import type { Platform } from "../src/platform.ts";
+import { keyAction } from "../src/shell/Shell.tsx";
+import { passKeys } from "../src/shell/pass-keys.ts";
+import { reduce } from "../src/state/reduce.ts";
+import { stubState } from "../src/state/stub.ts";
+
+/** An accelerator ("super+shift+g") as the key `onWindowKey` gives the shell. */
+function keyOf(accelerator: string) {
+  const parts = accelerator.split("+");
+  return {
+    key: parts.at(-1) ?? "",
+    ctrl: parts.includes("ctrl"),
+    meta: parts.includes("super"),
+    alt: parts.includes("alt"),
+    shift: parts.includes("shift"),
+    repeat: false,
+  };
+}
+
+describe("the shortcuts the page passes to the shell", () => {
+  // Find open, so ❖G has something to do.
+  const state = reduce(stubState(), { type: "openFind" });
+
+  for (const platform of ["dashi", "linux"] as Platform[]) {
+    test(`each does something in the shell (${platform})`, () => {
+      for (const accelerator of passKeys(platform)) {
+        expect([accelerator, keyAction(state, platform, keyOf(accelerator))]).not.toEqual([accelerator, null]);
+      }
+    });
+  }
+
+  test("where Ctrl is the shortcut key, the page keeps save and redo", () => {
+    expect(passKeys("linux")).not.toContain("ctrl+s");
+    expect(passKeys("linux")).not.toContain("ctrl+y");
+    expect(passKeys("linux")).toContain("alt+1");
+    expect(passKeys("dashi")).toContain("super+y");
+    expect(passKeys("dashi")).toContain("ctrl+1");
+  });
+});

@@ -50,6 +50,29 @@ std::vector<uint8_t> EncodeHello();
 std::vector<uint8_t> EncodeFrame(const Frame& frame);
 std::vector<uint8_t> EncodeRetire(uint64_t buffer);
 
+// The pointer's shape over the page, as CSS names them (mirin's
+// docs/metal.md, "Embedded surfaces"); the host shows it.
+enum class Cursor : uint32_t {
+  kDefault = 0,
+  kPointer = 1,
+  kText = 2,
+  kCrosshair = 3,
+  kGrab = 4,
+  kGrabbing = 5,
+  kNotAllowed = 6,
+  kEwResize = 7,
+  kNsResize = 8,
+  kNeswResize = 9,
+  kNwseResize = 10,
+  kColResize = 11,
+  kRowResize = 12,
+  kVerticalText = 13,
+  kContextMenu = 14,
+  kCopy = 15,
+  kAlias = 16,
+};
+std::vector<uint8_t> EncodeCursor(Cursor cursor);
+
 // What the host sends.
 struct Configure {
   uint32_t width = 0;   // device pixels

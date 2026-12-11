@@ -11,6 +11,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/time/time.h"
 #include "third_party/abseil-cpp/absl/functional/overload.h"
+#include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/base/cursor/platform_cursor.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
@@ -18,6 +19,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/presentation_feedback.h"
+#include "ui/ozone/common/bitmap_cursor.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
 #include "ui/ozone/platform/dashi/host/dashi_keys.h"
@@ -27,6 +29,62 @@
 namespace ui {
 
 namespace {
+
+// The host's shape for Chromium's cursor; a bitmap of the page's own
+// (`cursor: url(…)`) and the panning ones are the default for now.
+embed::Cursor CursorShape(mojom::CursorType type) {
+  using Type = mojom::CursorType;
+  switch (type) {
+    case Type::kHand:
+      return embed::Cursor::kPointer;
+    case Type::kIBeam:
+      return embed::Cursor::kText;
+    case Type::kCross:
+    case Type::kCell:
+      return embed::Cursor::kCrosshair;
+    case Type::kGrab:
+    case Type::kMove:
+      return embed::Cursor::kGrab;
+    case Type::kGrabbing:
+      return embed::Cursor::kGrabbing;
+    case Type::kNotAllowed:
+    case Type::kNoDrop:
+    case Type::kDndNone:
+      return embed::Cursor::kNotAllowed;
+    case Type::kEastResize:
+    case Type::kWestResize:
+    case Type::kEastWestResize:
+      return embed::Cursor::kEwResize;
+    case Type::kNorthResize:
+    case Type::kSouthResize:
+    case Type::kNorthSouthResize:
+      return embed::Cursor::kNsResize;
+    case Type::kNorthEastResize:
+    case Type::kSouthWestResize:
+    case Type::kNorthEastSouthWestResize:
+      return embed::Cursor::kNeswResize;
+    case Type::kNorthWestResize:
+    case Type::kSouthEastResize:
+    case Type::kNorthWestSouthEastResize:
+      return embed::Cursor::kNwseResize;
+    case Type::kColumnResize:
+      return embed::Cursor::kColResize;
+    case Type::kRowResize:
+      return embed::Cursor::kRowResize;
+    case Type::kVerticalText:
+      return embed::Cursor::kVerticalText;
+    case Type::kContextMenu:
+      return embed::Cursor::kContextMenu;
+    case Type::kCopy:
+    case Type::kDndCopy:
+      return embed::Cursor::kCopy;
+    case Type::kAlias:
+    case Type::kDndLink:
+      return embed::Cursor::kAlias;
+    default:
+      return embed::Cursor::kDefault;
+  }
+}
 
 int ModifierFlags(uint32_t modifiers) {
   int flags = 0;
@@ -174,6 +232,9 @@ void DashiWindow::OnFrameTaken(uint32_t frame_id, bool presented) {
 void DashiWindow::OnHostConnected() {
   LOG(INFO) << "dashi: window " << widget_ << ": a Metal host connected";
   frames_->OnHostConnected();
+  if (cursor_ != embed::Cursor::kDefault) {
+    link_->Send(embed::EncodeCursor(cursor_));
+  }
 }
 
 void DashiWindow::OnHostDisconnected() {
@@ -400,7 +461,18 @@ bool DashiWindow::ShouldUseNativeFrame() const {
 }
 
 // The cursor is the Metal host's (M1 sends it over the socket).
-void DashiWindow::SetCursor(scoped_refptr<PlatformCursor> cursor) {}
+void DashiWindow::SetCursor(scoped_refptr<PlatformCursor> cursor) {
+  scoped_refptr<BitmapCursor> bitmap = BitmapCursor::FromPlatformCursor(cursor);
+  embed::Cursor shape =
+      bitmap ? CursorShape(bitmap->type()) : embed::Cursor::kDefault;
+  if (shape == cursor_) {
+    return;
+  }
+  cursor_ = shape;
+  if (link_->is_connected()) {
+    link_->Send(embed::EncodeCursor(shape));
+  }
+}
 void DashiWindow::MoveCursorTo(const gfx::Point& location) {}
 void DashiWindow::ConfineCursorToBounds(const gfx::Rect& bounds) {}
 

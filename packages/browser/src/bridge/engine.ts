@@ -107,7 +107,12 @@ export function startEngine(options: EngineOptions): Engine {
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
-          else if (message?.type === "downloads" || message?.type === "historyResults" || message?.type === "historyChanged")
+          else if (
+            message?.type === "downloads" ||
+            message?.type === "historyResults" ||
+            message?.type === "historyChanged" ||
+            message?.type === "show"
+          )
             for (const listener of libraryListeners) listener(message);
           else if (message && message.type !== "hello") for (const listener of requestListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");

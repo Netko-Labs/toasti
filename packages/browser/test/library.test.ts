@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Download, parseEngineLine } from "../src/bridge/protocol.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
-import { clearFrom, dayLabel, downloadStatus, formatBytes } from "../src/shell/Library.tsx";
+import { clearFrom, dayLabel, downloadStatus, formatBytes, showAction } from "../src/shell/Library.tsx";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -129,5 +129,23 @@ describe("❖Y and ❖J", () => {
     expect(open.overlay).toEqual({ kind: "downloads" });
     expect(keyAction(open, "dashi", key("j", { meta: true }))).toEqual({ type: "closeOverlay" });
     expect(keyAction(open, "dashi", key("escape"))).toEqual({ type: "closeOverlay" });
+  });
+});
+
+describe("Chrome's commands the shell takes", () => {
+  test("are parsed, known ones only", () => {
+    expect(line({ type: "show", what: "history" })).toEqual({ type: "show", what: "history" });
+    expect(line({ type: "show", what: "bookmarks" })).toBeNull();
+  });
+
+  test("open what the shell draws", () => {
+    const state = stubState();
+    expect(showAction("downloads", state)).toEqual({ type: "openPanel", panel: "downloads" });
+    expect(showAction("find", state)).toEqual({ type: "openFind" });
+    expect(showAction("findNext", state)).toEqual({ type: "openFind" });
+    expect(showAction("findPrevious", reduce(state, { type: "openFind" }))).toEqual({ type: "findStep", by: -1 });
+    expect(showAction("address", state)).toEqual({ type: "openCommand", newTab: false, address: true });
+    expect(showAction("newTab", state)).toEqual({ type: "openCommand", newTab: true });
+    expect(showAction("settings", state)).toBeNull();
   });
 });

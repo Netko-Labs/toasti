@@ -18,6 +18,7 @@ enum Kind : uint32_t {
   kHello = 1,
   kFrame = 2,
   kRetire = 3,
+  kCursor = 4,
   kConfigure = 16,
   kRelease = 17,
   kPointer = 18,
@@ -120,6 +121,10 @@ std::vector<uint8_t> EncodeFrame(const Frame& frame) {
 
 std::vector<uint8_t> EncodeRetire(uint64_t buffer) {
   return Writer(kRetire).U64(buffer).Take();
+}
+
+std::vector<uint8_t> EncodeCursor(Cursor cursor) {
+  return Writer(kCursor).U32(static_cast<uint32_t>(cursor)).Take();
 }
 
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {

@@ -7,11 +7,13 @@
 #include <utility>
 
 #include "base/command_line.h"
+#include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/dashi/chrome_browser_main_extra_parts_dashi.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
@@ -679,6 +681,10 @@ void ShellUi::Remove(int32_t id, bool tell_shell) {
   }
 }
 
+void ShellUi::Show(std::string_view what) {
+  Send(base::DictValue().Set("type", "show").Set("what", what));
+}
+
 void ShellUi::Send(base::DictValue message) {
   bridge_->WriteMessage(std::move(message));
 }
@@ -753,6 +759,31 @@ bool ShellDrawsDialogs() {
   static const bool draws =
       base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket);
   return draws;
+}
+
+bool ShellTakesCommand(int id) {
+  ShellUi* ui = ShellUi::Get();
+  if (!ui) {
+    return false;
+  }
+  static constexpr auto kShown = base::MakeFixedFlatMap<int, std::string_view>({
+      {IDC_SHOW_HISTORY, "history"},
+      {IDC_SHOW_DOWNLOADS, "downloads"},
+      {IDC_FIND, "find"},
+      {IDC_FIND_NEXT, "findNext"},
+      {IDC_FIND_PREVIOUS, "findPrevious"},
+      {IDC_FOCUS_LOCATION, "address"},
+      {IDC_FOCUS_SEARCH, "address"},
+      {IDC_NEW_TAB, "newTab"},
+      {IDC_OPTIONS, "settings"},
+      {IDC_CLEAR_BROWSING_DATA, "clearBrowsingData"},
+  });
+  auto shown = kShown.find(id);
+  if (shown == kShown.end()) {
+    return false;
+  }
+  ui->Show(shown->second);
+  return true;
 }
 
 bool ShowContextMenuInShell(content::RenderFrameHost& frame,

@@ -34,7 +34,7 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
-import { DownloadCard, LibraryLayer, useLibrary } from "./Library.tsx";
+import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
@@ -250,6 +250,15 @@ export function Shell({
   // Downloads and history (`Library.tsx`).
   const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
   const library = useLibrary(engine, state.command, panel, apply);
+  // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
+  useEffect(
+    () =>
+      engine?.onLibrary((message) => {
+        const action = message.type === "show" ? showAction(message.what, latest.current) : null;
+        if (action) dispatch(action);
+      }),
+    [engine, dispatch],
+  );
   const shownId = activeTab(state)?.id;
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).

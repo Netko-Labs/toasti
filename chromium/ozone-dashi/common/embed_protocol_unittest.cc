@@ -44,6 +44,11 @@ TEST(EmbedProtocolTest, RetireLayout) {
             (std::vector<uint8_t>{3, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0}));
 }
 
+TEST(EmbedProtocolTest, CursorLayout) {
+  EXPECT_EQ(EncodeCursor(Cursor::kText),
+            (std::vector<uint8_t>{4, 0, 0, 0, 2, 0, 0, 0}));
+}
+
 TEST(EmbedProtocolTest, HostMessagesRoundTrip) {
   const HostMessage messages[] = {
       Configure{1280, 800, 1.5f},
