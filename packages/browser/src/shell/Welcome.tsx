@@ -1,0 +1,237 @@
+/**
+ * First run (no settings file at start; the experience canvas's FirstRun
+ * board) and the search engine ask: Metal sheets over the window. First
+ * run is welcome, a search engine (none picked, shuffled; Continue waits
+ * for a choice and only "Skip setup" gets past it), light or dark, and
+ * done. Importing from another browser and the default-browser ask aren't
+ * built yet, so they aren't steps. Skipped, the first search asks for an
+ * engine (`EngineAsk`, decided 2026-12-11).
+ */
+import { Image, Text, View } from "@mirinjs/metal";
+import { resolve } from "node:path";
+import { useMemo, useState } from "react";
+import { type Platform, shortcutLabel } from "../platform.ts";
+import { engineOf, type SearchEngine, shuffledEngines } from "../state/search.ts";
+import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
+import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { SheetButton } from "./parts.tsx";
+
+const ASSETS = resolve(import.meta.dir, "../../assets/pages");
+const STEPS = 4;
+
+const THEMES: { id: ThemeSetting; label: string; note: string }[] = [
+  { id: "system", label: "System", note: "Follows the desktop" },
+  { id: "light", label: "Light", note: "Warm and bright" },
+  { id: "dark", label: "Dark", note: "Graphite" },
+];
+
+/** A sheet over the whole window, on a scrim. */
+function Sheet({ width, children }: { width: number; children: React.ReactNode }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: theme.scrim }}>
+      <View
+        accessibilityRole="dialog"
+        style={{
+          width,
+          padding: SPACE.xxl,
+          paddingTop: SPACE.lg,
+          borderRadius: RADIUS.sheet,
+          backgroundColor: theme.panel,
+          borderWidth: 1,
+          borderColor: theme.popLine,
+          shadow: SHADOW.sheet,
+          gap: SPACE.md,
+        }}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** The engines as rows to pick from, none picked until one is pressed. */
+function EngineList({
+  engines,
+  picked,
+  onPick,
+}: {
+  engines: SearchEngine[];
+  picked: string | null;
+  onPick: (engine: SearchEngine) => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Search engine" style={{ gap: SPACE.xs, padding: SPACE.xs, borderRadius: RADIUS.card, backgroundColor: theme.field }}>
+      {engines.map((engine) => {
+        const on = engine.id === picked;
+        return (
+          <View
+            key={engine.id}
+            accessibilityRole="radio"
+            accessibilityLabel={engine.name}
+            accessibilityState={{ checked: on }}
+            onPress={() => onPick(engine)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACE.md,
+              height: 44,
+              paddingHorizontal: SPACE.sm,
+              borderRadius: RADIUS.control,
+              backgroundColor: on ? theme.panel : undefined,
+              borderWidth: on ? 1.5 : 0,
+              borderColor: theme.accent,
+              hoverBackgroundColor: on ? undefined : theme.fieldHover,
+            }}
+          >
+            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
+            <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
+              <Text style={{ fontSize: TYPE.row, fontWeight: "bold", color: theme.ink }}>{engine.name[0] ?? ""}</Text>
+            </View>
+            <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{engine.name}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A search waits for an engine (none was picked at first run): pick one and it goes. */
+export function EngineAsk({ state, dispatch }: { state: BrowserState; dispatch: (action: Action) => void }): React.ReactElement | null {
+  const theme = useTheme();
+  const engines = useMemo(() => shuffledEngines(), []);
+  const asked = state.askEngine;
+  if (!asked) return null;
+  return (
+    <Sheet width={480}>
+      <Text style={{ fontSize: TYPE.sheet, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>Pick a search engine</Text>
+      <Text style={{ fontSize: TYPE.body, color: theme.mute }}>
+        {`To search for “${asked.query}”. It's kept for every search after; change it any time in Settings › Search. Nobody paid to be here.`}
+      </Text>
+      <EngineList engines={engines} picked={null} onPick={(engine) => dispatch({ type: "pickEngine", engine: engine.id })} />
+      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+        <SheetButton label="Cancel" onPress={() => dispatch({ type: "cancelEngine" })} />
+      </View>
+    </Sheet>
+  );
+}
+
+export function FirstRun({
+  state,
+  dispatch,
+  platform,
+}: {
+  state: BrowserState;
+  dispatch: (action: Action) => void;
+  platform: Platform;
+}): React.ReactElement | null {
+  const theme = useTheme();
+  const [step, setStep] = useState(0);
+  const engines = useMemo(() => shuffledEngines(), []);
+  if (!state.welcome) return null;
+  const picked = state.prefs.search;
+  const mascot = !state.prefs.classic;
+  const blocked = step === 1 && picked === null;
+  const next = (): void => setStep((s) => Math.min(STEPS - 1, s + 1));
+  const done = (): void => dispatch({ type: "welcomed" });
+  const go = ["Get started", "Continue", "Continue", "Start browsing"][step] ?? "Continue";
+  const title = (text: string, size: number = 32) => (
+    <Text style={{ fontSize: size, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>{text}</Text>
+  );
+  return (
+    <Sheet width={640}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.md, height: 32 }}>
+        <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`Step ${step + 1} of ${STEPS}`}</Text>
+        <View style={{ flexDirection: "row", gap: SPACE.xs }}>
+          {Array.from({ length: STEPS }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the steps are fixed
+            <View key={i} style={{ width: 24, height: 4, borderRadius: 2, backgroundColor: i <= step ? theme.accentInk : theme.line }} />
+          ))}
+        </View>
+        <View style={{ flex: 1 }} />
+        {step < STEPS - 1 ? (
+          <View
+            accessibilityRole="button"
+            accessibilityLabel="Skip setup"
+            onPress={() => setStep(STEPS - 1)}
+            style={{ height: 28, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, justifyContent: "center", hoverBackgroundColor: theme.fieldHover }}
+          >
+            <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.accentInk }}>Skip setup</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={{ height: 400, justifyContent: "center", gap: SPACE.md }}>
+        {step === 0 ? (
+          <View style={{ alignItems: "center", gap: SPACE.lg }}>
+            {mascot ? <Image source={resolve(ASSETS, theme.dark ? "tostada-wave-dark.svg" : "tostada-wave-light.svg")} style={{ width: 160, height: 160 }} /> : null}
+            {title("Welcome to Toasti", 44)}
+            <View style={{ maxWidth: 460 }}>
+              <Text style={{ fontSize: TYPE.reading, color: theme.mute, textAlign: "center" }}>
+                A browser that's part of your desktop: your own agents in plain sight, and nothing built in that talks behind your back.
+              </Text>
+            </View>
+            <Text style={{ fontSize: TYPE.row, color: theme.mute }}>About a minute, and every step can be skipped.</Text>
+          </View>
+        ) : step === 1 ? (
+          <>
+            {title("Pick a search engine")}
+            <Text style={{ fontSize: TYPE.body, color: theme.mute }}>
+              {`The command bar (${shortcutLabel(platform, "L")}) searches with it. None is picked for you, the order is shuffled each time, and nobody paid to be here. Change it any time in Settings › Search.`}
+            </Text>
+            <EngineList engines={engines} picked={picked} onPick={(engine) => dispatch({ type: "setPrefs", prefs: { search: engine.id } })} />
+          </>
+        ) : step === 2 ? (
+          <>
+            {title("Light or dark?")}
+            <Text style={{ fontSize: TYPE.body, color: theme.mute }}>Sites that support it are told too. Change it any time in Settings › Appearance.</Text>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Theme" style={{ flexDirection: "row", gap: SPACE.md }}>
+              {THEMES.map((option) => {
+                const on = state.theme === option.id;
+                return (
+                  <View
+                    key={option.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ checked: on }}
+                    onPress={() => dispatch({ type: "setTheme", theme: option.id })}
+                    style={{
+                      flex: 1,
+                      height: 96,
+                      padding: SPACE.md,
+                      gap: SPACE.xs,
+                      justifyContent: "flex-end",
+                      borderRadius: RADIUS.card,
+                      backgroundColor: theme.field,
+                      borderWidth: on ? 2 : 0,
+                      borderColor: theme.accent,
+                      hoverBackgroundColor: on ? undefined : theme.fieldHover,
+                    }}
+                  >
+                    <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>{option.label}</Text>
+                    <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{option.note}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        ) : (
+          <View style={{ alignItems: "center", gap: SPACE.md }}>
+            {mascot ? <Image source={resolve(ASSETS, "tostada-sit.svg")} style={{ width: 128, height: 128 }} /> : null}
+            {title("You're set")}
+            <View style={{ maxWidth: 460 }}>
+              <Text style={{ fontSize: TYPE.body, color: theme.mute, textAlign: "center" }}>
+                {`${picked ? `Search uses ${engineOf(picked).name}.` : "No search engine yet: the first search asks you to pick one."} Importing from another browser comes later. ${shortcutLabel(platform, "L")} is the one key to remember.`}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+      <View style={{ flexDirection: "row", gap: SPACE.sm, alignItems: "center" }}>
+        {step > 0 && step < STEPS - 1 ? <SheetButton label="Back" onPress={() => setStep((s) => s - 1)} /> : null}
+        <View style={{ flex: 1 }} />
+        <SheetButton label={go} kind="primary" enabled={!blocked} onPress={step === STEPS - 1 ? done : next} />
+      </View>
+    </Sheet>
+  );
+}

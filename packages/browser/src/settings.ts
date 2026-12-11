@@ -6,12 +6,13 @@
  * renamed over it. A file that is missing, unreadable or wrong gives the
  * defaults for what it can't say; nothing else is kept.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
 import { parseSavedSpaces, type SavedSpaces } from "./state/saved.ts";
-import type { ThemeSetting } from "./state/types.ts";
+import { type EngineId, isEngineId } from "./state/search.ts";
+import { type CleanupAfter, type ContrastSetting, DEFAULT_PREFS, type Prefs, type ThemeSetting } from "./state/types.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -20,9 +21,40 @@ export interface Settings {
   sidebar: "pinned" | "hidden";
   /** Your Spaces, the Favorites, Cleaned up and (with Chrome) where each tab was; none before the first change. */
   spaces?: SavedSpaces;
+  /** Classic: Tostada off everywhere. */
+  classic: boolean;
+  /** The search engine; null until one is picked (first run, or the first search asks). */
+  search: EngineId | null;
+  /** Continue where you left off (Chrome restores the last session's tabs). */
+  restore: boolean;
+  /** How new Spaces clean up their tabs. */
+  cleanup: CleanupAfter;
+  /** High contrast in Dark: the desktop's, or kept on or off. */
+  contrast: ContrastSetting;
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: "system", glass: DEFAULT_GLASS, sidebar: "pinned" };
+export const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  glass: DEFAULT_GLASS,
+  sidebar: "pinned",
+  classic: DEFAULT_PREFS.classic,
+  search: DEFAULT_PREFS.search,
+  restore: DEFAULT_PREFS.restore,
+  cleanup: DEFAULT_PREFS.cleanup,
+  contrast: DEFAULT_PREFS.contrast,
+};
+
+/** What Settings sets of the settings, as the shell's state holds them. */
+export const prefsOf = (settings: Settings): Prefs => ({
+  classic: settings.classic,
+  search: settings.search,
+  restore: settings.restore,
+  cleanup: settings.cleanup,
+  contrast: settings.contrast,
+});
+
+const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
+const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -61,6 +93,11 @@ export function parseSettings(text: string): Settings {
     glass: parseGlass(read.get("glass")),
     sidebar: sidebar === "pinned" || sidebar === "hidden" ? sidebar : DEFAULT_SETTINGS.sidebar,
     ...withSpaces(parseSavedSpaces(read.get("spaces"))),
+    classic: typeof read.get("classic") === "boolean" ? (read.get("classic") as boolean) : DEFAULT_SETTINGS.classic,
+    search: isEngineId(read.get("search")) ? (read.get("search") as EngineId) : null,
+    restore: typeof read.get("restore") === "boolean" ? (read.get("restore") as boolean) : DEFAULT_SETTINGS.restore,
+    cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
+    contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
   };
 }
 
@@ -77,6 +114,11 @@ export function loadSettings(path: string = settingsPath()): Settings {
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+/** First run: no settings file yet (one that can't be read or parsed still counts as there). */
+export function isFirstRun(path: string = settingsPath()): boolean {
+  return !existsSync(path);
 }
 
 /** Write the settings at once; false (and a line on stderr) when it can't. */
@@ -106,11 +148,12 @@ export interface Saver {
  */
 export function settingsSaver(
   write: (settings: Settings) => void,
-  last: Settings,
+  /** What the file holds now; null when there is no file, so the first save writes one. */
+  last: Settings | null,
   delay = SAVE_DELAY_MS,
   timers: { set: typeof setTimeout; clear: typeof clearTimeout } = { set: setTimeout, clear: clearTimeout },
 ): Saver {
-  let written = serializeSettings(last);
+  let written = last === null ? "" : serializeSettings(last);
   let pending: Settings | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const flush = (): void => {

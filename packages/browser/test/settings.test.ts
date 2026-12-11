@@ -40,6 +40,7 @@ describe("the settings file", () => {
     expect(parseSettings("not json")).toEqual(DEFAULT_SETTINGS);
     expect(parseSettings("[1]").glass).toEqual(DEFAULT_GLASS);
     expect(parseSettings('{"theme":"dark","sidebar":"hidden","glass":{"tint":"broth","opacity":70}}')).toEqual({
+      ...DEFAULT_SETTINGS,
       theme: "dark",
       sidebar: "hidden",
       glass: { ...DEFAULT_GLASS, tint: "broth", opacity: 70 },
@@ -50,7 +51,12 @@ describe("the settings file", () => {
   test("writes and loads back; a missing file is the defaults", () => {
     const path = join(scratch(), "nested", "settings.json");
     expect(loadSettings(path)).toEqual(DEFAULT_SETTINGS);
-    const settings: Settings = { theme: "light", sidebar: "hidden", glass: { on: false, tint: "kombu", opacity: 50, blur: "thin" } };
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS,
+      theme: "light",
+      sidebar: "hidden",
+      glass: { on: false, tint: "kombu", opacity: 50, blur: "thin" },
+    };
     expect(writeSettings(settings, path)).toBe(true);
     expect(loadSettings(path)).toEqual(settings);
     expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);

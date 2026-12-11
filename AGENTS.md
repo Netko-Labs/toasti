@@ -98,6 +98,15 @@ without the owner's answer.
   are switched, made, edited and moved between from the Spaces row, the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
+  Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
+  row open, with the command bar over it, and `toasti:settings`, ❖,) are
+  tabs the shell owns, drawn by Metal in the page's place and never sent
+  to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
+  `shell/SettingsPage.tsx`); with no settings file, first run asks for a
+  search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
+  `docs/settings.md`); titles (`fontFamily: "display"`) are set in
+  Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
+  registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
   `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell

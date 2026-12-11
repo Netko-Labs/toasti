@@ -1,9 +1,10 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
 import { dropEmptyAgentSpaces, placeAgentTab } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
-import { titleFor, toUrl } from "./address.ts";
-import { applyEngineTabs } from "./engine-tabs.ts";
+import { isSearch, titleFor, toUrl } from "./address.ts";
+import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
+import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -45,6 +46,32 @@ function newTab(state: BrowserState, url: string, title = titleFor(url)): [Brows
 function openInNewTab(state: BrowserState, url: string, title?: string): BrowserState {
   const [next, tab] = newTab(state, url, title);
   return updateSpace(next, next.space, (space) => ({ ...space, tabs: [...space.tabs, tab], active: tab.id }));
+}
+
+/** One of Toasti's own pages, opened as a new tab in the current Space. */
+function openInternal(state: BrowserState, page: InternalPage): BrowserState {
+  const tab: Tab = { id: internalId(state.nextId), title: internalTitle(page), url: internalUrl(page) };
+  const next = { ...state, nextId: state.nextId + 1 };
+  return updateSpace(next, next.space, (space) => normalize({ ...space, tabs: [...space.tabs, tab], active: tab.id }));
+}
+
+/** The shown tab when it is the new tab page: going somewhere from it replaces it. */
+export function blankTab(state: BrowserState): Tab | null {
+  const tab = activeTab(state);
+  return tab && internalPage(tab.url) === "newtab" ? tab : null;
+}
+
+/** A tab gone from the shell: the tab after it is shown, or the one before at the end. */
+function dropTabFrom(state: BrowserState, id: string): BrowserState {
+  const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === id));
+  if (!owner) return state;
+  return updateSpace(state, owner.id, (space) => {
+    const index = space.tabs.findIndex((tab) => tab.id === id);
+    const tabs = space.tabs.filter((tab) => tab.id !== id);
+    if (space.active !== id) return { ...space, tabs };
+    const next = tabs[Math.min(index, tabs.length - 1)];
+    return { ...space, tabs, active: next?.id ?? null };
+  });
 }
 
 /** Overlays close once they've done their job. */
@@ -172,22 +199,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     }
     case "unfavorite":
       return settled({ ...state, pins: state.pins.filter((pin) => pin.id !== action.pin) });
-    case "close": {
-      // Chrome closes it and reports the tabs left.
-      if (state.engine) return settled(state);
-      const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === action.tab));
-      if (!owner) return state;
-      return settled(
-        updateSpace(state, owner.id, (space) => {
-          const index = space.tabs.findIndex((tab) => tab.id === action.tab);
-          const tabs = space.tabs.filter((tab) => tab.id !== action.tab);
-          if (space.active !== action.tab) return { ...space, tabs };
-          // The tab after it takes its place, or the one before at the end.
-          const next = tabs[Math.min(index, tabs.length - 1)];
-          return { ...space, tabs, active: next?.id ?? null };
-        }),
-      );
-    }
+    case "close":
+      // Chrome closes its tabs and reports the tabs left; the shell's own pages close here.
+      if (state.engine && engineId(action.tab) !== null) return settled(state);
+      return settled(dropTabFrom(state, action.tab));
     case "cycle": {
       const space = currentSpace(state);
       if (space.tabs.length === 0) return state;
@@ -196,10 +211,28 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return updateSpace(state, space.id, (s) => ({ ...s, active: next.id }));
     }
     case "go": {
-      const url = toUrl(action.text);
-      if (url === null || state.engine) return settled(state);
+      // No engine picked yet (first run skipped): the first search asks for one, then goes.
+      if (state.prefs.search === null && isSearch(action.text)) {
+        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab } };
+      }
+      const url = toUrl(action.text, state.prefs.search ?? undefined);
+      if (url === null) return settled(state);
+      const blank = blankTab(state);
+      const page = internalPage(url);
+      if (page !== null) {
+        if (!blank) return settled(step(state, { type: "openPage", page }));
+        // The new tab page becomes the page asked for, in place.
+        return settled(
+          updateSpace(state, state.space, (space) => ({
+            ...space,
+            tabs: space.tabs.map((t) => (t.id === blank.id ? { ...t, url: internalUrl(page), title: internalTitle(page) } : t)),
+          })),
+        );
+      }
+      // Chrome opens the page in a new tab and reports it, which takes the new tab page's place.
+      if (state.engine) return settled(blank ? dropTabFrom(state, blank.id) : state);
       const tab = activeTab(state);
-      if (action.newTab || tab === null) return settled(openInNewTab(state, url));
+      if ((action.newTab && !blank) || tab === null) return settled(openInNewTab(state, url));
       return settled(
         updateSpace(state, state.space, (space) => ({
           ...space,
@@ -210,9 +243,21 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return state;
-      if (state.engine) return settled(state);
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
       if (open) return reduce(state, { type: "activate", tab: open.id });
+      // Opened from the new tab page, the site takes its place.
+      const blank = blankTab(state);
+      if (state.engine) return settled(blank ? dropTabFrom(state, blank.id) : state);
+      if (blank) {
+        return settled(
+          updateSpace(state, state.space, (space) => ({
+            ...space,
+            tabs: space.tabs.map((t) =>
+              t.id === blank.id ? { ...t, url: pin.url, title: pin.title, ...(pin.favicon ? { favicon: pin.favicon } : {}) } : t,
+            ),
+          })),
+        );
+      }
       const [next, tab] = newTab(state, pin.url, pin.title);
       const pinned = pin.favicon ? { ...tab, favicon: pin.favicon } : tab;
       return settled(
@@ -222,14 +267,44 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "switchSpace":
       return switchTo(state, action.space);
     case "openCommand": {
-      // On the address, the query starts as the tab's whole address (the field selects it all).
-      const tab = action.address && !action.newTab ? activeTab(state) : null;
+      // On the address, the query starts as the tab's whole address (the field selects it all);
+      // the new tab page has none to edit: going from it replaces it.
+      const blank = blankTab(state) !== null;
+      const tab = action.address && !action.newTab && !blank ? activeTab(state) : null;
       return {
         ...state,
         customize: false,
         overlay: null,
-        command: { query: tab?.url ?? "", selected: 0, newTab: action.newTab, address: tab !== null, mode: action.mode ?? "go" },
+        command: {
+          query: tab?.url ?? action.query ?? "",
+          selected: 0,
+          newTab: action.newTab || (blank && (action.mode ?? "go") === "go"),
+          address: tab !== null,
+          mode: action.mode ?? "go",
+        },
       };
+    }
+    case "newTab": {
+      // An empty new tab page already shown is used again rather than stacking another.
+      const shown = blankTab(state) ? state : openInternal(state, "newtab");
+      return { ...shown, customize: false, overlay: null, command: { query: "", selected: 0, newTab: true, address: false, mode: "go" } };
+    }
+    case "setPrefs":
+      return { ...state, prefs: { ...state.prefs, ...action.prefs } };
+    case "pickEngine": {
+      const asked = state.askEngine;
+      const picked = { ...state, askEngine: null, prefs: { ...state.prefs, search: action.engine } };
+      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab }) : picked;
+    }
+    case "cancelEngine":
+      return { ...state, askEngine: null };
+    case "welcomed":
+      return { ...state, welcome: false };
+    case "openPage": {
+      const url = internalUrl(action.page);
+      const open = currentSpace(state).tabs.find((tab) => tab.url === url);
+      if (open && action.page !== "newtab") return reduce(state, { type: "activate", tab: open.id });
+      return settled(openInternal(state, action.page));
     }
     case "closeCommand":
       return { ...state, command: null };

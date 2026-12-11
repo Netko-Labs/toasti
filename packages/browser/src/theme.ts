@@ -18,7 +18,7 @@
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
 import type { GlassLook } from "./glass.ts";
-import type { ThemeSetting } from "./state/types.ts";
+import type { ContrastSetting, ThemeSetting } from "./state/types.ts";
 
 /** Type sizes: captions 12 (the least), rows 13, body 14, reading 16, sheet titles 20, sections 24, pages 32. */
 export const TYPE = { caption: 12, row: 13, body: 14, reading: 16, sheet: 20, section: 24, page: 32 } as const;
@@ -142,7 +142,8 @@ export const GRAPHITE = ["#161617", "#1E1E20", "#242426", "#2C2C2E", "#3A3A3C"] 
 
 /**
  * High contrast in Dark (decided extra): a yellow active row with black
- * words on it, white lines. Not wired to a setting yet.
+ * words on it, white lines (Settings › Appearance, or the desktop's
+ * `contrast`: `isHighContrast`, `themeFor`).
  */
 export const DARK_HIGH_CONTRAST: Partial<Theme> = {
   active: "#FFE066",
@@ -199,8 +200,9 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
  * surface's glass look (`glassLook`), the ones for words and fills on it:
  * its ink, its solid twin as `toolbar` and `panel`, and fills for that ink.
  */
-export function themeFor(dark: boolean, look?: GlassLook): Theme {
-  const base = dark ? DARK : LIGHT;
+export function themeFor(dark: boolean, look?: GlassLook, high = false): Theme {
+  const contrast = dark && high ? DARK_HIGH_CONTRAST : {};
+  const base = dark && high ? { ...DARK, ...contrast } : dark ? DARK : LIGHT;
   if (!look) return base;
   return {
     ...base,
@@ -211,7 +213,18 @@ export function themeFor(dark: boolean, look?: GlassLook): Theme {
     ink: look.ink.ink,
     ink2: look.ink.ink,
     mute: look.ink.mute,
+    // On glass that takes light words, all of it; on glass that takes dark
+    // words, only the yellow row: white lines and light grey would vanish.
+    ...(look.ink.light ? contrast : pick(contrast, ["active", "activeInk"])),
   };
+}
+
+const pick = (theme: Partial<Theme>, keys: (keyof Theme)[]): Partial<Theme> =>
+  Object.fromEntries(keys.filter((key) => key in theme).map((key) => [key, theme[key]]));
+
+/** Whether high contrast is on: the setting, or the desktop's (standard until it says). */
+export function isHighContrast(setting: ContrastSetting, desktop: boolean | null): boolean {
+  return setting === "system" ? desktop === true : setting === "high";
 }
 
 /** Whether the shell is dark: the setting, or the desktop's appearance (light until it says). */

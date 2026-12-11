@@ -16,8 +16,11 @@ export function Page({
   onReload,
   engineGone = false,
   onRestart,
+  own,
 }: {
   tab: Tab | null;
+  /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
+  own?: React.ReactNode;
   pageSocket?: string;
   /** Reloads the shown tab (its "page crashed" offers it). */
   onReload?: () => void;
@@ -25,13 +28,13 @@ export function Page({
   engineGone?: boolean;
   onRestart?: () => void;
 }): React.ReactElement {
-  if (pageSocket === undefined) return tab === null ? <NoTabs /> : <StubPage tab={tab} />;
+  if (pageSocket === undefined) return own ? <>{own}</> : tab === null ? <NoTabs /> : <StubPage tab={tab} />;
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
       <Embed socket={pageSocket} style={{ flex: 1, borderRadius: RADIUS.card }} />
-      {tab?.loading ? <LoadBar progress={tab.progress ?? 0} /> : null}
+      {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}
       {engineGone ? (
         <Cover>
           <Stopped
@@ -50,6 +53,8 @@ export function Page({
             onPress={onReload}
           />
         </Cover>
+      ) : own ? (
+        <Cover>{own}</Cover>
       ) : tab === null ? (
         <Cover>
           <NoTabs />
