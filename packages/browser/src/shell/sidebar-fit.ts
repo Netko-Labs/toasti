@@ -92,9 +92,10 @@ export function spacesFit<T extends { id: string }>(
   width: number,
   reserved = 0,
 ): { shown: T[]; hidden: number } {
+  // Each tile after the first thing in the row comes with the gap before it; `reserved` has its own.
   const step = SPACE_TILE + SPACE.xs;
   const others = spaces.filter((space) => space.id !== current);
-  const room = width - reserved - (spaces.length > others.length ? currentWidth + SPACE.xs : 0);
+  const room = width - reserved - (spaces.length > others.length ? currentWidth : -SPACE.xs);
   let fit = Math.max(0, Math.floor(room / step));
   if (fit < others.length) fit = Math.max(0, Math.floor((room - step) / step));
   const kept = new Set(others.slice(0, fit).map((space) => space.id));
