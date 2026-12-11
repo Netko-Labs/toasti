@@ -284,6 +284,9 @@ A page's fullscreen (`requestFullscreen`, a video's button) gives the page
 the whole Metal window: the shell drops its sidebar, gutters and window
 controls, and the page's window grows to fill it. Esc in the page leaves, as
 in Chrome, and so does Escape when the shell has the keys (`exitFullscreen`).
+Showing anything else leaves too: Chrome does that itself when its active tab
+changes, and the shell sends `exitFullscreen` when it shows one of its own
+pages (❖T's new tab page, Settings), which Chrome doesn't know about.
 For four seconds the shell shows the page's host and how to leave over the
 page's top edge (`shell/Fullscreen.tsx`), drawn by Metal.
 
