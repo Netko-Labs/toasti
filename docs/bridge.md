@@ -25,6 +25,11 @@ pages?" bubble, which anchors to the app menu, crashed Chrome after an
 unclean exit, so the shell starts Chrome with `--hide-crash-restore-bubble`.
 Offering to restore pages is now the shell's job.
 
+The shell starts Chrome with core dumps off (`ulimit -c 0`, then exec:
+`bridge/chrome-command.ts`). With systemd-coredump, a crashed renderer took
+8–20 s to dump its core, and Chrome didn't hear of the crash until it was
+done: the tab stayed loading instead of showing "This page crashed".
+
 - **Chrome's side:** `chromium/ui-bridge/`, copied to `chrome/browser/dashi/`
   by `scripts/sync-chromium`. It starts from one `AddParts` line and some
   build sources (`chromium/patches/toasti/0001-…`). It runs only with

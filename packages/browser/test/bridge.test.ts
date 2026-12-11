@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { chromeCommand } from "../src/bridge/chrome-command.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { type EngineTab, encodeCommand, LineReader, parseEngineLine } from "../src/bridge/protocol.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
@@ -136,5 +137,17 @@ describe("commands for Chrome", () => {
   test("with Chrome as the engine, the shell doesn't make tabs itself", () => {
     const state = reduce(withTabs(), { type: "go", text: "example.com", newTab: true });
     expect(currentSpace(state).tabs).toHaveLength(2);
+  });
+});
+
+describe("how Chrome starts", () => {
+  test("with core dumps off, exec'd so it keeps its pid and fds, its arguments untouched", async () => {
+    const command = chromeCommand("/bin/sh", ["-c", 'ulimit -c; echo "$$ $1"', "it's", "a b"]);
+    expect(command.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
+    const child = Bun.spawn(command, { stdout: "pipe" });
+    const out = (await new Response(child.stdout).text()).trim().split("\n");
+    expect(out[0]).toBe("0");
+    // The pid the shell spawned is Chrome's own, and each argument arrives whole.
+    expect(out[1]).toBe(`${child.pid} a b`);
   });
 });

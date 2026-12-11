@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket, Subprocess } from "bun";
+import { chromeCommand } from "./chrome-command.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
 import {
   type Dismiss,
@@ -166,7 +167,7 @@ export function startEngine(options: EngineOptions): Engine {
   function spawn(extra: string[]): void {
     // A restart appends to the log, after the first run's.
     const log = openSync(logPath, chrome === undefined ? "w" : "a");
-    const child = Bun.spawn([options.chrome, ...flags, ...extra], { stdio: ["ignore", log, log, "pipe", "pipe"] });
+    const child = Bun.spawn(chromeCommand(options.chrome, [...flags, ...extra]), { stdio: ["ignore", log, log, "pipe", "pipe"] });
     // Bun gives the host's ends of Chrome's fd 3 (written) and fd 4 (read) as numbers.
     const [, , , write, read] = child.stdio as unknown as number[];
     cdp = { write: write as number, read: read as number };
