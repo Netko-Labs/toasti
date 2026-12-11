@@ -26,15 +26,26 @@ export function placeAgentTab(state: BrowserState, tabId: string, agent: string)
   let spaces: Space[] = state.spaces.map((space) => {
     if (space !== from) return space;
     const tabs = space.tabs.filter((t) => t.id !== tabId);
-    return { ...space, tabs, active: space.active === tabId ? (tabs[0]?.id ?? null) : space.active };
+    // A tab a page in the agent's tab opened comes shown (Chrome brings it in front): the
+    // person's Space goes back to the tab they saw last, and Chrome shows it (`bridge/commands.ts`).
+    return { ...space, tabs, active: space.active === tabId ? (lastSeen(tabs)?.id ?? null) : space.active };
   });
+  // Chrome brought the agent's tab in front of the person's: it is asked to show theirs again.
+  const wasShown = from.id === state.space && from.active === tabId;
+  const back = wasShown ? (spaces.find((space) => space.id === from.id)?.active ?? null) : null;
+  const engineWant = back !== null && back.startsWith("e") ? back : (state.engineWant ?? null);
   const home = spaces.find((space) => space.id === id);
   if (home) {
     spaces = spaces.map((space) => (space.id === id ? { ...space, tabs: [...space.tabs, tab], active: space.active ?? tab.id } : space));
   } else {
     spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, icon: null, cleanup: "off", folders: [], tabs: [tab], active: tab.id, agent: true }];
   }
-  return { ...state, spaces };
+  return { ...state, spaces, engineWant };
+}
+
+/** The tab shown last (`lastActive`), or the first. */
+function lastSeen<T extends { lastActive?: number }>(tabs: T[]): T | undefined {
+  return tabs.reduce<T | undefined>((best, tab) => (best === undefined || (tab.lastActive ?? -1) > (best.lastActive ?? -1) ? tab : best), undefined);
 }
 
 /**

@@ -232,6 +232,13 @@ export interface BrowserState {
    * Settings) or an empty Space stays shown while Chrome reports.
    */
   engineShown?: string | null;
+  /**
+   * The shell's tab Chrome should show instead of the one it shows: set when
+   * a tab a page in an agent's tab opened (and Chrome brought in front) goes
+   * to the agent's Space, so the person stays in theirs until Chrome shows
+   * their tab again (`agent-spaces.ts`, `engine-tabs.ts`).
+   */
+  engineWant?: string | null;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */

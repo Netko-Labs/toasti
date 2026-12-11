@@ -19,6 +19,7 @@ describe("the agent bar's step", () => {
       refresh: async () => void seen.push(step()),
       close: async () => void seen.push(step()),
       collect: async () => {},
+      onAgentPopup: () => () => {},
     } as unknown as CdpBrowser;
     const grants = new Grants(null);
     grants.answer(identity, "allow", ["read", "act"]);
