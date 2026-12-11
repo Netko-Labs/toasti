@@ -6,7 +6,7 @@
 import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { internalPage } from "../state/internal.ts";
-import { activeTab, currentSpace, reduce } from "../state/reduce.ts";
+import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -44,6 +44,9 @@ function findCommands(state: BrowserState, action: Action, finding: number | nul
 }
 
 function tabCommands(state: BrowserState, action: Action, shownId: number | null): EngineCommand[] {
+  // Chrome's new tab page, shown as Toasti's (`isEngineNewTab`): going somewhere from it loads there.
+  const blank = blankTab(state);
+  const engineBlank = blank ? engineId(blank.id) : null;
   const on = (type: "activate" | "close", id: string | null | undefined): EngineCommand[] => {
     const tab = id ? engineId(id) : null;
     return tab === null ? [] : [{ type, tab }];
@@ -63,13 +66,16 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       const url = toUrl(go.text, engine ?? undefined);
       // Toasti's own pages are the shell's: Chrome never hears of them.
       if (url === null || internalPage(url) !== null) return [];
+      // From Chrome's own new tab page (shown as Toasti's), the page loads in that tab.
+      if (engineBlank !== null) return [{ type: "go", url, tab: engineBlank }];
       return go.newTab || shownId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: shownId }];
     }
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return [];
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
-      return open ? on("activate", open.id) : [{ type: "go", url: pin.url }];
+      if (open) return on("activate", open.id);
+      return engineBlank !== null ? [{ type: "go", url: pin.url, tab: engineBlank }] : [{ type: "go", url: pin.url }];
     }
     case "switchSpace":
       return on("activate", state.spaces.find((space) => space.id === action.space)?.active);

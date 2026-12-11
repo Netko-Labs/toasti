@@ -6,6 +6,7 @@
  */
 import type { EngineTab } from "../bridge/protocol.ts";
 import { showAddress } from "./address.ts";
+import { internalTitle, internalUrl, isEngineNewTab } from "./internal.ts";
 import { normalize } from "./spaces.ts";
 import type { BrowserState, Place, Space, Tab } from "./types.ts";
 
@@ -20,6 +21,19 @@ export function engineId(id: string): number | null {
 }
 
 export function fromEngine(tab: EngineTab): Tab {
+  // Chrome's new tab page is shown as Toasti's (Metal draws it; Chrome's WebUI never shows).
+  if (isEngineNewTab(tab.url)) {
+    return {
+      id: tabId(tab.id),
+      title: internalTitle("newtab"),
+      url: internalUrl("newtab"),
+      loading: false,
+      progress: 1,
+      crashed: tab.crashed,
+      canGoBack: tab.back,
+      canGoForward: tab.forward,
+    };
+  }
   const host = showAddress(tab.url).host;
   const title = tab.title || host || "New tab";
   return {

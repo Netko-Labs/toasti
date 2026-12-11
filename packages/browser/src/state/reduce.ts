@@ -226,7 +226,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       const blank = blankTab(state);
       const page = internalPage(url);
       if (page !== null) {
-        if (!blank) return settled(step(state, { type: "openPage", page }));
+        // Chrome's new tab page stays Chrome's tab: Toasti's page opens beside it.
+        if (!blank || engineId(blank.id) !== null) return settled(step(state, { type: "openPage", page }));
         // The new tab page becomes the page asked for, in place.
         return settled(
           updateSpace(state, state.space, (space) => ({
@@ -235,8 +236,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
           })),
         );
       }
-      // Chrome opens the page in a new tab and reports it, which takes the new tab page's place.
-      if (state.engine) return settled(blank ? dropTabFrom(state, blank.id) : state);
+      // Chrome opens the page in a new tab and reports it, which takes the new tab page's place;
+      // from Chrome's own new tab page, it loads there (`bridge/commands.ts`).
+      if (state.engine) return settled(blank && engineId(blank.id) === null ? dropTabFrom(state, blank.id) : state);
       const tab = activeTab(state);
       if ((action.newTab && !blank) || tab === null) return settled(openInNewTab(state, url));
       return settled(
@@ -251,9 +253,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       if (!pin) return state;
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
       if (open) return reduce(state, { type: "activate", tab: open.id });
-      // Opened from the new tab page, the site takes its place.
+      // Opened from the new tab page, the site takes its place (in Chrome's new tab page, it loads there).
       const blank = blankTab(state);
-      if (state.engine) return settled(blank ? dropTabFrom(state, blank.id) : state);
+      if (state.engine) return settled(blank && engineId(blank.id) === null ? dropTabFrom(state, blank.id) : state);
       if (blank) {
         return settled(
           updateSpace(state, state.space, (space) => ({
