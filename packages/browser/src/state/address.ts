@@ -46,13 +46,31 @@ export function showAddress(url: string): ShownAddress {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      const rest = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+      const rest = readable(`${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`);
       return { secure: parsed.protocol === "https:", host: parsed.host, rest };
     }
   } catch {
     // Not an address URL parses: show it whole.
   }
   return { secure: false, host: url, rest: "" };
+}
+
+/**
+ * Escaped letters shown as themselves (`Bogot%C3%A1` reads `Bogotá`), as
+ * Chrome's address shows them: only runs that decode to non-ASCII text
+ * with no space, control, format (bidi, zero-width) or separator character
+ * are decoded; ASCII escapes (`%2F`, `%20`) stay as they are.
+ */
+export function readable(text: string): string {
+  return text.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(run);
+    } catch {
+      return run;
+    }
+    return /^[^\x00-\x7f]+$/u.test(decoded) && !/[\p{Z}\p{C}]/u.test(decoded) ? decoded : run;
+  });
 }
 
 /** A new tab's name before its page says one: the site. */
