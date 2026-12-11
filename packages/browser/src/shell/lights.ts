@@ -5,18 +5,22 @@
  * sidebar's content starting where the first light does.
  *
  * Where the platform places the lights (`useWindowChrome().movable`: Dashi's
- * dashi-chrome-v1 version 6), the lights follow the sidebar: the shell puts
- * them at the start of its first row (`lightsOrigin`), pinned on the left
- * (where they always were), pinned on the right, or in the floating pane
- * as it peeks in, laid out there as the pinned sidebar is in the window.
+ * dashi-chrome-v1 version 6), the lights follow the sidebar (`lightsOrigin`),
+ * pinned or in the floating pane as it peeks in, laid out there as the
+ * pinned sidebar is in the window. On the left they start its first row
+ * (where they always were); on the right they end it, in the window's
+ * top-right corner (the pane's, peeking), as far in from the right edge as
+ * they are from the left one on the left, after the page buttons
+ * (`lightsAtEnd`). Dashi draws them in their own order either way.
  * Elsewhere (an older Dashi) they can't be moved, so the sidebar moves to
  * them at the window's top-left, pinned or floating; a sidebar on the right
  * keeps its own padding and the lights stay over the page's corner.
  *
  * Dashi reports the lights' area with its margins, `0,0,76,38`
  * (dashi-comp's `render/titlebar.rs`, `CONTROLS`): the lights are centred
- * in that strip, and the first (close, 12 px round, centred 20 px in)
- * starts 14 px in. Without controls (a standard title bar) the sidebar
+ * on that strip's height; across it they are 12 px round, centred 20 px
+ * apart from 20 px in, so the first starts 14 px in and the last ends
+ * 66 px in (10 px before the strip's right). Without controls (a standard title bar) the sidebar
  * keeps its own padding.
  */
 import type { Bounds } from "@mirinjs/metal";
@@ -30,6 +34,8 @@ const PAD_X = 10;
 export const FLOAT_INSET = 8;
 /** The first light's left edge from the controls' area's left (Dashi: 20 px centre less its 6 px radius). */
 export const LIGHTS_LEFT = 14;
+/** From the first light's left edge to the last one's right (Dashi: three 12 px lights, centres 20 px apart). */
+export const LIGHTS_SPAN = 52;
 /** The least room above the row inside a floating sidebar. */
 const FLOAT_PAD_TOP = 2;
 /** Room between the lights and the row's first button. */
@@ -72,7 +78,16 @@ export function sidebarFrame(controls: Bounds | null, floating: boolean, placed 
   };
 }
 
-/** The room the first row keeps for the lights: from where it starts to past the lights and a gap. */
+/**
+ * Whether the first row ends with the lights rather than starting with them: a sidebar on the right
+ * where the platform places them. The page buttons then come first.
+ */
+export const lightsAtEnd = (side: SidebarSide, placed: boolean): boolean => placed && side === "right";
+
+/**
+ * The room the first row keeps for the lights: from where it starts to past the lights and a gap
+ * (placed on the right: the same room, at the row's end).
+ */
 export function lightsReserve(controls: Bounds | null, rowStart: number, placed: boolean): number {
   if (!controls) return 0;
   if (placed) return controls.width - LIGHTS_LEFT + LIGHTS_GAP;
@@ -86,9 +101,12 @@ export const layerWidth = (sidebarWidth: number, floating: boolean): number =>
 /**
  * Where the platform should put the lights' area (its top-left, window
  * pixels) for a sidebar `sidebarWidth` wide on `side` of a window
- * `windowWidth` wide, pinned or floating: at the start of its first row,
- * the first light where the row's content starts, centred on the row.
- * Null while the window's width isn't known.
+ * `windowWidth` wide, pinned or floating, centred on its first row: on
+ * the left at the row's start, the first light where the row's content
+ * starts; on the right at its end, the last light where the content ends
+ * (the window's top-right corner, mirroring the left: the area itself is
+ * not symmetric, so it is placed by the lights). Null while the window's
+ * width isn't known.
  */
 export function lightsOrigin(
   controls: Bounds,
@@ -97,8 +115,10 @@ export function lightsOrigin(
   if (windowWidth <= 0) return null;
   const layerX = side === "left" ? 0 : windowWidth - layerWidth(sidebarWidth, floating);
   const frame = sidebarFrame(controls, floating, true);
-  return {
-    x: Math.max(0, Math.round(layerX + frame.left + frame.padX - LIGHTS_LEFT)),
-    y: Math.round(frame.top + frame.padTop + ROW / 2 - controls.height / 2),
-  };
+  const y = Math.round(frame.top + frame.padTop + ROW / 2 - controls.height / 2);
+  if (side === "left") return { x: Math.max(0, Math.round(layerX + frame.left + frame.padX - LIGHTS_LEFT)), y };
+  // The layer's inset and padding are the same on its right (`layerWidth`).
+  const contentEnd = layerX + layerWidth(sidebarWidth, floating) - frame.left - frame.padX;
+  const x = Math.round(contentEnd - LIGHTS_SPAN - LIGHTS_LEFT);
+  return { x: Math.max(0, Math.min(windowWidth - controls.width, x)), y };
 }

@@ -26,7 +26,7 @@ import type { Action, BrowserState, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
-import { lightsReserve, ROW, sidebarFrame } from "./lights.ts";
+import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 import { SpaceTabs } from "./SidebarTabs.tsx";
@@ -94,7 +94,13 @@ export function Sidebar({
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
       {floating ? <GlassTint color={look.tint} radius={11} /> : null}
-      <TopRow tab={activeTab(state)} dispatch={dispatch} start={frame.left + frame.padX} pinned={!floating} />
+      <TopRow
+        tab={activeTab(state)}
+        dispatch={dispatch}
+        start={frame.left + frame.padX}
+        pinned={!floating}
+        atEnd={lightsAtEnd(state.prefs.sidebarSide, chrome.movable === true)}
+      />
       <Address state={state} dispatch={dispatch} />
       {state.pins.length > 0 ? <Pins state={state} dispatch={dispatch} /> : null}
       <View style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}>
@@ -111,21 +117,26 @@ function TopRow({
   dispatch,
   start,
   pinned,
+  atEnd,
 }: {
   tab: Tab | null;
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
   pinned: boolean;
+  /** The lights end the row (a sidebar on the right, `lightsAtEnd`): the buttons come first. */
+  atEnd: boolean;
 }): React.ReactElement {
   const chrome = useWindowChrome();
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
   const reserve = lightsReserve(controls, start, chrome.movable === true);
+  // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
+  const room = <View style={{ width: reserve }} />;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, paddingLeft: 2 }}>
-      <View style={{ width: reserve }} />
-      <View style={{ flexDirection: "row", gap: SPACE.xs, marginLeft: "auto" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: 2 } : { paddingLeft: 2 }) }}>
+      {atEnd ? null : room}
+      <View style={{ flexDirection: "row", gap: SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
           icon="sidebar"
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
@@ -145,6 +156,7 @@ function TopRow({
           <IconButton icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
         )}
       </View>
+      {atEnd ? room : null}
     </View>
   );
 }

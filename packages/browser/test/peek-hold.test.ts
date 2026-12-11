@@ -93,8 +93,16 @@ describe("the zone round the lights", () => {
       height: DASHI.height + 2 * ZONE_MARGIN,
     };
     expect(zone("left", true)).toEqual({ ...expected, x: 0, y: 0, width: expected.width + expected.x, height: expected.height + expected.y });
-    // The same in the right sidebar's layer.
-    expect(zone("right", true)).toEqual(zone("left", true));
+    // In the right sidebar's layer: round the lights at its top-right corner, the last light as far in
+    // from the pane's right as the first is from its left on the left (Dashi's area is 80 px from there).
+    const layer = SIDEBAR_WIDTH + 2 * FLOAT_INSET;
+    const areaX = layer - FLOAT_INSET - 80;
+    expect(zone("right", true)).toEqual({
+      x: areaX - ZONE_MARGIN,
+      y: 0,
+      width: DASHI.width + 2 * ZONE_MARGIN,
+      height: expected.height + expected.y,
+    });
   });
 
   test("not placed, only where the lights are in the layer: the left side", () => {

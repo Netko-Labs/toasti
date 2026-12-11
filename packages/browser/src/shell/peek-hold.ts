@@ -74,9 +74,11 @@ export function lightsZone(
   if (placed) at = lightsOrigin(controls, { side, floating: true, windowWidth, sidebarWidth });
   else if (side === "right") return null;
   if (!at) return null;
+  // Inside the layer: the lights sit at its top-left corner's inset, or its top-right's on the right.
   const x = Math.max(0, at.x - layerX - ZONE_MARGIN);
   const y = Math.max(0, at.y - ZONE_MARGIN);
-  return { x, y, width: at.x - layerX + controls.width + ZONE_MARGIN - x, height: at.y + controls.height + ZONE_MARGIN - y };
+  const right = Math.min(layerWidth(sidebarWidth, true), at.x - layerX + controls.width + ZONE_MARGIN);
+  return { x, y, width: right - x, height: at.y + controls.height + ZONE_MARGIN - y };
 }
 
 export interface PeekHover {
