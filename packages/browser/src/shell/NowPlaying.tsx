@@ -161,6 +161,8 @@ export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.R
               paddingHorizontal: SPACE.sm,
               borderRadius: RADIUS.chip,
               justifyContent: "center",
+              // A solid ground on glass: the accent's ink keeps 4.5:1 whatever the backdrop (`cue`).
+              backgroundColor: theme.cue,
               hoverBackgroundColor: theme.fieldHover,
             }}
           >

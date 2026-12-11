@@ -160,8 +160,9 @@ function Pill({
         paddingHorizontal: SPACE.sm,
         borderRadius: RADIUS.pill,
         flexShrink: on ? 0 : 1,
-        borderWidth: target ? 2 : 0,
-        borderColor: target ? theme.focus : undefined,
+        // A dragged tab over it, or high contrast's outline on the current one (`activeRing`).
+        borderWidth: target || (on && theme.activeRing) ? 2 : 0,
+        borderColor: target ? theme.focus : on ? theme.activeRing : undefined,
         backgroundColor: on ? theme.active : target ? theme.accentWash : undefined,
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
         shadow: on && !dark ? SHADOW.lift : undefined,
@@ -188,7 +189,7 @@ function Pill({
             borderRadius: squircle(14),
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: theme.accentWash,
+            backgroundColor: theme.cue,
           }}
         >
           <Icon name="sound" size={10} color={theme.accentInk} />
@@ -214,6 +215,8 @@ function AgentsPill({ count, on, working, dispatch }: { count: number; on: boole
         height: HEIGHT.small,
         paddingHorizontal: SPACE.sm,
         borderRadius: RADIUS.pill,
+        borderWidth: on && theme.activeRing ? 2 : 0,
+        borderColor: on ? theme.activeRing : undefined,
         backgroundColor: on ? theme.active : undefined,
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
       }}
@@ -224,11 +227,18 @@ function AgentsPill({ count, on, working, dispatch }: { count: number; on: boole
   );
 }
 
-/** A Space's 8 px dot; working, with the canvas's 3 px ring of the agent colour at 22% around it. */
+/**
+ * A Space's 8 px dot; working, with the canvas's 3 px ring of the agent colour at 22% around it.
+ * On glass under light words it sits on a 2 px graphite rim (`cue`): the glass can come out as
+ * light as the dot, and the rim keeps it 3:1 or better.
+ */
 function Dot({ color, working }: { color: string; working: boolean }): React.ReactElement {
+  const theme = useTheme();
+  const rim = surfaceIsDark(theme) && theme.cue.length === 7;
   return (
     <View style={{ width: 8, height: 8 }}>
       {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#6E56CF38" }} /> : null}
+      {rim && !working ? <View style={{ position: "absolute", top: -2, left: -2, width: 12, height: 12, borderRadius: 6, backgroundColor: theme.cue }} /> : null}
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
     </View>
   );

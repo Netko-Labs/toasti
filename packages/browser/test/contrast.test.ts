@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseContrast, readDesktopContrast } from "../src/desktop-contrast.ts";
-import { DEFAULT_GLASS, glassLook } from "../src/glass.ts";
+import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { searchSettings, settingsSections } from "../src/state/settings-page.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -20,7 +20,8 @@ describe("high contrast", () => {
   test("it changes Dark, not Light", () => {
     const dark = themeFor(true, undefined, true);
     expect(dark.active).toBe(DARK_HIGH_CONTRAST.active ?? "");
-    expect(dark.activeInk).toBe("#000000");
+    expect(dark.activeInk).toBe("#F5F5F7");
+    expect(dark.activeRing).toBe("#FFD95E");
     expect(dark.line).toBe("#FFFFFF");
     expect(themeFor(true, undefined, false)).toEqual(DARK);
     expect(themeFor(false, undefined, true)).toEqual(LIGHT);
@@ -28,11 +29,28 @@ describe("high contrast", () => {
 
   test("on the sidebar's glass it wins over the glass's fills", () => {
     const look = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, untinted: false, tone: null });
+    expect(look.ink.light).toBe(true);
     const theme = themeFor(true, look, true);
     expect(theme.active).toBe(DARK_HIGH_CONTRAST.active ?? "");
-    expect(theme.activeInk).toBe("#000000");
-    if (look.ink.light) expect(theme.line).toBe("#FFFFFF");
-    else expect(theme.line).not.toBe("#FFFFFF");
+    expect(theme.activeInk).toBe("#F5F5F7");
+    expect(theme.activeRing).toBe("#FFD95E");
+    expect(theme.line).toBe("#FFFFFF");
+  });
+
+  test("selection is a yellow outline, never black words on colour (hc-selection)", () => {
+    const theme = themeFor(true, undefined, true);
+    // Graphite rows and cards: titles, metadata and the outline all clear the bar on them.
+    expect(contrast(theme.activeInk, theme.active)).toBeGreaterThanOrEqual(12);
+    expect(contrast(theme.mute, theme.active)).toBeGreaterThanOrEqual(11);
+    expect(contrast(theme.activeRing ?? "", theme.active)).toBeGreaterThanOrEqual(3);
+    expect(contrast(theme.activeRing ?? "", theme.toolbar)).toBeGreaterThanOrEqual(3);
+    // Glass that takes dark words (a white tint in Dark) keeps its white row, outlined.
+    const white = glassLook({ ...DEFAULT_GLASS, tint: "white", opacity: 90 }, true, { available: true, drawing: true });
+    expect(white.ink.light).toBe(false);
+    const onWhite = themeFor(true, white, true);
+    expect(onWhite.activeRing).toBe("#FFD95E");
+    expect(contrast(onWhite.activeInk, onWhite.active.slice(0, 7))).toBeGreaterThanOrEqual(4.5);
+    expect(themeFor(true, undefined, false).activeRing).toBeUndefined();
   });
 
   test("Settings › Appearance sets it and says what the desktop said", () => {
