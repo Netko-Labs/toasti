@@ -15,6 +15,16 @@ export function fillsWindow(kind: ExclusiveKind): boolean {
   return kind !== "none" && kind !== "pointerLock";
 }
 
+/**
+ * The tab to take out of fullscreen once the shell shows something else (its own new tab page,
+ * Settings, another Space's tab): the one shown when fullscreen began. Chrome leaves on its own
+ * only when its active tab changes, and the shell's pages aren't Chrome's, so the page kept the
+ * window with nothing to show it. Null to leave it be.
+ */
+export function leaveOnSwitch(kind: ExclusiveKind, startedOn: number | null, shown: number | null): number | null {
+  return kind !== "none" && startedOn !== null && startedOn !== shown ? startedOn : null;
+}
+
 /** The hint's words: who has the window, and how to leave; null for none. */
 export function leaveHint(access: ExclusiveAccess): string | null {
   const how = {
