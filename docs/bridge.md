@@ -83,8 +83,13 @@ Each tab has these fields:
   memory") and a Reload button, which sends `reload`; Chrome's sad tab
   stays under it, unseen.
 
-A shell takes `favicon`, `progress` and `crashed` as optional: a Chrome from before
-them sends neither (no favicon, and progress 0 while loading, else 1).
+- `target`: the page's DevTools target id, as CDP's `Target` domain names
+  it (`DevToolsAgentHost::GetOrCreateFor(contents)->GetId()`), kept for the
+  tab's life. The shell knows a tab an agent opened over DevTools by it
+  (`state/agent-spaces.ts`).
+
+A shell takes `favicon`, `progress`, `crashed` and `target` as optional: a Chrome from before
+them sends none (no favicon, progress 0 while loading, else 1, and no target).
 
 The message always lists every tab, not just the changes. That costs
 little for tens of tabs and can't drift.
@@ -93,7 +98,7 @@ little for tens of tabs and can't drift.
 
 | `type` | Fields | Does |
 | --- | --- | --- |
-| `go` | `url`, and `tab` (optional) | Loads `url` in `tab` as a typed navigation, or in a new foreground tab when `tab` is missing. `javascript:` URLs are refused. |
+| `go` | `url`, and `tab` or `background` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). `javascript:` URLs are refused. |
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |

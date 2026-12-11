@@ -71,11 +71,10 @@ How it is built, as designed below, with these choices for the alpha:
 - **Identity**: `toasti mcp` sends one line before MCP's, its pid and its
   parent's; the host checks the parent in `/proc` and reads its executable.
   A same-user program could lie: the grant is consent, not a sandbox.
-- **An agent's tab and its Space.** Chrome's tab ids and CDP's target ids
-  aren't linked yet, so the shell pairs an agent's open with the next new
-  background tab Chrome reports, either first, within 3 s
-  (`state/agent-spaces.ts`). The bridge's `tabs` carrying each tab's
-  `target` would make it exact.
+- **An agent's tab and its Space.** The bridge's `tabs` carry each tab's
+  DevTools target id (`target`), so the shell pairs the tab an agent opens
+  (CDP's `targetId`) with Chrome's tab exactly, whichever it hears of
+  first (`AgentTabPairer`, `state/agent-spaces.ts`).
 - **Screenshots** of a still page could wait forever for a frame while a
   background tab exists; a transparent 1 px highlight (Overlay) makes the
   frame that is copied. Background tabs capture too.

@@ -44,6 +44,7 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   tab.favicon = "data:image/png;base64,AAAA";
   tab.progress = 0.5;
   tab.crashed = "oom";
+  tab.target = "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B";
   base::DictValue tabs = Decode(EncodeTabs({tab}));
   EXPECT_EQ(*tabs.FindString("type"), "tabs");
   const base::ListValue* list = tabs.FindList("tabs");
@@ -61,6 +62,7 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   EXPECT_EQ(*first.FindString("favicon"), "data:image/png;base64,AAAA");
   EXPECT_DOUBLE_EQ(*first.FindDouble("progress"), 0.5);
   EXPECT_EQ(*first.FindString("crashed"), "oom");
+  EXPECT_EQ(*first.FindString("target"), "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B");
 }
 
 TEST(DashiBridgeMessages, FaviconDataUrl) {
@@ -76,6 +78,13 @@ TEST(DashiBridgeMessages, ParsesCommands) {
   EXPECT_EQ(go->kind, CommandKind::kGo);
   EXPECT_EQ(go->tab, 3);
   EXPECT_EQ(go->url, GURL("https://example.com"));
+  EXPECT_FALSE(go->background);
+
+  std::optional<Command> behind = ParseCommand(
+      R"({"type":"go","url":"https://example.com","background":true})");
+  ASSERT_TRUE(behind);
+  EXPECT_FALSE(behind->tab);
+  EXPECT_TRUE(behind->background);
 
   std::optional<Command> back = ParseCommand(R"({"type":"back","tab":4})");
   ASSERT_TRUE(back);
