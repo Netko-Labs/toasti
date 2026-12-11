@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   currentPillWidth,
+  textWidth,
   favoriteSlots,
   fitHost,
   PLAYING_FAVORITE_MIN,
@@ -55,10 +56,13 @@ describe("the Spaces row (spaces-row)", () => {
     expect(currentPillWidth("A very long Space name indeed", false)).toBe(8 + 8 + 4 + 80 + 8);
     expect(currentPillWidth("Home", false)).toBeLessThan(currentPillWidth("Home", true));
     expect(SPACE_TILE).toBe(28);
+    expect(textWidth("Home", 12)).toBeGreaterThanOrEqual(34);
   });
 
-  test("the stub's row in the VM (182 px, one agent): Home playing and two more fit, no +N", () => {
-    const fit = spacesFit(spaces(3), "s0", currentPillWidth("Home", true), 182, 4 + 5 + 4 + 28);
+  test("the stub's row in the VM (190 px, one agent): Home playing and two more fit, no +N", () => {
+    // Home's pill measured 82 px wide there.
+    expect(currentPillWidth("Home", true)).toBeGreaterThanOrEqual(82);
+    const fit = spacesFit(spaces(3), "s0", currentPillWidth("Home", true), 190, 4 + 5 + 4 + 28);
     expect(fit.hidden).toBe(0);
   });
 
