@@ -22,6 +22,10 @@ last change, whole, through a temporary file renamed over it
   "theme": "system",
   "glass": { "on": true, "tint": "auto", "opacity": null, "blur": "regular" },
   "sidebar": "pinned",
+  "classic": false,
+  "search": "duckduckgo",
+  "restore": true,
+  "cleanup": "off",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -47,6 +51,37 @@ last change, whole, through a temporary file renamed over it
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
 - `spaces`: the Spaces (below, "Spaces").
+- `classic`: Tostada off everywhere (the new tab page, first run).
+- `search`: the search engine typed words go to: `startpage`,
+  `duckduckgo`, `ecosia`, `google` or `brave` (`state/search.ts`), or
+  `null`, none picked yet: the first search asks which, then keeps it.
+- `restore`: continue where you left off (Chrome's session restore). Off,
+  the shell forgets Chrome's last session (the profile's
+  `Default/Sessions`) before Chrome starts, so it opens fresh
+  (`startup.ts`).
+- `cleanup`: how a new Space cleans up its tabs (`off`, `12h`, `1d`,
+  `1w`) until its sheet says otherwise.
+
+These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
+command bar), a page of Toasti's own drawn in the page area
+(`state/settings-page.ts`, `shell/SettingsPage.tsx`): Appearance (theme,
+Classic, the sidebar's glass), Search (the engines, none pre-picked),
+Spaces (yours, with Edit; how new ones clean up; their keys), Startup,
+Privacy (clearing browsing data by range, only with a Chrome whose
+bridge `hello` lists `clearData`), Agents (the agents allowed in, with
+their scopes and Revoke, while agents run) and About (the version,
+Chromium's, the licences). A section that can't work is left out.
+
+## First run
+
+With no settings file at start, first run's sheet is over the window
+(`shell/Welcome.tsx`): welcome, a search engine (the five shuffled, none
+picked; Continue waits for a choice), light or dark, and done. "Skip
+setup" goes to the end from any step; with no engine picked, the first
+search asks for one (decided 2026-12-11). Nothing is written until first
+run is over, so quitting in the middle shows it again; once it is over
+the file is written even if nothing changed. Importing from another
+browser and the default-browser ask aren't built, so they aren't steps.
 
 A missing, unreadable or broken file gives the defaults; a field that is
 wrong gives its default and the rest is kept. Unknown fields are dropped on

@@ -28,6 +28,9 @@ export interface EngineTab {
 export type CrashReason = "" | "crashed" | "oom" | "killed";
 const CRASH_REASONS: readonly string[] = ["", "crashed", "oom", "killed"];
 
+/** What a Chrome can do beyond version 1's commands, as its `hello` lists it (`clearData`). */
+export type EngineFeature = string;
+
 /** Find in page's answer: the matches in `tab`, the active one (1-based, 0 for none), and whether the count is final. */
 export interface FindResult {
   type: "findResult";
@@ -37,7 +40,14 @@ export interface FindResult {
   final: boolean;
 }
 
-export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] } | FindResult;
+export type EngineMessage =
+  | { type: "hello"; version: number; features: EngineFeature[] }
+  | { type: "tabs"; tabs: EngineTab[] }
+  | FindResult;
+
+/** What `clearData` clears, and from when (Settings › Privacy). */
+export type ClearWhat = "history" | "cookies" | "cache";
+export type ClearSince = "hour" | "day" | "week" | "all";
 
 export type EngineCommand =
   | { type: "go"; url: string; tab?: number }
@@ -46,6 +56,8 @@ export type EngineCommand =
   | { type: "colorScheme"; scheme: "light" | "dark" }
   /** Quit as the person would, keeping the session for next time. */
   | { type: "quit" }
+  /** Clear browsing data from `since` on; only to a Chrome whose `hello` lists `clearData`. */
+  | { type: "clearData"; what: ClearWhat[]; since: ClearSince }
   /** Find `text` in `tab`: the same text again goes to the next match (or the previous, `forward: false`). */
   | { type: "find"; tab: number; text: string; forward?: boolean; caseSensitive?: boolean }
   /** Stop finding in `tab`; `activate` clicks the active match (a link). */
@@ -78,7 +90,9 @@ export function parseEngineLine(line: string): EngineMessage | null {
   }
   if (!isRecord(value)) return null;
   if (value.type === "hello" && typeof value.version === "number") {
-    return { type: "hello", version: value.version };
+    // A Chrome from before features lists none.
+    const features = Array.isArray(value.features) ? value.features.filter((f): f is string => typeof f === "string") : [];
+    return { type: "hello", version: value.version, features };
   }
   if (value.type === "findResult") {
     const { tab, matches, active, final } = value;

@@ -20,7 +20,12 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
 
 describe("protocol", () => {
   test("reads Chrome's lines, and nothing malformed", () => {
-    expect(parseEngineLine('{"type":"hello","version":1}')).toEqual({ type: "hello", version: 1 });
+    expect(parseEngineLine('{"type":"hello","version":1}')).toEqual({ type: "hello", version: 1, features: [] });
+    expect(parseEngineLine('{"type":"hello","version":1,"features":["clearData",3]}')).toEqual({
+      type: "hello",
+      version: 1,
+      features: ["clearData"],
+    });
     const tabs = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] }));
     expect(tabs).toEqual({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] });
     expect(parseEngineLine('{"type":"tabs","tabs":[{"id":"4"}]}')).toBeNull();

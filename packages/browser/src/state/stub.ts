@@ -4,7 +4,7 @@
  */
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
 import { normalize } from "./spaces.ts";
-import type { BrowserState, Pin, SidebarMode, Space, Tab, ThemeSetting } from "./types.ts";
+import { type BrowserState, DEFAULT_PREFS, type Pin, type SidebarMode, type Space, type Tab, type ThemeSetting } from "./types.ts";
 
 const tab = (id: string, title: string, url: string, mark: string): Tab => ({ id, title, url, favicon: `mark:${mark}` });
 
@@ -100,6 +100,8 @@ export function stubState(
     selected: [],
     overlay: null,
     drag: null,
-    classic: false,
+    prefs: DEFAULT_PREFS,
+    askEngine: null,
+    welcome: false,
   };
 }

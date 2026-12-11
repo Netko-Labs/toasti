@@ -54,7 +54,7 @@ export function NewTabPage({
   const sites = newTabSites(state);
   const lists = newTabLists(state, Date.now());
   const fresh = sites.length === 0 && lists.length === 0;
-  const mascot = !state.classic;
+  const mascot = !state.prefs.classic;
   return (
     <View style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.page }}>
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
@@ -99,7 +99,7 @@ export function NewTabPage({
           </View>
         </View>
         {fresh ? (
-          <Fresh dash={look.dash} />
+          <Fresh dash={look.dash} raised={look.raised} tile={look.tile} platform={platform} dispatch={dispatch} />
         ) : (
           <>
             {sites.length > 0 ? (
@@ -191,7 +191,19 @@ export function NewTabPage({
 }
 
 /** Nothing yet: empty places, and what will fill them. */
-function Fresh({ dash }: { dash: string }): React.ReactElement {
+function Fresh({
+  dash,
+  raised,
+  tile,
+  platform,
+  dispatch,
+}: {
+  dash: string;
+  raised: string;
+  tile: Shadow;
+  platform: Platform;
+  dispatch: (action: Action) => void;
+}): React.ReactElement {
   const theme = useTheme();
   return (
     <View style={{ width: 600, alignItems: "center", gap: SPACE.md }}>
@@ -207,6 +219,22 @@ function Fresh({ dash }: { dash: string }): React.ReactElement {
         <Text style={{ fontSize: TYPE.body, color: theme.mute, textAlign: "center" }}>
           Sites you open often will settle in here by themselves. Nothing is pre-placed, sponsored or sent anywhere.
         </Text>
+      </View>
+      <View
+        accessibilityRole="button"
+        accessibilityLabel="Settings"
+        onPress={() => dispatch({ type: "openPage", page: "settings" })}
+        style={{
+          height: 36,
+          paddingHorizontal: SPACE.md,
+          borderRadius: RADIUS.control,
+          backgroundColor: raised,
+          shadow: tile,
+          justifyContent: "center",
+          hoverBackgroundColor: theme.fieldHover,
+        }}
+      >
+        <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>{`Settings ${shortcutLabel(platform, ",")}`}</Text>
       </View>
     </View>
   );

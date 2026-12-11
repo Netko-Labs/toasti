@@ -16,7 +16,7 @@ import { dirname } from "node:path";
 import { LineReader } from "../bridge/protocol.ts";
 import { SocketWriter } from "./writer.ts";
 import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
-import { type Ask, Asker, type Answer, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
+import { type Ask, Asker, type Answer, type Grant, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
 import { type ClientInfo, McpSession } from "./mcp.ts";
 import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult } from "./tools.ts";
 
@@ -115,6 +115,17 @@ export class AgentHub {
 
   answer(id: number, answer: Answer, scopes?: Scope[]): void {
     this.asker.answer(id, answer, scopes);
+  }
+
+  /** The agents allowed in, as Settings › Agents lists them. */
+  grants(): Grant[] {
+    return this.options.grants.list();
+  }
+
+  /** Settings › Agents' Revoke: forgets the grant; the agent's next call asks again. */
+  revoke(identity: Identity): void {
+    this.options.grants.revoke(identity);
+    this.#changed();
   }
 
   /** Stop: the agent's calls answer "stopped by the person" until it is resumed. */
