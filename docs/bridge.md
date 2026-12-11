@@ -270,7 +270,7 @@ the last day or all time.
 A press on the page gives it the keyboard, and mirin's embed sends it
 every key, modifier keys alone included. The shell's own shortcuts skip it:
 the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
-❖G, ❖⇧G, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
+❖G, ❖⇧G, ❖⇧T, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
 (and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
 keeps Ctrl+S and Ctrl+Y). The shell sends them only to a host whose
 protocol line says `embedKeys` (mirin #91); an older host gives the page

@@ -19,8 +19,10 @@ function keyOf(accelerator: string) {
 }
 
 describe("the shortcuts the page passes to the shell", () => {
-  // Find open, so ❖G has something to do.
-  const state = reduce(stubState(), { type: "openFind" });
+  // A tab closed, so ❖⇧T has something to do, and Find open, so ❖G has.
+  const stub = stubState();
+  const closed = reduce(stub, { type: "close", tab: stub.spaces[0]!.tabs.at(-1)!.id });
+  const state = reduce(closed, { type: "openFind" });
 
   for (const platform of ["dashi", "linux"] as Platform[]) {
     test(`each does something in the shell (${platform})`, () => {

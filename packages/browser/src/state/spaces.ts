@@ -19,6 +19,7 @@ import type {
   SpaceDraft,
   Tab,
 } from "./types.ts";
+import { internalPage, isEngineNewTab } from "./internal.ts";
 
 /** How long a tab may go unseen before a Space that cleans up moves it to Cleaned up. */
 export const CLEANUP_MS: Record<Exclude<CleanupAfter, "off">, number> = {
@@ -216,6 +217,26 @@ function cleanedFrom(tab: Tab, space: string, at: number): CleanedTab {
     space,
     at,
   };
+}
+
+/** Whether a closed tab is worth reopening: not a blank page or one of Toasti's own. */
+function reopenable(url: string): boolean {
+  const trimmed = url.trim();
+  return trimmed !== "" && trimmed !== "about:blank" && internalPage(trimmed) === null && !isEngineNewTab(trimmed);
+}
+
+/**
+ * A tab the person closes goes to the top of Cleaned up, so the new tab
+ * page's "Recently closed", the command bar and ❖⇧T can open it again.
+ */
+export function rememberClosed(state: BrowserState, id: string, at: number): BrowserState {
+  const owner = ownerOf(state, id);
+  const tab = owner?.tabs.find((t) => t.id === id);
+  if (!owner || !tab || !reopenable(tab.url)) return state;
+  // Closed again before Chrome reported it gone (a second ❖W): it's remembered already.
+  const last = state.cleaned[0];
+  if (last && last.id.startsWith(`c${tab.id}-`) && last.url === tab.url) return state;
+  return { ...state, cleaned: [cleanedFrom(tab, owner.id, at), ...state.cleaned].slice(0, CLEANED_KEPT) };
 }
 
 export function sweep(state: BrowserState, now: number): BrowserState {

@@ -16,6 +16,7 @@ import {
   normalize,
   ownerOf,
   pinTab,
+  rememberClosed,
   reorderTab,
   rowOrder,
   saveDraft,
@@ -210,10 +211,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     }
     case "unfavorite":
       return settled({ ...state, pins: state.pins.filter((pin) => pin.id !== action.pin) });
-    case "close":
+    case "close": {
+      const kept = rememberClosed(state, action.tab, action.at ?? Date.now());
       // Chrome closes its tabs and reports the tabs left; the shell's own pages close here.
-      if (state.engine && engineId(action.tab) !== null) return settled(state);
-      return settled(dropTabFrom(state, action.tab));
+      if (state.engine && engineId(action.tab) !== null) return settled(kept);
+      return settled(dropTabFrom(kept, action.tab));
+    }
     case "cycle": {
       const space = currentSpace(state);
       if (space.tabs.length === 0) return state;

@@ -17,7 +17,7 @@ export function passKeys(platform: Platform): string[] {
   const helds: string[] = platform === "dashi" ? ["super", "ctrl"] : [held];
   return [
     ...helds.flatMap((h) => letters.map((key) => `${h}+${key}`)),
-    ...helds.map((h) => `${h}+shift+g`),
+    ...helds.flatMap((h) => [`${h}+shift+g`, `${h}+shift+t`]),
     // This Space's tabs, and the Spaces.
     ...helds.flatMap((h) => DIGITS.map((digit) => `${h}+${digit}`)),
     ...(platform === "dashi" ? [] : DIGITS.map((digit) => `${spaceKey(platform)}+${digit}`)),
