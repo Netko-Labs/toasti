@@ -203,7 +203,8 @@ export function SidebarNowPlaying({
                 justifyContent: "center",
                 // A solid ground on glass: the accent's ink keeps 4.5:1 whatever the backdrop (`cue`).
                 backgroundColor: theme.cue,
-                hoverBackgroundColor: theme.fieldHover,
+                // The accent's wash, not the field's: the blue keeps 4.5:1 under the pointer too.
+                hoverBackgroundColor: theme.accentWash,
               }}
             >
               <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.accentInk }}>
