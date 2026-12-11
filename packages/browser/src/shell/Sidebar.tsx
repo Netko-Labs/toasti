@@ -26,6 +26,7 @@ import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { ROW, sidebarFrame } from "./lights.ts";
+import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 import { SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
@@ -97,6 +98,7 @@ export function Sidebar({
       <View style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}>
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
       </View>
+      <SidebarNowPlaying dispatch={dispatch} />
       <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
     </View>
   );

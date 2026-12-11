@@ -66,7 +66,15 @@ export function useAgentSpaces(
     };
     const pairer = new AgentTabPairer();
     const place = (pairs: { tab: string; agent: string }[]) => {
-      for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
+      for (const pair of pairs) {
+        apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
+        // An agent's tab starts muted (docs/decisions.md, 2026-12-11): one click on its speaker unmutes it.
+        const id = engineId(pair.tab);
+        if (id !== null && engine.features().has("mute")) {
+          engine.send({ type: "mute", tab: id, muted: true });
+          apply({ type: "mute", tab: pair.tab, muted: true });
+        }
+      }
     };
     const offTabs = engine.onTabs((tabs) => {
       targets = new Map(tabs.map((t) => [tabId(t.id), t.target]));

@@ -57,6 +57,11 @@ export const ICONS = {
   // The canvas's speaker (Tab row states): playing, and muted.
   sound: svg(`<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>`),
   muted: svg(`<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>`),
+  // The now-playing card's (lucide's skip-back, skip-forward, picture-in-picture-2, arrow-up-right).
+  previous: svg(`<path d="M19 20 9 12l10-8z"/><path d="M5 19V5"/>`),
+  next: svg(`<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>`),
+  pip: svg(`<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>`),
+  goTo: svg(`<path d="M7 7h10v10"/><path d="M7 17 17 7"/>`),
   globe: svg(
     `<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>`,
   ),

@@ -110,7 +110,7 @@ done: the tab stayed loading instead of showing "This page crashed".
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -119,6 +119,7 @@ done: the tab stayed loading instead of showing "This page crashed".
 | `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
 | `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
 | `downloadFolder` | `path`, `managed` | Where downloads are saved (`DownloadPrefs::DownloadPath`), and whether a policy sets it. On connecting, and whenever `download.default_directory` changes. |
+| `media` | `tab`, `state`, `title`, `artist`, `album`, `artwork`, `actions`, `video`, `pip` | A tab's media session (see "Now playing"), when it changes, coalesced per task and only when it says something new. |
 | `exclusiveAccess` | `kind`: `fullscreen`, `fullscreenPointerLock`, `pointerLock`, `keyboardLock`, `browserFullscreen` or `none`; `origin` (empty for the browser's fullscreen or an opaque origin) | What has the window to itself, in place of Chrome's "Press Esc to exit full screen" bubble (see "Fullscreen"). `none` when it ends. |
 | `show` | `what`: `history`, `downloads`, `find`, `findNext`, `findPrevious`, `address`, `newTab`, `settings` or `clearBrowsingData` | A Chrome command for something the shell draws (Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L, Ctrl+T while the page has the keys, or a menu): Chrome does nothing more (`ShellTakesCommand`, patch `0006`), so its WebUI pages and Views bars stay unused. |
 
@@ -174,6 +175,7 @@ little for tens of tabs and can't drift.
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
+| `media` | `tab`, `action`: `play`, `pause`, `previousTrack` or `nextTrack` | What the now-playing card's buttons do, as a click on Chrome's own media controls (`MediaSession::Resume` and `Suspend` with `SuspendType::kUI`, `PreviousTrack`, `NextTrack`). Sent only to a Chrome whose `hello` lists `media`, and the previous and next buttons only when the page offers them. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
@@ -436,6 +438,40 @@ one (`bridge/commands.ts`, `showAfter`). Cleaning up a tab, or deleting
 its Space, closes it in Chrome; opening it again from Cleaned up is a
 `go` in its Space. A restored tab's Space, pin and folder come back from
 the session (above).
+
+## Now playing
+
+Each tab's `content::MediaSession` is watched (`MediaSessionObserver`, in
+the bridge's `TabWatcher`), and Chrome sends `media` for the tab when it
+changes:
+
+- `state`: `none` (no session, or it ended), `playing` or `paused`.
+- `title`, `artist`, `album`: the page's Media Session metadata. Without
+  it Chrome gives the page's title as `title`. The shell shows the site
+  when `artist` is empty.
+- `artwork`: the session's artwork, picked at about 128 px (at least 48)
+  by `MediaImageManager`, scaled to fit 128 px and sent as a
+  `data:image/png;base64,…` URL, like a favicon, which the shell writes to a
+  file its `<Image>` draws (`favicon-files.ts`). Empty when there's none.
+- `actions`: what the page takes, among `play`, `pause`,
+  `previousTrack`, `nextTrack`, `seekBackward`, `seekForward` and
+  `enterPictureInPicture`. Chrome lists play and pause for any media.
+- `video`: whether it plays video. `pip`: whether it is in Picture in
+  Picture.
+
+The shell (`state/now-playing.ts`, `shell/NowPlaying.tsx`) shows a row at
+the bottom of the sidebar for any tab that plays and isn't the one in front,
+in any Space: the most recent, with "N more" listing the others. The row
+opens into a card with the artwork, the title, the site and Space,
+play/pause, previous and next when the page offers them, mute, and "Go to
+tab". A paused source stays 10 minutes; a closed tab goes at once. With the
+sidebar hidden, a pill shows for 6 s when something starts playing or its
+title changes. A tab that plays without a session (`audible` alone) shows
+with the mute button instead of play/pause.
+
+Picture in Picture is a disabled button on the card for video, marked
+"later": Chrome's PiP window isn't drawn under Toasti yet (Document PiP is
+off, `docs/decisions.md`).
 
 ## Not yet
 

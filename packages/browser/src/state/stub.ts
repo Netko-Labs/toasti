@@ -2,6 +2,7 @@
  * The prototype's data: the plan's mockups (docs/plan.html), until the
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
+import type { TabMedia } from "../bridge/protocol.ts";
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
 import { normalize } from "./spaces.ts";
 import { type BrowserState, DEFAULT_PREFS, type Pin, type SidebarMode, type Space, type Tab, type ThemeSetting } from "./types.ts";
@@ -21,7 +22,7 @@ const SPACES: Space[] = [
     tabs: [
       tab("stock", "A clear stock, start to finish", "https://brothnotes.org/stock", "broth"),
       tab("kombu", "Kombu: what to buy", "https://kombu.shop/guide", "kombu"),
-      tab("ume", "Ume plum season", "https://umediary.jp/season", "ume"),
+      { ...tab("ume", "Ume plum season", "https://umediary.jp/season", "ume"), audible: true },
       tab("miso", "Miso, light and dark", "https://misoworks.example/light-and-dark", "miso"),
       tab("knife", "Knife sharpening basics", "https://whetstone.example/basics", "knife"),
     ],
@@ -71,6 +72,33 @@ const PINS: Pin[] = [
   { id: "ume", title: "Ume diary", url: "https://umediary.jp", favicon: "mark:ume" },
   { id: "timer", title: "Kitchen timer", url: "https://timer.example", favicon: "mark:timer" },
 ];
+
+/**
+ * What the stub's playing tabs say, as Chrome's media sessions would (the now-playing widget): a
+ * radio plays, and a video waits paused until `STUB_VIDEO_STARTS_MS` after the shell starts, so
+ * the pill shows over a hidden sidebar.
+ */
+export const STUB_VIDEO_STARTS_MS = 10_000;
+
+export function stubMedia(): Map<string, TabMedia> {
+  const media = (extra: Partial<TabMedia>): TabMedia => ({
+    type: "media",
+    tab: 0,
+    state: "playing",
+    title: "",
+    artist: "",
+    album: "",
+    artwork: "",
+    actions: ["play", "pause"],
+    video: false,
+    pip: false,
+    ...extra,
+  });
+  return new Map([
+    ["ume", media({ title: "Ume season, a slow radio", artist: "Nights on the coast", actions: ["play", "pause", "previousTrack", "nextTrack"] })],
+    ["knife", media({ state: "paused", video: true, actions: ["play", "pause", "seekBackward", "seekForward", "enterPictureInPicture"] })],
+  ]);
+}
 
 /** The prototype's Spaces and tabs, or (with Chrome as the engine) the Spaces alone: Chrome reports the tabs. */
 export function stubState(

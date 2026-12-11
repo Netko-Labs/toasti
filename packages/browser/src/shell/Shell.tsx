@@ -47,6 +47,7 @@ import { GlassPanel } from "./GlassPanel.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
+import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.tsx";
 import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
@@ -413,6 +414,8 @@ export function Shell({
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them.
   useHideWindowControls(state.sidebar === "hidden" || filled);
+  // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
+  const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled);
   const windowKey = (key: WindowKeyInfo): void => {
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
@@ -465,6 +468,13 @@ export function Shell({
                 </ThemeContext.Provider>
               </View>
             ) : null}
+            {nowPlaying.pill ? (
+              <View style={{ position: "absolute", left: side.pageLeft + SPACE.md, bottom: GUTTER + SPACE.md }}>
+                <ThemeContext.Provider value={raisedTheme}>
+                  <NowPlayingPill source={nowPlaying.pill} dispatch={dispatch} look={raised} />
+                </ThemeContext.Provider>
+              </View>
+            ) : null}
             {shownRequests.length > 0 ? (
               <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
                 <ThemeContext.Provider value={raisedTheme}>
@@ -498,6 +508,7 @@ export function Shell({
             {side.drawn && !filled ? (
               <ThemeContext.Provider value={floating ? floatTheme : theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>
+                  <NowPlayingContext.Provider value={nowPlaying}>
                   <Sidebar
                     state={state}
                     dispatch={dispatch}
@@ -505,6 +516,7 @@ export function Shell({
                     look={floating ? floatLook : look}
                     floating={floating}
                   />
+                  </NowPlayingContext.Provider>
                 </WorkingSpaces.Provider>
               </ThemeContext.Provider>
             ) : null}
