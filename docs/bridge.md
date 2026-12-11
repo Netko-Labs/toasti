@@ -53,6 +53,11 @@ turns off `Glic` and `ApiGlicPrivate` (Gemini and its component
 extension). The component updater still runs for the rest: CRLSets,
 Widevine and the security lists.
 
+Before a site that only has plain HTTP, Chrome asks in a Views dialog over a blank page
+(`HttpsFirstDialogUi`), which the shell never shows: the site seemed not to load. The shell
+turns that feature off (`DISABLED_FEATURES` in `bridge/engine.ts`), so Chrome shows its
+full-page warning instead, in the page, with "Continue to site".
+
 Printing is off (the `PrintingEnabled` pref, set at profile start unless a
 policy sets it) until Metal draws a print sheet. Chrome's print preview is
 WebUI the shell can't show: `window.print()` blocked the page behind it,
