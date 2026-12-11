@@ -294,10 +294,6 @@ the session (above).
 
 - **Other popups.** Autofill and date pickers, and Chrome's own bubbles
   (save password, translate), aren't asked of the shell yet.
-- **Shortcuts while the page has the keyboard.** The embed sends every key
-  to Chrome, so ❖L (and ❖S, the sidebar) reaches Chrome rather than the shell. Fixing it needs a
-  mirin change: the embed should let the shell's shortcuts through.
-  Chrome's own Ctrl+T and Ctrl+W already work through the bridge.
 - **The NTP and the omnibox.** Chrome's location bar is hidden;
   its suggestions will come over the bridge later.
 - **Chrome's Views UI.** Hiding its parts is the first step. The real swap gives
