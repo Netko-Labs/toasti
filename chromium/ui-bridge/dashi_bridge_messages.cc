@@ -4,6 +4,7 @@
 
 #include <utility>
 
+#include "base/base64.h"
 #include "base/containers/fixed_flat_map.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
@@ -27,6 +28,13 @@ std::string EncodeHello() {
   return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
 }
 
+std::string FaviconDataUrl(base::span<const uint8_t> png) {
+  if (png.empty()) {
+    return std::string();
+  }
+  return "data:image/png;base64," + base::Base64Encode(png);
+}
+
 std::string EncodeTabs(const std::vector<Tab>& tabs) {
   base::ListValue list;
   for (const Tab& tab : tabs) {
@@ -38,7 +46,9 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("loading", tab.loading)
                     .Set("back", tab.can_go_back)
                     .Set("forward", tab.can_go_forward)
-                    .Set("active", tab.active));
+                    .Set("active", tab.active)
+                    .Set("favicon", tab.favicon)
+                    .Set("progress", tab.progress));
   }
   return Line(
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));

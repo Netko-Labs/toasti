@@ -1,0 +1,26 @@
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -11,6 +11,7 @@
+ #include <string_view>
+ #include <utility>
+ 
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/notimplemented.h"
+@@ -675,6 +676,15 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+   }
+   DCHECK(params->initiating_profile);
+ 
++  // Toasti: the Metal shell shows one window's tabs (chrome/browser/dashi),
++  // so popups and new windows open as tabs in it.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "dashi-bridge-socket") &&
++      (params->disposition == WindowOpenDisposition::kNewPopup ||
++       params->disposition == WindowOpenDisposition::kNewWindow)) {
++    params->disposition = WindowOpenDisposition::kNewForegroundTab;
++  }
++
+ #if BUILDFLAG(IS_CHROMEOS)
+   if (params->disposition != WindowOpenDisposition::kNewPopup &&
+       params->disposition != WindowOpenDisposition::kCurrentTab &&

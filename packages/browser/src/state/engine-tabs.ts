@@ -36,6 +36,8 @@ export function fromEngine(tab: EngineTab): Tab {
     color: COLORS[hash(host) % COLORS.length] as string,
     letter: (host.replace(/^www\./, "").match(/[\p{L}\p{N}]/u)?.[0] ?? "·").toUpperCase(),
     loading: tab.loading,
+    favicon: tab.favicon,
+    progress: tab.progress,
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };
