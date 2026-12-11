@@ -17,9 +17,16 @@ export interface EngineTab {
   forward: boolean;
   /** Its window's active tab: the one the page area shows. */
   active: boolean;
-  /** The page's favicon as a `data:image/png;base64,…` URL (16–32 px), or empty when it has none. */
-  favicon?: string;
+  /** The page's favicon as a `data:image/png` URL, or empty for none (draw the globe). */
+  favicon: string;
+  /** How far the page has loaded, 0 to 1; meaningful while `loading`. */
+  progress: number;
+  /** Why the page's renderer is gone, or empty while it runs. */
+  crashed: CrashReason;
 }
+
+export type CrashReason = "" | "crashed" | "oom" | "killed";
+const CRASH_REASONS: readonly string[] = ["", "crashed", "oom", "killed"];
 
 export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] };
 
@@ -39,8 +46,11 @@ function parseTab(value: unknown): EngineTab | null {
   if (typeof title !== "string" || typeof url !== "string") return null;
   if (typeof loading !== "boolean" || typeof back !== "boolean") return null;
   if (typeof forward !== "boolean" || typeof active !== "boolean") return null;
-  const favicon = typeof value.favicon === "string" && value.favicon !== "" ? value.favicon : undefined;
-  return { id, window, title, url, loading, back, forward, active, ...(favicon ? { favicon } : {}) };
+  // A Chrome from before favicons and progress sends neither.
+  const favicon = typeof value.favicon === "string" && value.favicon.startsWith("data:image/") ? value.favicon : "";
+  const progress = typeof value.progress === "number" ? Math.min(1, Math.max(0, value.progress)) : loading ? 0 : 1;
+  const crashed = (CRASH_REASONS.includes(value.crashed as string) ? value.crashed : "") as CrashReason;
+  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed };
 }
 
 /** One line from Chrome; null for a malformed or unknown one. */

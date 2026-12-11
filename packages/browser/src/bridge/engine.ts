@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Socket } from "bun";
+import type { Socket, Subprocess } from "bun";
 import { type EngineCommand, type EngineTab, encodeCommand, LineReader, parseEngineLine } from "./protocol.ts";
 
 export interface Engine {
@@ -18,8 +18,16 @@ export interface Engine {
   send(command: EngineCommand): void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
-  /** Chrome stopped, with its exit code. */
-  exited: Promise<number>;
+  /**
+   * Calls `listener` each time Chrome stops on its own (not by `stop`),
+   * with its exit code; returns the way to stop listening.
+   */
+  onExit(listener: (code: number) => void): () => void;
+  /**
+   * Starts Chrome again after it stopped, on the same sockets (the page's
+   * embed reconnects by itself), restoring the last session's tabs.
+   */
+  restart(): void;
   stop(): void;
 }
 
@@ -75,33 +83,47 @@ export function startEngine(options: EngineOptions): Engine {
     },
   });
 
-  const log = openSync(join(run, "chrome.log"), "w");
-  const chrome = Bun.spawn(
-    [
-      options.chrome,
-      "--ozone-platform=dashi",
-      `--dashi-embed-socket=${pageSocket}`,
-      `--dashi-bridge-socket=${bridgeSocket}`,
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--password-store=basic",
-      // Chrome anchors its "restore pages?" bubble to its app menu, which
-      // the shell hides (docs/bridge.md); the shell will ask instead.
-      "--hide-crash-restore-bubble",
-      // chrome.log says what the page's window got: its sizes, and each
-      // scroll (verbose level 1).
-      "--enable-logging=stderr",
-      "--vmodule=dashi_window=1",
-      ...(options.dark ? ["--force-dark-mode"] : []),
-      ...(options.extraFlags ?? []),
-      ...(options.url ? [options.url] : []),
-    ],
-    { stdout: log, stderr: log },
-  );
-  console.error(`toasti: Chrome ${chrome.pid}; its log is ${join(run, "chrome.log")}`);
-
+  const logPath = join(run, "chrome.log");
+  const flags = [
+    "--ozone-platform=dashi",
+    `--dashi-embed-socket=${pageSocket}`,
+    `--dashi-bridge-socket=${bridgeSocket}`,
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--password-store=basic",
+    // Chrome anchors its "restore pages?" bubble to its app menu, which
+    // the shell hides (docs/bridge.md); the shell asks instead.
+    "--hide-crash-restore-bubble",
+    // chrome.log says what the page's window got: its sizes, and each
+    // scroll (verbose level 1).
+    "--enable-logging=stderr",
+    "--vmodule=dashi_window=1",
+    ...(options.dark ? ["--force-dark-mode"] : []),
+    ...(options.extraFlags ?? []),
+  ];
+  const exitListeners: ((code: number) => void)[] = [];
   let stopped = false;
+  let chrome: Subprocess | undefined;
+  // Bun leaves `exitCode` null for a process a signal ended (a crash), so the shell keeps its own.
+  let running = false;
+  function spawn(extra: string[]): void {
+    // A restart appends to the log, after the first run's.
+    const log = openSync(logPath, chrome === undefined ? "w" : "a");
+    const child = Bun.spawn([options.chrome, ...flags, ...extra], { stdout: log, stderr: log });
+    chrome = child;
+    running = true;
+    console.error(`toasti: Chrome ${child.pid}; its log is ${logPath}`);
+    child.exited.then((code) => {
+      if (chrome !== child) return;
+      running = false;
+      if (stopped) return;
+      peer = null;
+      for (const listener of exitListeners) listener(code);
+    });
+  }
+  spawn(options.url ? [options.url] : []);
+
   return {
     pageSocket,
     send(command) {
@@ -117,11 +139,23 @@ export function startEngine(options: EngineOptions): Engine {
         if (index !== -1) listeners.splice(index, 1);
       };
     },
-    exited: chrome.exited,
+    onExit(listener) {
+      exitListeners.push(listener);
+      return () => {
+        const index = exitListeners.indexOf(listener);
+        if (index !== -1) exitListeners.splice(index, 1);
+      };
+    },
+    restart() {
+      if (stopped || running) return;
+      // Commands for the old Chrome mean nothing to the new one.
+      queued.length = 0;
+      spawn(["--restore-last-session"]);
+    },
     stop() {
       if (stopped) return;
       stopped = true;
-      chrome.kill();
+      chrome?.kill();
       server.stop(true);
       rmSync(pageSocket, { force: true });
       rmSync(bridgeSocket, { force: true });

@@ -115,7 +115,7 @@ export const MARK_PREFIX = "mark:";
 export function markOf(favicon: string | undefined): MarkName | null {
   if (!favicon?.startsWith(MARK_PREFIX)) return null;
   const name = favicon.slice(MARK_PREFIX.length);
-  return name in MARKS ? (name as MarkName) : null;
+  return Object.hasOwn(MARKS, name) ? (name as MarkName) : null;
 }
 
 export function markSvg(layer: MarkLayer): string {

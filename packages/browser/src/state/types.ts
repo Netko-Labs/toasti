@@ -13,6 +13,10 @@ export interface Tab {
   favicon?: string;
   /** What Chrome says, when it is the engine. */
   loading?: boolean;
+  /** How far the page has loaded, 0 to 1, while `loading`. */
+  progress?: number;
+  /** Why the page's renderer is gone ("crashed", "oom", "killed"); empty or missing while it runs. */
+  crashed?: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */

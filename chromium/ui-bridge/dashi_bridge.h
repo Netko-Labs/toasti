@@ -3,6 +3,7 @@
 #ifndef CHROME_BROWSER_DASHI_DASHI_BRIDGE_H_
 #define CHROME_BROWSER_DASHI_DASHI_BRIDGE_H_
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -55,6 +56,8 @@ class DashiBridge : public TabStripModelObserver,
     raw_ptr<content::WebContents> contents;
   };
 
+  class TabWatcher;
+
   void OnReadable();
   void OnWritable();
   void Write(std::string bytes);
@@ -63,6 +66,12 @@ class DashiBridge : public TabStripModelObserver,
   // Coalesces changes into one `tabs` message per task.
   void ScheduleTabs();
   void SendTabs();
+  // The tab's watcher (its favicon and load progress), made on first use.
+  TabWatcher& WatcherFor(content::WebContents* contents);
+  // The shell shows one window: tabs that land in another normal window of
+  // the same profile (Ctrl+N, a restored second window) move into the first.
+  void ScheduleAdopt();
+  void AdoptStrayTabs();
   void Handle(const bridge::Command& command);
   std::optional<Found> FindTab(int32_t id);
 
@@ -72,6 +81,8 @@ class DashiBridge : public TabStripModelObserver,
   std::string read_buffer_;
   std::string write_buffer_;
   bool tabs_scheduled_ = false;
+  bool adopt_scheduled_ = false;
+  std::map<content::WebContents*, std::unique_ptr<TabWatcher>> watchers_;
   BrowserTabStripTracker tracker_{this, this};
   base::WeakPtrFactory<DashiBridge> weak_factory_{this};
 };

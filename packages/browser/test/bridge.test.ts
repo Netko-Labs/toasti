@@ -13,6 +13,9 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
   back: false,
   forward: false,
   active,
+  favicon: "",
+  progress: 1,
+  crashed: "",
 });
 
 describe("protocol", () => {
@@ -21,6 +24,21 @@ describe("protocol", () => {
     const tabs = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] }));
     expect(tabs).toEqual({ type: "tabs", tabs: [tab(4, "https://example.com/", true)] });
     expect(parseEngineLine('{"type":"tabs","tabs":[{"id":"4"}]}')).toBeNull();
+    // Favicons and progress: kept when well-formed; an older Chrome sends neither.
+    const icon = "data:image/png;base64,iVBORw==";
+    const withIcon = parseEngineLine(
+      JSON.stringify({ type: "tabs", tabs: [{ ...tab(5, "https://a.test/"), favicon: icon, progress: 0.4, loading: true }] }),
+    );
+    expect(withIcon?.type === "tabs" && withIcon.tabs[0]).toMatchObject({ favicon: icon, progress: 0.4 });
+    const { favicon: _f, progress: _p, ...old } = tab(6, "https://b.test/");
+    const older = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [old] }));
+    expect(older?.type === "tabs" && older.tabs[0]).toMatchObject({ favicon: "", progress: 1 });
+    const sneaky = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(7, "https://c.test/"), favicon: "https://x/" }] }));
+    expect(sneaky?.type === "tabs" && sneaky.tabs[0]?.favicon).toBe("");
+    const oom = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(8, "https://d.test/"), crashed: "oom" }] }));
+    expect(oom?.type === "tabs" && oom.tabs[0]?.crashed).toBe("oom");
+    const odd = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(9, "https://e.test/"), crashed: "boom" }] }));
+    expect(odd?.type === "tabs" && odd.tabs[0]?.crashed).toBe("");
     expect(parseEngineLine("not json")).toBeNull();
     expect(parseEngineLine('{"type":"later"}')).toBeNull();
   });
