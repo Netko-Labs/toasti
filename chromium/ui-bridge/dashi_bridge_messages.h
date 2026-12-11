@@ -46,6 +46,12 @@ struct Tab {
 };
 
 std::string EncodeHello();
+// Find in page's answer for `tab`: how many matches, which is active
+// (1-based, 0 for none), and whether the count is final.
+std::string EncodeFindResult(int32_t tab,
+                             int matches,
+                             int active,
+                             bool final_update);
 // A PNG's bytes as the `data:` URL a tab's `favicon` carries; empty for none.
 std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.
@@ -61,6 +67,8 @@ enum class CommandKind {
   kActivate,
   kColorScheme,  // `dark`: the color scheme pages are told they prefer
   kQuit,         // quit as the person would, keeping the session to restore
+  kFind,         // find `text` in `tab`, `forward` or back from the active match
+  kStopFind,     // stop finding in `tab`; `activate` clicks the active match
 };
 
 struct Command {
@@ -68,6 +76,10 @@ struct Command {
   std::optional<int32_t> tab;
   GURL url;          // kGo only
   bool dark = false;  // kColorScheme only
+  std::u16string text;         // kFind only
+  bool forward = true;         // kFind only
+  bool case_sensitive = false;  // kFind only
+  bool activate = false;       // kStopFind only
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL

@@ -8,6 +8,7 @@
 #include "base/containers/fixed_flat_map.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "url/url_constants.h"
 
@@ -26,6 +27,18 @@ std::string Line(base::DictValue message) {
 
 std::string EncodeHello() {
   return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
+}
+
+std::string EncodeFindResult(int32_t tab,
+                             int matches,
+                             int active,
+                             bool final_update) {
+  return Line(base::DictValue()
+                  .Set("type", "findResult")
+                  .Set("tab", tab)
+                  .Set("matches", matches)
+                  .Set("active", active)
+                  .Set("final", final_update));
 }
 
 std::string FaviconDataUrl(base::span<const uint8_t> png) {
@@ -79,6 +92,8 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"activate", CommandKind::kActivate},
           {"colorScheme", CommandKind::kColorScheme},
           {"quit", CommandKind::kQuit},
+          {"find", CommandKind::kFind},
+          {"stopFind", CommandKind::kStopFind},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -98,6 +113,23 @@ std::optional<Command> ParseCommand(std::string_view line) {
     return command;
   }
   if (command.kind == CommandKind::kQuit) {
+    return command;
+  }
+  if (command.kind == CommandKind::kFind) {
+    const std::string* text = message->FindString("text");
+    if (!command.tab || !text || text->empty()) {
+      return std::nullopt;
+    }
+    command.text = base::UTF8ToUTF16(*text);
+    command.forward = message->FindBool("forward").value_or(true);
+    command.case_sensitive = message->FindBool("caseSensitive").value_or(false);
+    return command;
+  }
+  if (command.kind == CommandKind::kStopFind) {
+    if (!command.tab) {
+      return std::nullopt;
+    }
+    command.activate = message->FindBool("activate").value_or(false);
     return command;
   }
   if (command.kind == CommandKind::kGo) {

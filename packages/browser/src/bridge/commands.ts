@@ -14,6 +14,36 @@ import type { EngineCommand } from "./protocol.ts";
 export function engineCommands(state: BrowserState, action: Action): EngineCommand[] {
   const shown = activeTab(state);
   const shownId = shown ? engineId(shown.id) : null;
+  const finding = state.find ? engineId(state.find.tab) : null;
+  const find = findCommands(state, action, finding);
+  if (find !== null) return find;
+  // Showing another tab closes the find bar (`settleFind`): Chrome stops finding in the old one.
+  const stop: EngineCommand[] = finding !== null ? [{ type: "stopFind", tab: finding }] : [];
+  const leaving = (commands: EngineCommand[]): EngineCommand[] =>
+    commands.some((c) => c.type === "activate" && c.tab !== finding) ? [...stop, ...commands] : commands;
+  return leaving(tabCommands(state, action, shownId));
+}
+
+function findCommands(state: BrowserState, action: Action, finding: number | null): EngineCommand[] | null {
+  const find = state.find;
+  switch (action.type) {
+    case "findQuery":
+      if (!find || finding === null) return [];
+      return action.text === "" ? [{ type: "stopFind", tab: finding }] : [{ type: "find", tab: finding, text: action.text }];
+    case "findStep":
+      if (!find || finding === null || find.query === "") return [];
+      return [{ type: "find", tab: finding, text: find.query, forward: action.by === 1 }];
+    case "closeFind":
+      return finding === null ? [] : [{ type: "stopFind", tab: finding }];
+    case "openFind":
+    case "findResult":
+      return [];
+    default:
+      return null;
+  }
+}
+
+function tabCommands(state: BrowserState, action: Action, shownId: number | null): EngineCommand[] {
   const on = (type: "activate" | "close", id: string | null | undefined): EngineCommand[] => {
     const tab = id ? engineId(id) : null;
     return tab === null ? [] : [{ type, tab }];

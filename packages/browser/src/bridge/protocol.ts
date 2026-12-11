@@ -28,7 +28,16 @@ export interface EngineTab {
 export type CrashReason = "" | "crashed" | "oom" | "killed";
 const CRASH_REASONS: readonly string[] = ["", "crashed", "oom", "killed"];
 
-export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] };
+/** Find in page's answer: the matches in `tab`, the active one (1-based, 0 for none), and whether the count is final. */
+export interface FindResult {
+  type: "findResult";
+  tab: number;
+  matches: number;
+  active: number;
+  final: boolean;
+}
+
+export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] } | FindResult;
 
 export type EngineCommand =
   | { type: "go"; url: string; tab?: number }
@@ -36,7 +45,11 @@ export type EngineCommand =
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
   | { type: "colorScheme"; scheme: "light" | "dark" }
   /** Quit as the person would, keeping the session for next time. */
-  | { type: "quit" };
+  | { type: "quit" }
+  /** Find `text` in `tab`: the same text again goes to the next match (or the previous, `forward: false`). */
+  | { type: "find"; tab: number; text: string; forward?: boolean; caseSensitive?: boolean }
+  /** Stop finding in `tab`; `activate` clicks the active match (a link). */
+  | { type: "stopFind"; tab: number; activate?: boolean };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -66,6 +79,11 @@ export function parseEngineLine(line: string): EngineMessage | null {
   if (!isRecord(value)) return null;
   if (value.type === "hello" && typeof value.version === "number") {
     return { type: "hello", version: value.version };
+  }
+  if (value.type === "findResult") {
+    const { tab, matches, active, final } = value;
+    if (typeof tab !== "number" || typeof matches !== "number" || typeof active !== "number") return null;
+    return { type: "findResult", tab, matches, active, final: final === true };
   }
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
     const tabs = value.tabs.map(parseTab);
