@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { detectPlatform, holdsShortcutKey, shortcutLabel } from "../src/platform.ts";
-import { SEARCH, showAddress, titleFor, toUrl } from "../src/state/address.ts";
+import { readable, SEARCH, showAddress, titleFor, toUrl } from "../src/state/address.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -179,5 +179,16 @@ describe("the address, edited in the command bar", () => {
       query: "",
       address: false,
     });
+  });
+});
+
+describe("readable addresses", () => {
+  test("escaped letters show as themselves; ASCII escapes, spaces and invisible characters stay escaped", () => {
+    expect(showAddress("https://en.wikipedia.org/wiki/Bogot%C3%A1").rest).toBe("/wiki/Bogotá");
+    expect(readable("/wiki/%E6%9D%B1%E4%BA%AC?q=caf%C3%A9")).toBe("/wiki/東京?q=café");
+    expect(readable("/a%2Fb%20c")).toBe("/a%2Fb%20c");
+    // A right-to-left override, a zero-width space and a no-break space could disguise the address.
+    expect(readable("/x%E2%80%AEy%E2%80%8Bz%C2%A0")).toBe("/x%E2%80%AEy%E2%80%8Bz%C2%A0");
+    expect(readable("/broken%C3")).toBe("/broken%C3");
   });
 });
