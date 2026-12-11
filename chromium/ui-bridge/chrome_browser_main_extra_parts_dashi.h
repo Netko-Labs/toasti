@@ -7,6 +7,8 @@
 
 #include "chrome/browser/chrome_browser_main_extra_parts.h"
 
+class Profile;
+
 namespace dashi {
 
 class DashiBridge;
@@ -15,7 +17,9 @@ class DashiBridge;
 // runs as it always does.
 inline constexpr char kDashiBridgeSocket[] = "dashi-bridge-socket";
 
-// Starts the bridge to the Metal shell once the browser is up.
+// Starts the bridge to the Metal shell once the browser is up. With the
+// shell, Chrome continues where it left off: the shell has no settings page
+// for it, and its Spaces are restored with Chrome's tabs (docs/bridge.md).
 class ChromeBrowserMainExtraPartsDashi : public ChromeBrowserMainExtraParts {
  public:
   ChromeBrowserMainExtraPartsDashi();
@@ -26,6 +30,7 @@ class ChromeBrowserMainExtraPartsDashi : public ChromeBrowserMainExtraParts {
   ~ChromeBrowserMainExtraPartsDashi() override;
 
   // ChromeBrowserMainExtraParts:
+  void PostProfileInit(Profile* profile, bool is_initial_profile) override;
   void PostBrowserStart() override;
   void PostMainMessageLoopRun() override;
 

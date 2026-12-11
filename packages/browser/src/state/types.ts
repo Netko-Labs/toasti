@@ -163,16 +163,10 @@ export interface BrowserState {
   selected: string[];
   overlay: Overlay | null;
   drag: DragState | null;
-  /**
-   * Where tabs Chrome restores go (`docs/settings.md`): the last run's tabs
-   * in order, matched by address as Chrome reports them, then dropped.
-   */
-  restore: SavedTab[];
 }
 
-/** A tab as the settings file keeps it, for Chrome's restored tabs to find their Space. */
-export interface SavedTab {
-  url: string;
+/** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
+export interface Place {
   space: string;
   pinned?: boolean;
   folder?: string;
@@ -230,7 +224,12 @@ export type Action =
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
   | { type: "back" | "forward" | "reload" | "stop" }
-  | { type: "engineTabs"; tabs: EngineTab[]; at?: number }
+  /**
+   * Chrome's tabs, seen `at`; `homes` places tabs the shell hasn't seen
+   * (restored ones) in their Spaces, with their pin, folder and when they
+   * were last seen (`state/session.ts`).
+   */
+  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */

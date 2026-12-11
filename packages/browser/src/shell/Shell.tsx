@@ -24,6 +24,7 @@ import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
+import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
@@ -34,6 +35,8 @@ import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
+/** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
+const RESTORE_MS = 5000;
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
 const EDGE = 12;
 /** How often Spaces that clean up look for idle tabs. */
@@ -85,6 +88,8 @@ export function Shell({
   settings = DEFAULT_SETTINGS,
   theme: keptTheme,
   onSettings,
+  session = EMPTY_SESSION,
+  onSession,
 }: {
   platform: Platform;
   engine?: Engine;
@@ -94,6 +99,10 @@ export function Shell({
   theme?: ThemeSetting;
   /** The settings to keep, after each change (debounced by the caller). */
   onSettings?: (settings: Settings) => void;
+  /** The tabs' Spaces from the last run, for the tabs Chrome restores (`state/session.ts`). */
+  session?: SavedSession;
+  /** The session to keep, after each change of the tabs or Spaces (debounced by the caller). */
+  onSession?: (session: SavedSession) => void;
 }): React.ReactElement {
   const [state, apply] = useReducer(reduce, undefined, () =>
     withSaved(stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar), settings.spaces),
@@ -158,7 +167,32 @@ export function Shell({
     },
     [engine],
   );
-  useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs, at: Date.now() })), [engine]);
+  // The tabs each Chrome reports first (at start, after a restart) are the
+  // restored ones: they go back to the Spaces they were in. Chrome restores
+  // before it connects, but tabs still arriving a moment later are matched
+  // too (`RESTORE_MS`); tabs already placed keep their Space.
+  const saved = useRef(session);
+  const restoreFrom = useRef(session);
+  const restoreUntil = useRef<number | null>(null);
+  const started = useRef(false);
+  useEffect(
+    () =>
+      engine?.onTabs((tabs) => {
+        const now = Date.now();
+        restoreUntil.current ??= now + RESTORE_MS;
+        started.current = true;
+        if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs, at: now });
+        const spaces = latest.current.spaces.map((space) => space.id);
+        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now });
+      }),
+    [engine],
+  );
+  // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
+  useEffect(() => {
+    if (!engine || !started.current) return;
+    saved.current = snapshotSession(state);
+    onSession?.(saved.current);
+  }, [engine, onSession, state.spaces, state.space]);
   // Spaces that clean up do it as time passes.
   useEffect(() => {
     const timer = setInterval(() => dispatch({ type: "sweep", now: Date.now() }), SWEEP_MS);
@@ -168,6 +202,9 @@ export function Shell({
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
   const restart = useCallback(() => {
+    restoreFrom.current = saved.current;
+    restoreUntil.current = null;
+    started.current = false;
     engine?.restart();
     setEngineGone(false);
   }, [engine]);

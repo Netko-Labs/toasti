@@ -1,13 +1,13 @@
 /**
  * The Spaces as the settings file keeps them (`docs/settings.md`, "Spaces"):
  * your Spaces (not the agents'), the current one, the Favorites, the
- * Cleaned up list, and, with Chrome, each tab's Space in Chrome's order so
- * the tabs Chrome restores find their Space again (`engine-tabs.ts`).
+ * Cleaned up list. Which Space each of Chrome's tabs is in is the
+ * session's (`session.ts`, beside this file).
  * Read leniently: what is valid is kept, the rest dropped.
  */
 import { isSpaceColor } from "../palette.ts";
 import { normalize } from "./spaces.ts";
-import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, SavedTab, Space, SpaceIcon } from "./types.ts";
+import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceIcon } from "./types.ts";
 
 export interface SavedSpace {
   id: string;
@@ -22,15 +22,13 @@ export interface SavedSpaces {
   current: string;
   spaces: SavedSpace[];
   favorites: Pin[];
-  /** With Chrome: every tab's Space, pin and folder, in order. */
-  tabs: SavedTab[];
   cleaned: CleanedTab[];
 }
 
 export const SPACE_ICONS: readonly SpaceIcon[] = ["home", "bag", "book", "code", "plane", "star", "cart", "leaf"];
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 /** Guards against a file grown past reason. */
-const MOST = { spaces: 64, favorites: 32, tabs: 2000, cleaned: 200 };
+const MOST = { spaces: 64, favorites: 32, cleaned: 200 };
 
 export function snapshot(state: BrowserState): SavedSpaces {
   const mine = state.spaces.filter((space) => !space.agent);
@@ -38,17 +36,6 @@ export function snapshot(state: BrowserState): SavedSpaces {
     current: mine.some((space) => space.id === state.space) ? state.space : (mine[0]?.id ?? state.space),
     spaces: mine.map(({ id, name, color, icon, cleanup, folders }) => ({ id, name, color, icon, cleanup, folders })),
     favorites: state.pins,
-    tabs: state.engine
-      ? mine.flatMap((space) =>
-          space.tabs.map((tab) => ({
-            url: tab.url,
-            space: space.id,
-            ...(tab.pinned ? { pinned: true } : {}),
-            ...(tab.folder ? { folder: tab.folder } : {}),
-            ...(tab.lastActive !== undefined ? { seen: tab.lastActive } : {}),
-          })),
-        )
-      : [],
     cleaned: state.cleaned.map(slimCleaned),
   };
 }
@@ -89,22 +76,6 @@ function parsePin(value: unknown): Pin | null {
   return { id, title, url, ...(favicon ? { favicon } : {}) };
 }
 
-function parseTab(value: unknown): SavedTab | null {
-  if (!isRecord(value)) return null;
-  const url = text(value.url, 8192);
-  const space = text(value.space, 64);
-  if (!url || !space) return null;
-  const folder = text(value.folder, 64);
-  const seen = typeof value.seen === "number" && Number.isFinite(value.seen) ? value.seen : undefined;
-  return {
-    url,
-    space,
-    ...(value.pinned === true ? { pinned: true } : {}),
-    ...(folder ? { folder } : {}),
-    ...(seen !== undefined ? { seen } : {}),
-  };
-}
-
 function parseCleaned(value: unknown): CleanedTab | null {
   if (!isRecord(value)) return null;
   const id = text(value.id, 128);
@@ -132,9 +103,6 @@ export function parseSavedSpaces(value: unknown): SavedSpaces | undefined {
     favorites: list(value.favorites, MOST.favorites)
       .map(parsePin)
       .filter((pin): pin is Pin => pin !== null),
-    tabs: list(value.tabs, MOST.tabs)
-      .map(parseTab)
-      .filter((tab): tab is SavedTab => tab !== null && seen.has(tab.space)),
     cleaned: list(value.cleaned, MOST.cleaned)
       .map(parseCleaned)
       .filter((tab): tab is CleanedTab => tab !== null),
@@ -151,7 +119,7 @@ export function slimCleaned(tab: CleanedTab): CleanedTab {
 /**
  * The start state with the kept Spaces: yours as they were (the stub's
  * tabs where a stub Space is kept; with Chrome, none until Chrome reports
- * them and `restore` places them), the agents' after them.
+ * them and the session places them), the agents' after them.
  */
 export function withSaved(base: BrowserState, saved: SavedSpaces | undefined): BrowserState {
   if (!saved) return base;
@@ -173,6 +141,5 @@ export function withSaved(base: BrowserState, saved: SavedSpaces | undefined): B
     space: saved.current,
     pins: saved.favorites,
     cleaned: saved.cleaned,
-    restore: base.engine ? saved.tabs : [],
   };
 }

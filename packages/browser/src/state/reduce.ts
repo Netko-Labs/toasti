@@ -242,7 +242,7 @@ function step(state: BrowserState, action: Stamped): BrowserState {
     case "stop":
       return state;
     case "engineTabs":
-      return applyEngineTabs(state, action.tabs, action.at);
+      return applyEngineTabs(state, action.tabs, action.homes, action.at);
     case "toggleSidebar":
       return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":

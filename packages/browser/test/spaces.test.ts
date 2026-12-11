@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { applyEngineTabs } from "../src/state/engine-tabs.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
 import { parseSavedSpaces, snapshot, withSaved } from "../src/state/saved.ts";
+import { parseSession, restoredPlaces, snapshotSession } from "../src/state/session.ts";
 import { CLEANUP_MS, idleTabs } from "../src/state/spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { Action, BrowserState } from "../src/state/types.ts";
@@ -227,28 +227,49 @@ describe("the settings file", () => {
     expect(back.spaces.at(-1)?.agent).toBe(true);
   });
 
-  test("with Chrome, restored tabs find their Space by address", () => {
-    const engine = stubState(true);
-    const tab = (id: number, url: string): EngineTab =>
-      ({ id, title: url, url, favicon: "", loading: false, progress: 1, canGoBack: false, canGoForward: false, active: id === 1 }) as unknown as EngineTab;
-    const saved = parseSavedSpaces({
-      current: "home",
-      spaces: [
-        { id: "home", name: "Home", color: "kombu", icon: null, cleanup: "off", folders: [] },
-        { id: "work", name: "Work", color: "mizu", icon: "bag", cleanup: "1w", folders: [] },
-      ],
-      favorites: [],
-      tabs: [
-        { url: "https://a.example/", space: "home" },
-        { url: "https://b.example/", space: "work", pinned: true, seen: 7 },
-      ],
-      cleaned: [],
+  test("with Chrome, restored tabs go back with their pin, folder and when they were seen", () => {
+    const tab = (id: number, url: string, active = false): EngineTab => ({
+      id,
+      window: 1,
+      title: "",
+      url,
+      loading: false,
+      back: false,
+      forward: false,
+      active,
+      favicon: "",
+      progress: 1,
+      crashed: "",
     });
-    const start = withSaved(engine, saved);
-    const placed = applyEngineTabs(start, [tab(1, "https://a.example/"), tab(2, "https://b.example/"), tab(3, "https://c.example/")], 100);
+    const session = parseSession(
+      JSON.stringify({
+        version: 1,
+        space: "home",
+        tabs: [
+          { url: "https://a.example/", space: "home" },
+          { url: "https://b.example/", space: "work", pinned: true, seen: 7 },
+          { url: "https://c.example/", space: "work", folder: 9 },
+        ],
+      }),
+    );
+    expect(session.tabs[2]).toEqual({ url: "https://c.example/", space: "work" });
+    const engine = stubState(true);
+    const tabs = [tab(1, "https://a.example/", true), tab(2, "https://b.example/"), tab(3, "https://new.example/")];
+    const homes = restoredPlaces(session, tabs, engine.spaces.map((s) => s.id));
+    const placed = reduce(engine, { type: "engineTabs", tabs, homes, at: 100 });
     expect(placed.spaces.find((s) => s.id === "work")?.tabs[0]).toMatchObject({ url: "https://b.example/", pinned: true, lastActive: 7 });
-    // A tab Chrome opens that wasn't kept lands in the current Space.
-    expect(placed.spaces.find((s) => s.id === "home")?.tabs.map((t) => t.url)).toEqual(["https://a.example/", "https://c.example/"]);
+    // A tab Chrome opens that wasn't kept lands in the Space shown, seen now.
+    expect(placed.spaces.find((s) => s.id === "home")?.tabs.map((t) => [t.url, t.lastActive])).toEqual([
+      ["https://a.example/", 100],
+      ["https://new.example/", 100],
+    ]);
+    // And the next save keeps them so.
+    expect(snapshotSession(placed).tabs.find((t) => t.url === "https://b.example/")).toEqual({
+      url: "https://b.example/",
+      space: "work",
+      pinned: true,
+      seen: 7,
+    });
   });
 
   test("a broken file keeps what is valid", () => {
