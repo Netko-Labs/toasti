@@ -175,6 +175,8 @@ export interface SavedTab {
   space: string;
   pinned?: boolean;
   folder?: string;
+  /** When it was last shown, so cleaning up counts across runs. */
+  seen?: number;
 }
 
 export type Action =

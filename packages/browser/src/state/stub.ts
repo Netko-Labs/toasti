@@ -85,7 +85,8 @@ export function stubState(
       engine ? { ...space, tabs: [], folders: [], active: null } : normalize({ ...space, tabs: space.tabs.map((t) => ({ ...t })) }),
     ),
     space: "home",
-    pins: PINS,
+    // Favorites are yours to add with Chrome; the stub shows the canvas's.
+    pins: engine ? [] : PINS,
     command: null,
     sidebarHovered: false,
     nextId: 1,

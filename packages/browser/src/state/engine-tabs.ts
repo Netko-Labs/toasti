@@ -61,7 +61,7 @@ export function applyEngineTabs(state: BrowserState, tabs: EngineTab[], at?: num
       ...fresh,
       ...(entry?.pinned ? { pinned: true } : {}),
       ...(entry?.folder ? { folder: entry.folder } : {}),
-      ...(at !== undefined ? { lastActive: at } : {}),
+      ...(entry?.seen !== undefined ? { lastActive: entry.seen } : at !== undefined ? { lastActive: at } : {}),
     };
     placed.set(fresh.id, { space: entry?.space ?? state.space, tab });
   }

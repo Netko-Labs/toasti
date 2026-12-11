@@ -111,7 +111,7 @@ describe("command bar", () => {
     expect(items[0]).toMatchObject({ group: "Go", label: "Search for “notes”", detail: "This tab" });
     expect(items.filter((item) => item.group === "Tabs").map((item) => item.detail)).toEqual([
       "Switch to tab",
-      "In Work",
+      "Work",
     ]);
   });
 
