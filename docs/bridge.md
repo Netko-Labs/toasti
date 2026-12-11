@@ -192,7 +192,11 @@ and answers it by `id`. `chrome/browser/dashi/dashi_shell_ui.cc` holds
 the Chrome side (`ShellUi`, made when the shell says hello); its hooks are
 one line each in Chrome's own files (`0004` and `0005` in
 `chromium/patches/toasti/`). Places are the page's coordinates, DIPs from
-its top left. Requests for a tab that isn't shown wait until it is.
+its top left. Requests for a tab that isn't shown wait until it is. The
+request in front is a `focusTrap` of its own (as is an agent's consent
+sheet): as it appears it takes the keyboard from the page, so Escape
+reaches the shell, not the page behind it. The page keeps the keyboard
+through other redraws of the shell (mirin #93).
 
 | Request | Fields | Answer |
 | --- | --- | --- |

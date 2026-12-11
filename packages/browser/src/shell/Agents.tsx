@@ -361,7 +361,8 @@ export function ConsentSheet({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: A
     : `A tool it called needs ${SCOPE_NAMES[ask.scope as Scope]}, a scope of its own that starts off. Allowed, it stays on: no question per call.`;
   const scopes = () => [...on];
   return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" }}>
+    // A trap: as it appears it takes the keyboard from the page (mirin's `focusTrap`).
+    <View focusTrap style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" }}>
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.scrim }} />
       <View
         accessibilityRole="dialog"
