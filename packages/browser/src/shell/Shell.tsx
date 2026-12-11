@@ -38,6 +38,7 @@ import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.ts
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
+import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
@@ -274,7 +275,10 @@ export function Shell({
   const reload = useCallback(() => dispatch({ type: "reload" }), [dispatch]);
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
-  const motion = useHostProtocol()?.motion === true;
+  const host = useHostProtocol();
+  const motion = host?.motion === true;
+  // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
+  const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
@@ -307,6 +311,7 @@ export function Shell({
               onReload={reload}
               engineGone={engineGone}
               onRestart={restart}
+              passKeys={pagePassKeys}
             />
           </ThemeContext.Provider>
           {state.find ? (
