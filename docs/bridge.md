@@ -49,7 +49,7 @@ Offering to restore pages is now the shell's job.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -57,6 +57,7 @@ Offering to restore pages is now the shell's job.
 | `downloads` | `downloads`: the profile's downloads, newest first (at most 100) | On connecting, and when one starts, changes or goes, at most four times a second. |
 | `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
 | `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
+| `downloadFolder` | `path`, `managed` | Where downloads are saved (`DownloadPrefs::DownloadPath`), and whether a policy sets it. On connecting, and whenever `download.default_directory` changes. |
 | `show` | `what`: `history`, `downloads`, `find`, `findNext`, `findPrevious`, `address`, `newTab`, `settings` or `clearBrowsingData` | A Chrome command for something the shell draws (Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L, Ctrl+T while the page has the keys, or a menu): Chrome does nothing more (`ShellTakesCommand`, patch `0006`), so its WebUI pages and Views bars stay unused. |
 
 Each tab has these fields:
@@ -112,6 +113,7 @@ little for tens of tabs and can't drift.
 | `history` | `request`, `text`, `max` (1–500, default 100), `before` (ms) | Finds `text` in history (all of it when empty), newest first, before `before`; answered by `historyResults`. |
 | `historyDelete` | `urls` | Forgets every visit to each page. |
 | `historyClear` | `from`, `to` (ms since the epoch; 0 leaves that end open) | Forgets the visits between them, as Chrome's "Clear browsing data" does for history. |
+| `downloadFolder` | `path` (absolute, no `..`) | Saves downloads, and saved pages and images, in `path` from now on (`DownloadPrefs::SetDownloadPath` and `SetSaveFilePath`, as Chrome's own setting does). Ignored when a policy manages the folder; Chrome answers with `downloadFolder` either way. Sent only to a Chrome whose `hello` lists `downloadFolder`. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
 warning), so a newer shell works with an older build. That's why Chrome also
@@ -186,8 +188,12 @@ Each has `id` (its GUID), `url`, `name`, `path`, `received`, `total` (0 when
 unknown), `speed` (bytes a second), `state` (`progress`, `complete`,
 `cancelled` or `interrupted`), `paused`, `canResume`, `danger` (empty,
 `warn` or `malicious`), `removed` (the file was moved or deleted) and
-`started` (ms since the epoch). Files land in the downloads folder Chrome
-picks (`~/Downloads`, or the desktop's XDG one), without asking.
+`started` (ms since the epoch). Files land in the downloads folder
+without asking: Chrome's default (`~/Downloads`, or the desktop's XDG one)
+until the person picks another in Settings › Downloads, whose "Change…"
+opens the shell's own folder picker (`shell/FolderPicker.tsx`: Metal
+draws every chooser) and sends `downloadFolder`. The folder is Chrome's
+pref, kept in its profile, not in the shell's settings file.
 
 The shell's downloads panel (❖J, or "Downloads" in the command bar,
 `shell/Library.tsx`) lists them with open (the row), show in folder, pause
