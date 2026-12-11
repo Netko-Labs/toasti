@@ -36,9 +36,17 @@ Nobody answering for 2 minutes answers "not allowed yet" and keeps nothing.
 `evaluate_script` needs Inspect deeply, which starts off and asks once on
 its own sheet. While an agent works, a bar over the page names it and what
 it is doing, with Stop (its calls then answer "stopped by the person"
-until Resume). Every call is logged as a JSON line in
+until Resume), Take over (it stops, and its Space becomes one of the
+person's, with its tabs, in a colour of its own; they go to it, and a
+resumed agent's next tab makes it a new Space) and Activity. Its Space's
+pill in the Spaces row wears the working dot (a soft ring of the agent
+colour) while a call runs and 5 s after, no sound, no banner. Every call
+and event (connected, consent and scope answers, stopped, resumed, took
+over) is logged as a JSON line in
 `$XDG_STATE_HOME/toasti/agent-activity.jsonl` (time, agent, program,
-tool, tab, site, result, ms).
+tool, tab, site, result, ms); Activity on the bar opens the agent's lines,
+newest first, as a sheet (time, tool, site or detail, result:
+`agents/activity.ts`, `shell/Agents.tsx`).
 
 The alpha's tools: `list_tabs`, `list_browser_spaces`, `new_tab`,
 `open_url`, `switch_tab`, `close_tab`, `go_back`, `go_forward`,
@@ -79,8 +87,7 @@ How it is built, as designed below, with these choices for the alpha:
   background tab exists; a transparent 1 px highlight (Overlay) makes the
   frame that is copied. Background tabs capture too.
 
-Not yet: the pill in the sidebar and the bar's Take over, the working dot
-on the agent's Space, Settings › Agents (revoke is by editing
+Not yet: the pill in the sidebar, Hand back after Take over, Settings › Agents (revoke is by editing
 `agents.json`), `hover_element`, `drag_element`, `attach_file`,
 `answer_dialog`, `get_network_request`, `inspect_element`, `emulate`,
 traces, storage, the redactor (no vault yet), what always asks (paying,

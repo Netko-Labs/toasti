@@ -1,5 +1,5 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
-import { dropEmptyAgentSpaces, placeAgentTab } from "./agent-spaces.ts";
+import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { isSearch, titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
@@ -332,6 +332,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes, action.at));
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
+    case "takeOverAgentSpace":
+      return settled(takeOverAgentSpace(state, action.agent));
     case "toggleSidebar":
       return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":

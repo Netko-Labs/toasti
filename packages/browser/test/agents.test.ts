@@ -12,10 +12,13 @@ import { RefMap } from "../src/agents/refs.ts";
 import { marker } from "../src/agents/page/refs.ts";
 import { readFrame } from "../src/agents/page/read.ts";
 import type { PageNode } from "../src/agents/page/node.ts";
-import { prettyName } from "../src/agents/server.ts";
+import { activityRow, parseActivity } from "../src/agents/activity.ts";
+import { identityKey } from "../src/agents/consent.ts";
+import { AgentHub, prettyName } from "../src/agents/server.ts";
 import { findLines, part, TOOL_SCOPES, TOOLS, webAddress } from "../src/agents/tools.ts";
 import { SocketWriter } from "../src/agents/writer.ts";
 import { AgentTabPairer, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
+import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -419,6 +422,25 @@ describe("an agent's Space", () => {
     expect(two.spaces.find((s) => s.agent)?.tabs.map((t) => t.id)).toEqual(["e2", "e3"]);
   });
 
+  test("Take over makes the agent's Space one of the person's, with its tabs, and goes to it", () => {
+    const placed = placeAgentTab(base(), "e2", "Claude Code");
+    const after = reduce(placed, { type: "takeOverAgentSpace", agent: "Claude Code" });
+    expect(after.spaces.some((s) => s.agent)).toBe(false);
+    const made = after.spaces.find((s) => s.id === after.space);
+    expect(made).toMatchObject({ name: "Claude Code", active: "e2" });
+    expect(made?.agent).toBeUndefined();
+    expect(made?.tabs.map((t) => t.id)).toEqual(["e2"]);
+    expect(made?.id).not.toBe(agentSpaceId("Claude Code"));
+    // Its own colour, not the agent colour; a later tab of the agent makes a new agent Space.
+    expect(placed.spaces.map((s) => s.color)).not.toContain(made?.color);
+    expect(after.nextId).toBe(placed.nextId + 1);
+    // Its tabs going no longer drops it: it is the person's now.
+    const emptied = dropEmptyAgentSpaces({ ...after, space: base().space, spaces: after.spaces.map((s) => (s.id === made?.id ? { ...s, tabs: [], active: null } : s)) });
+    expect(emptied.spaces.some((s) => s.id === made?.id)).toBe(true);
+    // No agent Space: nothing changes.
+    expect(reduce(base(), { type: "takeOverAgentSpace", agent: "Codex" }).spaces).toEqual(base().spaces);
+  });
+
   test("an agent's Space goes with its last tab; the person's empty Spaces stay", () => {
     const state = placeAgentTab(base(), "e2", "Claude Code");
     const emptied = { ...state, spaces: state.spaces.map((s) => (s.agent ? { ...s, tabs: [], active: null } : s)) };
@@ -439,5 +461,45 @@ describe("an agent's Space", () => {
     expect(p.tabs([{ id: "e1", target: "T1" }, { id: "e3", target: "T3" }, { id: "e4", target: "T4" }])).toEqual([{ tab: "e4", agent: "Codex" }]);
     // Paired once only; a tab without a target (an older Chrome) is nobody's.
     expect(p.tabs([{ id: "e4", target: "T4" }, { id: "e5", target: "" }])).toEqual([]);
+  });
+});
+
+describe("the activity log", () => {
+  const identity = { client: "claude-code", program: "/usr/bin/claude" };
+  const client = { name: "claude-code", title: "Claude Code", version: "1" };
+
+  test("lines read back as the sheet's rows: time, tool, site or detail, result", () => {
+    const text = [
+      '{"time":"2026-12-11T08:01:02.000Z","agent":"Claude Code","client":"c","program":null,"tool":"open_tab","site":"example.com","ok":true,"ms":5}',
+      '{"time":"2026-12-11T08:01:03.000Z","agent":"Claude Code","client":"c","program":null,"tool":"click","site":"example.com","ok":false,"error":"No element 4."}',
+      '{"time":"2026-12-11T08:01:04.000Z","agent":"Claude Code","client":"c","program":null,"event":"scope","scope":"inspect","answer":"allow"}',
+      '{"time":"2026-12-11T08:01:05.000Z","agent":"Claude Code","client":"c","program":null,"event":"tookOver"}',
+      '{"time":"2026-12-11T08:01:0',
+    ].join("\n");
+    const rows = parseActivity(text).map(activityRow);
+    expect(rows.length).toBe(4);
+    expect(rows[0]).toMatchObject({ what: "open_tab", detail: "example.com", result: "OK", tone: "ok" });
+    expect(rows[1]).toMatchObject({ what: "click", detail: "No element 4.", result: "Refused", tone: "refused" });
+    expect(rows[2]).toMatchObject({ what: "Asked for a scope", detail: "inspect", result: "Allowed", tone: "asked" });
+    expect(rows[3]).toMatchObject({ what: "You took over", result: "", tone: "none" });
+    expect(rows[0]?.time).toMatch(/^\d\d:\d\d:\d\d$/);
+  });
+
+  test("the hub gives an agent its own lines, newest first, from the file or kept in memory", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "toasti-activity-")), "agent-activity.jsonl");
+    for (const logPath of [path, null]) {
+      const hub = new AgentHub({ browser: null, grants: new Grants(null), logPath });
+      const key = identityKey(identity);
+      hub.connected(identity, client, 1);
+      hub.connected({ client: "codex", program: null }, { name: "codex", version: "1" }, 1);
+      hub.takeOver(key);
+      const view = hub.snapshot().agents.find((a) => a.key === key);
+      expect(view).toMatchObject({ stopped: true, tookOver: true });
+      expect(hub.activity(key).map((r) => r.event)).toEqual(["tookOver", "connected"]);
+      hub.resume(key);
+      expect(hub.snapshot().agents.find((a) => a.key === key)).toMatchObject({ stopped: false, tookOver: false });
+      expect(hub.activity(key)[0]?.event).toBe("resumed");
+    }
+    expect(readFileSync(path, "utf8").trim().split("\n").length).toBe(4);
   });
 });

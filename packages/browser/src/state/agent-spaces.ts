@@ -9,6 +9,7 @@
  * carry each tab's DevTools target id (`target`), so `AgentTabPairer`
  * pairs the two exactly by it, whichever is heard first.
  */
+import { freeColor } from "./spaces.ts";
 import type { BrowserState, Space } from "./types.ts";
 
 /** The agent colour (#6E56CF), as Spaces take colours. */
@@ -34,6 +35,24 @@ export function placeAgentTab(state: BrowserState, tabId: string, agent: string)
     spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, icon: null, cleanup: "off", folders: [], tabs: [tab], active: tab.id, agent: true }];
   }
   return { ...state, spaces };
+}
+
+/**
+ * Take over (the agent bar's button): the agent's Space becomes one of the
+ * person's, with its tabs, named as it was, in a colour of its own, among
+ * theirs, and they go to it. The agent is stopped by the hub; if it is
+ * resumed, its next tab makes it a new Space.
+ */
+export function takeOverAgentSpace(state: BrowserState, agent: string): BrowserState {
+  const from = state.spaces.find((space) => space.id === agentSpaceId(agent));
+  if (!from) return state;
+  const id = `s${state.nextId}`;
+  const { agent: _, ...rest } = from;
+  const made: Space = { ...rest, id, color: freeColor(state) };
+  const others = state.spaces.filter((space) => space !== from);
+  const agentsAt = others.findIndex((space) => space.agent);
+  const spaces = agentsAt === -1 ? [...others, made] : [...others.slice(0, agentsAt), made, ...others.slice(agentsAt)];
+  return { ...state, spaces, nextId: state.nextId + 1, space: id, selected: [] };
 }
 
 /** Agents' Spaces with no tabs left go (the person's own stay, empty or not). */

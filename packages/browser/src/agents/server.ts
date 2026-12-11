@@ -14,6 +14,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { LineReader } from "../bridge/protocol.ts";
+import { type ActivityRecord, readActivityTail, recordKey } from "./activity.ts";
 import { SocketWriter } from "./writer.ts";
 import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
 import { type Ask, Asker, type Answer, type Grant, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
@@ -28,6 +29,8 @@ export interface AgentView {
   /** What it did last, in words. */
   step: string | null;
   stopped: boolean;
+  /** Stopped by Take over: its Space became one of the person's. */
+  tookOver: boolean;
   connected: boolean;
   /** When its last call ended (ms since the epoch). */
   lastActive: number;
@@ -42,6 +45,7 @@ interface Agent extends AgentContext {
   identity: Identity;
   calls: number;
   stopped: boolean;
+  tookOver: boolean;
   stepText: string | null;
   connections: number;
   lastActive: number;
@@ -79,6 +83,8 @@ export class AgentHub {
   browser: CdpBrowser | null;
   /** The shell's Spaces, once it gives them. */
   spaces: (() => SpaceInfo[]) | undefined;
+  /** This run's log lines, for a hub that keeps no file (tests). */
+  #kept: ActivityRecord[] = [];
 
   constructor(private readonly options: AgentHubOptions) {
     this.asker = options.asker ?? new Asker();
@@ -96,6 +102,7 @@ export class AgentHub {
         working: a.calls > 0,
         step: a.stepText,
         stopped: a.stopped,
+        tookOver: a.tookOver,
         connected: a.connections > 0,
         lastActive: a.lastActive,
       })),
@@ -137,10 +144,27 @@ export class AgentHub {
     this.#changed();
   }
 
+  /** Take over: the agent stops, and the shell makes its Space one of the person's. */
+  takeOver(key: string): void {
+    const agent = this.#agents.get(key);
+    if (!agent) return;
+    agent.stopped = true;
+    agent.tookOver = true;
+    this.#log(agent, { event: "tookOver" });
+    this.#changed();
+  }
+
+  /** The agent's lines of the activity log, newest first: the agent bar's sheet. */
+  activity(key: string, limit = 200): ActivityRecord[] {
+    const records = this.options.logPath ? readActivityTail(this.options.logPath) : this.#kept;
+    return records.filter((record) => recordKey(record) === key).slice(-limit).reverse();
+  }
+
   resume(key: string): void {
     const agent = this.#agents.get(key);
     if (!agent) return;
     agent.stopped = false;
+    agent.tookOver = false;
     this.#log(agent, { event: "resumed" });
     this.#changed();
   }
@@ -161,6 +185,7 @@ export class AgentHub {
         lastTab: null,
         calls: 0,
         stopped: false,
+        tookOver: false,
         stepText: null,
         connections: 0,
         lastActive: 0,
@@ -179,14 +204,15 @@ export class AgentHub {
   }
 
   #log(agent: Agent, entry: Record<string, unknown>): void {
-    if (!this.options.logPath) return;
+    const record = { time: new Date().toISOString(), agent: agent.name, client: agent.identity.client, program: agent.identity.program, ...entry };
+    if (!this.options.logPath) {
+      this.#kept.push(record as ActivityRecord);
+      if (this.#kept.length > 500) this.#kept.shift();
+      return;
+    }
     try {
       mkdirSync(dirname(this.options.logPath), { recursive: true });
-      appendFileSync(
-        this.options.logPath,
-        `${JSON.stringify({ time: new Date().toISOString(), agent: agent.name, client: agent.identity.client, program: agent.identity.program, ...entry })}\n`,
-        { mode: 0o600 },
-      );
+      appendFileSync(this.options.logPath, `${JSON.stringify(record)}\n`, { mode: 0o600 });
     } catch {}
   }
 
