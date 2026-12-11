@@ -233,6 +233,9 @@ export function rememberClosed(state: BrowserState, id: string, at: number): Bro
   const owner = ownerOf(state, id);
   const tab = owner?.tabs.find((t) => t.id === id);
   if (!owner || !tab || !reopenable(tab.url)) return state;
+  // Closed again before Chrome reported it gone (a second ❖W): it's remembered already.
+  const last = state.cleaned[0];
+  if (last && last.id.startsWith(`c${tab.id}-`) && last.url === tab.url) return state;
   return { ...state, cleaned: [cleanedFrom(tab, owner.id, at), ...state.cleaned].slice(0, CLEANED_KEPT) };
 }
 

@@ -49,6 +49,16 @@ describe("a closed tab", () => {
     expect(reduce(left, again!).cleaned).toHaveLength(left.cleaned.length - 1);
   });
 
+  test("closed twice before Chrome reports it gone, it's remembered once", () => {
+    const two = reduce(stubState(true), {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)],
+    });
+    const once = reduce(two, { type: "close", tab: "e2", at: 5 });
+    const twice = reduce(once, { type: "close", tab: "e2", at: 6 });
+    expect(twice.cleaned).toEqual(once.cleaned);
+  });
+
   test("without Chrome, ❖⇧T brings the tab back in front", () => {
     const state = stubState();
     const shown = activeTab(state)!;
