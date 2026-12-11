@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type ShellRequest, parseEngineLine } from "../src/bridge/protocol.ts";
-import { frontRequest, siteOf, wants } from "../src/shell/Requests.tsx";
+import type { ReactElement } from "react";
+import { Requests, frontRequest, siteOf, wants } from "../src/shell/Requests.tsx";
 
 const line = (value: unknown) => parseEngineLine(JSON.stringify(value));
 
@@ -108,6 +109,22 @@ describe("drawing them", () => {
     expect(frontRequest([sheet, menu])?.id).toBe(3);
     expect(frontRequest([quiet, sheet])?.id).toBe(1);
     expect(frontRequest([quiet])).toBeNull();
+  });
+
+  // A page with the keyboard keeps it while the shell redraws (mirin #93), so a request takes it
+  // as it appears: Escape then reaches the shell, not the page behind it.
+  test("the request in front is a trap of its own; quiet chips aren't", () => {
+    const traps = (requests: ShellRequest[]) => {
+      const root = Requests({ requests, answer: () => {} }) as ReactElement<{ children: unknown[] }> | null;
+      return (root?.props.children ?? [])
+        .flat()
+        .filter((child): child is ReactElement<{ focusTrap?: boolean }> => typeof child === "object" && child !== null)
+        .filter((child) => child.props.focusTrap === true)
+        .map((child) => child.key);
+    };
+    expect(traps([sheet, menu])).toEqual(["menu:3"]);
+    expect(traps([quiet, sheet])).toEqual(["auth:1"]);
+    expect(traps([quiet])).toEqual([]);
   });
 
   test("what a site wants, in words", () => {

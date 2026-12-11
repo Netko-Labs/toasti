@@ -40,11 +40,17 @@ export function Requests({
   return (
     <View style={fill}>
       {quiet.map((r) => (r.type === "permission" ? <QuietChip key={r.id} request={r} answer={answer} /> : null))}
-      {front?.type === "menu" ? <Menu request={front} answer={answer} /> : null}
-      {front?.type === "select" ? <Select request={front} answer={answer} /> : null}
-      {front?.type === "dialog" ? <DialogSheet key={front.id} request={front} answer={answer} /> : null}
-      {front?.type === "auth" ? <AuthSheet key={front.id} request={front} answer={answer} /> : null}
-      {front?.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
+      {front ? (
+        // A trap, new for each request: as it appears it takes the keyboard from the page, so
+        // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
+        <View key={`${front.type}:${front.id}`} focusTrap style={fill}>
+          {front.type === "menu" ? <Menu request={front} answer={answer} /> : null}
+          {front.type === "select" ? <Select request={front} answer={answer} /> : null}
+          {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
+          {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
+          {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
