@@ -127,6 +127,8 @@ TEST(DashiBridgeMessages, Answers) {
   EXPECT_FALSE(ParseCommand(R"({"type":"answer","id":1,"indices":[-1]})"));
   EXPECT_FALSE(
       ParseCommand(R"({"type":"answer","id":1,"decision":"forever"})"));
+}
+
 TEST(DashiBridgeMessages, Find) {
   std::optional<Command> find = ParseCommand(
       R"({"type":"find","tab":2,"text":"toast","forward":false})");

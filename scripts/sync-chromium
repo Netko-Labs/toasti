@@ -9,8 +9,10 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/chromium/src"
 "$root/scripts/sync-ozone"
 mkdir -p "$src/chrome/browser/dashi"
-# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing.
-rsync -a --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
+# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing;
+# no -t: a changed file gets the time it is copied, so a branch switch that
+# brings back an older file still rebuilds it.
+rsync -rlp --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
 shopt -s nullglob
 for patch in "$root"/chromium/patches/toasti/*.patch; do
   if git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then

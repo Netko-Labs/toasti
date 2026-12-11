@@ -9,5 +9,7 @@ dest="$root/chromium/src/ui/ozone/platform/dashi/"
 [[ -d "$root/chromium/src/ui/ozone/platform" ]] || {
   echo "no Chromium tree: run scripts/fetch-chromium first" >&2; exit 1; }
 mkdir -p "$dest"
-# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing.
-rsync -a --checksum --delete "$src" "$dest"
+# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing;
+# no -t: a changed file gets the time it is copied, so a branch switch that
+# brings back an older file still rebuilds it.
+rsync -rlp --checksum --delete "$src" "$dest"
