@@ -148,6 +148,9 @@ export function startEngine(options: EngineOptions): Engine {
     // Chrome anchors its "restore pages?" bubble to its app menu, which
     // the shell hides (docs/bridge.md); the shell asks instead.
     "--hide-crash-restore-bubble",
+    // No warm-up of Chrome's own search engine (Google) at start: the shell
+    // searches with the engine the person picked (qa's finding 3).
+    "--disable-features=Prewarm",
     // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
     "--remote-debugging-pipe",
     // chrome.log says what the page's window got: its sizes, and each
