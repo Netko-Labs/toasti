@@ -23,11 +23,13 @@ import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
+import { tabId } from "../state/engine-tabs.ts";
 import { EMPTY_SESSION, restoredHomes, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { isDark, ThemeContext, themeFor } from "../theme.ts";
+import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import { CommandBar } from "./CommandBar.tsx";
+import { FindBar } from "./FindBar.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
 import { GlassTint } from "./parts.tsx";
@@ -46,10 +48,14 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
   }
+  if (key.key === "escape" && state.find) return { type: "closeFind" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
-  if (!holdsShortcutKey(platform, key) || key.shift) return null;
+  if (!holdsShortcutKey(platform, key)) return null;
+  // ❖G and ❖⇧G: the next and previous match.
+  if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
+  if (key.shift) return null;
   const tab = activeTab(state);
   switch (key.key) {
     case "l":
@@ -60,6 +66,8 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return tab ? { type: "close", tab: tab.id } : null;
     case "s":
       return { type: "toggleSidebar" };
+    case "f":
+      return tab ? { type: "openFind" } : null;
     default:
       return null;
   }
@@ -168,6 +176,13 @@ export function Shell({
     saved.current = snapshotSession(state);
     onSession?.(saved.current);
   }, [engine, onSession, state.spaces, state.space]);
+  useEffect(
+    () =>
+      engine?.onFindResult(({ tab, matches, active, final }) =>
+        apply({ type: "findResult", tab: tabId(tab), matches, active, final }),
+      ),
+    [engine],
+  );
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
@@ -213,6 +228,13 @@ export function Shell({
               onRestart={restart}
             />
           </ThemeContext.Provider>
+          {state.find ? (
+            <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
+              <ThemeContext.Provider value={raisedTheme}>
+                <FindBar find={state.find} dispatch={dispatch} look={raised} />
+              </ThemeContext.Provider>
+            </View>
+          ) : null}
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
         {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
