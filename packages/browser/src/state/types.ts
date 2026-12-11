@@ -97,6 +97,7 @@ export interface SpaceDraft {
 export type Overlay =
   | { kind: "spaces" }
   | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string };
 
@@ -189,6 +190,7 @@ export type Action =
   | { type: "cycleSpace"; by: 1 | -1 }
   | { type: "openSpaces" }
   | { type: "openTabMenu"; tab: string; x: number; y: number }
+  | { type: "openPinMenu"; pin: string; x: number; y: number }
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
@@ -215,6 +217,9 @@ export type Action =
   /** Clean up idle tabs in the Spaces that do, as of `now`. */
   | { type: "sweep"; now: number }
   | { type: "restoreCleaned"; id: string }
+  /** Add a tab's page to the Favorites (shared by every Space), or take one away. */
+  | { type: "favorite"; tab: string }
+  | { type: "unfavorite"; pin: string }
   | { type: "close"; tab: string }
   | { type: "cycle"; by: 1 | -1 }
   | { type: "go"; text: string; newTab: boolean }

@@ -2,14 +2,21 @@
 import { Image, Svg, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { faviconFile } from "../favicon-files.ts";
+import { tileColor } from "../palette.ts";
+import type { Space } from "../state/types.ts";
 import { luminance } from "../glass.ts";
-import { HEIGHT, RADIUS, squircle, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SPACE, squircle, TYPE, type Theme, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { MARKS, markOf, markSvg } from "./marks.ts";
 
 /** Whether words on this surface are light (so it is dark): bare marks take their night twins. */
 function onDark(ink: string): boolean {
   return luminance(ink) > 0.5;
+}
+
+/** Whether the surface is dark (its words light): no lift shadow there, and night-twin dots. */
+export function surfaceIsDark(theme: Theme): boolean {
+  return onDark(theme.ink);
 }
 
 /**
@@ -137,5 +144,53 @@ export function GlassTint({ color, radius = 0 }: { color: string | null; radius?
   if (color === null) return null;
   return (
     <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius, backgroundColor: color }} />
+  );
+}
+
+/** A Space's tile: its icon or first letter, white on its colour (shiso for agents). */
+export function SpaceTile({ space, size = 20 }: { space: Pick<Space, "name" | "color" | "icon" | "agent">; size?: number }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <LetterTile
+      letter={(space.name.trim()[0] ?? "?").toUpperCase()}
+      icon={space.icon ?? undefined}
+      color={space.agent ? theme.agent : tileColor(space.color)}
+      size={size}
+    />
+  );
+}
+
+export function SheetButton({
+  label,
+  kind = "plain",
+  enabled = true,
+  onPress,
+}: {
+  label: string;
+  kind?: "plain" | "primary" | "danger";
+  enabled?: boolean;
+  onPress: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const fill = kind === "primary" ? theme.accent : kind === "danger" ? theme.danger : theme.field;
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !enabled }}
+      onPress={enabled ? onPress : undefined}
+      style={{
+        height: HEIGHT.row,
+        paddingHorizontal: SPACE.lg,
+        borderRadius: RADIUS.control,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: fill,
+        hoverBackgroundColor: kind === "plain" ? theme.fieldHover : undefined,
+        opacity: enabled ? 1 : 0.4,
+      }}
+    >
+      <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: kind === "plain" ? theme.ink : "#FFFFFF" }}>{label}</Text>
+    </View>
   );
 }

@@ -105,6 +105,8 @@ function step(state: BrowserState, action: Stamped): BrowserState {
       return { ...state, command: null, customize: false, overlay: { kind: "spaces" } };
     case "openTabMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "tabMenu", tab: action.tab, x: action.x, y: action.y, moving: false } };
+    case "openPinMenu":
+      return { ...state, command: null, customize: false, overlay: { kind: "pinMenu", pin: action.pin, x: action.x, y: action.y } };
     case "tabMenuMove":
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
     case "closeOverlay":
@@ -158,6 +160,14 @@ function step(state: BrowserState, action: Stamped): BrowserState {
       const reopened = gone.favicon ? { ...tab, favicon: gone.favicon } : tab;
       return settled(updateSpace(next, home, (space) => normalize({ ...space, tabs: [...space.tabs, reopened], active: reopened.id })));
     }
+    case "favorite": {
+      const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
+      if (!tab || state.pins.some((pin) => pin.url === tab.url)) return settled(state);
+      const pin = { id: `p${state.nextId}`, title: tab.title, url: tab.url, ...(tab.favicon ? { favicon: tab.favicon } : {}) };
+      return settled({ ...state, pins: [...state.pins, pin], nextId: state.nextId + 1 });
+    }
+    case "unfavorite":
+      return settled({ ...state, pins: state.pins.filter((pin) => pin.id !== action.pin) });
     case "close": {
       // Chrome closes it and reports the tabs left.
       if (state.engine) return settled(state);
