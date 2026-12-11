@@ -32,6 +32,7 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("clearData")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("downloadFolder")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("mute")));
+  EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
 }
 
 TEST(DashiBridgeMessages, TabsCarryEveryField) {
@@ -68,6 +69,33 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   EXPECT_EQ(*first.FindString("target"), "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B");
   EXPECT_EQ(*first.FindBool("audible"), true);
   EXPECT_EQ(*first.FindBool("muted"), false);
+}
+
+TEST(DashiBridgeMessages, MediaCarriesEveryField) {
+  Media media;
+  media.tab = 9;
+  media.state = "playing";
+  media.title = "Ume season";
+  media.artist = "Nights on the coast";
+  media.album = "Radio";
+  media.artwork = "data:image/png;base64,AAAA";
+  media.actions = {"pause", "nextTrack"};
+  media.video = true;
+  base::DictValue message = Decode(EncodeMedia(media));
+  EXPECT_EQ(*message.FindString("type"), "media");
+  EXPECT_EQ(*message.FindInt("tab"), 9);
+  EXPECT_EQ(*message.FindString("state"), "playing");
+  EXPECT_EQ(*message.FindString("title"), "Ume season");
+  EXPECT_EQ(*message.FindString("artist"), "Nights on the coast");
+  EXPECT_EQ(*message.FindString("album"), "Radio");
+  EXPECT_EQ(*message.FindString("artwork"), "data:image/png;base64,AAAA");
+  const base::ListValue* actions = message.FindList("actions");
+  ASSERT_TRUE(actions);
+  ASSERT_EQ(actions->size(), 2u);
+  EXPECT_EQ((*actions)[0].GetString(), "pause");
+  EXPECT_EQ((*actions)[1].GetString(), "nextTrack");
+  EXPECT_EQ(*message.FindBool("video"), true);
+  EXPECT_EQ(*message.FindBool("pip"), false);
 }
 
 TEST(DashiBridgeMessages, FaviconDataUrl) {
@@ -116,6 +144,13 @@ TEST(DashiBridgeMessages, ParsesCommands) {
       ParseCommand(R"({"type":"mute","tab":5,"muted":false})");
   ASSERT_TRUE(unmute);
   EXPECT_FALSE(unmute->muted);
+
+  std::optional<Command> next =
+      ParseCommand(R"({"type":"media","tab":6,"action":"nextTrack"})");
+  ASSERT_TRUE(next);
+  EXPECT_EQ(next->kind, CommandKind::kMedia);
+  EXPECT_EQ(*next->tab, 6);
+  EXPECT_EQ(next->media_action, "nextTrack");
 
   std::optional<Command> quit = ParseCommand(R"({"type":"quit"})");
   ASSERT_TRUE(quit);
@@ -271,6 +306,9 @@ TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand(R"({"type":"exitFullscreen"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"mute","muted":true})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"mute","tab":5})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"media","action":"play"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"media","tab":5})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"media","tab":5,"action":"hangUp"})"));
   EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:alert(1)"})j"));
   EXPECT_FALSE(ParseCommand(R"({"type":"colorScheme","scheme":"blue"})"));
 }

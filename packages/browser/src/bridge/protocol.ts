@@ -31,6 +31,48 @@ export interface EngineTab {
   muted: boolean;
 }
 
+/**
+ * What a tab's media session says (docs/bridge.md, "Now playing"), sent on its own when it
+ * changes; only from a Chrome whose `hello` lists `media`.
+ */
+export interface TabMedia {
+  type: "media";
+  tab: number;
+  /** `none`: nothing in the tab plays or waits paused. */
+  state: "playing" | "paused" | "none";
+  /** The page's Media Session metadata; empty for a plain `<video>`. */
+  title: string;
+  artist: string;
+  album: string;
+  /** The artwork as a `data:image/png` URL (at most 128 px), or empty. */
+  artwork: string;
+  /** What the session can do now (`play`, `pause`, `previousTrack`, `nextTrack`, …). */
+  actions: MediaAction[];
+  /** A player in it shows video. */
+  video: boolean;
+  /** It is in picture in picture. */
+  pip: boolean;
+}
+
+export type MediaAction =
+  | "play"
+  | "pause"
+  | "previousTrack"
+  | "nextTrack"
+  | "seekBackward"
+  | "seekForward"
+  | "enterPictureInPicture";
+const MEDIA_ACTIONS: readonly string[] = [
+  "play",
+  "pause",
+  "previousTrack",
+  "nextTrack",
+  "seekBackward",
+  "seekForward",
+  "enterPictureInPicture",
+];
+const MEDIA_STATES: readonly string[] = ["playing", "paused", "none"];
+
 export type CrashReason = "" | "crashed" | "oom" | "killed";
 const CRASH_REASONS: readonly string[] = ["", "crashed", "oom", "killed"];
 
@@ -202,6 +244,7 @@ export type EngineMessage =
   | { type: "hello"; version: number; features: EngineFeature[] }
   | ExclusiveAccess
   | { type: "tabs"; tabs: EngineTab[] }
+  | TabMedia
   | FindResult
   | LibraryMessage
   | ShellRequest
@@ -233,6 +276,8 @@ export type EngineCommand =
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
   /** Mute `tab`'s sound, or unmute it; only to a Chrome whose `hello` lists `mute`. */
   | { type: "mute"; tab: number; muted: boolean }
+  /** Play, pause or skip in `tab`'s media session; only to a Chrome whose `hello` lists `media`. */
+  | { type: "media"; tab: number; action: "play" | "pause" | "previousTrack" | "nextTrack" }
   /** Leave fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does. */
   | { type: "exitFullscreen"; tab: number }
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
@@ -374,6 +419,7 @@ export function parseEngineLine(line: string): EngineMessage | null {
     if (typeof tab !== "number" || typeof matches !== "number" || typeof active !== "number") return null;
     return { type: "findResult", tab, matches, active, final: final === true };
   }
+  if (value.type === "media") return parseMedia(value);
   const library = parseLibrary(value);
   if (library) return library;
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
@@ -381,6 +427,26 @@ export function parseEngineLine(line: string): EngineMessage | null {
     return tabs.every((tab) => tab !== null) ? { type: "tabs", tabs: tabs as EngineTab[] } : null;
   }
   return null;
+}
+
+function parseMedia(value: Record<string, unknown>): TabMedia | null {
+  if (typeof value.tab !== "number" || !MEDIA_STATES.includes(value.state as string)) return null;
+  const actions = Array.isArray(value.actions)
+    ? value.actions.filter((a): a is MediaAction => MEDIA_ACTIONS.includes(a as string))
+    : [];
+  const artwork = str(value.artwork);
+  return {
+    type: "media",
+    tab: value.tab,
+    state: value.state as TabMedia["state"],
+    title: str(value.title),
+    artist: str(value.artist),
+    album: str(value.album),
+    artwork: artwork.startsWith("data:image/") ? artwork : "",
+    actions,
+    video: value.video === true,
+    pip: value.pip === true,
+  };
 }
 
 const DOWNLOAD_STATES: readonly string[] = ["progress", "complete", "cancelled", "interrupted"];

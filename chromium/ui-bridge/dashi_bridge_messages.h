@@ -54,6 +54,27 @@ struct Tab {
   bool muted = false;
 };
 
+// What a tab's media session says (content::MediaSession), for the shell's
+// now-playing widget: sent on its own, when it changes, not with the tabs.
+struct Media {
+  int32_t tab = 0;
+  // "playing", "paused", or "none" when nothing in the tab plays or waits
+  // paused (the session is inactive).
+  std::string state = "none";
+  // The page's Media Session metadata; empty when it set none (a plain
+  // <video>): the shell shows the tab's title and site instead.
+  std::string title;
+  std::string artist;
+  std::string album;
+  // The artwork as a data: URL (a PNG, at most 128 px), or empty.
+  std::string artwork;
+  // What the session can do now: "play", "pause", "previousTrack",
+  // "nextTrack", "seekBackward", "seekForward", "enterPictureInPicture".
+  std::vector<std::string> actions;
+  bool video = false;  // a player in it shows video
+  bool pip = false;    // it is in picture in picture
+};
+
 std::string EncodeHello();
 // Any message as a line: `message` has its "type" already.
 std::string EncodeMessage(base::DictValue message);
@@ -67,6 +88,8 @@ std::string EncodeFindResult(int32_t tab,
 std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.
 std::string EncodeTabs(const std::vector<Tab>& tabs);
+// One tab's media session.
+std::string EncodeMedia(const Media& media);
 
 enum class CommandKind {
   kGo,  // `url` in `tab`, or in a new tab (`background`: not shown)
@@ -89,6 +112,8 @@ enum class CommandKind {
   kDownloadFolder,  // save downloads in `folder` from now on
   kExitFullscreen,  // leave fullscreen and locks in `tab`'s window, as Esc does
   kMute,            // mute `tab`'s sound (`muted`), or unmute it
+  kMedia,  // `media_action` on `tab`'s media session: play, pause,
+           // previousTrack or nextTrack
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -116,6 +141,7 @@ struct Command {
   bool case_sensitive = false;  // kFind only
   bool activate = false;       // kStopFind only
   bool muted = false;          // kMute only
+  std::string media_action;    // kMedia only
   Answer answer;               // kAnswer only
   // kDownload: the download's GUID, and open, show, cancel, pause, resume,
   // retry, keep, discard or remove.

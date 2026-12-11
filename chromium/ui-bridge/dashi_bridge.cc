@@ -39,11 +39,19 @@
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/devtools_agent_host.h"
+#include "content/public/browser/media_session.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "mojo/public/cpp/bindings/receiver.h"
+#include "services/media_session/public/cpp/media_image.h"
+#include "services/media_session/public/cpp/media_image_manager.h"
+#include "services/media_session/public/cpp/media_metadata.h"
+#include "services/media_session/public/mojom/media_session.mojom.h"
+#include "skia/ext/image_operations.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/gfx/codec/png_codec.h"
@@ -94,14 +102,51 @@ std::string CrashReason(content::WebContents* contents) {
   }
 }
 
+// The artwork the shell's now-playing card draws: at least 48 px, about
+// 128, and never sent larger than 128.
+constexpr int kArtworkMinimum = 48;
+constexpr int kArtworkSize = 128;
+
+// The shell's name for each media session action it shows; others are left
+// out.
+std::optional<std::string> ActionName(
+    media_session::mojom::MediaSessionAction action) {
+  using Action = media_session::mojom::MediaSessionAction;
+  switch (action) {
+    case Action::kPlay:
+      return "play";
+    case Action::kPause:
+      return "pause";
+    case Action::kPreviousTrack:
+      return "previousTrack";
+    case Action::kNextTrack:
+      return "nextTrack";
+    case Action::kSeekBackward:
+      return "seekBackward";
+    case Action::kSeekForward:
+      return "seekForward";
+    case Action::kEnterPictureInPicture:
+      return "enterPictureInPicture";
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace
 
-// What the bridge keeps per tab: its favicon, encoded once per image, and a
-// nudge to send the tabs as its page loads.
-class DashiBridge::TabWatcher : public content::WebContentsObserver {
+// What the bridge keeps per tab: its favicon, encoded once per image, a
+// nudge to send the tabs as its page loads, and its media session, sent on
+// its own when it changes (docs/bridge.md, "Now playing").
+class DashiBridge::TabWatcher
+    : public content::WebContentsObserver,
+      public media_session::mojom::MediaSessionObserver {
  public:
   TabWatcher(DashiBridge* bridge, content::WebContents* contents)
-      : content::WebContentsObserver(contents), bridge_(bridge) {}
+      : content::WebContentsObserver(contents), bridge_(bridge) {
+    // Says what the session is at once, then each change.
+    content::MediaSession::Get(contents)->AddObserver(
+        media_receiver_.BindNewPipeAndPassRemote());
+  }
 
   // The favicon as a data: URL at the page's scale, or empty for none.
   const std::string& Favicon() {
@@ -143,10 +188,156 @@ class DashiBridge::TabWatcher : public content::WebContentsObserver {
     bridge_->ScheduleTabs();
   }
 
+  // media_session::mojom::MediaSessionObserver:
+  void MediaSessionInfoChanged(
+      media_session::mojom::MediaSessionInfoPtr info) override {
+    using State = media_session::mojom::MediaSessionInfo::SessionState;
+    using AudioVideo = media_session::mojom::MediaAudioVideoState;
+    if (!info || info->state == State::kInactive) {
+      media_.state = "none";
+    } else {
+      media_.state = info->playback_state ==
+                             media_session::mojom::MediaPlaybackState::kPlaying
+                         ? "playing"
+                         : "paused";
+    }
+    media_.video = false;
+    if (info && info->audio_video_states) {
+      media_.video = std::ranges::any_of(
+          *info->audio_video_states, [](AudioVideo state) {
+            return state == AudioVideo::kVideoOnly ||
+                   state == AudioVideo::kAudioVideo;
+          });
+    }
+    media_.pip = info && info->picture_in_picture_state ==
+                             media_session::mojom::MediaPictureInPictureState::
+                                 kInPictureInPicture;
+    ScheduleMedia();
+  }
+  void MediaSessionMetadataChanged(
+      const std::optional<media_session::MediaMetadata>& metadata) override {
+    media_.title = metadata ? base::UTF16ToUTF8(metadata->title) : "";
+    media_.artist = metadata ? base::UTF16ToUTF8(metadata->artist) : "";
+    media_.album = metadata ? base::UTF16ToUTF8(metadata->album) : "";
+    ScheduleMedia();
+  }
+  void MediaSessionActionsChanged(
+      const std::vector<media_session::mojom::MediaSessionAction>& actions)
+      override {
+    media_.actions.clear();
+    for (auto action : actions) {
+      if (std::optional<std::string> name = ActionName(action)) {
+        media_.actions.push_back(std::move(*name));
+      }
+    }
+    ScheduleMedia();
+  }
+  void MediaSessionImagesChanged(
+      const base::flat_map<media_session::mojom::MediaSessionImageType,
+                           std::vector<media_session::MediaImage>>& images)
+      override {
+    std::optional<media_session::MediaImage> image;
+    auto artwork =
+        images.find(media_session::mojom::MediaSessionImageType::kArtwork);
+    if (artwork != images.end()) {
+      image = media_session::MediaImageManager(kArtworkMinimum, kArtworkSize)
+                  .SelectImage(artwork->second);
+    }
+    if (image && image->src == artwork_src_) {
+      return;  // The same image: its download (or its artwork) stands.
+    }
+    // A newer image (or none) makes any download still on its way stale.
+    ++artwork_request_;
+    if (!image) {
+      artwork_src_ = GURL();
+      if (!media_.artwork.empty()) {
+        media_.artwork.clear();
+        ScheduleMedia();
+      }
+      return;
+    }
+    artwork_src_ = image->src;
+    content::MediaSession* session =
+        content::MediaSession::GetIfExists(web_contents());
+    if (!session) {
+      return;
+    }
+    session->GetMediaImageBitmap(
+        *image, kArtworkMinimum, kArtworkSize,
+        base::BindOnce(&TabWatcher::OnArtwork, weak_factory_.GetWeakPtr(),
+                       artwork_request_));
+  }
+  void MediaSessionPositionChanged(
+      const std::optional<media_session::MediaPosition>& position) override {}
+
  private:
+  void OnArtwork(int request, const SkBitmap& bitmap) {
+    if (request != artwork_request_) {
+      return;
+    }
+    media_.artwork.clear();
+    // The session's bitmap is RGBA; resizing and the PNG encoder take N32.
+    SkBitmap n32;
+    if (!bitmap.drawsNothing() &&
+        n32.tryAllocPixels(bitmap.info().makeColorType(kN32_SkColorType)) &&
+        bitmap.readPixels(n32.info(), n32.getPixels(), n32.rowBytes(), 0,
+                          0)) {
+      // Scaled to fit 128 px.
+      const int side = std::max(n32.width(), n32.height());
+      SkBitmap scaled = n32;
+      if (side > kArtworkSize) {
+        const double scale = static_cast<double>(kArtworkSize) / side;
+        scaled = skia::ImageOperations::Resize(
+            n32, skia::ImageOperations::RESIZE_GOOD,
+            std::max(1, static_cast<int>(n32.width() * scale)),
+            std::max(1, static_cast<int>(n32.height() * scale)));
+      }
+      std::optional<std::vector<uint8_t>> png =
+          gfx::PNGCodec::EncodeBGRASkBitmap(scaled,
+                                            /*discard_transparency=*/false);
+      if (png) {
+        media_.artwork = bridge::FaviconDataUrl(*png);
+      }
+    }
+    ScheduleMedia();
+  }
+
+  // Coalesces a session's changes into one `media` message, sent only when
+  // it says something new.
+  void ScheduleMedia() {
+    if (media_scheduled_) {
+      return;
+    }
+    media_scheduled_ = true;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&TabWatcher::SendMedia,
+                                  weak_factory_.GetWeakPtr()));
+  }
+  void SendMedia() {
+    media_scheduled_ = false;
+    if (!web_contents()) {
+      return;
+    }
+    media_.tab = DashiBridge::TabId(web_contents());
+    std::string line = bridge::EncodeMedia(media_);
+    if (line == sent_media_) {
+      return;
+    }
+    sent_media_ = line;
+    bridge_->Write(std::move(line));
+  }
+
   raw_ptr<DashiBridge> bridge_;
   gfx::ImageSkia favicon_;
   std::string favicon_url_;
+  bridge::Media media_;
+  std::string sent_media_;
+  bool media_scheduled_ = false;
+  GURL artwork_src_;
+  int artwork_request_ = 0;
+  mojo::Receiver<media_session::mojom::MediaSessionObserver> media_receiver_{
+      this};
+  base::WeakPtrFactory<TabWatcher> weak_factory_{this};
 };
 
 DashiBridge::DashiBridge(const base::FilePath& socket)
@@ -455,6 +646,22 @@ void DashiBridge::Handle(const bridge::Command& command) {
       SetTabAudioMuted(found->contents, command.muted,
                        TabMutedReason::kAudioIndicator, std::string());
       return;
+    case bridge::CommandKind::kMedia: {
+      // As the person's own click on Chrome's media controls (kUI).
+      content::MediaSession* session =
+          content::MediaSession::Get(found->contents);
+      using Suspend = content::MediaSession::SuspendType;
+      if (command.media_action == "play") {
+        session->Resume(Suspend::kUI);
+      } else if (command.media_action == "pause") {
+        session->Suspend(Suspend::kUI);
+      } else if (command.media_action == "previousTrack") {
+        session->PreviousTrack();
+      } else if (command.media_action == "nextTrack") {
+        session->NextTrack();
+      }
+      return;
+    }
     case bridge::CommandKind::kFind: {
       auto* finder =
           find_in_page::FindTabHelper::FromWebContents(found->contents);

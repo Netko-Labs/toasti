@@ -35,7 +35,8 @@ std::string EncodeHello() {
                   .Set("features", base::ListValue()
                                               .Append("clearData")
                                               .Append("downloadFolder")
-                                              .Append("mute")));
+                                              .Append("mute")
+                                              .Append("media")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -84,6 +85,24 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
 }
 
+std::string EncodeMedia(const Media& media) {
+  base::ListValue actions;
+  for (const std::string& action : media.actions) {
+    actions.Append(action);
+  }
+  return Line(base::DictValue()
+                  .Set("type", "media")
+                  .Set("tab", media.tab)
+                  .Set("state", media.state)
+                  .Set("title", media.title)
+                  .Set("artist", media.artist)
+                  .Set("album", media.album)
+                  .Set("artwork", media.artwork)
+                  .Set("actions", std::move(actions))
+                  .Set("video", media.video)
+                  .Set("pip", media.pip));
+}
+
 std::optional<Command> ParseCommand(std::string_view line) {
   if (line.size() > kMaxLine) {
     return std::nullopt;
@@ -119,6 +138,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"downloadFolder", CommandKind::kDownloadFolder},
           {"exitFullscreen", CommandKind::kExitFullscreen},
           {"mute", CommandKind::kMute},
+          {"media", CommandKind::kMedia},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -276,6 +296,16 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.muted = *muted;
+    return command;
+  }
+  if (command.kind == CommandKind::kMedia) {
+    static constexpr auto kActions = base::MakeFixedFlatSet<std::string_view>(
+        {"play", "pause", "previousTrack", "nextTrack"});
+    const std::string* action = message->FindString("action");
+    if (!command.tab || !action || !kActions.contains(*action)) {
+      return std::nullopt;
+    }
+    command.media_action = *action;
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {

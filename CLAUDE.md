@@ -94,6 +94,9 @@ without the owner's answer.
   graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
   the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
+  what plays in other tabs shows as a row at the sidebar's foot that opens
+  into a card, or a pill with the sidebar hidden, from Chrome's media
+  sessions (`shell/NowPlaying.tsx`, `docs/bridge.md`, "Now playing");
   Spaces hold tabs, pinned tabs and folders, with a colour and a tile, and
   are switched, made, edited and moved between from the Spaces row, the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,

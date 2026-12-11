@@ -23,6 +23,7 @@ import {
   LineReader,
   parseEngineLine,
   type ShellRequest,
+  type TabMedia,
 } from "./protocol.ts";
 
 export interface Engine {
@@ -35,6 +36,8 @@ export interface Engine {
   onHello(listener: () => void): () => void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
+  /** Calls `listener` with each tab's media session as it changes (`media`); returns the way to stop. */
+  onMedia(listener: (media: TabMedia) => void): () => void;
   /** Calls `listener` with each menu, popup, dialog or prompt Chrome asks to show, and each it puts away. */
   onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
@@ -128,6 +131,7 @@ export function startEngine(options: EngineOptions): Engine {
   const exclusiveListeners = new Set<(access: ExclusiveAccess) => void>();
   let features: ReadonlySet<string> = new Set();
   const findListeners: ((result: FindResult) => void)[] = [];
+  const mediaListeners = new Set<(media: TabMedia) => void>();
   const libraryListeners: ((message: LibraryMessage) => void)[] = [];
   const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
   let peer: Socket<undefined> | null = null;
@@ -154,6 +158,7 @@ export function startEngine(options: EngineOptions): Engine {
             for (const listener of helloListeners) listener();
           } else if (message?.type === "exclusiveAccess") for (const listener of exclusiveListeners) listener(message);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
+          else if (message?.type === "media") for (const listener of mediaListeners) listener(message);
           else if (
             message?.type === "downloads" ||
             message?.type === "historyResults" ||
@@ -243,6 +248,10 @@ export function startEngine(options: EngineOptions): Engine {
         const index = listeners.indexOf(listener);
         if (index !== -1) listeners.splice(index, 1);
       };
+    },
+    onMedia(listener) {
+      mediaListeners.add(listener);
+      return () => mediaListeners.delete(listener);
     },
     onRequest(listener) {
       requestListeners.push(listener);
