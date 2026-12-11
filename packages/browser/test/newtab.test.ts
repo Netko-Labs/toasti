@@ -23,6 +23,8 @@ const chromeTab = (id: number, url: string, active = false): EngineTab => ({
   progress: 1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 
 const key = (k: string, text?: string, mods: Partial<WindowKeyInfo> = {}): WindowKeyInfo => ({

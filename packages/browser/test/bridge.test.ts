@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { chromeCommand } from "../src/bridge/chrome-command.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { type EngineTab, encodeCommand, LineReader, parseEngineLine } from "../src/bridge/protocol.ts";
+import { commandItems } from "../src/state/commands.ts";
 import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
 import { activeTab, currentSpace, nextInSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
+import type { BrowserState } from "../src/state/types.ts";
 
 const tab = (id: number, url: string, active = false, title = ""): EngineTab => ({
   id,
@@ -19,6 +21,8 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
   progress: 1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 
 describe("protocol", () => {
@@ -47,6 +51,13 @@ describe("protocol", () => {
     expect(oom?.type === "tabs" && oom.tabs[0]?.crashed).toBe("oom");
     const odd = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(9, "https://e.test/"), crashed: "boom" }] }));
     expect(odd?.type === "tabs" && odd.tabs[0]?.crashed).toBe("");
+    // Sound: a tab playing, muted; an older Chrome sends neither (no speaker).
+    const loud = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(10, "https://f.test/"), audible: true, muted: true }] }));
+    expect(loud?.type === "tabs" && loud.tabs[0]).toMatchObject({ audible: true, muted: true });
+    const { audible: _a, muted: _m, ...silent } = tab(11, "https://g.test/");
+    const quiet = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [silent] }));
+    expect(quiet?.type === "tabs" && quiet.tabs[0]).toMatchObject({ audible: false, muted: false });
+    expect(encodeCommand({ type: "mute", tab: 10, muted: true })).toBe('{"type":"mute","tab":10,"muted":true}\n');
     expect(parseEngineLine('{"type":"downloadFolder","path":"/home/a/Downloads","managed":true}')).toEqual({
       type: "downloadFolder",
       path: "/home/a/Downloads",
@@ -89,10 +100,20 @@ describe("Chrome's tabs in Spaces", () => {
 
   test("Chrome showing a tab of another Space goes to that Space", () => {
     let state = stubState(true);
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true), tab(2, "https://b.example/")] });
+    state = reduce(state, { type: "switchSpace", space: "weekend" });
+    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)] });
+    expect(state.space).toBe("home");
+    expect(currentSpace(state).active).toBe("e2");
+  });
+
+  test("an empty Space stays shown while the tab Chrome still shows changes (a title, its sound)", () => {
+    let state = stubState(true);
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
     state = reduce(state, { type: "switchSpace", space: "weekend" });
-    state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
-    expect(state.space).toBe("home");
+    state = reduce(state, { type: "engineTabs", tabs: [{ ...tab(1, "https://a.example/", true), title: "Next song", audible: true }] });
+    expect(state.space).toBe("weekend");
+    expect(state.spaces.find((s) => s.id === "home")?.tabs[0]).toMatchObject({ title: "Next song", audible: true });
   });
 
   test("a closed tab leaves its Space, and an untitled one is named by its site", () => {
@@ -179,5 +200,42 @@ describe("how Chrome starts", () => {
     expect(out[0]).toBe("0");
     // The pid the shell spawned is Chrome's own, and each argument arrives whole.
     expect(out[1]).toBe(`${child.pid} a b`);
+  });
+});
+
+describe("sound", () => {
+  const playing = (): BrowserState => {
+    let state = stubState(true);
+    state = reduce(state, {
+      type: "engineTabs",
+      tabs: [{ ...tab(1, "https://radio.example/", true), audible: true }, tab(2, "https://b.example/"), { ...tab(3, "https://c.example/"), muted: true }],
+    });
+    return state;
+  };
+
+  test("the speaker mutes and unmutes the tab in Chrome, shown at once", () => {
+    const state = playing();
+    expect(engineCommands(state, { type: "mute", tab: "e1", muted: true })).toEqual([{ type: "mute", tab: 1, muted: true }]);
+    const muted = reduce(state, { type: "mute", tab: "e1", muted: true });
+    expect(currentSpace(muted).tabs[0]?.muted).toBe(true);
+  });
+
+  test("Mute all tabs mutes the tabs playing; Unmute all tabs, the muted ones", () => {
+    const state = playing();
+    expect(engineCommands(state, { type: "muteAll", muted: true })).toEqual([{ type: "mute", tab: 1, muted: true }]);
+    expect(engineCommands(state, { type: "muteAll", muted: false })).toEqual([{ type: "mute", tab: 3, muted: false }]);
+  });
+
+  test("the command bar offers to mute this tab, and all tabs while one plays", () => {
+    const state = reduce(playing(), { type: "openCommand", newTab: false, query: "mute" });
+    const labels = commandItems(state, "linux", 0).map((item) => item.label);
+    expect(labels).toContain("Mute this tab");
+    expect(labels).toContain("Mute all tabs");
+    const quiet = reduce(state, { type: "muteAll", muted: true });
+    const after = commandItems(reduce(quiet, { type: "openCommand", newTab: false, query: "mute" }), "linux", 0).map(
+      (item) => item.label,
+    );
+    expect(after).toContain("Unmute this tab");
+    expect(after).toContain("Unmute all tabs");
   });
 });

@@ -48,6 +48,10 @@ struct Tab {
   // Its page's DevTools target id (what CDP's Target domain names it), so
   // an agent's tab opened over DevTools is known exactly.
   std::string target;
+  // Whether it plays sound now (WebContents::IsCurrentlyAudible), and
+  // whether its sound is muted (IsAudioMuted): the shell's speaker.
+  bool audible = false;
+  bool muted = false;
 };
 
 std::string EncodeHello();
@@ -84,6 +88,7 @@ enum class CommandKind {
   kClearData,      // clear `clear` (history, cookies, cache) from `since` on
   kDownloadFolder,  // save downloads in `folder` from now on
   kExitFullscreen,  // leave fullscreen and locks in `tab`'s window, as Esc does
+  kMute,            // mute `tab`'s sound (`muted`), or unmute it
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -110,6 +115,7 @@ struct Command {
   bool forward = true;         // kFind only
   bool case_sensitive = false;  // kFind only
   bool activate = false;       // kStopFind only
+  bool muted = false;          // kMute only
   Answer answer;               // kAnswer only
   // kDownload: the download's GUID, and open, show, cancel, pause, resume,
   // retry, keep, discard or remove.

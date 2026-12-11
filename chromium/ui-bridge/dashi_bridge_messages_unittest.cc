@@ -31,6 +31,7 @@ TEST(DashiBridgeMessages, Hello) {
   ASSERT_TRUE(features);
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("clearData")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("downloadFolder")));
+  EXPECT_TRUE(std::ranges::contains(*features, base::Value("mute")));
 }
 
 TEST(DashiBridgeMessages, TabsCarryEveryField) {
@@ -46,6 +47,7 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   tab.progress = 0.5;
   tab.crashed = "oom";
   tab.target = "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B";
+  tab.audible = true;
   base::DictValue tabs = Decode(EncodeTabs({tab}));
   EXPECT_EQ(*tabs.FindString("type"), "tabs");
   const base::ListValue* list = tabs.FindList("tabs");
@@ -64,6 +66,8 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   EXPECT_DOUBLE_EQ(*first.FindDouble("progress"), 0.5);
   EXPECT_EQ(*first.FindString("crashed"), "oom");
   EXPECT_EQ(*first.FindString("target"), "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B");
+  EXPECT_EQ(*first.FindBool("audible"), true);
+  EXPECT_EQ(*first.FindBool("muted"), false);
 }
 
 TEST(DashiBridgeMessages, FaviconDataUrl) {
@@ -101,6 +105,17 @@ TEST(DashiBridgeMessages, ParsesCommands) {
       ParseCommand(R"({"type":"colorScheme","scheme":"dark"})");
   ASSERT_TRUE(scheme);
   EXPECT_TRUE(scheme->dark);
+
+  std::optional<Command> mute =
+      ParseCommand(R"({"type":"mute","tab":5,"muted":true})");
+  ASSERT_TRUE(mute);
+  EXPECT_EQ(mute->kind, CommandKind::kMute);
+  EXPECT_EQ(*mute->tab, 5);
+  EXPECT_TRUE(mute->muted);
+  std::optional<Command> unmute =
+      ParseCommand(R"({"type":"mute","tab":5,"muted":false})");
+  ASSERT_TRUE(unmute);
+  EXPECT_FALSE(unmute->muted);
 
   std::optional<Command> quit = ParseCommand(R"({"type":"quit"})");
   ASSERT_TRUE(quit);
@@ -254,6 +269,8 @@ TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand(R"({"type":"teleport","tab":1})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"back"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"exitFullscreen"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"mute","muted":true})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"mute","tab":5})"));
   EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:alert(1)"})j"));
   EXPECT_FALSE(ParseCommand(R"({"type":"colorScheme","scheme":"blue"})"));
 }

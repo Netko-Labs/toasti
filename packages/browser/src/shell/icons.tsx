@@ -54,6 +54,9 @@ export const ICONS = {
   star: svg(`<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>`),
   cart: svg(`<path d="M3 4h2l2 11h11l2-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/>`),
   leaf: svg(`<path d="M5 19C5 10 11 5 19 5c0 8-5 14-14 14z"/><path d="m5 19 7-7"/>`),
+  // The canvas's speaker (Tab row states): playing, and muted.
+  sound: svg(`<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>`),
+  muted: svg(`<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>`),
   globe: svg(
     `<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>`,
   ),

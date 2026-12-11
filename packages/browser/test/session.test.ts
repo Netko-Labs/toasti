@@ -1,8 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import type { EngineTab } from "../src/bridge/protocol.ts";
-import { reduce } from "../src/state/reduce.ts";
-import { parseSession, restoredHomes, sessionPath, snapshotSession } from "../src/state/session.ts";
+import { START_NEW_TAB } from "../src/state/engine-tabs.ts";
+import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
+import { currentSpace, reduce } from "../src/state/reduce.ts";
+import {
+  parseSession,
+  restoredHomes,
+  restoredPlaces,
+  type SavedSession,
+  sessionPath,
+  snapshotSession,
+} from "../src/state/session.ts";
 import { stubState } from "../src/state/stub.ts";
+import type { BrowserState } from "../src/state/types.ts";
 
 const tab = (id: number, url: string, active = false): EngineTab => ({
   id,
@@ -17,6 +27,8 @@ const tab = (id: number, url: string, active = false): EngineTab => ({
   progress: 1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 
 describe("the session", () => {
@@ -70,5 +82,72 @@ describe("the session", () => {
       "work",
     ]);
     expect(homes).toEqual({});
+  });
+});
+
+describe("starting in the saved Space", () => {
+  const yt = "https://www.youtube.com/watch?v=x&list=RDx&start_radio=1";
+  const begin = (space: string): BrowserState => ({ ...stubState(true), space });
+  const start = (state: BrowserState, saved: SavedSession, tabs: EngineTab[]): BrowserState =>
+    reduce(state, {
+      type: "engineTabs",
+      tabs,
+      homes: restoredPlaces(saved, tabs, state.spaces.map((space) => space.id)),
+      start: true,
+    });
+
+  test("an empty saved Space opens on a new tab, not on the tab Chrome restored in another Space", () => {
+    const saved = { version: 1 as const, space: "weekend", tabs: [{ url: yt, space: "home", seen: 5 }] };
+    let state = start(begin("weekend"), saved, [tab(7, yt, true)]);
+    expect(state.space).toBe("weekend");
+    expect(state.engineStart).toBe(START_NEW_TAB);
+    expect(state.spaces.find((s) => s.id === "home")?.tabs.map((t) => t.id)).toEqual(["e7"]);
+    // Chrome still shows the restored tab a moment longer (it loads, its title comes): the shell stays.
+    state = reduce(state, { type: "engineTabs", tabs: [{ ...tab(7, yt, true), title: "Radio" }] });
+    expect(state.space).toBe("weekend");
+    expect(state.engineStart).toBe(START_NEW_TAB);
+    // Chrome's new tab arrives in front: it is the Space's, shown as Toasti's new tab page.
+    state = reduce(state, { type: "engineTabs", tabs: [tab(7, yt), tab(8, ENGINE_NEW_TAB, true)] });
+    expect(state.space).toBe("weekend");
+    expect(currentSpace(state).tabs.map((t) => t.id)).toEqual(["e8"]);
+    expect(state.engineStart).toBeNull();
+  });
+
+  test("a saved Space with tabs shows its last seen one, and Chrome is asked to show it", () => {
+    const saved = {
+      version: 1 as const,
+      space: "work",
+      tabs: [
+        { url: "https://a.test/", space: "home", seen: 9 },
+        { url: "https://b.test/", space: "work", seen: 3 },
+        { url: "https://c.test/", space: "work", seen: 8 },
+      ],
+    };
+    const restored = [tab(1, "https://a.test/", true), tab(2, "https://b.test/"), tab(3, "https://c.test/")];
+    let state = start(begin("work"), saved, restored);
+    expect(state.space).toBe("work");
+    expect(currentSpace(state).active).toBe("e3");
+    expect(state.engineStart).toBe("e3");
+    state = reduce(state, { type: "engineTabs", tabs: restored });
+    expect(state.space).toBe("work");
+    // Chrome shows it: nothing more to wait for.
+    state = reduce(state, {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.test/"), tab(2, "https://b.test/"), tab(3, "https://c.test/", true)],
+    });
+    expect(state.space).toBe("work");
+    expect(state.engineStart).toBeNull();
+  });
+
+  test("when Chrome already shows a tab of the saved Space, nothing is asked", () => {
+    const saved = { version: 1 as const, space: "home", tabs: [{ url: "https://a.test/", space: "home" }] };
+    const state = start(begin("home"), saved, [tab(1, "https://a.test/", true)]);
+    expect(state.space).toBe("home");
+    expect(state.engineStart).toBeNull();
+  });
+
+  test("sound comes from Chrome's tabs", () => {
+    const state = reduce(stubState(true), { type: "engineTabs", tabs: [{ ...tab(1, yt, true), audible: true, muted: true }] });
+    expect(currentSpace(state).tabs[0]).toMatchObject({ audible: true, muted: true });
   });
 });

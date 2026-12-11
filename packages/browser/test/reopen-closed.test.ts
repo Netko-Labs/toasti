@@ -21,6 +21,8 @@ const tab = (id: number, url: string, active = false): EngineTab => ({
   progress: 1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 const key = (k: string, mods: Partial<{ ctrl: boolean; shift: boolean }> = {}) => ({
   key: k,

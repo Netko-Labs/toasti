@@ -5,6 +5,7 @@
 #include "base/command_line.h"
 #include "base/files/file_path.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
+#include "chrome/browser/dashi/restored_tabs.h"
 #include "chrome/browser/prefs/session_startup_pref.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/pref_names.h"
@@ -24,6 +25,11 @@ void ChromeBrowserMainExtraPartsDashi::PostProfileInit(
   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket) ||
       profile->IsOffTheRecord()) {
     return;
+  }
+  // Tabs the restore brings back stay silent until the person uses them;
+  // made now, it sees them inserted, before any loads.
+  if (!restored_tabs_) {
+    restored_tabs_ = std::make_unique<RestoredTabs>();
   }
   PrefService* pref_service = profile->GetPrefs();
   // The NewTabPageLocation policy's pref, which rewrites chrome://newtab
@@ -61,6 +67,7 @@ void ChromeBrowserMainExtraPartsDashi::PostBrowserStart() {
 
 void ChromeBrowserMainExtraPartsDashi::PostMainMessageLoopRun() {
   bridge_.reset();
+  restored_tabs_.reset();
 }
 
 }  // namespace dashi

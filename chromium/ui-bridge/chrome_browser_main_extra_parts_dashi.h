@@ -12,6 +12,7 @@ class Profile;
 namespace dashi {
 
 class DashiBridge;
+class RestoredTabs;
 
 // The switch that names the Metal shell's bridge socket; without it Chrome
 // runs as it always does.
@@ -42,6 +43,8 @@ class ChromeBrowserMainExtraPartsDashi : public ChromeBrowserMainExtraParts {
 
  private:
   std::unique_ptr<DashiBridge> bridge_;
+  // Silent restored tabs (restored_tabs.h), made with the profile.
+  std::unique_ptr<RestoredTabs> restored_tabs_;
 };
 
 }  // namespace dashi
