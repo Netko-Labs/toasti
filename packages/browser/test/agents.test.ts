@@ -146,6 +146,11 @@ describe("the MCP tools", () => {
     expect((out[1]?.result as { content: { text: string }[] }).content[0]?.text).toBe('list_tabs {"a":1}');
     expect((out[2]?.error as { code: number }).code).toBe(-32601);
     expect((out[3]?.error as { code: number }).code).toBe(-32700);
+    // A batch with a bad entry still answers the good one.
+    out.length = 0;
+    await session.receive('[null, 7, {"jsonrpc":"2.0","id":4,"method":"ping"}]');
+    expect(out.map((m) => m.id)).toEqual([null, null, 4]);
+    expect((out[0]?.error as { code: number }).code).toBe(-32600);
   });
 
   test("only http(s) addresses open; a bare host is taken as https", () => {

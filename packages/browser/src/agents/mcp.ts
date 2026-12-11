@@ -71,6 +71,10 @@ export class McpSession {
   }
 
   async #handle(message: Request): Promise<void> {
+    if (typeof message !== "object" || message === null || Array.isArray(message)) {
+      this.write(failure(null, -32600, "Invalid Request"));
+      return;
+    }
     const { id, method, params = {} } = message;
     // Answers to requests of ours (none), and notifications, need nothing back.
     if (typeof method !== "string" || id === undefined || id === null) return;
