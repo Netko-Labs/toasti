@@ -22,6 +22,8 @@
 #include "chrome/browser/ui/login/login_handler.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "components/download/public/common/download_source.h"
+#include "components/download/public/common/download_url_parameters.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_manager.h"
 #include "components/javascript_dialogs/app_modal_dialog_view.h"
@@ -32,8 +34,11 @@
 #include "components/permissions/request_type.h"
 #include "components/permissions/resolvers/permission_prompt_options.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/context_menu_params.h"
 #include "content/public/browser/dashi_popup_menu.h"
+#include "content/public/browser/download_manager.h"
+#include "content/public/browser/download_request_utils.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
@@ -42,6 +47,7 @@
 #include "content/public/common/referrer.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/auth.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/mojom/referrer_policy.mojom-shared.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
@@ -172,6 +178,34 @@ class ContextMenu : public ShellUi::Request {
     Navigate(&params);
   }
 
+  // Into the downloads folder without asking where: Chrome's own Save
+  // Image asks with a file chooser, which the shell doesn't draw yet.
+  void SaveWithoutAsking(content::WebContents* contents, const GURL& url) {
+    static constexpr net::NetworkTrafficAnnotationTag kSaveImage =
+        net::DefineNetworkTrafficAnnotation("toasti_save_image", R"(
+          semantics {
+            sender: "Toasti's context menu"
+            description: "Saves an image from the page to the downloads folder."
+            trigger: "The person picks Save Image in the page's context menu."
+            data: "The image's URL, and the page's as the referrer."
+            destination: WEBSITE
+          }
+          policy {
+            cookies_allowed: YES
+            cookies_store: "user"
+            setting: "None: the person asked for it."
+            policy_exception_justification: "Not implemented."
+          })");
+    std::unique_ptr<download::DownloadUrlParameters> download =
+        content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
+            contents, url, kSaveImage);
+    download->set_referrer(params_.page_url);
+    download->set_prompt(false);
+    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
+    contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
+        std::move(download));
+  }
+
   static void CopyText(const GURL& url) {
     ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
         .WriteText(base::UTF8ToUTF16(url.spec()));
@@ -192,8 +226,12 @@ class ContextMenu : public ShellUi::Request {
     } else if (choice == "openImageInNewTab") {
       OpenInNewTab(params_.src_url);
     } else if (choice == "saveImage") {
-      // Saved as Chrome saves it (into the downloads folder, no dialog).
-      frame->SaveImageAt(params_.x, params_.y);
+      if (params_.src_url.SchemeIsHTTPOrHTTPS()) {
+        SaveWithoutAsking(contents, params_.src_url);
+      } else {
+        // data: and blob: images only the renderer has; Chrome asks where.
+        frame->SaveImageAt(params_.x, params_.y);
+      }
     } else if (choice == "copyImage") {
       frame->CopyImageAt(params_.x, params_.y);
     } else if (choice == "copyImageAddress") {
