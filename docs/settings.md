@@ -21,7 +21,21 @@ last change, whole, through a temporary file renamed over it
   "version": 1,
   "theme": "system",
   "glass": { "on": true, "tint": "auto", "opacity": null, "blur": "regular" },
-  "sidebar": "pinned"
+  "sidebar": "pinned",
+  "spaces": {
+    "current": "work",
+    "spaces": [
+      { "id": "home", "name": "Home", "color": "kombu", "icon": null, "cleanup": "off", "folders": [] },
+      {
+        "id": "work", "name": "Work", "color": "#2F6FD0", "icon": "bag", "cleanup": "1w",
+        "folders": [{ "id": "f12", "name": "Reading", "open": true }]
+      }
+    ],
+    "favorites": [{ "id": "p3", "title": "Broth Notes", "url": "https://brothnotes.org" }],
+    "cleaned": [
+      { "id": "ce7-1765400000000", "title": "Prices", "url": "https://pantry.example/", "space": "work", "at": 1765400000000 }
+    ]
+  }
 }
 ```
 
@@ -32,10 +46,66 @@ last change, whole, through a temporary file renamed over it
   `null` for the tint's own default.
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
+- `spaces`: the Spaces (below, "Spaces").
 
 A missing, unreadable or broken file gives the defaults; a field that is
 wrong gives its default and the rest is kept. Unknown fields are dropped on
 the next write.
+
+## Spaces
+
+A Space holds tabs, its own pinned tabs and one-level folders, with a
+colour and a tile (the owner's picks,
+https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj; `state/spaces.ts`).
+The Favorites (the tiles under the address) are shared by every Space,
+and every Space shares one cookie jar (one Chrome profile). A Space shows
+in one window at a time (Toasti has one window).
+
+`spaces` in the settings file keeps them (`state/saved.ts`):
+
+- `current`: the Space shown at the last save.
+- `spaces`: yours, in the row's order (agents' Spaces aren't kept: they
+  come from the agents). `color` is a palette colour's id (`kombu`, `ume`,
+  `broth`, `mizu`, `wakame`, `matcha`, `kabocha`, `miso`, `nori`,
+  `shiitake`, `goma`; `palette.ts`) or a custom `#RRGGBB`, whose tile is
+  deepened until white keeps 4.5:1. `icon` is null (the name's first
+  letter) or `home`, `bag`, `book`, `code`, `plane`, `star`, `cart`,
+  `leaf`. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
+- `favorites`: the shared Favorites.
+- `cleaned`: the Cleaned up list, newest first (200 at most), without
+  Chrome's favicons (they are large).
+
+Only a run with Chrome (`--chrome`) writes `spaces`: the stub's demo
+Spaces and Favorites are never kept, and a stub run leaves the file's as
+they were (it shows them, with the stub's tabs in the Spaces it knows).
+The tabs themselves, and which Space, pin and folder each is in, are the
+session's (below). A field that is wrong is dropped and the rest kept; no
+valid Space keeps the stub's (or, with Chrome, empty) Spaces.
+
+**Cleaning up.** Off by default. A Space set to clean up closes tabs
+left unseen that long (12 hours, a day, a week), never a pinned tab, the
+shown tab or an agent's, and lists them under "Cleaned up" in the command
+bar ("Cleaned up tabs"), where Enter opens one again in its Space. It
+looks once a minute. A deleted Space's tabs go there too.
+
+**Keys.** ⌃1–⌃9 switch to your Spaces (Alt+1–9 off Dashi and macOS, where
+Ctrl+digits are the tabs'); ❖1–❖9 stay the tabs'. ⌃⇧N makes a Space (with
+the selected tabs), ⌃⇧M moves the shown tab, or the selection, to one.
+
+**Switching.** The Spaces row (names on hover; a long press or a right
+click opens the full list, with each Space's key and Edit), two fingers
+swiped sideways over the sidebar, and the command bar, which finds tabs in
+every Space tagged with theirs.
+
+**Moving.** "Move to ›" in a tab's menu (right click), ⌃⇧M, dragging a tab
+onto a Space's pill, and "New Space with these" from a selection (⇧ click
+a range, ❖ click one more; Ctrl click off Dashi and macOS). A moved tab
+goes to the top of its new Space's Today, unpinned and out of any folder.
+Dragging a tab within the list moves it, and it takes the section it lands
+in (pinned, a folder, Today).
+
+Agents' Spaces sit after a divider in the row, unnumbered, each a shiso
+pill, folded into one pill past two.
 
 ## The session
 
@@ -52,16 +122,19 @@ restored tabs to them, in order.
   "version": 1,
   "space": "work",
   "tabs": [
-    { "url": "https://example.com/", "space": "work" },
-    { "url": "https://docs.example/", "space": "dashi" }
+    { "url": "https://example.com/", "space": "work", "pinned": true, "seen": 1765400000000 },
+    { "url": "https://docs.example/", "space": "dashi", "folder": "f12" }
   ]
 }
 ```
 
 - `space`: the Space shown at the last save.
-- `tabs`: every tab, Space by Space, each Space's tabs in Chrome's order.
-  A tab whose Space no longer exists, or whose address no kept tab has,
-  joins the Space being shown.
+- `tabs`: every tab, Space by Space, each Space's tabs in the sidebar's
+  order (pinned, folders, Today), with `pinned`, `folder` and `seen` (when
+  it was last shown, ms since the epoch, so cleaning up counts across runs)
+  when it has them. A tab whose Space no longer exists, or whose address no
+  kept tab has, joins the Space being shown, at the end of Today. New tabs
+  Chrome opens join the Space being shown.
 
 The file is first written once Chrome's tabs are in, so a start never
 saves an empty session over the last one. The Spaces themselves (their

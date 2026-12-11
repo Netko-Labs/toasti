@@ -1,0 +1,20 @@
+[Desktop Entry]
+# Toasti's launcher entry, not installed by anything yet (the alpha runs from
+# the repo). To install it for yourself:
+#   ln -s <repo>/bin/toasti ~/.local/bin/toasti
+#   cp packages/browser/assets/icon/toasti-tostada-light.svg ~/.local/share/icons/hicolor/scalable/apps/dev.netko.toasti.svg
+#   cp packages/browser/assets/toasti.desktop ~/.local/share/applications/dev.netko.toasti.desktop
+Type=Application
+Version=1.5
+Name=Toasti
+GenericName=Web Browser
+Comment=Browse the web
+Exec=toasti %u
+TryExec=toasti
+Icon=dev.netko.toasti
+Terminal=false
+StartupNotify=true
+StartupWMClass=dev.netko.toasti
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=web;browser;internet;

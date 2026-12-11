@@ -4,12 +4,13 @@
  * (settings, agents, actions) here too; those come when the shell finds Dashi
  * at run time.
  */
-import { type Platform, shortcutLabel } from "../platform.ts";
+import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import { isSearch, toUrl } from "./address.ts";
 import { activeTab, currentSpace } from "./reduce.ts";
-import type { Action, BrowserState, Tab, ThemeSetting } from "./types.ts";
+import { rowOrder } from "./spaces.ts";
+import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
-export type CommandGroup = "Go" | "Tabs" | "Actions";
+export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "Actions" | "Move to";
 
 export interface CommandItem {
   id: string;
@@ -17,8 +18,23 @@ export interface CommandItem {
   label: string;
   /** Muted, on the right: where a tab lives, or the shortcut. */
   detail?: string;
-  tab?: Tab;
-  icon?: "search" | "globe" | "plus" | "close" | "split" | "sidebar" | "sun" | "moon" | "monitor" | "palette";
+  tab?: Tab | CleanedTab;
+  /** The Space it is tagged with (a tab elsewhere), or the Space it moves to. */
+  space?: Space;
+  icon?:
+    | "search"
+    | "globe"
+    | "plus"
+    | "close"
+    | "split"
+    | "sidebar"
+    | "sun"
+    | "moon"
+    | "monitor"
+    | "palette"
+    | "move"
+    | "sweep"
+    | "edit";
   action: Action;
 }
 
@@ -39,9 +55,69 @@ function matches(query: string, ...fields: string[]): boolean {
     .every((word) => haystack.includes(word));
 }
 
-export function commandItems(state: BrowserState, platform: Platform): CommandItem[] {
+/** When a tab was cleaned up, said briefly. */
+export function ago(at: number, now: number): string {
+  const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes < 60) return minutes <= 1 ? "Just now" : `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+/** The tabs ⌃⇧M moves: the selection, or the shown tab. */
+export function movingTabs(state: BrowserState): string[] {
+  if (state.selected.length > 0) return state.selected;
+  const tab = activeTab(state);
+  return tab ? [tab.id] : [];
+}
+
+function moveItems(state: BrowserState, query: string): CommandItem[] {
+  const tabs = movingTabs(state);
+  const here = currentSpace(state).id;
+  const items: CommandItem[] = rowOrder(state)
+    .filter((space) => space.id !== here && !space.agent)
+    .filter((space) => query === "" || matches(query, space.name))
+    .map((space) => ({
+      id: `move:${space.id}`,
+      group: "Move to" as const,
+      label: space.name,
+      detail: `${space.tabs.length} ${space.tabs.length === 1 ? "tab" : "tabs"}`,
+      space,
+      action: { type: "moveTabs", tabs, space: space.id } as Action,
+    }));
+  items.push({
+    id: "move:new",
+    group: "Move to",
+    label: tabs.length > 1 ? "New Space with these…" : "New Space with this tab…",
+    icon: "plus",
+    action: { type: "newSpace", tabs },
+  });
+  return items;
+}
+
+function cleanedItems(state: BrowserState, query: string, now: number): CommandItem[] {
+  return state.cleaned
+    .filter((tab) => query === "" || matches(query, tab.title, tab.url))
+    .map((tab) => {
+      const space = state.spaces.find((s) => s.id === tab.space);
+      return {
+        id: `cleaned:${tab.id}`,
+        group: "Cleaned up" as const,
+        label: tab.title,
+        detail: `${space ? `${space.name} · ` : ""}${ago(tab.at, now)}`,
+        tab,
+        ...(space ? { space } : {}),
+        action: { type: "restoreCleaned", id: tab.id } as Action,
+      };
+    });
+}
+
+export function commandItems(state: BrowserState, platform: Platform, now = Date.now()): CommandItem[] {
   const command = state.command;
   const query = command?.query.trim() ?? "";
+  if (command?.mode === "move") return moveItems(state, query).slice(0, MOST);
+  if (command?.mode === "cleaned") return cleanedItems(state, query, now).slice(0, MOST);
   const items: CommandItem[] = [];
 
   const url = toUrl(query);
@@ -66,12 +142,15 @@ export function commandItems(state: BrowserState, platform: Platform): CommandIt
         id: `tab:${tab.id}`,
         group: "Tabs",
         label: tab.title,
-        detail: space.id === here.id ? "Switch to tab" : `In ${space.name}`,
+        // Tabs in every Space, each tagged with its Space.
+        detail: space.id === here.id ? "Switch to tab" : space.name,
         tab,
+        ...(space.id === here.id ? {} : { space }),
         action: { type: "activate", tab: tab.id },
       });
     }
   }
+  if (query !== "") items.push(...cleanedItems(state, query, now).slice(0, 3));
 
   const tab = activeTab(state);
   const actions: CommandItem[] = [
@@ -95,14 +174,58 @@ export function commandItems(state: BrowserState, platform: Platform): CommandIt
           },
         ]
       : []),
-    ...state.spaces
+    ...(tab || state.selected.length > 0
+      ? [
+          {
+            id: "move",
+            group: "Actions" as const,
+            label: state.selected.length > 1 ? `Move ${state.selected.length} tabs to…` : "Move this tab to…",
+            detail: ctrlShiftLabel(platform, "M"),
+            icon: "move" as const,
+            action: { type: "openCommand", newTab: false, mode: "move" } as Action,
+          },
+        ]
+      : []),
+    ...rowOrder(state)
       .filter((space) => space.id !== here.id)
-      .map((space) => ({
-        id: `space:${space.id}`,
-        group: "Actions" as const,
-        label: `Go to Space “${space.name}”`,
-        action: { type: "switchSpace", space: space.id } as Action,
-      })),
+      .map((space) => {
+        const number = state.spaces.filter((s) => !s.agent).indexOf(space);
+        return {
+          id: `space:${space.id}`,
+          group: "Actions" as const,
+          label: `Go to Space “${space.name}”`,
+          ...(number >= 0 && number < 9 ? { detail: spaceKeyLabel(platform, number + 1) } : {}),
+          space,
+          action: { type: "switchSpace", space: space.id } as Action,
+        };
+      }),
+    {
+      id: "newSpace",
+      group: "Actions",
+      label: "New Space…",
+      detail: ctrlShiftLabel(platform, "N"),
+      icon: "plus",
+      action: { type: "newSpace", tabs: state.selected },
+    },
+    {
+      id: "editSpace",
+      group: "Actions",
+      label: `Edit Space “${here.name}”…`,
+      icon: "edit",
+      action: { type: "editSpace", space: here.id },
+    },
+    ...(state.cleaned.length > 0
+      ? [
+          {
+            id: "cleaned",
+            group: "Actions" as const,
+            label: "Cleaned up tabs",
+            detail: String(state.cleaned.length),
+            icon: "sweep" as const,
+            action: { type: "openCommand", newTab: false, mode: "cleaned" } as Action,
+          },
+        ]
+      : []),
     {
       id: "sidebar",
       group: "Actions",

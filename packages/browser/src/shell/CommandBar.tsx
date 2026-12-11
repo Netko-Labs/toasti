@@ -9,12 +9,13 @@
 import { Text, TextInput, type TextSelection, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
+import { tileColor } from "../palette.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, GlassTint } from "./parts.tsx";
+import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
 
 export function CommandBar({
   state,
@@ -91,7 +92,9 @@ export function CommandBar({
   );
 }
 
-function placeholder(command: { newTab: boolean; address: boolean }): string {
+function placeholder(command: { newTab: boolean; address: boolean; mode: "go" | "move" | "cleaned" }): string {
+  if (command.mode === "move") return "Move to a Space";
+  if (command.mode === "cleaned") return "Find a cleaned up tab to open again";
   if (command.address) return "Edit this page's address, or search";
   return command.newTab ? "Open a new tab: search or type an address" : "Search tabs, go somewhere, or do something";
 }
@@ -160,6 +163,8 @@ function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean
     >
       {item.tab ? (
         <Favicon favicon={item.tab.favicon} />
+      ) : item.space ? (
+        <SpaceTile space={item.space} size={18} />
       ) : (
         <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
       )}
@@ -168,6 +173,9 @@ function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean
           {item.label}
         </Text>
       </View>
+      {item.tab && item.space ? (
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.space.agent ? theme.agent : tileColor(item.space.color) }} />
+      ) : null}
       {item.detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text> : null}
     </View>
   );
