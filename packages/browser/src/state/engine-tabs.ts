@@ -59,7 +59,12 @@ export function applyEngineTabs(
   };
   const shown = tabs.find((tab) => tab.active);
   const shownId = shown ? tabId(shown.id) : null;
-  const current = shownId ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
+  // The shell shows the tab Chrome shows, except one of its own pages (new tab, Settings): that
+  // stays shown until Chrome shows another tab than before (`engineShown`).
+  const here = state.spaces.find((space) => space.id === state.space);
+  const ownShown = here?.active != null && engineId(here.active) === null;
+  const moved = shownId !== null && (!ownShown || shownId !== state.engineShown);
+  const current = moved ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();
   for (const engineTab of tabs) {
     const fresh = fromEngine(engineTab);
@@ -80,16 +85,19 @@ export function applyEngineTabs(
   }
   const spaces: Space[] = state.spaces.map((space) => {
     // Known tabs keep the shell's order; new ones follow in Chrome's.
-    const kept = space.tabs.filter((tab) => placed.get(tab.id)?.space === space.id).map((tab) => placed.get(tab.id)?.tab as Tab);
+    // The shell's own pages (`state/internal.ts`) aren't Chrome's: they stay where they are.
+    const kept = space.tabs
+      .filter((tab) => placed.get(tab.id)?.space === space.id || engineId(tab.id) === null)
+      .map((tab) => placed.get(tab.id)?.tab ?? tab);
     const added = [...placed.values()].filter((p) => p.space === space.id && !known.has(p.tab.id)).map((p) => p.tab);
     const mine = [...kept, ...added];
     let active = space.active;
-    if (shownId && space.id === current) active = shownId;
+    if (moved && space.id === current) active = shownId;
     if (!mine.some((tab) => tab.id === active)) active = mine[0]?.id ?? null;
     return normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
   });
   const selected = state.selected.filter((id) => placed.has(id));
-  return { ...state, spaces, space: current, selected };
+  return { ...state, spaces, space: current, selected, engineShown: shownId };
 }
 
 /** No `undefined` fields left from a merge. */

@@ -21,7 +21,8 @@ import type { Engine } from "../bridge/engine.ts";
 import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, type Platform, spaceKey } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
-import { activeTab, reduce } from "../state/reduce.ts";
+import { internalPage } from "../state/internal.ts";
+import { activeTab, blankTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
@@ -30,6 +31,7 @@ import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
 import { CommandBar } from "./CommandBar.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
+import { NewTabPage } from "./NewTabPage.tsx";
 import { Page } from "./Page.tsx";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
@@ -49,6 +51,11 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "escape") return { type: "closeCommand" };
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
+  }
+  // Typing on the new tab page goes to the command bar: it is the page's search box.
+  if (!state.command && !state.overlay && blankTab(state) && !key.ctrl && !key.alt && !key.meta) {
+    const typed = key.pasted ?? key.text ?? "";
+    if (typed.trim() !== "" && !/[\u0000-\u001f\u007f]/.test(typed)) return { type: "openCommand", newTab: true, query: typed };
   }
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
@@ -72,7 +79,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     case "l":
       return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false, address: true };
     case "t":
-      return { type: "openCommand", newTab: true };
+      return { type: "newTab" };
     case "w":
       return tab ? { type: "close", tab: tab.id } : null;
     case "s":
@@ -238,6 +245,7 @@ export function Shell({
           <ThemeContext.Provider value={plain}>
             <Page
               tab={activeTab(state)}
+              own={ownPage(state, dispatch, platform)}
               pageSocket={engine?.pageSocket}
               onReload={reload}
               engineGone={engineGone}
@@ -287,6 +295,14 @@ export function Shell({
       </View>
     </ThemeContext.Provider>
   );
+}
+
+/** The shown tab's page when it is one of Toasti's own (`toasti:newtab`), or nothing. */
+function ownPage(state: BrowserState, dispatch: (action: Action) => void, platform: Platform): React.ReactElement | undefined {
+  const tab = activeTab(state);
+  const page = tab ? internalPage(tab.url) : null;
+  if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
+  return undefined;
 }
 
 /**

@@ -1,6 +1,6 @@
 /** What the address field and the command bar make of typed text, and how an address is shown. */
 
-const SCHEME = /^(https?|file|about|chrome|dashi|data|view-source):/i;
+const SCHEME = /^(https?|file|about|chrome|dashi|toasti|data|view-source):/i;
 const HOST = /^(localhost|[\w-]+(\.[\w-]+)+|\d{1,3}(\.\d{1,3}){3})(:\d{1,5})?([/?#].*)?$/i;
 
 /** The engine typed words go to until settings exist. */
