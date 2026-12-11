@@ -114,6 +114,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"historyClear", CommandKind::kHistoryClear},
           {"clearData", CommandKind::kClearData},
           {"downloadFolder", CommandKind::kDownloadFolder},
+          {"exitFullscreen", CommandKind::kExitFullscreen},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {

@@ -21,6 +21,7 @@
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom-forward.h"
 
 class LoginHandler;
+struct ExclusiveAccessBubbleParams;
 
 namespace content {
 class RenderFrameHost;
@@ -90,6 +91,10 @@ class ShellUi {
   // Chrome command it does itself (`ShellTakesCommand`).
   void Show(std::string_view what);
 
+  // Tells the shell what has exclusive access to the window, for it to show
+  // how to leave it (`ShowExclusiveAccessInShell`).
+  void ShowExclusiveAccess(std::string_view kind, std::string_view origin);
+
   // The shell answered request `answer.id`.
   void OnAnswer(const bridge::Answer& answer);
   // The shell went away: everything it showed is dismissed.
@@ -131,6 +136,12 @@ bool ShellDrawsDialogs();
 // settings and clearing browsing data; Chrome's WebUI and Views for them
 // stay unused). Chrome then does nothing more.
 bool ShellTakesCommand(int id);
+
+// For BrowserView's ExclusiveAccessContext: true when the shell shows how to
+// leave fullscreen, pointer lock and keyboard lock, in place of Chrome's
+// Views bubble. That bubble is a popup the shell never presents, and its
+// presentation watchdog then ended fullscreen 1.5 s after it began.
+bool ShowExclusiveAccessInShell(const ExclusiveAccessBubbleParams& params);
 
 // For chrome_web_contents_view_delegate_views.cc: true when the shell shows
 // the menu.

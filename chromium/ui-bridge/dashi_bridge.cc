@@ -27,6 +27,7 @@
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -35,6 +36,7 @@
 #include "components/find_in_page/find_notification_details.h"
 #include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
@@ -408,6 +410,16 @@ void DashiBridge::Handle(const bridge::Command& command) {
       return;
     case bridge::CommandKind::kStop:
       found->contents->Stop();
+      return;
+    case bridge::CommandKind::kExitFullscreen:
+      // What Esc does in the page: the shell's Esc, when the page doesn't
+      // have the keyboard.
+      if (auto* tab = tabs::TabInterface::MaybeGetFromContents(found->contents)) {
+        if (auto* manager = ExclusiveAccessManager::From(
+                tab->GetBrowserWindowInterface())) {
+          manager->ExitExclusiveAccess();
+        }
+      }
       return;
     case bridge::CommandKind::kClose:
       // A window's last tab stays, blank: closing it would close the window

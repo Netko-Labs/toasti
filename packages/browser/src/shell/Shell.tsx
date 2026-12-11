@@ -52,6 +52,8 @@ import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
+import { fillsWindow } from "./exclusive.ts";
+import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
@@ -365,6 +367,9 @@ export function Shell({
     home: homedir(),
   };
   const pinned = state.sidebar === "pinned";
+  // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
+  const access = useExclusiveAccess(engine);
+  const filled = fillsWindow(access.kind);
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const host = useHostProtocol();
   const motion = host?.motion === true;
@@ -375,11 +380,14 @@ export function Shell({
   const floating = side.look === "floating";
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them.
-  useHideWindowControls(state.sidebar === "hidden");
+  useHideWindowControls(state.sidebar === "hidden" || filled);
   const windowKey = (key: WindowKeyInfo): void => {
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
     if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
+    // Escape leaves fullscreen as it does in the page, when the shell has the keys.
+    const shown = shownId === undefined ? null : engineId(shownId);
+    if (key.key === "escape" && access.kind !== "none" && shown !== null) return engine?.send({ type: "exitFullscreen", tab: shown });
     const action = keyAction(state, platform, key);
     if (action) dispatch(action);
   };
@@ -398,7 +406,7 @@ export function Shell({
           <GlassTint color={look.tint} />
           {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
               and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
-          <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
+          <View style={filled ? { flex: 1 } : { flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
             <ThemeContext.Provider value={plain}>
               <Page
                 tab={activeTab(state)}
@@ -432,7 +440,7 @@ export function Shell({
               </View>
             ) : null}
           </View>
-          <Gutter pinned={pinned} dispatch={dispatch} />
+          {filled ? null : <Gutter pinned={pinned} dispatch={dispatch} />}
           {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
               Floating, the pointer leaving it and its inset puts it away, unless something opened
               from it is up (`settlePeek`); coming back onto it holds it out again. */}
@@ -447,14 +455,14 @@ export function Shell({
             }
             style={{
               position: "absolute",
-              left: side.left,
+              left: filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.left,
               top: 0,
               bottom: 0,
               width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
               transitionMs: side.ms,
             }}
           >
-            {side.drawn ? (
+            {side.drawn && !filled ? (
               <ThemeContext.Provider value={floating ? floatTheme : theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>
                   <Sidebar
@@ -479,6 +487,7 @@ export function Shell({
               newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
             />
             <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
           <ThemeContext.Provider value={plain}>
             <EngineAsk state={state} dispatch={dispatch} />

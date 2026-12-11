@@ -1,0 +1,25 @@
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "chrome/browser/dashi/dashi_shell_ui.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ 
+ #include <stdint.h>
+@@ -776,6 +777,14 @@
+   void UpdateExclusiveAccessBubble(
+       const ExclusiveAccessBubbleParams& params,
+       ExclusiveAccessBubbleHideCallback first_hide_callback) override {
++    // Toasti: the Metal shell shows how to leave (chrome/browser/dashi).
++    if (dashi::ShowExclusiveAccessInShell(params)) {
++      if (first_hide_callback) {
++        std::move(first_hide_callback)
++            .Run(ExclusiveAccessBubbleHideReason::kNotShown);
++      }
++      return;
++    }
+     // Whether we should remove the bubble if it exists, or not show the bubble.
+     // TODO(jamescook): Figure out what to do with mouse-lock.
+     bool should_close_bubble = false;
