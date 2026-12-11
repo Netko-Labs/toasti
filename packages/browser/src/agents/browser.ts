@@ -304,9 +304,11 @@ export class CdpBrowser {
   }
 
   async send(tab: BrowserTab, method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
-    // Attaching to a dead page waits on Page.enable: the call's own wait covers it.
+    // Attaching to a dead page waits on Page.enable: the call's one wait covers attaching and answering.
+    const started = performance.now();
     const session = await within(this.#session(tab.targetId), timeoutMs, method);
-    return this.#client.send(method, params, session.id, timeoutMs);
+    const left = timeoutMs === undefined ? undefined : Math.max(1, timeoutMs - (performance.now() - started));
+    return this.#client.send(method, params, session.id, left);
   }
 
   /**
