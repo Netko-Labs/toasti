@@ -7,7 +7,7 @@ import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
-import { idleTabs } from "../state/spaces.ts";
+import { awayFromHome, idleTabs, ownerOf } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
 
@@ -87,6 +87,12 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
       if (open) return on("activate", open.id);
       return engineBlank !== null ? [{ type: "go", url: pin.url, tab: engineBlank }] : [{ type: "go", url: pin.url }];
+    }
+    case "backToPinned": {
+      const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
+      const id = engineId(action.tab);
+      if (!tab || !awayFromHome(tab) || tab.home === undefined || id === null) return [];
+      return [...on("activate", tab.id), { type: "go", url: tab.home, tab: id }];
     }
     case "switchSpace":
       return on("activate", state.spaces.find((space) => space.id === action.space)?.active);

@@ -16,6 +16,11 @@ import {
   normalize,
   ownerOf,
   pinTab,
+  awayFromHome,
+  pinHere,
+  renameFolder,
+  renameTab,
+  tabLabel,
   keepClosed,
   rememberClosed,
   reorderTab,
@@ -155,6 +160,38 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return { ...state, command: null, customize: false, overlay: { kind: "tabMenu", tab: action.tab, x: action.x, y: action.y, moving: false } };
     case "openPinMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "pinMenu", pin: action.pin, x: action.x, y: action.y } };
+    case "openFolderMenu":
+      return { ...state, command: null, customize: false, overlay: { kind: "folderMenu", folder: action.folder, x: action.x, y: action.y } };
+    case "startRename": {
+      const text =
+        action.what === "tab"
+          ? (() => {
+              const tab = ownerOf(state, action.id)?.tabs.find((t) => t.id === action.id);
+              return tab?.pinned ? tabLabel(tab) : null;
+            })()
+          : (state.spaces.flatMap((space) => space.folders).find((folder) => folder.id === action.id)?.name ?? null);
+      if (text === null) return state;
+      return { ...state, command: null, customize: false, overlay: { kind: "rename", what: action.what, id: action.id, text, x: action.x, y: action.y } };
+    }
+    case "renameText":
+      return state.overlay?.kind === "rename" ? { ...state, overlay: { ...state.overlay, text: action.text } } : state;
+    case "saveRename": {
+      const naming = state.overlay;
+      if (naming?.kind !== "rename") return state;
+      const closed = { ...state, overlay: null };
+      return naming.what === "tab" ? renameTab(closed, naming.id, naming.text) : renameFolder(closed, naming.id, naming.text);
+    }
+    case "pinHere":
+      return settled(pinHere(state, action.tab));
+    case "backToPinned": {
+      const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
+      if (!tab || !awayFromHome(tab) || tab.home === undefined) return settled(state);
+      const home = tab.home;
+      const shown = reduce(settled(state), { type: "activate", tab: tab.id });
+      // Chrome loads it and reports the tab back; the stub goes at once.
+      if (state.engine && engineId(tab.id) !== null) return shown;
+      return mapTabs(shown, (t) => (t.id === tab.id ? { ...t, url: home, title: titleFor(home) } : t));
+    }
     case "tabMenuMove":
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
     case "closeOverlay":

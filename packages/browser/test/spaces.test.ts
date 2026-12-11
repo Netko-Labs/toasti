@@ -268,11 +268,12 @@ describe("the settings file", () => {
       ["https://a.example/", 100],
       ["https://new.example/", 100],
     ]);
-    // And the next save keeps them so.
+    // And the next save keeps them so; a pinned tab saved before it had a page of its own takes the one it shows.
     expect(snapshotSession(placed).tabs.find((t) => t.url === "https://b.example/")).toEqual({
       url: "https://b.example/",
       space: "work",
       pinned: true,
+      home: "https://b.example/",
       seen: 7,
     });
   });

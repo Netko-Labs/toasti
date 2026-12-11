@@ -56,10 +56,12 @@ export function parseSession(text: string): SavedSession {
   return {
     version: 1,
     space: typeof space === "string" ? space : "",
-    tabs: kept.map(({ url, space: home, pinned, folder, seen }) => ({
+    tabs: kept.map(({ url, space: home, pinned, name, home: page, folder, seen }) => ({
       url,
       space: home,
       ...(pinned === true ? { pinned: true } : {}),
+      ...(pinned === true && typeof name === "string" && name.length > 0 ? { name } : {}),
+      ...(pinned === true && typeof page === "string" && page.length > 0 ? { home: page } : {}),
       ...(typeof folder === "string" && folder.length > 0 ? { folder } : {}),
       ...(typeof seen === "number" && Number.isFinite(seen) ? { seen } : {}),
     })),
@@ -96,6 +98,8 @@ export function snapshotSession(state: BrowserState): SavedSession {
         url: tab.url,
         space: space.id,
         ...(tab.pinned ? { pinned: true } : {}),
+        ...(tab.pinned && tab.name ? { name: tab.name } : {}),
+        ...(tab.pinned && tab.home ? { home: tab.home } : {}),
         ...(tab.folder ? { folder: tab.folder } : {}),
         ...(tab.lastActive !== undefined ? { seen: tab.lastActive } : {}),
       })),

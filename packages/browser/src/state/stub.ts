@@ -38,7 +38,7 @@ const SPACES: Space[] = [
     tabs: [
       tab("release", "Release notes draft", "https://kettle.example/release-notes", "kettle"),
       tab("prices", "Price per gram, 6 shops", "https://pantry.example/prices", "pantry"),
-      { ...tab("intranet", "Team directory", "https://intranet.example/people", "intranet"), pinned: true },
+      { ...tab("intranet", "Team directory", "https://intranet.example/people", "intranet"), pinned: true, home: "https://intranet.example/people" },
       { ...tab("wiki", "Stock rotation runbook", "https://wiki.example/runbook", "wiki"), folder: "f-reading" },
       tab("blank", "localhost:5173 · cart", "http://localhost:5173/cart", "globe"),
     ],
