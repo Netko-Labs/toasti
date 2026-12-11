@@ -48,7 +48,8 @@ interface Agent extends AgentContext {
 }
 
 export interface AgentHubOptions {
-  browser: CdpBrowser;
+  /** Chrome's tabs over CDP; null until Chrome is up (and between a crash and its restart). */
+  browser: CdpBrowser | null;
   grants: Grants;
   asker?: Asker;
   /** The activity log (JSON lines); null keeps none. */
@@ -75,9 +76,14 @@ export class AgentHub {
   #agents = new Map<string, Agent>();
   #listeners = new Set<() => void>();
   #placements = new Set<(tab: BrowserTab, agent: string) => void>();
+  browser: CdpBrowser | null;
+  /** The shell's Spaces, once it gives them. */
+  spaces: (() => SpaceInfo[]) | undefined;
 
   constructor(private readonly options: AgentHubOptions) {
     this.asker = options.asker ?? new Asker();
+    this.browser = options.browser;
+    this.spaces = options.spaces;
     this.asker.onChange(() => this.#changed());
   }
 
@@ -192,7 +198,7 @@ export class AgentHub {
       if (asked.answer === "deny") return `Needs ${SCOPE_NAMES[scope]}, which the person didn't allow.`;
       grants.addScope(agent.identity, scope);
     }
-    if (grant.scopes.includes("devtools")) await this.options.browser.collect();
+    if (grant.scopes.includes("devtools")) await this.browser?.collect();
     return null;
   }
 
@@ -202,6 +208,8 @@ export class AgentHub {
     const scope = TOOL_SCOPES.get(name);
     if (!scope) return { content: [{ type: "text", text: `No tool ${JSON.stringify(name)}.` }], isError: true };
     if (agent.stopped) return { content: [{ type: "text", text: "Stopped by the person. Wait until they resume you in Toasti." }], isError: true };
+    const browser = this.browser;
+    if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
     const refused = await this.#consent(agent, scope);
     if (refused) return { content: [{ type: "text", text: refused }], isError: true };
     agent.calls++;
@@ -209,7 +217,7 @@ export class AgentHub {
     const started = performance.now();
     let result: ToolResult;
     try {
-      result = await callTool({ browser: this.options.browser, spaces: this.options.spaces }, agent, name, args);
+      result = await callTool({ browser, spaces: this.spaces }, agent, name, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       result = { content: [{ type: "text", text: error instanceof Refusal ? message : `Toasti couldn't: ${message}` }], isError: true };
@@ -218,7 +226,7 @@ export class AgentHub {
       agent.lastActive = Date.now();
     }
     if (agent.stopped) result = { content: [{ type: "text", text: "Stopped by the person while this ran." }], isError: true };
-    const tab = agent.lastTab ? this.options.browser.list().find((t) => t.id === agent.lastTab) : undefined;
+    const tab = agent.lastTab ? browser.list().find((t) => t.id === agent.lastTab) : undefined;
     this.#log(agent, {
       tool: name,
       tab: tab?.id ?? null,

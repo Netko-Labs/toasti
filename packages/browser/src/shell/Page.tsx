@@ -5,23 +5,129 @@
  */
 import { Embed, Text, View } from "@mirinjs/metal";
 import type { Tab } from "../state/types.ts";
-import { useTheme } from "../theme.ts";
+import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
-export function Page({ tab, pageSocket }: { tab: Tab | null; pageSocket?: string }): React.ReactElement {
+export function Page({
+  tab,
+  pageSocket,
+  onReload,
+  engineGone = false,
+  onRestart,
+}: {
+  tab: Tab | null;
+  pageSocket?: string;
+  /** Reloads the shown tab (its "page crashed" offers it). */
+  onReload?: () => void;
+  /** Chrome itself stopped: the page area says so and offers `onRestart`. */
+  engineGone?: boolean;
+  onRestart?: () => void;
+}): React.ReactElement {
   if (pageSocket === undefined) return tab === null ? <NoTabs /> : <StubPage tab={tab} />;
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
-      <Embed socket={pageSocket} style={{ flex: 1, borderRadius: 10 }} />
-      {tab === null ? (
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+      <Embed socket={pageSocket} style={{ flex: 1, borderRadius: RADIUS.card }} />
+      {tab?.loading ? <LoadBar progress={tab.progress ?? 0} /> : null}
+      {engineGone ? (
+        <Cover>
+          <Stopped
+            title="Toasti's engine stopped"
+            body="Chrome quit unexpectedly. Restart it to bring your tabs back."
+            action="Restart"
+            onPress={onRestart}
+          />
+        </Cover>
+      ) : tab?.crashed ? (
+        <Cover>
+          <Stopped
+            title={tab.crashed === "oom" ? "This page ran out of memory" : "This page crashed"}
+            body={`${showHost(tab.url)} stopped working. Reloading usually brings it back.`}
+            action="Reload"
+            onPress={onReload}
+          />
+        </Cover>
+      ) : tab === null ? (
+        <Cover>
           <NoTabs />
-        </View>
+        </Cover>
       ) : null}
+    </View>
+  );
+}
+
+function showHost(url: string): string {
+  try {
+    return new URL(url).host || "The page";
+  } catch {
+    return "The page";
+  }
+}
+
+/** Covers the page (Chrome's own frames stay under it). */
+function Cover({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>{children}</View>;
+}
+
+/** A page that stopped (its renderer, or Chrome): what happened, and the one thing to do. */
+function Stopped({
+  title,
+  body,
+  action,
+  onPress,
+}: {
+  title: string;
+  body: string;
+  action: string;
+  onPress?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderRadius: 10,
+        backgroundColor: theme.panel,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        padding: 24,
+      }}
+    >
+      <Text style={{ fontSize: 17, color: theme.ink, fontWeight: "semibold" }}>{title}</Text>
+      <View style={{ maxWidth: 380 }}>
+        <Text style={{ fontSize: 13, color: theme.mute, textAlign: "center" }}>{body}</Text>
+      </View>
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={action}
+        onPress={onPress}
+        style={{
+          marginTop: 10,
+          paddingVertical: 7,
+          paddingHorizontal: 16,
+          borderRadius: 8,
+          backgroundColor: theme.accentWash,
+          hoverBackgroundColor: theme.field,
+        }}
+      >
+        <Text style={{ fontSize: 13, fontWeight: "semibold", color: theme.accentInk }}>{action}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** How far the shown page has loaded: a thin line over the page's top edge, in the accent. */
+function LoadBar({ progress }: { progress: number }): React.ReactElement {
+  const theme = useTheme();
+  // Chrome starts a load at about 0.1; a sliver shows even before that.
+  const width = Math.max(0.04, Math.min(1, progress));
+  return (
+    <View style={{ position: "absolute", top: 0, left: 8, right: 8, height: 2 }}>
+      <View style={{ width: `${Math.round(width * 1000) / 10}%`, height: 2, borderRadius: 1, backgroundColor: theme.accent }} />
     </View>
   );
 }
@@ -32,15 +138,17 @@ function NoTabs(): React.ReactElement {
     <View
       style={{
         flex: 1,
-        borderRadius: 10,
-        backgroundColor: theme.panel,
+        borderRadius: RADIUS.card,
+        backgroundColor: theme.page,
         alignItems: "center",
         justifyContent: "center",
-        gap: 6,
+        gap: SPACE.sm,
       }}
     >
-      <Text style={{ fontSize: 15, color: theme.ink, fontWeight: "semibold" }}>No tabs in this Space</Text>
-      <Text style={{ fontSize: 13, color: theme.mute }}>Open one from the sidebar or the command bar.</Text>
+      <Text style={{ fontSize: TYPE.sheet, fontFamily: "display", color: theme.ink, fontWeight: "semibold" }}>
+        No tabs in this Space
+      </Text>
+      <Text style={{ fontSize: TYPE.body, color: theme.mute }}>Open one from the sidebar or the command bar.</Text>
     </View>
   );
 }
@@ -49,35 +157,35 @@ function StubPage({ tab }: { tab: Tab }): React.ReactElement {
   const theme = useTheme();
   const site = new URL(tab.url).host;
   return (
-    <View style={{ flex: 1, borderRadius: 10, overflow: "hidden", backgroundColor: "#FFFFFF", shadow: "sm" }}>
+    <View style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.dark ? "#1E1E20" : "#FFFFFF" }}>
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
+          gap: SPACE.md,
           height: 48,
-          paddingHorizontal: 20,
+          paddingHorizontal: SPACE.page,
           borderBottomWidth: 1,
-          borderColor: "#ECE8E0",
+          borderColor: theme.line,
         }}
       >
-        <Favicon color={tab.color} letter={tab.letter} size={20} />
-        <Text style={{ fontSize: 14, fontWeight: "bold", color: "#1E2320" }}>{site}</Text>
+        <Favicon favicon={tab.favicon} size={24} />
+        <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>{site}</Text>
       </View>
-      <View style={{ height: 180, backgroundColor: tab.color, opacity: 0.85 }} />
-      <View style={{ padding: 24, gap: 12 }}>
-        <Text style={{ fontSize: 22, fontWeight: "bold", color: "#1E2320" }}>{tab.title}</Text>
+      <View style={{ paddingHorizontal: SPACE.page, paddingVertical: SPACE.xxl, gap: SPACE.md }}>
+        <Text style={{ fontSize: TYPE.page, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>{tab.title}</Text>
+        <View style={{ height: 200, borderRadius: RADIUS.control, backgroundColor: theme.dark ? "#23313D" : "#E3EFFA" }} />
         {LINE_WIDTHS.map((width, i) => (
           <View
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed decoration
             key={i}
-            style={{ width: `${width}%`, height: 9, borderRadius: 5, backgroundColor: "#E9E6DF" }}
+            style={{ width: `${width}%`, height: 8, borderRadius: 4, backgroundColor: theme.dark ? "#2C2C2E" : "#EFE7DC" }}
           />
         ))}
       </View>
-      <View style={{ position: "absolute", right: 12, bottom: 12 }}>
-        <View style={{ paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: theme.accentWash }}>
-          <Text style={{ fontSize: 11, color: theme.accentInk }}>Prototype: Chromium draws the page here</Text>
+      <View style={{ position: "absolute", right: SPACE.md, bottom: SPACE.md }}>
+        <View style={{ paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.chip, backgroundColor: theme.accentWash }}>
+          <Text style={{ fontSize: TYPE.caption, color: theme.accentInk }}>Prototype: Chromium draws the page here</Text>
         </View>
       </View>
     </View>

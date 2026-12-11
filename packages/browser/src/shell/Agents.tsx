@@ -6,9 +6,13 @@
  * agent wears the one agent colour, told apart by its name and letter.
  */
 import { Text, View } from "@mirinjs/metal";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "../agents/consent.ts";
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
+import type { Engine } from "../bridge/engine.ts";
+import { AgentTabMatcher } from "../state/agent-spaces.ts";
+import { tabId } from "../state/engine-tabs.ts";
+import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
 
 /** The agent colour, with white on it (5.6:1). */
@@ -25,6 +29,34 @@ const SCOPE_NOTES: Record<Scope, string> = {
   devtools: "Console and network (no bodies)",
   inspect: "Run scripts in pages",
 };
+
+/**
+ * Ties the hub to the shell: a tab an agent opens goes to its Space
+ * (`agent-spaces.ts`), and agents' list_browser_spaces reads the shell's.
+ */
+export function useAgentSpaces(
+  hub: AgentHub | undefined,
+  engine: Engine | undefined,
+  apply: (action: Action) => void,
+  latest: RefObject<BrowserState>,
+): void {
+  useEffect(() => {
+    if (!hub || !engine) return;
+    hub.spaces = () =>
+      latest.current.spaces.map((space) => ({ id: space.id, name: space.name, tabs: space.tabs.length, shown: space.id === latest.current.space }));
+    const matcher = new AgentTabMatcher();
+    const place = (pairs: { tab: string; agent: string }[]) => {
+      for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
+    };
+    const offTabs = engine.onTabs((tabs) => place(matcher.tabs(tabs.map((t) => ({ id: tabId(t.id), active: t.active })))));
+    const offOpen = hub.onAgentTab((_tab, agent) => place(matcher.opened(agent)));
+    return () => {
+      offTabs();
+      offOpen();
+      hub.spaces = undefined;
+    };
+  }, [hub, engine, apply, latest]);
+}
 
 function useAgents(hub: AgentHub): AgentsSnapshot {
   const [snapshot, setSnapshot] = useState(() => hub.snapshot());

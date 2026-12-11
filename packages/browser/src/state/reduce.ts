@@ -1,10 +1,9 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
+import { dropEmptyAgentSpaces, placeAgentTab } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs } from "./engine-tabs.ts";
 import type { Action, BrowserState, Space, Tab } from "./types.ts";
-
-const FAVICON_COLORS = ["#3F8F5A", "#0087C7", "#C66F22", "#3D7AB0", "#6F8A2A", "#D0596F", "#2B8597"];
 
 export function currentSpace(state: BrowserState): Space {
   return state.spaces.find((space) => space.id === state.space) ?? (state.spaces[0] as Space);
@@ -20,14 +19,7 @@ function updateSpace(state: BrowserState, id: string, change: (space: Space) => 
 }
 
 function newTab(state: BrowserState, url: string, title = titleFor(url)): [BrowserState, Tab] {
-  const letter = (title.match(/[\p{L}\p{N}]/u)?.[0] ?? "·").toUpperCase();
-  const tab: Tab = {
-    id: `t${state.nextId}`,
-    title,
-    url,
-    color: FAVICON_COLORS[state.nextId % FAVICON_COLORS.length] as string,
-    letter,
-  };
+  const tab: Tab = { id: `t${state.nextId}`, title, url };
   return [{ ...state, nextId: state.nextId + 1 }, tab];
 }
 
@@ -103,7 +95,7 @@ function step(state: BrowserState, action: Action): BrowserState {
       const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
       if (open) return reduce(state, { type: "activate", tab: open.id });
       const [next, tab] = newTab(state, pin.url, pin.title);
-      const pinned = { ...tab, color: pin.color, letter: pin.letter };
+      const pinned = pin.favicon ? { ...tab, favicon: pin.favicon } : tab;
       return settled(
         updateSpace(next, next.space, (space) => ({ ...space, tabs: [...space.tabs, pinned], active: pinned.id })),
       );
@@ -134,7 +126,9 @@ function step(state: BrowserState, action: Action): BrowserState {
     case "stop":
       return state;
     case "engineTabs":
-      return applyEngineTabs(state, action.tabs);
+      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs));
+    case "agentTab":
+      return placeAgentTab(state, action.tab, action.agent);
     case "toggleSidebar":
       return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":

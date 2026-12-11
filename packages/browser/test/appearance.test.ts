@@ -77,7 +77,7 @@ describe("light and dark", () => {
     expect(graphite).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
     expect(contrast(graphite.ink, "#FFFFFF")).toBeLessThan(1.2);
     const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
-    expect(auto).toMatchObject({ glass: false, toolbar: "#1C1C1E", panel: "#1C1C1E", ink: "#ECECEE" });
+    expect(auto).toMatchObject({ glass: false, toolbar: "#1C1C1E", panel: "#1C1C1E", ink: "#F5F5F7" });
   });
 
   test("Chrome hears the scheme as a bridge line", () => {

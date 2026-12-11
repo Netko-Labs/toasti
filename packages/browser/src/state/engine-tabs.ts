@@ -8,8 +8,6 @@ import type { EngineTab } from "../bridge/protocol.ts";
 import { showAddress } from "./address.ts";
 import type { BrowserState, Space, Tab } from "./types.ts";
 
-const COLORS = ["#3F8F5A", "#0087C7", "#C66F22", "#3D7AB0", "#6F8A2A", "#D0596F", "#2B8597"];
-
 /** The shell's id for Chrome's tab. */
 export const tabId = (engineId: number): string => `e${engineId}`;
 
@@ -20,12 +18,6 @@ export function engineId(id: string): number | null {
   return Number.isInteger(value) ? value : null;
 }
 
-function hash(text: string): number {
-  let value = 0;
-  for (const char of text) value = (value * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  return value;
-}
-
 export function fromEngine(tab: EngineTab): Tab {
   const host = showAddress(tab.url).host;
   const title = tab.title || host || "New tab";
@@ -33,9 +25,10 @@ export function fromEngine(tab: EngineTab): Tab {
     id: tabId(tab.id),
     title,
     url: tab.url,
-    color: COLORS[hash(host) % COLORS.length] as string,
-    letter: (host.replace(/^www\./, "").match(/[\p{L}\p{N}]/u)?.[0] ?? "·").toUpperCase(),
+    ...(tab.favicon ? { favicon: tab.favicon } : {}),
     loading: tab.loading,
+    progress: tab.progress,
+    crashed: tab.crashed,
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };

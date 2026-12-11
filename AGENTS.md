@@ -20,11 +20,12 @@ Chromium scripts and dev args exist, the stand-in producer
 `embed` node) is on mirin's `main` (PR #75; `../mirin-browser` is the
 worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
-`docs/research.md`, "M0 first light". Decision 1's
-recommendation is being tested; decisions 2 (Chrome's browser layer) and
+`docs/research.md`, "M0 first light". Decision 1 (the
+Ozone platform) is taken for the alpha; decisions 2 (Chrome's browser layer) and
 3 (the UI lives here) are decided, and so are 4 (Toasti, in Toasti blue
-with butter) and 5–11 (agents) (`docs/decisions.md`). Don't build past M0 on an open decision without the
-owner's answer.
+with butter) and 5–11 (agents) (`docs/decisions.md`). The alpha (M1 + M2 on Linux,
+`tasks/todo.md`) is being built; don't build past it on an open decision
+without the owner's answer.
 
 ## Source Of Truth
 
@@ -89,7 +90,10 @@ owner's answer.
   sidebar's address or ❖L opens it on the address, all selected); the sidebar's glass is customized from the palette button
   in the Spaces row, and the theme, the glass and the sidebar's pinning are
   kept in a settings file (`docs/settings.md`); `--chrome` runs real pages in `chrome` through the
-  bridge (Linux);
+  bridge (Linux); the look is the redesign's (Toasti blue, warm Light,
+  graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
+  favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
+  the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
   `bun test` and `bun run typecheck` there check it.
 - `packages/browser/assets/icon/`: there. Toasti's app icon, from the logo
   canvas (https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z): Tostada over

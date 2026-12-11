@@ -1,0 +1,29 @@
+# Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+#
+# The bridge to the Metal shell (docs/bridge.md). Its messages build on their
+# own so their tests don't need the browser; the bridge itself is part of
+# //chrome/browser (chromium/patches/toasti/0001-…).
+
+import("//testing/test.gni")
+
+source_set("bridge_messages") {
+  sources = [
+    "dashi_bridge_messages.cc",
+    "dashi_bridge_messages.h",
+  ]
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+}
+
+test("dashi_bridge_unittests") {
+  sources = [ "dashi_bridge_messages_unittest.cc" ]
+  deps = [
+    ":bridge_messages",
+    "//base",
+    "//base/test:run_all_unittests",
+    "//testing/gtest",
+    "//url",
+  ]
+}

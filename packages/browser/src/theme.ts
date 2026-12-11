@@ -1,8 +1,9 @@
 /**
- * The shell's colors: the plan's mockups (docs/plan.html), which take Dashi's
- * tokens. Kombu (`accent`) marks what Metal draws, mizu (`web`) the page.
- * The name and color are still open (decision 4), so these are the working
- * palette.
+ * The shell's look: the redesign (decided 2026-12-10, docs/decisions.md;
+ * drawn on the experience canvas, https://claude.ai/artifact/QHDZkusMhBVJi5umHCHoBM,
+ * `Win`, `Brand`, `Favicon`). Toasti blue is the one accent, with butter;
+ * Light is warm neutrals, Dark the neutral graphite ramp (never brown);
+ * shiso marks agents and nothing else.
  *
  * Light or dark follows the setting (`ThemeSetting`: the desktop's, or one
  * kept). The window's background, the floating sidebar and the command bar
@@ -10,11 +11,25 @@
  * Dashi's Frost with a tint over it, or solid. The words and fills on them
  * follow the ink that surface takes, not the theme (`themeFor` with a
  * look); the page keeps the plain colors.
+ *
+ * The scales (`TYPE`, `SPACE`, `RADIUS`, `HEIGHT`, `SHADOW`) are the
+ * canvas's: nothing is drawn at a size outside them.
  */
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
 import type { GlassLook } from "./glass.ts";
 import type { ThemeSetting } from "./state/types.ts";
+
+/** Type sizes: captions 12 (the least), rows 13, body 14, reading 16, sheet titles 20, sections 24, pages 32. */
+export const TYPE = { caption: 12, row: 13, body: 14, reading: 16, sheet: 20, section: 24, page: 32 } as const;
+/** Spacing: 4 inside a control, 8 between controls, 12 row padding, 16 between groups, 24 to 48 round a page. */
+export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, page: 48 } as const;
+/** Radii: chips and letter tiles 6, controls and rows 8, cards and popovers 12, sheets 16, pills 999. */
+export const RADIUS = { chip: 6, control: 8, card: 12, sheet: 16, pill: 999 } as const;
+/** Control heights: chips and icon buttons 28, rows, fields and buttons 36, page buttons 44. */
+export const HEIGHT = { small: 28, row: 36, large: 44 } as const;
+/** The squircle behind an icon: 28% of its side. */
+export const squircle = (side: number): number => Math.round(side * 0.28);
 
 export interface Theme {
   dark: boolean;
@@ -25,65 +40,124 @@ export interface Theme {
   /** Fields and pins on the toolbar. */
   field: string;
   fieldHover: string;
-  /** Raised things: the command bar, the page's backing (glass's solid twin). */
+  /** Raised things: the command bar, menus, sheets (glass's solid twin). */
   panel: string;
+  /** The page's own ground, where Chrome hasn't drawn (an empty Space). */
+  page: string;
   /** The active tab and Space, on the sidebar. */
   active: string;
+  /** Ink on the active row (black on high contrast's yellow). */
+  activeInk: string;
   /** A field on a raised thing (the command bar's): none on glass. */
   inset: string;
   ink: string;
+  /** Second ink: quieter than ink, still body text. */
+  ink2: string;
+  /** Secondary text, at 3:1 or better. */
   mute: string;
+  /** Never text: disabled glyphs, off tracks. */
+  off: string;
   line: string;
+  /** The hairline round pop-ups (menus, the command bar, sheets): 14–18% white in Dark. */
+  popLine: string;
+  /** Toasti blue: the one accent, as a fill (white on it). */
   accent: string;
+  /** The accent as text, links and the focus ring. */
   accentInk: string;
+  /** The accent's wash under a selected row. */
   accentWash: string;
+  /** Butter: highlights, a finished download; art only in Dark. */
+  butter: string;
+  /** Shiso, the agents' colour: a fill (white on it) and its ink. */
+  agent: string;
+  agentInk: string;
+  /** Mizu: a site's or a Space's tint, never the accent. */
   web: string;
-  ume: string;
-  broth: string;
+  danger: string;
   scrim: string;
+  /** The focus ring: 2 px of the accent's ink, 2 px off the edge. */
+  focus: string;
 }
 
 export const LIGHT: Theme = {
   dark: false,
   glass: false,
-  toolbar: "#EEEBE4",
-  field: "#E4E0D7",
-  fieldHover: "#DCD8CE",
+  toolbar: "#F3EDE4",
+  field: "#EAE1D5",
+  fieldHover: "#E2D8CB",
   panel: "#FFFFFF",
+  page: "#FBF7F1",
   active: "#FFFFFF",
+  activeInk: "#2A1E17",
   inset: "#FFFFFF",
-  ink: "#262B28",
-  mute: "#62665F",
-  line: "#D9D5CC",
-  accent: "#4A9A7E",
-  accentInk: "#2F6E5A",
-  accentWash: "#E4F2EC",
+  ink: "#2A1E17",
+  ink2: "#4A3D34",
+  mute: "#6B5B4F",
+  off: "#8F8174",
+  line: "#E2D8CB",
+  popLine: "#E2D8CB",
+  accent: "#2566AD",
+  accentInk: "#2566AD",
+  accentWash: "#2566AD1F",
+  butter: "#FFD95E",
+  agent: "#6E56CF",
+  agentInk: "#6E56CF",
   web: "#3D7AB0",
-  ume: "#D0596F",
-  broth: "#E5B13F",
+  danger: "#B23A44",
   scrim: "#0000002E",
+  focus: "#2566AD",
 };
 
 export const DARK: Theme = {
   dark: true,
   glass: false,
-  toolbar: "#2A2A2C",
-  field: "#353538",
-  fieldHover: "#3E3E42",
-  panel: "#1F1F21",
-  active: "#1F1F21",
-  inset: "#1F1F21",
-  ink: "#E6E6E8",
-  mute: "#9C9CA2",
+  toolbar: "#2C2C2E",
+  field: "#3A3A3C",
+  fieldHover: "#444446",
+  panel: "#2C2C2E",
+  page: "#1E1E20",
+  active: "#1E1E20",
+  activeInk: "#F5F5F7",
+  inset: "#1E1E20",
+  ink: "#F5F5F7",
+  ink2: "#D1D1D6",
+  mute: "#AEAEB2",
+  off: "#8E8E93",
   line: "#FFFFFF1C",
-  accent: "#6CC2A2",
-  accentInk: "#7FD1B2",
-  accentWash: "#13291F",
-  web: "#6FA3D6",
-  ume: "#D0596F",
-  broth: "#E5B13F",
+  popLine: "#FFFFFF2B",
+  accent: "#2E6BAA",
+  accentInk: "#8CC4F2",
+  accentWash: "#8CC4F22E",
+  butter: "#FFD95E",
+  agent: "#6E56CF",
+  agentInk: "#A898F0",
+  web: "#8CC4F2",
+  danger: "#B23A44",
   scrim: "#00000059",
+  focus: "#8CC4F2",
 };
+
+/** The graphite ramp, deepest first (Dark's grounds). */
+export const GRAPHITE = ["#161617", "#1E1E20", "#242426", "#2C2C2E", "#3A3A3C"] as const;
+
+/**
+ * High contrast in Dark (decided extra): a yellow active row with black
+ * words on it, white lines. Not wired to a setting yet.
+ */
+export const DARK_HIGH_CONTRAST: Partial<Theme> = {
+  active: "#FFE066",
+  activeInk: "#000000",
+  line: "#FFFFFF",
+  popLine: "#FFFFFF",
+  mute: "#E6E6E6",
+};
+
+/** The three shadows: lift (the active row), pop (menus, the command bar), sheet (sheets and dialogs). */
+export const SHADOW = {
+  lift: "0 1 2 0 #0000000F",
+  pop: "0 10 30 0 #00000029",
+  sheet: "0 24 60 0 #00000047",
+} as const;
 
 /**
  * What changes on the sidebar's glass (`glass.ts`), by the ink its surface
@@ -94,19 +168,29 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
   light: {
     field: "#FFFFFF14",
     fieldHover: "#FFFFFF1F",
-    active: "#FFFFFF24",
+    active: "#FFFFFF26",
+    activeInk: "#F5F5F7",
     inset: "#00000000",
     line: "#FFFFFF1A",
-    accentWash: "#FFFFFF24",
+    popLine: "#FFFFFF2B",
+    accentWash: "#FFFFFF26",
+    accentInk: "#8CC4F2",
+    agentInk: "#A898F0",
+    focus: "#8CC4F2",
     scrim: "#00000059",
   },
   dark: {
-    field: "#0000000F",
-    fieldHover: "#0000001A",
-    active: "#FFFFFFD9",
+    field: "#2A1E170F",
+    fieldHover: "#2A1E171A",
+    active: "#FFFFFFE6",
+    activeInk: "#2A1E17",
     inset: "#00000000",
-    line: "#0000001A",
-    accentWash: "#FFFFFFD9",
+    line: "#2A1E171A",
+    popLine: "#2A1E1724",
+    accentWash: "#FFFFFFE6",
+    accentInk: "#2566AD",
+    agentInk: "#6E56CF",
+    focus: "#2566AD",
   },
 };
 
@@ -125,6 +209,7 @@ export function themeFor(dark: boolean, look?: GlassLook): Theme {
     toolbar: look.solid,
     panel: look.solid,
     ink: look.ink.ink,
+    ink2: look.ink.ink,
     mute: look.ink.mute,
   };
 }

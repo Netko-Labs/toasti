@@ -375,14 +375,15 @@ export class CdpBrowser {
     return await load.loaded;
   }
 
-  /** A new tab, in the background; the agent's when `agent` is given. */
-  async open(url: string, agent: string | null, background = true): Promise<BrowserTab> {
+  /** A new tab, in the background; the agent's when `agent` is given. `created` hears of it before it loads. */
+  async open(url: string, agent: string | null, created?: (tab: BrowserTab) => void, background = true): Promise<BrowserTab> {
     const { targetId } = await this.#client.send("Target.createTarget", { url: "about:blank", background });
     // The created event may come just after the answer.
     for (let i = 0; i < 50 && !this.#tabs.has(targetId); i++) await sleep(20);
     const tab = this.#tabs.get(targetId);
     if (!tab) throw new Error("Chrome opened the tab, but it never showed up");
     tab.agent = agent;
+    created?.(tab);
     this.#changed();
     if (url !== "about:blank") await this.navigate(tab, url);
     return tab;

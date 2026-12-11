@@ -87,7 +87,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "close_tab",
     scope: "act",
-    description: "Closes a tab.",
+    description: "Closes a tab: yours, or the person's only when they ask. Nothing is lost for good: the person can reopen it.",
     inputSchema: { type: "object", properties: { tab }, additionalProperties: false },
   },
   ...(["go_back", "go_forward", "reload_tab"] as const).map(
@@ -329,8 +329,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       const mine = agent.lastTab ? b.list().find((t) => t.id === agent.lastTab && t.agent === agent.key) : undefined;
       const existing = name === "open_url" ? (given ? b.tab(given) : mine) : undefined;
       if (!existing) {
-        const opened = await b.open(url, agent.key);
-        agent.opened(opened);
+        const opened = await b.open(url, agent.key, (t) => agent.opened(t));
         use(opened);
         return after(opened, `Opened ${opened.id} in your Space`, url !== "about:blank");
       }

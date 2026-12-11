@@ -1,3 +1,26 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1903,6 +1903,12 @@ source_set("core") {
+     sources += [
+       "chrome_browser_main_extra_parts_linux.cc",
+       "chrome_browser_main_extra_parts_linux.h",
++
++      # Toasti: the bridge to the Metal shell (chromium/ui-bridge).
++      "dashi/chrome_browser_main_extra_parts_dashi.cc",
++      "dashi/chrome_browser_main_extra_parts_dashi.h",
++      "dashi/dashi_bridge.cc",
++      "dashi/dashi_bridge.h",
+       "chrome_browser_main_linux.h",
+       "fullscreen_linux.cc",
+       "icon_loader_auralinux.cc",
+@@ -1911,6 +1917,7 @@ source_set("core") {
+     deps += [
+       ":fullscreen",
+       ":shell_integration_linux",
++      "//chrome/browser/dashi:bridge_messages",
+       "//chrome/browser/lifetime",
+       "//components/os_crypt/browser:posix_key_provider",
+       "//third_party/libxml:xml_writer",
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -343,6 +343,7 @@
@@ -8,7 +31,7 @@
  #elif BUILDFLAG(IS_OZONE)
  #include "chrome/browser/chrome_browser_main_extra_parts_ozone.h"
  #endif
-@@ -831,6 +832,9 @@
+@@ -831,6 +832,9 @@ std::unique_ptr<content::BrowserMainParts> ChromeBrowserMainParts::Create(
  
  #if BUILDFLAG(IS_LINUX)
    main_parts->AddParts(std::make_unique<ChromeBrowserMainExtraPartsLinux>());
@@ -18,20 +41,3 @@
  #elif BUILDFLAG(IS_OZONE)
    main_parts->AddParts(std::make_unique<ChromeBrowserMainExtraPartsOzone>());
  #endif
---- a/chrome/browser/BUILD.gn
-+++ b/chrome/browser/BUILD.gn
-@@ -1903,6 +1903,14 @@
-     sources += [
-       "chrome_browser_main_extra_parts_linux.cc",
-       "chrome_browser_main_extra_parts_linux.h",
-+
-+      # Toasti: the bridge to the Metal shell (chromium/ui-bridge).
-+      "dashi/chrome_browser_main_extra_parts_dashi.cc",
-+      "dashi/chrome_browser_main_extra_parts_dashi.h",
-+      "dashi/dashi_bridge.cc",
-+      "dashi/dashi_bridge.h",
-+      "dashi/dashi_bridge_messages.cc",
-+      "dashi/dashi_bridge_messages.h",
-       "chrome_browser_main_linux.h",
-       "fullscreen_linux.cc",
-       "icon_loader_auralinux.cc",

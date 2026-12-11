@@ -15,7 +15,7 @@ import {
   View,
   type WindowKeyInfo,
 } from "@mirinjs/metal";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { floatingLook, glassLook } from "../glass.ts";
@@ -26,6 +26,8 @@ import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
+import type { AgentHub } from "../agents/server.ts";
+import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
@@ -68,9 +70,12 @@ export function Shell({
   settings = DEFAULT_SETTINGS,
   theme: keptTheme,
   onSettings,
+  agents,
 }: {
   platform: Platform;
   engine?: Engine;
+  /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
+  agents?: AgentHub;
   /** What was kept from the last run. */
   settings?: Settings;
   /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
@@ -134,6 +139,15 @@ export function Shell({
     [engine],
   );
   useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs })), [engine]);
+  useAgentSpaces(agents, engine, apply, latest);
+  // Chrome crashing leaves the window up, saying so over the page (`Page`).
+  const [engineGone, setEngineGone] = useState(false);
+  useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
+  const restart = useCallback(() => {
+    engine?.restart();
+    setEngineGone(false);
+  }, [engine]);
+  const reload = useCallback(() => dispatch({ type: "reload" }), [dispatch]);
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const motion = useHostProtocol()?.motion === true;
@@ -149,7 +163,7 @@ export function Shell({
         // The window's background is the sidebar's glass (the tint over it), or solid.
         material={look.material}
         materialTint={look.materialTint}
-        style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar }}
+        style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={(key) => {
           const action = keyAction(state, platform, key);
           if (action) dispatch(action);
@@ -160,7 +174,13 @@ export function Shell({
             and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
         <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
           <ThemeContext.Provider value={plain}>
-            <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
+            <Page
+              tab={activeTab(state)}
+              pageSocket={engine?.pageSocket}
+              onReload={reload}
+              engineGone={engineGone}
+              onRestart={restart}
+            />
           </ThemeContext.Provider>
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
@@ -201,6 +221,7 @@ export function Shell({
           {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
           <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
         </ThemeContext.Provider>
+        <ThemeContext.Provider value={plain}>{agents ? <AgentsLayer hub={agents} /> : null}</ThemeContext.Provider>
       </View>
     </ThemeContext.Provider>
   );

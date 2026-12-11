@@ -54,10 +54,10 @@ export const TINTS: readonly { id: GlassTint; name: string; hex: string | null }
   { id: "auto", name: "Auto", hex: null },
   { id: "white", name: "White", hex: "#FFFFFF" },
   { id: "graphite", name: "Graphite", hex: "#1C1C1E" },
-  { id: "kombu", name: "Kombu", hex: "#4A9A7E" },
+  { id: "kombu", name: "Kombu", hex: "#2F7D5B" },
   { id: "mizu", name: "Mizu", hex: "#3D7AB0" },
-  { id: "ume", name: "Ume", hex: "#D0596F" },
-  { id: "broth", name: "Broth", hex: "#E5B13F" },
+  { id: "ume", name: "Ume", hex: "#A8435A" },
+  { id: "broth", name: "Broth", hex: "#8A5A0E" },
 ];
 
 export const BLURS: readonly { id: GlassBlur; name: string }[] = [
@@ -80,8 +80,8 @@ const RAISED_MAX = 92;
 
 /** The inks: soft by default, deepened toward black or white when the surface needs it. */
 export const INK = {
-  light: { ink: "#ECECEE", mute: "#A4A4AA" },
-  dark: { ink: "#1F2321", mute: "#545852" },
+  light: { ink: "#F5F5F7", mute: "#AEAEB2" },
+  dark: { ink: "#2A1E17", mute: "#6B5B4F" },
 };
 /** Body text and secondary text keep these against the surface. */
 export const BODY_CONTRAST = 4.5;

@@ -102,6 +102,72 @@ The owner chose to ship H.264 and AAC (`proprietary_codecs=true`,
   Whether a free download counts as a unit, and how Brave and others are
   licensed, wasn't found: check the terms before M5.
 
+## Spaces (checked 2026-12-11)
+
+How other browsers do workspaces, for Toasti's Spaces. The page with the comparison, the proposals, the mockups
+and the owner's picks: https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj ("Toasti Spaces"). The picks are in
+`decisions.md` (2026-12-11).
+
+### Findings
+
+- **Two layers.** A light Space for tabs, with cookie isolation as an option: Arc gives a profile to one or more Spaces,
+  Zen a default container per workspace, SigmaOS optional own cookies per workspace. Safari, Chrome, Firefox and Orion
+  only isolate per profile (window or app).
+- **Chromium has no containers.** Its only cookie jar is a profile, so a Toasti Space with its own logins is a Chrome
+  profile behind the bridge, one per such Space. Needs a spike: tabs of two profiles in one Metal window.
+- **Pins in two tiers.** Arc's Favorites and Zen's Essentials are shared; pinned tabs belong to one Space.
+- **Forced cleanup is the most cited complaint.** Arc archives idle unpinned tabs (12 h default) and it can't be turned off.
+- **Per-window workspaces confuse.** Zen (#924), Vivaldi (one window per workspace) and Opera tie them to a window.
+- **Sharing is retreating.** Edge 144's Workspaces are personal-only; the old version shared tabs live within one Entra
+  tenant (never logins or cookies). Chrome tests shared tab groups; Safari shares Tab Groups with up to 100 people.
+- **Arc stops working on 2026-12-22** (announced 2026-10-22; feature-frozen since 2025-05). Spaces move to Dia as
+  Profiles or export as links: an import is cheap and timely.
+- Not re-checked: Arc's exact Space keys and sidebar swipe (from memory of its help pages).
+
+### Per browser
+
+| Browser | Status (2026-12-11) | A Space holds | Cookies and logins | Switching | Moving, sync, sharing | Complaints |
+| --- | --- | --- | --- | --- | --- | --- |
+| Arc | Sunset 2026-12-22; frozen since 2025-05 | Pinned, folders, Today; Favorites shared | Profile per one or more Spaces | Sidebar swipe, keys | Drag; sync; Spaces become Dia Profiles | Forced 12 h archive; Spaces vs Profiles |
+| Zen | Active | Pinned and normal tabs; Essentials shared or per container | Default container per workspace | ⌃⌥Q/⌃⌥E; 1–10 unset; swipe behind a pref | Tab menu | Per window (#924); swipe went missing |
+| Vivaldi | Active | Tabs, tab stacks; icon or emoji | None | Menu, keys | Move tab › Workspace, to new (6.7); rules | One window per workspace; multi-stack moves lose tabs |
+| Edge | Personal-only from Edge 144 | Tabs, favorites | Never shared | Workspaces menu | Old: live sharing in one tenant | Workspaces vanished after update |
+| Firefox | Tab groups 138 (2025-04); profiles 144 (2025-10); Containers 153 (2026-07) | Groups; profiles hold the rest | Containers per tab | Profiles menu | Containers and groups separate | Container per group asked for |
+| Safari | Profiles since 17 (2023) | History, cookies, site data, Tab Groups, favourites; extensions on/off | Per profile | Profile per window | Shared Tab Groups (100 people) | Signed out in a new profile |
+| Chrome | Saved groups sync 120 (2023-12); auto-save 2025 | Groups; profiles hold the rest | Per profile | Profile per window | Groups sync to phones; sharing in testing | Manual saving, early bugs |
+| Opera | Active | Its tabs | None | Icons atop the sidebar | Not across windows | ~5 max (user reports); icons unclear |
+| SigmaOS | Small, Mac | A workspace per project | Optional own cookies | Sidebar | | |
+| Orion | 1.0 Mac, 2025-11 | Profiles are separate apps | Full isolation per app | Switch apps | | Memory per profile app |
+
+### Sources
+
+- Arc help, Organize: https://resources.arc.net/hc/en-us/sections/19211839689111-Organize
+- Arc features, pinned tabs: https://browserinc.notion.site/Features-9345b6bf346346d2badc69f0b1749441
+- Arc 2023 release notes: https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes
+- TechCrunch, Arc sunsets 2026-12-22 (2026-10-22): https://techcrunch.com/2026/10/22/arc-browser-sunsets-december-22-as-the-browser-company-doubles-down-on-dia/
+- The Register, Arc frozen (2025-05-27): https://www.theregister.com/2025/05/27/arc_browser_development_ends/
+- AlternativeTo, Arc sunset and Dia migration: https://alternativeto.net/news/2026/10/the-browser-company-confirms-arc-browser-sunset-directs-users-to-ai-powered-successor-dia/
+- Zen docs, workspaces: https://docs.zen-browser.app/user-manual/workspaces
+- Zen docs, shortcuts: https://docs.zen-browser.app/user-manual/shortcuts
+- Zen #924, workspaces across windows: https://github.com/zen-browser/desktop/discussions/924
+- Zen #8389, Essentials and containers: https://github.com/zen-browser/desktop/discussions/8389
+- Vivaldi, Workspaces: https://vivaldi.com/features/workspaces/
+- Vivaldi help, tab stacks: https://help.vivaldi.com/?p=1108
+- Vivaldi forum, moving stacks: https://forum.vivaldi.net/topic/85714/move-tab-stack-to-workspace-in-windows-panel
+- Microsoft, Getting started with Edge Workspaces (old vs new): https://support.microsoft.com/edge/getting-started-with-microsoft-edge-workspaces
+- Microsoft Learn, Edge Workspaces for admins: https://learn.microsoft.com/en-us/deployedge/microsoft-edge-workspaces
+- Microsoft Q&A, workspaces gone after update: https://learn.microsoft.com/en-us/answers/questions/5825522/workspaces-are-gone-with-the-new-update
+- Mozilla, WebExtensions and tab groups (2025-04-30): https://blog.mozilla.org/addons/2025/04/30/webextensions-support-for-tab-groups/
+- Mozilla, native Containers in Firefox 153: https://blog.mozilla.org/firefox/firefox-containers-preview/
+- Mozilla, Firefox profiles: https://blog.mozilla.org/firefox/profile-management/
+- gHacks, Firefox profile manager rollout (2025-10-08): https://www.ghacks.net/2025/10/08/mozilla-to-roll-out-firefoxs-new-profile-management-menu-from-next-week/
+- Apple, Use profiles in Safari on Mac: https://support.apple.com/en-au/105100
+- Google, tab updates (2024-09): https://blog.google/products/chrome/google-chrome-update-september-2024/
+- Chrome Unboxed, Chrome 120 saved groups: https://chromeunboxed.com/chrome-120-arrives-saved-tab-groups-enhanced-safety-check-perfromance/
+- Opera, Workspaces: https://opera.com/features/workspaces
+- SigmaOS docs, workspaces: https://docs.sigmaos.com/tutorial/workspaces
+- Kagi help, Orion profiles: https://help.kagi.com/orion/features/profiles.html
+
 ## Build machines
 
 | Machine | CPU | RAM | Use |

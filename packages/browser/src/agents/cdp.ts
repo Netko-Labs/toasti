@@ -6,7 +6,7 @@
  * (`Target.attachToTarget {flatten: true}`), named by `sessionId` on each
  * message. Agents never get the pipe: the host answers them through it.
  */
-import { writeSync } from "node:fs";
+import { closeSync, writeSync } from "node:fs";
 
 /** Splits Chrome's stream into messages at each NUL, keeping an unfinished end for the next chunk. */
 export class CdpFramer {
@@ -81,6 +81,11 @@ export class CdpClient {
   #waiting = new Map<number, { method: string; resolve: (value: Result) => void; reject: (error: Error) => void }>();
   #listeners = new Set<(event: CdpEvent) => void>();
   #closed: Error | null = null;
+  #onClosed: () => void = () => {};
+  /** Resolves when the pipe closes (or `close` is called). */
+  readonly closed = new Promise<void>((resolve) => {
+    this.#onClosed = resolve;
+  });
 
   constructor(private readonly write: (bytes: Uint8Array) => void) {}
 
@@ -146,7 +151,9 @@ export class CdpClient {
 
   /** The pipe closed (Chrome quit): every waiting command fails, and later ones too. */
   close(reason = "Chrome closed the DevTools pipe"): void {
+    if (this.#closed) return;
     this.#closed = new Error(reason);
+    this.#onClosed();
     for (const waiting of this.#waiting.values()) waiting.reject(this.#closed);
     this.#waiting.clear();
   }
@@ -174,6 +181,11 @@ export function connectPipe(pipe: CdpPipe): CdpClient {
     }
   })()
     .catch(() => {})
-    .finally(() => client.close());
+    .finally(() => {
+      client.close();
+      try {
+        closeSync(pipe.write);
+      } catch {}
+    });
   return client;
 }

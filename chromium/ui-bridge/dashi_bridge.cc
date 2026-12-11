@@ -14,20 +14,29 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/posix/eintr_wrapper.h"
+#include "base/process/kill.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
+#include "components/favicon/content/content_favicon_driver.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/gfx/codec/png_codec.h"
+#include "ui/gfx/image/image.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_skia_rep.h"
 #include "ui/native_theme/native_theme.h"
 #include "url/url_constants.h"
 
@@ -56,7 +65,71 @@ base::ScopedFD ConnectTo(const base::FilePath& path) {
   return fd;
 }
 
+// Why a tab's renderer is gone, for the shell's "page crashed"; empty while
+// it runs. A tab discarded to save memory isn't crashed: it reloads when shown.
+std::string CrashReason(content::WebContents* contents) {
+  if (!contents->IsCrashed()) {
+    return std::string();
+  }
+  switch (contents->GetCrashedStatus()) {
+    case base::TERMINATION_STATUS_OOM:
+      return "oom";
+    case base::TERMINATION_STATUS_PROCESS_WAS_KILLED:
+      return "killed";
+    default:
+      return "crashed";
+  }
+}
+
 }  // namespace
+
+// What the bridge keeps per tab: its favicon, encoded once per image, and a
+// nudge to send the tabs as its page loads.
+class DashiBridge::TabWatcher : public content::WebContentsObserver {
+ public:
+  TabWatcher(DashiBridge* bridge, content::WebContents* contents)
+      : content::WebContentsObserver(contents), bridge_(bridge) {}
+
+  // The favicon as a data: URL at the page's scale, or empty for none.
+  const std::string& Favicon() {
+    content::WebContents* contents = web_contents();
+    auto* driver = contents ? favicon::ContentFaviconDriver::FromWebContents(
+                                  contents)
+                            : nullptr;
+    if (!driver || !driver->FaviconIsValid()) {
+      favicon_ = gfx::ImageSkia();
+      favicon_url_.clear();
+      return favicon_url_;
+    }
+    gfx::ImageSkia image = driver->GetFavicon().AsImageSkia();
+    if (image.isNull()) {
+      favicon_url_.clear();
+    } else if (!image.BackedBySameObjectAs(favicon_)) {
+      content::RenderWidgetHostView* view =
+          contents->GetRenderWidgetHostView();
+      const float scale = view ? view->GetDeviceScaleFactor() : 1.0f;
+      std::optional<std::vector<uint8_t>> png =
+          gfx::PNGCodec::EncodeBGRASkBitmap(
+              image.GetRepresentation(scale).GetBitmap(),
+              /*discard_transparency=*/false);
+      favicon_url_ = png ? bridge::FaviconDataUrl(*png) : std::string();
+    }
+    favicon_ = image;
+    return favicon_url_;
+  }
+
+  // content::WebContentsObserver:
+  void LoadProgressChanged(double progress) override { bridge_->ScheduleTabs(); }
+  void PrimaryMainFrameRenderProcessGone(
+      base::TerminationStatus status) override {
+    bridge_->ScheduleTabs();
+  }
+
+ private:
+  raw_ptr<DashiBridge> bridge_;
+  gfx::ImageSkia favicon_;
+  std::string favicon_url_;
+};
 
 DashiBridge::DashiBridge(const base::FilePath& socket)
     : fd_(ConnectTo(socket)) {
@@ -82,6 +155,9 @@ void DashiBridge::OnTabStripModelChanged(
     TabStripModel* tab_strip_model,
     const TabStripModelChange& change,
     const TabStripSelectionChange& selection) {
+  if (change.type() == TabStripModelChange::kInserted) {
+    ScheduleAdopt();
+  }
   ScheduleTabs();
 }
 
@@ -100,9 +176,19 @@ void DashiBridge::ScheduleTabs() {
       base::BindOnce(&DashiBridge::SendTabs, weak_factory_.GetWeakPtr()));
 }
 
+DashiBridge::TabWatcher& DashiBridge::WatcherFor(
+    content::WebContents* contents) {
+  std::unique_ptr<TabWatcher>& watcher = watchers_[contents];
+  if (!watcher) {
+    watcher = std::make_unique<TabWatcher>(this, contents);
+  }
+  return *watcher;
+}
+
 void DashiBridge::SendTabs() {
   tabs_scheduled_ = false;
   std::vector<bridge::Tab> tabs;
+  std::map<content::WebContents*, std::unique_ptr<TabWatcher>> seen;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
     if (!ShouldTrackBrowser(browser)) {
       continue;
@@ -119,10 +205,60 @@ void DashiBridge::SendTabs() {
       tab.can_go_back = contents->GetController().CanGoBack();
       tab.can_go_forward = contents->GetController().CanGoForward();
       tab.active = i == model->active_index();
+      tab.favicon = WatcherFor(contents).Favicon();
+      tab.crashed = CrashReason(contents);
+      // Chrome resets its progress once a load is done.
+      tab.progress = tab.loading ? contents->GetLoadProgress() : 1.0;
+      seen[contents] = std::move(watchers_[contents]);
       tabs.push_back(std::move(tab));
     }
   }
+  // Tabs that are gone take their watchers with them.
+  watchers_ = std::move(seen);
   Write(bridge::EncodeTabs(tabs));
+}
+
+void DashiBridge::ScheduleAdopt() {
+  if (adopt_scheduled_ || !fd_.is_valid()) {
+    return;
+  }
+  adopt_scheduled_ = true;
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&DashiBridge::AdoptStrayTabs, weak_factory_.GetWeakPtr()));
+}
+
+void DashiBridge::AdoptStrayTabs() {
+  adopt_scheduled_ = false;
+  // The first normal window is the one the shell's page area shows.
+  BrowserWindowInterface* home = nullptr;
+  std::vector<BrowserWindowInterface*> strays;
+  for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
+    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled()) {
+      continue;
+    }
+    if (!home) {
+      home = browser;
+    } else if (browser->GetProfile() == home->GetProfile()) {
+      strays.push_back(browser);
+    }
+  }
+  if (!home) {
+    return;
+  }
+  TabStripModel* to = home->GetTabStripModel();
+  for (BrowserWindowInterface* stray : strays) {
+    TabStripModel* from = stray->GetTabStripModel();
+    const int active = from->active_index();
+    // Detaching the last tab closes the stray window.
+    for (int moved = 0, count = from->count(); moved < count; ++moved) {
+      const bool was_active = moved == active;
+      std::unique_ptr<tabs::TabModel> tab = from->DetachTabAtForInsertion(0);
+      to->InsertDetachedTabAt(
+          to->count(), std::move(tab),
+          was_active ? AddTabTypes::ADD_ACTIVE : AddTabTypes::ADD_NONE);
+    }
+  }
 }
 
 std::optional<DashiBridge::Found> DashiBridge::FindTab(int32_t id) {

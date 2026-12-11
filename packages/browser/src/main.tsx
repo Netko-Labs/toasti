@@ -22,6 +22,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
+import { type Agents, startAgents } from "./agents/index.ts";
 import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
@@ -48,6 +49,7 @@ const theme = kept ?? settings.theme;
 const saver = settingsSaver((next) => writeSettings(next, path), settings);
 
 let engine: Engine | undefined;
+let agents: Agents | undefined;
 const chromeAt = args.indexOf("--chrome");
 if (chromeAt !== -1) {
   const next = args[chromeAt + 1];
@@ -57,6 +59,9 @@ if (chromeAt !== -1) {
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
     engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
+    // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
+    const started = engine;
+    agents = startAgents((listener) => started.onCdp(listener));
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
@@ -74,18 +79,21 @@ const transport = spawnNativeHost(host, {
 });
 function stop(code: number): void {
   saver.flush();
+  agents?.stop();
   engine?.stop();
   transport.close();
   process.exit(code);
 }
 transport.onClose(() => stop(0));
-engine?.exited.then((code) => {
+// Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
+// shell says so over the page and offers to restart it (Shell.tsx).
+engine?.onExit((code) => {
   console.error(`toasti: Chrome exited (${code})`);
-  stop(code === 0 ? 0 : 1);
+  if (code === 0) stop(0);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
 
 render(
-  <Shell platform={platform} engine={engine} settings={settings} theme={kept} onSettings={saver.save} />,
+  <Shell platform={platform} engine={engine} settings={settings} theme={kept} onSettings={saver.save} agents={agents?.hub} />,
   transport,
 );

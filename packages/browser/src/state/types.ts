@@ -6,11 +6,17 @@ export interface Tab {
   id: string;
   title: string;
   url: string;
-  /** The stand-in favicon: a letter on a color. */
-  color: string;
-  letter: string;
+  /**
+   * The page's favicon: Chrome's image as a `data:` URL, or one of the
+   * stub's marks (`mark:<name>`); none draws the globe.
+   */
+  favicon?: string;
   /** What Chrome says, when it is the engine. */
   loading?: boolean;
+  /** How far the page has loaded, 0 to 1, while `loading`. */
+  progress?: number;
+  /** Why the page's renderer is gone ("crashed", "oom", "killed"); empty or missing while it runs. */
+  crashed?: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
 }
@@ -19,12 +25,11 @@ export interface Pin {
   id: string;
   title: string;
   url: string;
-  color: string;
-  letter: string;
+  favicon?: string;
 }
 
-/** A Space's dot takes a theme color by name. */
-export type SpaceColor = "accent" | "web" | "ume" | "broth";
+/** A Space's colour: a palette colour's id (`palette.ts`), or a custom `#RRGGBB`. */
+export type SpaceColor = string;
 
 export interface Space {
   id: string;
@@ -33,6 +38,8 @@ export interface Space {
   tabs: Tab[];
   /** The tab shown; null when the Space has none. */
   active: string | null;
+  /** An agent's own Space: the agent's name (`agent-spaces.ts`). */
+  agent?: string;
 }
 
 export interface CommandState {
@@ -93,6 +100,8 @@ export type Action =
   | { type: "select"; by: number; count: number }
   | { type: "back" | "forward" | "reload" | "stop" }
   | { type: "engineTabs"; tabs: EngineTab[] }
+  /** A tab an agent opened goes to the agent's own Space (`agent-spaces.ts`). */
+  | { type: "agentTab"; tab: string; agent: string }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */
