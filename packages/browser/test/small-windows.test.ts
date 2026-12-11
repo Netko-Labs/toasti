@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
-import { commandFit, HIGH_SELECTED, selectedWash } from "../src/shell/CommandBar.tsx";
+import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
 import { newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
 import { DARK, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
@@ -73,8 +73,15 @@ describe("the new tab page", () => {
 
 describe("contrast", () => {
   test("high contrast's selected command: light words on graphite, a yellow outline", () => {
-    expect(contrast(HIGH_SELECTED.ink, HIGH_SELECTED.fill)).toBeGreaterThanOrEqual(12);
-    expect(contrast(HIGH_SELECTED.ring, HIGH_SELECTED.fill)).toBeGreaterThanOrEqual(3);
+    const raised = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, untinted: false, tone: null });
+    for (const theme of [themeFor(true, undefined, true), themeFor(true, raised, true)]) {
+      const chosen = selectedLook(theme, theme.accentWash);
+      expect(chosen.ring).toBe("#FFD95E");
+      expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(12);
+      expect(contrast(chosen.ring ?? "", chosen.fill)).toBeGreaterThanOrEqual(3);
+    }
+    // Without high contrast: the wash, no outline.
+    expect(selectedLook(themeFor(true), "#123456")).toEqual({ fill: "#123456", ink: DARK.activeInk, ring: undefined });
   });
 
   test("Dark radios ring in the accent's ink: 3:1 or better on the panel and the field", () => {

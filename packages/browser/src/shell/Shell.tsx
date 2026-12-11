@@ -561,7 +561,7 @@ export function Shell({
               look={raised}
               newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
             />
-            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} high={dark && high} />
+            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
           <ThemeContext.Provider value={plain}>

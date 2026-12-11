@@ -16,7 +16,7 @@ import { tileColor } from "../palette.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
@@ -50,25 +50,28 @@ export function selectedWash(look: GlassLook, themeWash: string): string {
 
 /**
  * High contrast's selected row (design review, hc-selection): graphite with
- * light words and a 2 px yellow outline inside it, never black words on
- * yellow or on a wash (12.8:1 for the words).
+ * light words and the theme's 2 px yellow outline inside it (`activeRing`,
+ * set only in high contrast), never black words on yellow or on a wash.
+ * Its fill and words are high contrast's own, whichever ink the bar's
+ * glass takes.
  */
-export const HIGH_SELECTED = { fill: "#2C2C2E", ink: "#F5F5F7", ring: "#FFE066" } as const;
+export function selectedLook(theme: Theme, wash: string): { fill: string; ink: string; ring: string | undefined } {
+  return theme.activeRing
+    ? { fill: DARK_HIGH_CONTRAST.active ?? theme.active, ink: DARK_HIGH_CONTRAST.activeInk ?? theme.activeInk, ring: theme.activeRing }
+    : { fill: wash, ink: theme.activeInk, ring: undefined };
+}
 
 export function CommandBar({
   state,
   dispatch,
   platform,
   look,
-  high = false,
 }: {
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
   /** The raised surfaces' glass (`glassLook(…, true)`); its words take `useTheme()`'s ink for it. */
   look: GlassLook;
-  /** High contrast is on: the selected row is outlined, not filled (`HIGH_SELECTED`). */
-  high?: boolean;
 }): React.ReactElement | null {
   const theme = useTheme();
   const [win, onLayout] = useSize();
@@ -126,7 +129,7 @@ export function CommandBar({
                       <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
                     </View>
                   ) : null}
-                  <Row item={item} selected={index === selected} high={high} wash={selectedWash(look, theme.accentWash)} onPress={() => dispatch(item.action)} />
+                  <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => dispatch(item.action)} />
                 </View>
               );
             })}
@@ -201,13 +204,11 @@ function Query({
 function Row({
   item,
   selected,
-  high,
   wash,
   onPress,
 }: {
   item: CommandItem;
   selected: boolean;
-  high: boolean;
   /** The selected row's fill (`selectedWash`). */
   wash: string;
   onPress: () => void;
@@ -218,7 +219,8 @@ function Row({
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
-  const fill = selected ? (high ? HIGH_SELECTED.fill : wash) : undefined;
+  const chosen = selectedLook(theme, wash);
+  const ring = selected ? chosen.ring : undefined;
   return (
     <View
       ref={ref}
@@ -234,11 +236,11 @@ function Row({
         marginLeft: SPACE.xs,
         marginRight: SPACE.xs,
         // The outline takes its 2 px from the padding, so the row's words don't move.
-        paddingHorizontal: selected && high ? SPACE.md - 2 : SPACE.md,
+        paddingHorizontal: ring ? SPACE.md - 2 : SPACE.md,
         borderRadius: RADIUS.control,
-        backgroundColor: fill,
-        borderWidth: selected && high ? 2 : 0,
-        borderColor: HIGH_SELECTED.ring,
+        backgroundColor: selected ? chosen.fill : undefined,
+        borderWidth: ring ? 2 : 0,
+        borderColor: ring,
         hoverBackgroundColor: selected ? undefined : theme.field,
       }}
     >
@@ -250,7 +252,7 @@ function Row({
         <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
       )}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? (high ? HIGH_SELECTED.ink : theme.activeInk) : theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? chosen.ink : theme.ink }}>
           {item.label}
         </Text>
       </View>
