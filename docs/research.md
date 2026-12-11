@@ -580,6 +580,18 @@ the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
   - with VA-API, `VaapiVideoDecoder` and 22 % of a core for all of Chrome;
   - before, `FFmpegVideoDecoder` and 47 %;
   - the same frames in both.
+- VP9 and AV1 crashed the GPU process on their first frame in `out/Dev`
+  (2026-12-11, YouTube): a call through a null pointer in
+  `ScopedVABuffer::~ScopedVABuffer`. A component build linked VA-API's
+  source sets, with their libva stubs, into three libraries
+  (`libmedia_gpu`, `libcontent` through `media/gpu/sandbox`, and
+  `libcomponents_viz_service`). `VaapiWrapper::PreSandboxInitialization`
+  is exported, so only the copy the loader binds it to loads libva, and
+  code that calls its own library's stubs directly (VP9's delegate, in
+  `libmedia_gpu`) jumps through a null `vaDestroyBuffer_ptr`. H.264 happened
+  not to. `chromium/patches/toasti/0011-…` makes those two reach VA-API
+  through `//media/gpu`, so it's linked once. Static (Perf, shipping)
+  builds were never affected.
 - Not seen with eyes yet: no screenshot tool is allowed on the owner's
   screen, the VM can't import the buffers, and the private-session route
   (`bench/shot.tsx`) needs KWin, which this machine doesn't have (Weston's

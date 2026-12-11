@@ -131,6 +131,12 @@ class ShellUi {
 // bridge (--dashi-bridge-socket). The patched Views factories ask this.
 bool ShellDrawsDialogs();
 
+// For BrowserView: false under the shell. Chrome's infobars (a warning
+// about its flags, missing Google API keys, "Reload to apply", …) are Views
+// across the top of the page, not the shell's UI, so none show there; each
+// one Chrome adds is logged in chrome.log ("dashi: hid Chrome's infobar").
+bool ShowInfoBarsInPage();
+
 // For BrowserCommandController: true when the shell does command `id`
 // itself (it draws history, downloads, find, the new tab's command bar,
 // settings and clearing browsing data; Chrome's WebUI and Views for them

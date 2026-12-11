@@ -8,6 +8,7 @@
 
 #include "base/command_line.h"
 #include "base/containers/fixed_flat_map.h"
+#include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
@@ -25,6 +26,10 @@
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "components/download/public/common/download_source.h"
+#include "components/infobars/content/content_infobar_manager.h"
+#include "components/infobars/core/confirm_infobar_delegate.h"
+#include "components/infobars/core/infobar.h"
+#include "components/infobars/core/infobar_manager.h"
 #include "components/download/public/common/download_url_parameters.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_manager.h"
@@ -668,6 +673,54 @@ void ShowSelectInShell(
   mojo::Remote<blink::mojom::PopupMenuClient>(std::move(client))->DidCancel();
 }
 
+// Chrome's infobars don't show under the shell (`ShowInfoBarsInPage`); this
+// says in chrome.log which ones Chrome added, so the ones worth showing can
+// come to the shell. Lives as long as the browser process.
+class HiddenInfoBarLog : public infobars::InfoBarManager::Observer {
+ public:
+  static HiddenInfoBarLog& Get() {
+    static base::NoDestructor<HiddenInfoBarLog> log;
+    return *log;
+  }
+
+  // Logs `manager`'s infobars from now on, and those it has already (Chrome
+  // adds its startup ones before the shell says hello).
+  void Watch(infobars::InfoBarManager* manager) {
+    if (!manager || !watched_.insert(manager).second) {
+      return;
+    }
+    manager->AddObserver(this);
+    for (infobars::InfoBar* infobar : manager->infobars()) {
+      OnInfoBarAdded(infobar);
+    }
+  }
+
+  // infobars::InfoBarManager::Observer:
+  void OnInfoBarAdded(infobars::InfoBar* infobar) override {
+    const infobars::InfoBarDelegate* delegate = infobar->delegate();
+    const ConfirmInfoBarDelegate* confirm =
+        delegate->AsConfirmInfoBarDelegate();
+    LOG(WARNING) << "dashi: hid Chrome's infobar " << delegate->GetIdentifier()
+                 << (confirm && confirm->GetButtons() !=
+                                    ConfirmInfoBarDelegate::BUTTON_NONE
+                         ? " (with buttons)"
+                         : "")
+                 << ": "
+                 << (confirm ? base::UTF16ToUTF8(confirm->GetMessageText())
+                             : std::string());
+  }
+  void OnManagerWillBeDestroyed(infobars::InfoBarManager* manager) override {
+    manager->RemoveObserver(this);
+    watched_.erase(manager);
+  }
+
+ private:
+  friend class base::NoDestructor<HiddenInfoBarLog>;
+  HiddenInfoBarLog() = default;
+
+  base::flat_set<raw_ptr<infobars::InfoBarManager>> watched_;
+};
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -796,6 +849,8 @@ void ShellUi::OnTabAdded(content::WebContents* contents) {
     manager->set_view_factory_for_testing(
         base::BindRepeating(&CreatePermissionPrompt));
   }
+  HiddenInfoBarLog::Get().Watch(
+      infobars::ContentInfoBarManager::FromWebContents(contents));
 }
 
 bool ShellUi::ShowContextMenu(content::RenderFrameHost& frame,
@@ -825,6 +880,10 @@ bool ShellDrawsDialogs() {
   static const bool draws =
       base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket);
   return draws;
+}
+
+bool ShowInfoBarsInPage() {
+  return !ShellDrawsDialogs();
 }
 
 bool ShellTakesCommand(int id) {
