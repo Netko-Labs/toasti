@@ -7,6 +7,7 @@
  */
 import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
 import type { Scope } from "./consent.ts";
+import { ENGINE_NEW_TAB } from "../state/internal.ts";
 import { keyEvents, parseKeys } from "./keys.ts";
 
 export interface ToolDefinition {
@@ -389,6 +390,12 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
     case "close_tab": {
       const t = await which();
       agent.step(`Closing ${host(t.url)}`);
+      // Chrome's last tab isn't closed: that would end Chrome, and Toasti with it. As the shell's
+      // own close does (docs/bridge.md, `close`), it shows the new tab page instead.
+      if (b.list().length <= 1) {
+        await b.navigate(t, ENGINE_NEW_TAB);
+        return text(`${t.id} was the last tab: it shows the new tab page instead, since closing it would quit Toasti.`);
+      }
       await b.close(t);
       if (agent.lastTab === t.id) agent.lastTab = null;
       return text(`Closed ${t.id}.`);
