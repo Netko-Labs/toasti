@@ -7,6 +7,8 @@
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/prefs/session_startup_pref.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/common/pref_names.h"
+#include "components/prefs/pref_service.h"
 
 namespace dashi {
 
@@ -17,10 +19,21 @@ ChromeBrowserMainExtraPartsDashi::~ChromeBrowserMainExtraPartsDashi() =
 void ChromeBrowserMainExtraPartsDashi::PostProfileInit(
     Profile* profile,
     bool is_initial_profile) {
-  // Before the startup browser is made, so this start already restores.
+  // Before the startup browser is made, so this start already restores and
+  // its new tab is the shell's.
   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket) ||
-      profile->IsOffTheRecord() ||
-      SessionStartupPref::TypeIsManaged(profile->GetPrefs())) {
+      profile->IsOffTheRecord()) {
+    return;
+  }
+  PrefService* pref_service = profile->GetPrefs();
+  // The NewTabPageLocation policy's pref, which rewrites chrome://newtab
+  // (HandleNewTabPageLocationOverride); a policy that sets it still wins.
+  if (!pref_service->IsManagedPreference(
+          prefs::kNewTabPageLocationOverride)) {
+    pref_service->SetString(prefs::kNewTabPageLocationOverride,
+                            kShellNewTabUrl);
+  }
+  if (SessionStartupPref::TypeIsManaged(pref_service)) {
     return;
   }
   if (SessionStartupPref::GetStartupPref(profile).type !=

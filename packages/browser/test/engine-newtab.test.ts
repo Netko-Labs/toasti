@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { engineCommands } from "../src/bridge/commands.ts";
 import type { EngineTab } from "../src/bridge/protocol.ts";
 import { activeTab, blankTab, reduce } from "../src/state/reduce.ts";
-import { isEngineNewTab } from "../src/state/internal.ts";
+import { ENGINE_NEW_TAB, isEngineNewTab } from "../src/state/internal.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
 
@@ -29,8 +29,15 @@ function fresh(): BrowserState {
 
 describe("Chrome's own new tab page", () => {
   test("is recognised in its spellings, and nothing else is", () => {
-    for (const url of ["chrome://newtab/", "chrome://newtab", "chrome://new-tab-page/", "CHROME://NEWTAB/"]) expect(isEngineNewTab(url)).toBe(true);
-    for (const url of ["chrome://settings/", "about:blank", "https://newtab.example/", "toasti:newtab"]) expect(isEngineNewTab(url)).toBe(false);
+    for (const url of [ENGINE_NEW_TAB, "chrome://newtab/", "chrome://newtab", "chrome://new-tab-page/", "CHROME://NEWTAB/"]) expect(isEngineNewTab(url)).toBe(true);
+    // A blank page a site opened is a page, not a new tab.
+    for (const url of ["chrome://settings/", "about:blank", "about:blank#other", "https://newtab.example/", "toasti:newtab"]) expect(isEngineNewTab(url)).toBe(false);
+  });
+
+  test("the marked blank page Chrome loads for it with the shell is shown as Toasti's new tab page too", () => {
+    const state: BrowserState = { ...stubState(true), prefs: { ...stubState().prefs, search: "duckduckgo" } };
+    const shown = activeTab(reduce(state, { type: "engineTabs", tabs: [tab(7, ENGINE_NEW_TAB, true)] }));
+    expect(shown).toMatchObject({ id: "e7", url: "toasti:newtab", title: "New tab" });
   });
 
   test("is shown as Toasti's new tab page, never Chrome's WebUI", () => {
