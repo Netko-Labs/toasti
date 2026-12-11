@@ -160,7 +160,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "New tab",
       detail: shortcutLabel(platform, "T"),
       icon: "plus",
-      action: { type: "openCommand", newTab: true },
+      action: { type: "newTab" },
     },
     ...(tab
       ? [

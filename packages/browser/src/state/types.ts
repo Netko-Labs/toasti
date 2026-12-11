@@ -1,6 +1,7 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
 import type { EngineTab } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
+import type { InternalPage } from "./internal.ts";
 
 export interface Tab {
   id: string;
@@ -187,6 +188,14 @@ export interface BrowserState {
   selected: string[];
   overlay: Overlay | null;
   drag: DragState | null;
+  /** Classic: Tostada off everywhere (Settings › Appearance). */
+  classic: boolean;
+  /**
+   * Chrome's shown tab as it last reported it: the shell follows Chrome to
+   * another tab only when this changes, so one of its own pages (a new tab,
+   * Settings) or an empty Space stays shown while Chrome reports.
+   */
+  engineShown?: string | null;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -244,7 +253,12 @@ export type Action =
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
-  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" }
+  /** `query`: what was typed on the new tab page before the bar opened. */
+  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned"; query?: string }
+  /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
+  | { type: "newTab" }
+  /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
+  | { type: "openPage"; page: InternalPage }
   | { type: "closeCommand" }
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }

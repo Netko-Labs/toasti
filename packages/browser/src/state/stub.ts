@@ -100,5 +100,6 @@ export function stubState(
     selected: [],
     overlay: null,
     drag: null,
+    classic: false,
   };
 }

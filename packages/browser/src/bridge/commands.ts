@@ -5,6 +5,7 @@
  */
 import { toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
+import { internalPage } from "../state/internal.ts";
 import { activeTab, currentSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState } from "../state/types.ts";
@@ -54,7 +55,8 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       return on("close", action.tab);
     case "go": {
       const url = toUrl(action.text);
-      if (url === null) return [];
+      // Toasti's own pages are the shell's: Chrome never hears of them.
+      if (url === null || internalPage(url) !== null) return [];
       return action.newTab || shownId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: shownId }];
     }
     case "openPin": {

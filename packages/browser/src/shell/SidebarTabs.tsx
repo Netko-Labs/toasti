@@ -221,7 +221,7 @@ function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform
     <View
       accessibilityRole="button"
       accessibilityLabel="New tab"
-      onPress={() => dispatch({ type: "openCommand", newTab: true })}
+      onPress={() => dispatch({ type: "newTab" })}
       style={{
         flexDirection: "row",
         alignItems: "center",
