@@ -52,7 +52,7 @@ import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
-import { fillsWindow, leaveOnSwitch } from "./exclusive.ts";
+import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 /** The pinned Chromium, for Settings › About. */
@@ -372,16 +372,20 @@ export function Shell({
   const filled = fillsWindow(access.kind);
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
+  const chromeTabs = useMemo(
+    () => state.spaces.flatMap((space) => space.tabs.map((tab) => engineId(tab.id)).filter((id) => id !== null)),
+    [state.spaces],
+  );
   const fullscreenOn = useRef<number | null>(null);
   useEffect(() => {
     if (access.kind === "none") {
       fullscreenOn.current = null;
       return;
     }
-    fullscreenOn.current ??= shownEngine;
+    fullscreenOn.current ??= fullscreenStart(shownEngine, chromeTabs);
     const leave = leaveOnSwitch(access.kind, fullscreenOn.current, shownEngine);
     if (leave !== null) engine?.send({ type: "exitFullscreen", tab: leave });
-  }, [access.kind, shownEngine, engine]);
+  }, [access.kind, shownEngine, chromeTabs, engine]);
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const host = useHostProtocol();
   const motion = host?.motion === true;
