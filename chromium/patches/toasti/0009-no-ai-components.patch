@@ -1,6 +1,6 @@
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
-@@ -154,13 +154,13 @@
+@@ -154,13 +154,14 @@
  #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
  
    RegisterSubresourceFilterComponent(cus);
@@ -8,7 +8,8 @@
 -      cus, g_browser_process->GetApplicationLocale());
 +  // Toasti: no AI in the browser, so none of its models or lists: the
 +  // omnibox's on-device suggestion model, Gemini's actor safety lists,
-+  // Google's dictation connector and Reading Mode's speech engine.
++  // Google's dictation connector and Reading Mode's speech engine. The rest
++  // (CRLSets, Widevine, the security lists) still update.
    RegisterOptimizationHintsComponent(cus);
    RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
    RegisterPrivateVerificationTokensComponentIfEnabled(cus);
@@ -17,7 +18,7 @@
    if (history_embeddings::IsHistoryEmbeddingsFeatureEnabled()) {
      RegisterHistorySearchStringsComponent(cus);
    }
-@@ -197,7 +197,6 @@
+@@ -197,7 +198,6 @@
  #endif
  
  #if !BUILDFLAG(IS_ANDROID)
@@ -25,7 +26,7 @@
    RegisterIwaKeyDistributionComponent(cus);
    RegisterZxcvbnDataComponent(cus);
  #endif  // !BUILDFLAG(IS_ANDROID)
-@@ -230,10 +229,6 @@
+@@ -230,10 +230,6 @@
  #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
          // BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
  
