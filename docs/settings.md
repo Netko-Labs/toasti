@@ -135,6 +135,14 @@ looks once a minute. A deleted Space's tabs go there too.
 Ctrl+digits are the tabs'); ❖1–❖9 stay the tabs'. ⌃⇧N makes a Space (with
 the selected tabs), ⌃⇧M moves the shown tab, or the selection, to one.
 
+On Dashi, today's keymap (`packages/shell/src/keymap/keymap.ts` in Dashi)
+hands an app outside Dashi's own kit (Toasti is `dev.netko.toasti`) every ❖
+chord as the Ctrl chord, so ❖L reaches Toasti as Ctrl+L and ❖2 as Ctrl+2.
+The shell takes both as ❖ there (`holdsShortcutKey`, `shell/pass-keys.ts`).
+⌃1–⌃9 are Dashi's own desktops and never reach Toasti, so on Dashi the
+Spaces have no number keys until Dashi's keymap gives Toasti ❖ or ⌃ chords
+of its own; ❖, is Dashi's Settings, not Toasti's.
+
 **Switching.** The Spaces row (names on hover; a long press or a right
 click opens the full list, with each Space's key and Edit), two fingers
 swiped sideways over the sidebar, and the command bar, which finds tabs in
