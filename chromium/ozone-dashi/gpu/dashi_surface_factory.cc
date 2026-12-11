@@ -7,6 +7,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "ui/gfx/linux/drm_util_linux.h"
 #include "ui/gfx/linux/gbm_device.h"
+#include "ui/gfx/linux/native_pixmap_dmabuf.h"
 #include "ui/gl/gl_bindings.h"
 #include "ui/gl/gl_display.h"
 #include "ui/gl/gl_implementation.h"
@@ -162,13 +163,22 @@ DashiSurfaceFactory::CreateNativePixmapFromHandle(
     gfx::Size size,
     viz::SharedImageFormat format,
     gfx::NativePixmapHandle handle) {
-  GbmDevice* device = buffer_manager_->GetGbmDevice();
-  if (!device || !device->CanCreateBufferForFormat(
-                     GetFourCCFormatFromSharedImageFormat(format))) {
+  // An import only needs GBM to take the planes, as on the DRM platform:
+  // GBM can import formats it won't make for scanout and texturing, such as
+  // VA-API's NV12 video frames.
+  if (!buffer_manager_->GetGbmDevice()) {
     return nullptr;
+  }
+  // Video frames (VA-API's NV12) are only sampled by viz, never shown: EGL
+  // imports their planes as they are. Mesa's GBM refuses to import NV12.
+  if (format.is_multi_plane()) {
+    return base::MakeRefCounted<gfx::NativePixmapDmaBuf>(size, format,
+                                                         std::move(handle));
   }
   auto pixmap = base::MakeRefCounted<GbmPixmapDashi>(buffer_manager_);
   if (!pixmap->InitializeBufferFromHandle(size, format, std::move(handle))) {
+    LOG(ERROR) << "dashi: can't import a " << size.ToString() << " "
+               << format.ToString() << " buffer";
     return nullptr;
   }
   return pixmap;

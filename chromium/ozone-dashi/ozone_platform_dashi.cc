@@ -36,6 +36,7 @@
 #include "ui/ozone/public/gpu_platform_support_host.h"
 #include "ui/ozone/public/input_controller.h"
 #include "ui/ozone/public/ozone_platform.h"
+#include "ui/ozone/public/ozone_switches.h"
 #include "ui/ozone/public/stub_input_controller.h"
 #include "ui/ozone/public/system_input_injector.h"
 #include "ui/platform_window/platform_window_init_properties.h"
@@ -133,10 +134,12 @@ class OzonePlatformDashi : public OzonePlatform {
 
   bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
                                      gfx::BufferUsage usage) const override {
-    if (!IsShownFormat(format)) {
+    // Video frames (NV12, P010 from VA-API) are sampled by viz, which draws
+    // them into the shown buffers: they never go to the host.
+    if (!IsShownFormat(format) && !format.is_multi_plane()) {
       return false;
     }
-    if (buffer_manager_gpu_) {
+    if (buffer_manager_gpu_ && !format.is_multi_plane()) {
       GbmDevice* device = buffer_manager_gpu_->GetGbmDevice();
       if (!device || !device->CanCreateBufferForFormat(
                          GetFourCCFormatFromSharedImageFormat(format))) {
@@ -163,6 +166,15 @@ class OzonePlatformDashi : public OzonePlatform {
       base::Environment::Create()->SetVar(
           kRenderNodeEnv,
           command_line->GetSwitchValuePath(kDashiRenderNode).value());
+    }
+    // Video decodes on the host's GPU too, as Wayland's platform hands over
+    // its compositor's (WaylandConnection::SetRenderNodePath); the GPU process
+    // gets the switch. Without it, VA-API takes the GPU Chrome guesses is
+    // active before GL starts: on a laptop with an NVIDIA dGPU, the NVIDIA one,
+    // which it then skips, and video decodes in software.
+    if (!command_line->HasSwitch(switches::kRenderNodeOverride)) {
+      base::CommandLine::ForCurrentProcess()->AppendSwitchPath(
+          switches::kRenderNodeOverride, RenderNodePath());
     }
 
     window_manager_ = std::make_unique<DashiWindowManager>();
