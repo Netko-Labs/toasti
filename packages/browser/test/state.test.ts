@@ -145,8 +145,8 @@ describe("the address, edited in the command bar", () => {
     const start = stubState();
     const tab = activeTab(start);
     if (!tab) throw new Error("the stub has a tab");
-    let state = reduce(start, { type: "openCommand", newTab: false, address: true });
-    expect(state.command).toEqual({ query: tab.url, selected: 0, newTab: false, address: true });
+    let state = reduce(start, { type: "openCommand", newTab: false, address: true, mode: "go" });
+    expect(state.command).toEqual({ query: tab.url, selected: 0, newTab: false, address: true, mode: "go" });
     state = reduce(state, { type: "query", text: "example.com/new" });
     const go = commandItems(state, "dashi")[0];
     expect(go).toMatchObject({ id: "go", detail: "This tab", action: { type: "go", newTab: false } });
@@ -160,7 +160,7 @@ describe("the address, edited in the command bar", () => {
 
   test("Escape closes it and changes nothing; ❖T still opens a new tab's bar", () => {
     const start = stubState();
-    const open = reduce(start, { type: "openCommand", newTab: false, address: true });
+    const open = reduce(start, { type: "openCommand", newTab: false, address: true, mode: "go" });
     const escape = keyAction(open, "dashi", key("escape"));
     expect(escape).toEqual({ type: "closeCommand" });
     if (!escape) throw new Error("an action");
@@ -168,7 +168,7 @@ describe("the address, edited in the command bar", () => {
     expect(closed.spaces).toEqual(start.spaces);
     expect(closed.command).toBeNull();
     const fresh = reduce(start, { type: "openCommand", newTab: true });
-    expect(fresh.command).toEqual({ query: "", selected: 0, newTab: true, address: false });
+    expect(fresh.command).toEqual({ query: "", selected: 0, newTab: true, address: false, mode: "go" });
   });
 
   test("with no tab it is a plain bar", () => {
