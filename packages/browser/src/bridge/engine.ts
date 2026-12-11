@@ -101,9 +101,11 @@ export const DISABLED_FEATURES = [
  * (`--remote-debugging-pipe`) also turns on `AutomationControlled`, so every page, the person's
  * too, saw `navigator.webdriver` true and took Toasti for a bot (Reddit's "Prove your humanity",
  * and sign-ins that refuse automated browsers). The pipe stays; pages see a browser as Chrome's
- * own would be.
+ * own would be. `DocumentPictureInPictureAPI`: a page's Picture-in-Picture window
+ * (`documentPictureInPicture.requestWindow()`) is a second Chrome window no Metal host shows, so
+ * what the page moved into it vanished; without the API, pages keep it in the page.
  */
-export const DISABLED_BLINK_FEATURES = ["AutomationControlled"];
+export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPictureInPictureAPI"];
 
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {

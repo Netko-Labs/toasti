@@ -62,6 +62,9 @@ The DevTools pipe agents drive Chrome over (`--remote-debugging-pipe`) also turn
 `AutomationControlled`, so every page, the person's too, saw `navigator.webdriver` true and took
 Toasti for a bot (Reddit's "Prove your humanity"). The shell turns that off
 (`--disable-blink-features=AutomationControlled`, `DISABLED_BLINK_FEATURES`). The pipe stays.
+`DocumentPictureInPictureAPI` is off too: a page's Picture-in-Picture window would be a second
+Chrome window that no Metal host shows. A video's own Picture-in-Picture has no switch on desktop
+(Chrome sets `picture_in_picture_enabled` only on Android), so it still opens one: Chrome's side.
 
 Printing is off (the `PrintingEnabled` pref, set at profile start unless a
 policy sets it) until Metal draws a print sheet. Chrome's print preview is
