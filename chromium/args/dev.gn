@@ -33,3 +33,9 @@ ffmpeg_branding = "Chrome"
 # popup window of its own, and the bridge sends them to the shell
 # (docs/bridge.md, "Popups and dialogs").
 use_external_popup_menu = true
+
+# <select> popups are drawn by the Metal shell, as on macOS and Android:
+# Blink hands them to the browser (ShowPopupMenu) instead of opening a
+# popup window of its own, and the bridge sends them to the shell
+# (docs/bridge.md, "Popups and dialogs").
+use_external_popup_menu = true
