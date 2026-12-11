@@ -240,6 +240,7 @@ describe("the settings file", () => {
       favicon: "",
       progress: 1,
       crashed: "",
+      target: "",
     });
     const session = parseSession(
       JSON.stringify({

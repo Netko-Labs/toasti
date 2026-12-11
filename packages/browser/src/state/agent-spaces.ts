@@ -5,11 +5,9 @@
  * colour, and goes when its last tab does.
  *
  * Which of Chrome's tabs an agent opened: the agent opens it over CDP and
- * the bridge reports it as a new tab, in either order, with nothing shared
- * between the two ids yet (the bridge's `tabs` will carry each tab's DevTools
- * target, docs/agents.md, "How it's built"). Until then `AgentTabMatcher`
- * pairs each agent's open with the next new tab that appears in the
- * background within a moment, either side first.
+ * the bridge reports it as a new tab, in either order. The bridge's `tabs`
+ * carry each tab's DevTools target id (`target`), so `AgentTabPairer`
+ * pairs the two exactly by it, whichever is heard first.
  */
 import type { BrowserState, Space } from "./types.ts";
 
@@ -44,39 +42,31 @@ export function dropEmptyAgentSpaces(state: BrowserState): BrowserState {
   return spaces.length === state.spaces.length ? state : { ...state, spaces };
 }
 
-/** Pairs agents' opens with new background tabs, either first, within `windowMs`. */
-export class AgentTabMatcher {
-  #known: Set<string> | null = null;
-  #tabs: { id: string; at: number }[] = [];
-  #opens: { agent: string; at: number }[] = [];
+/** Pairs the tabs agents open (by DevTools target id) with Chrome's tabs, either heard first. */
+export class AgentTabPairer {
+  /** Opens not yet seen among Chrome's tabs: target id → agent. */
+  #waiting = new Map<string, string>();
+  /** Chrome's tabs now: target id → the shell's tab id. */
+  #byTarget = new Map<string, string>();
 
-  constructor(private readonly windowMs = 3000) {}
-
-  /** Chrome's tabs now (the shell's ids and whether each shows); answers the pairs made. */
-  tabs(tabs: { id: string; active: boolean }[], now = Date.now()): { tab: string; agent: string }[] {
-    const known = this.#known;
-    this.#known = new Set(tabs.map((t) => t.id));
-    // The first report is the tabs Toasti started with: nobody's.
-    if (known) for (const tab of tabs) if (!known.has(tab.id) && !tab.active) this.#tabs.push({ id: tab.id, at: now });
-    return this.#pair(now);
-  }
-
-  /** An agent opened a tab. */
-  opened(agent: string, now = Date.now()): { tab: string; agent: string }[] {
-    this.#opens.push({ agent, at: now });
-    return this.#pair(now);
-  }
-
-  #pair(now: number): { tab: string; agent: string }[] {
-    const fresh = (item: { at: number }) => now - item.at <= this.windowMs;
-    this.#tabs = this.#tabs.filter(fresh);
-    this.#opens = this.#opens.filter(fresh);
+  /** Chrome's tabs now (the shell's ids and their targets); answers the pairs made. */
+  tabs(tabs: { id: string; target: string }[]): { tab: string; agent: string }[] {
+    this.#byTarget = new Map(tabs.filter((t) => t.target !== "").map((t) => [t.target, t.id]));
     const out: { tab: string; agent: string }[] = [];
-    while (this.#tabs.length > 0 && this.#opens.length > 0) {
-      const tab = this.#tabs.shift() as { id: string };
-      const open = this.#opens.shift() as { agent: string };
-      out.push({ tab: tab.id, agent: open.agent });
+    for (const [target, agent] of this.#waiting) {
+      const tab = this.#byTarget.get(target);
+      if (tab === undefined) continue;
+      this.#waiting.delete(target);
+      out.push({ tab, agent });
     }
     return out;
+  }
+
+  /** An agent opened the tab with DevTools target `target`. */
+  opened(target: string, agent: string): { tab: string; agent: string }[] {
+    const tab = this.#byTarget.get(target);
+    if (tab !== undefined) return [{ tab, agent }];
+    this.#waiting.set(target, agent);
+    return [];
   }
 }

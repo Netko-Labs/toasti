@@ -44,6 +44,9 @@ struct Tab {
   // Why the page's renderer is gone ("crashed", "oom", "killed"), or empty
   // while it runs. The shell shows its own "page crashed" over the page.
   std::string crashed;
+  // Its page's DevTools target id (what CDP's Target domain names it), so
+  // an agent's tab opened over DevTools is known exactly.
+  std::string target;
 };
 
 std::string EncodeHello();
@@ -61,7 +64,7 @@ std::string FaviconDataUrl(base::span<const uint8_t> png);
 std::string EncodeTabs(const std::vector<Tab>& tabs);
 
 enum class CommandKind {
-  kGo,  // `url` in `tab`, or in a new tab when there is none
+  kGo,  // `url` in `tab`, or in a new tab (`background`: not shown)
   kBack,
   kForward,
   kReload,
@@ -98,6 +101,7 @@ struct Command {
   CommandKind kind = CommandKind::kGo;
   std::optional<int32_t> tab;
   GURL url;          // kGo only
+  bool background = false;  // kGo without `tab`: open it behind the shown one
   bool dark = false;  // kColorScheme only
   std::u16string text;         // kFind only
   bool forward = true;         // kFind only

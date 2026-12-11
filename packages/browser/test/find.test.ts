@@ -18,6 +18,7 @@ const tab = (id: number, active = false): EngineTab => ({
   favicon: "",
   progress: 1,
   crashed: "",
+  target: "",
 });
 
 function run(state: BrowserState, actions: Action[]): { state: BrowserState; sent: unknown[] } {
