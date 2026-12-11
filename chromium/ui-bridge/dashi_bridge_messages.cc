@@ -32,7 +32,9 @@ std::string EncodeHello() {
   return Line(base::DictValue()
                   .Set("type", "hello")
                   .Set("version", kVersion)
-                  .Set("features", base::ListValue().Append("clearData")));
+                  .Set("features", base::ListValue()
+                                              .Append("clearData")
+                                              .Append("downloadFolder")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -111,6 +113,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"historyDelete", CommandKind::kHistoryDelete},
           {"historyClear", CommandKind::kHistoryClear},
           {"clearData", CommandKind::kClearData},
+          {"downloadFolder", CommandKind::kDownloadFolder},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -248,6 +251,18 @@ std::optional<Command> ParseCommand(std::string_view line) {
       command.clear.push_back(item.GetString());
     }
     command.since = *since;
+    return command;
+  }
+  if (command.kind == CommandKind::kDownloadFolder) {
+    // A folder the shell chose: absolute, and nothing relative in it.
+    const std::string* path = message->FindString("path");
+    if (!path) {
+      return std::nullopt;
+    }
+    command.folder = base::FilePath(*path);
+    if (!command.folder.IsAbsolute() || command.folder.ReferencesParent()) {
+      return std::nullopt;
+    }
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {

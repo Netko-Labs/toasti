@@ -14,6 +14,7 @@ import { activeTab, reduce } from "../src/state/reduce.ts";
 import { ENGINES, shuffledEngines } from "../src/state/search.ts";
 import { LICENCES, type SettingsContext, searchSettings, settingsSections } from "../src/state/settings-page.ts";
 import { stubState } from "../src/state/stub.ts";
+import { homeShort, parentFolder, subfolders } from "../src/state/folders.ts";
 import { prepareStartup, sessionsFolder } from "../src/startup.ts";
 
 const context = (change: Partial<SettingsContext> = {}): SettingsContext => ({
@@ -50,6 +51,39 @@ describe("Settings", () => {
     expect(hour.confirm).toBe("Yes, clear");
     hour.action();
     expect(cleared).toEqual(["history+cookies+cache@hour"]);
+  });
+
+  test("Downloads shows Chrome's folder with Change…, or says a policy sets it", () => {
+    const names = (c: SettingsContext) => settingsSections(stubState(), c).map((s) => s.name);
+    const folder = { path: "/home/someone/Downloads", managed: false };
+    // Only with a Chrome that takes the command and has said where.
+    expect(names(context({ downloadFolder: folder }))).not.toContain("Downloads");
+    expect(names(context({ features: new Set(["downloadFolder"]) }))).not.toContain("Downloads");
+    let opened = 0;
+    const c = context({ features: new Set(["downloadFolder"]), downloadFolder: folder, home: "/home/someone", chooseDownloadFolder: () => opened++ });
+    expect(names(c)).toEqual(["Appearance", "Search", "Spaces", "Startup", "Downloads", "About"]);
+    const row = settingsSections(stubState(), c).find((s) => s.id === "downloads")?.groups[0]?.rows[0];
+    expect(row?.note).toStartWith("~/Downloads.");
+    if (row?.control.kind !== "button" || typeof row.control.action !== "function") throw new Error("Change… is a button that runs");
+    row.control.action();
+    expect(opened).toBe(1);
+    const managed = context({ features: new Set(["downloadFolder"]), downloadFolder: { ...folder, managed: true }, chooseDownloadFolder: () => opened++ });
+    const fixed = settingsSections(stubState(), managed).find((s) => s.id === "downloads")?.groups[0]?.rows[0];
+    expect(fixed?.control.kind).toBe("none");
+    expect(fixed?.note).toContain("organization");
+  });
+
+  test("the folder picker lists visible folders in order, and goes up to the top", () => {
+    const root = scratch();
+    for (const name of ["b", "A", "c10", "c9", ".hidden"]) mkdirSync(join(root, name));
+    writeFileSync(join(root, "file.txt"), "");
+    expect(subfolders(root)).toEqual(["A", "b", "c9", "c10"]);
+    expect(subfolders(join(root, "missing"))).toEqual([]);
+    expect(parentFolder("/home/someone")).toBe("/home");
+    expect(parentFolder("/")).toBeNull();
+    expect(homeShort("/home/someone/Downloads", "/home/someone")).toBe("~/Downloads");
+    expect(homeShort("/home/someone", "/home/someone")).toBe("~");
+    expect(homeShort("/home/someoneelse", "/home/someone")).toBe("/home/someoneelse");
   });
 
   test("Agents lists the grants, each with Revoke", () => {

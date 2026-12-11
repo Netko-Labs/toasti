@@ -45,6 +45,12 @@ describe("protocol", () => {
     expect(oom?.type === "tabs" && oom.tabs[0]?.crashed).toBe("oom");
     const odd = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(9, "https://e.test/"), crashed: "boom" }] }));
     expect(odd?.type === "tabs" && odd.tabs[0]?.crashed).toBe("");
+    expect(parseEngineLine('{"type":"downloadFolder","path":"/home/a/Downloads","managed":true}')).toEqual({
+      type: "downloadFolder",
+      path: "/home/a/Downloads",
+      managed: true,
+    });
+    expect(parseEngineLine('{"type":"downloadFolder","path":"Downloads"}')).toBeNull();
     // The page's DevTools target: kept as given; an older Chrome sends none.
     const targeted = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(10, "https://f.test/"), target: "9A3F0C2E" }] }));
     expect(targeted?.type === "tabs" && targeted.tabs[0]?.target).toBe("9A3F0C2E");

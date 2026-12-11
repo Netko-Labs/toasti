@@ -15,6 +15,7 @@ import {
   View,
   type WindowKeyInfo,
 } from "@mirinjs/metal";
+import { homedir } from "node:os";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -289,10 +290,13 @@ export function Shell({
   // Downloads and history (`Library.tsx`).
   const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
   const library = useLibrary(engine, state.command, panel, apply);
+  // Where Chrome saves downloads, for Settings › Downloads.
+  const [downloadFolder, setDownloadFolder] = useState<{ path: string; managed: boolean } | undefined>(undefined);
   // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
   useEffect(
     () =>
       engine?.onLibrary((message) => {
+        if (message.type === "downloadFolder") return setDownloadFolder({ path: message.path, managed: message.managed });
         const action = message.type === "show" ? showAction(message.what, latest.current) : null;
         if (action) dispatch(action);
       }),
@@ -330,7 +334,14 @@ export function Shell({
         }))
       : null,
     chromium: CHROMIUM,
-    ...(engine ? { clearData: (what, since) => engine.send({ type: "clearData", what, since }) } : {}),
+    ...(engine
+      ? {
+          clearData: (what, since) => engine.send({ type: "clearData", what, since }),
+          setDownloadFolder: (path: string) => engine.send({ type: "downloadFolder", path }),
+        }
+      : {}),
+    downloadFolder,
+    home: homedir(),
   };
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).

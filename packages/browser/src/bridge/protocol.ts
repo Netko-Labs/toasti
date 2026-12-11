@@ -85,7 +85,9 @@ export type LibraryMessage =
   /** History was deleted: lists of it are stale. */
   | { type: "historyChanged" }
   /** A Chrome command the shell does itself (Ctrl+H with the page focused, …). */
-  | { type: "show"; what: ShowWhat };
+  | { type: "show"; what: ShowWhat }
+  /** Where downloads are saved; `managed`: a policy decides it, and the shell can't change it. */
+  | { type: "downloadFolder"; path: string; managed: boolean };
 
 export type ShowWhat =
   | "history"
@@ -212,7 +214,9 @@ export type EngineCommand =
   /** Forget every visit to these pages. */
   | { type: "historyDelete"; urls: string[] }
   /** Forget the visits between `from` and `to` (ms since the epoch; 0 leaves that end open). */
-  | { type: "historyClear"; from: number; to: number };
+  | { type: "historyClear"; from: number; to: number }
+  /** Save downloads in `path` (absolute) from now on; only to a Chrome whose `hello` lists `downloadFolder`. */
+  | { type: "downloadFolder"; path: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -367,6 +371,9 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return { type: "historyResults", request: value.request, entries, end: value.end === true };
   }
   if (value.type === "historyChanged") return { type: "historyChanged" };
+  if (value.type === "downloadFolder" && typeof value.path === "string" && value.path.startsWith("/")) {
+    return { type: "downloadFolder", path: value.path, managed: value.managed === true };
+  }
   if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
   return null;
 }

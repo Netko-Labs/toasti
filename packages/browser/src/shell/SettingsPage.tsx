@@ -17,6 +17,7 @@ import {
 } from "../state/settings-page.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { FolderPicker } from "./FolderPicker.tsx";
 import { Icon } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
@@ -47,7 +48,11 @@ export function SettingsPage({
   const look = pageLook(theme.dark);
   const [current, setCurrent] = useState<SectionId>("appearance");
   const [query, setQuery] = useState("");
-  const sections = settingsSections(state, context);
+  // The downloads folder's picker, open over the page.
+  const [picking, setPicking] = useState(false);
+  const folder = context.downloadFolder;
+  const setFolder = context.setDownloadFolder;
+  const sections = settingsSections(state, setFolder ? { ...context, chooseDownloadFolder: () => setPicking(true) } : context);
   const shown = sections.find((section) => section.id === current) ?? sections[0];
   const searching = query.trim() !== "";
   const groups: Group[] = searching ? searchSettings(sections, query) : (shown?.groups ?? []);
@@ -146,6 +151,18 @@ export function SettingsPage({
           ) : null}
         </View>
       </ScrollView>
+      {picking && folder && setFolder ? (
+        <FolderPicker
+          title="Save downloads to"
+          start={folder.path}
+          home={context.home ?? "/"}
+          onCancel={() => setPicking(false)}
+          onPick={(path) => {
+            setPicking(false);
+            setFolder(path);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

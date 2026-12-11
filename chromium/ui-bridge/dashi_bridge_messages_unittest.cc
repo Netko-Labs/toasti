@@ -30,6 +30,7 @@ TEST(DashiBridgeMessages, Hello) {
   const base::ListValue* features = hello.FindList("features");
   ASSERT_TRUE(features);
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("clearData")));
+  EXPECT_TRUE(std::ranges::contains(*features, base::Value("downloadFolder")));
 }
 
 TEST(DashiBridgeMessages, TabsCarryEveryField) {
@@ -228,6 +229,18 @@ TEST(DashiBridgeMessages, ClearData) {
   EXPECT_FALSE(
       ParseCommand(R"({"type":"clearData","what":["cache"],"since":"year"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"clearData","what":["cache"]})"));
+}
+
+TEST(DashiBridgeMessages, DownloadFolder) {
+  std::optional<Command> folder = ParseCommand(
+      R"({"type":"downloadFolder","path":"/home/someone/Downloads/Toasti"})");
+  ASSERT_TRUE(folder);
+  EXPECT_EQ(folder->kind, CommandKind::kDownloadFolder);
+  EXPECT_EQ(folder->folder.value(), "/home/someone/Downloads/Toasti");
+  EXPECT_FALSE(ParseCommand(R"({"type":"downloadFolder"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"downloadFolder","path":"Downloads"})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"downloadFolder","path":"/home/../etc"})"));
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {

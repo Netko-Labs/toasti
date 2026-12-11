@@ -7,10 +7,11 @@
 import { type Platform, ctrlShiftLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import { VERSION } from "../version.ts";
+import { homeShort } from "./folders.ts";
 import { ENGINES, type EngineId } from "./search.ts";
 import type { Action, BrowserState, CleanupAfter, ContrastSetting, ThemeSetting } from "./types.ts";
 
-export type SectionId = "appearance" | "search" | "spaces" | "startup" | "privacy" | "agents" | "about";
+export type SectionId = "appearance" | "search" | "spaces" | "startup" | "downloads" | "privacy" | "agents" | "about";
 
 export type Control =
   | { kind: "switch"; on: boolean; action: Action | (() => void) }
@@ -63,6 +64,14 @@ export interface SettingsContext {
   chromium: string;
   /** Ask Chrome to clear browsing data (the bridge's `clearData`). */
   clearData?: (what: ClearWhat[], since: ClearSince) => void;
+  /** Where Chrome saves downloads (the bridge's `downloadFolder`), once it has said. */
+  downloadFolder?: { path: string; managed: boolean };
+  /** Tell Chrome to save downloads in another folder (the bridge's `downloadFolder`). */
+  setDownloadFolder?: (path: string) => void;
+  /** Opens the folder picker for downloads (the Settings page's own). */
+  chooseDownloadFolder?: () => void;
+  /** The home folder, shown as `~`. */
+  home?: string;
 }
 
 
@@ -100,6 +109,7 @@ const ICONS: Record<SectionId, string> = {
   search: "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16M21 21l-4.3-4.3",
   spaces: "M3 7h18M3 12h18M3 17h18",
   startup: "M12 3v9M18.4 6.6a9 9 0 1 1-12.8 0",
+  downloads: "M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5",
   privacy:
     "M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z",
   agents: "M12 8V4H8M4 8h16v12H4zM2 14h2M20 14h2M9 13v2M15 13v2",
@@ -242,6 +252,26 @@ function startup(state: BrowserState): Section {
   ]);
 }
 
+function downloads(folder: { path: string; managed: boolean }, context: SettingsContext): Section {
+  const shown = context.home ? homeShort(folder.path, context.home) : folder.path;
+  return section("downloads", "Downloads", [
+    {
+      title: "Where files go",
+      rows: [
+        {
+          id: "downloadFolder",
+          name: "Save files to",
+          note: folder.managed ? `${shown}. Your organization sets this folder.` : `${shown}. Files save there without asking.`,
+          control:
+            folder.managed || !context.chooseDownloadFolder
+              ? { kind: "none" }
+              : { kind: "button", label: "Change…", action: context.chooseDownloadFolder },
+        },
+      ],
+    },
+  ]);
+}
+
 const RANGES: { id: ClearSince; label: string }[] = [
   { id: "hour", label: "Last hour" },
   { id: "day", label: "Last day" },
@@ -312,6 +342,7 @@ function about(context: SettingsContext): Section {
 /** Every section Settings shows: those the alpha can back, and the ones Chrome or agents make possible. */
 export function settingsSections(state: BrowserState, context: SettingsContext): Section[] {
   const sections = [appearance(state, context), search(state), spaces(state, context.platform), startup(state)];
+  if (context.features.has("downloadFolder") && context.downloadFolder) sections.push(downloads(context.downloadFolder, context));
   if (context.features.has("clearData") && context.clearData) sections.push(privacy(context.clearData));
   if (context.agents !== null) sections.push(agents(context.agents));
   sections.push(about(context));
