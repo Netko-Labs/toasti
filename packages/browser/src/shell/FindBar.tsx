@@ -10,6 +10,7 @@ import { findLabel } from "../state/find.ts";
 import type { Action, FindState } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { GlassTint, IconButton } from "./parts.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 export const FIND_WIDTH = 340;
 
@@ -23,6 +24,7 @@ export function FindBar({
   look: GlassLook;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   const label = findLabel(find);
   const stepping = find.query !== "" && find.matches > 0;
   return (
@@ -55,6 +57,7 @@ export function FindBar({
         placeholder="Find in page"
         onChangeText={(text) => dispatch({ type: "findQuery", text })}
         onSubmitEditing={() => dispatch({ type: "findStep", by: 1 })}
+        onKeyPress={fieldKeys}
         style={{
           flex: 1,
           height: HEIGHT.small,

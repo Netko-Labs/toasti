@@ -35,6 +35,7 @@ import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
 import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
+import { type FieldKey, FieldKeysContext, fieldKeyInfo } from "./field-keys.ts";
 import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
@@ -343,6 +344,15 @@ export function Shell({
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them.
   useHideWindowControls(state.sidebar === "hidden");
+  const windowKey = (key: WindowKeyInfo): void => {
+    // Escape puts away what Chrome asked first (a quiet request stays until answered).
+    const front = key.key === "escape" ? frontRequest(shownRequests) : null;
+    if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
+    const action = keyAction(state, platform, key);
+    if (action) dispatch(action);
+  };
+  // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
+  const fieldKey = (key: FieldKey): void => windowKey(fieldKeyInfo(key));
   return (
     <ThemeContext.Provider value={theme}>
       <View
@@ -350,102 +360,98 @@ export function Shell({
         material={look.material}
         materialTint={look.materialTint}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
-        onWindowKeyDown={(key) => {
-          // Escape puts away what Chrome asked first (a quiet request stays until answered).
-          const front = key.key === "escape" ? frontRequest(shownRequests) : null;
-          if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
-          const action = keyAction(state, platform, key);
-          if (action) dispatch(action);
-        }}
+        onWindowKeyDown={windowKey}
       >
-        <GlassTint color={look.tint} />
-        {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
-            and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
-        <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
-          <ThemeContext.Provider value={plain}>
-            <Page
-              tab={activeTab(state)}
-              own={ownPage(state, dispatch, platform, settingsContext)}
-              pageSocket={engine?.pageSocket}
-              onReload={reload}
-              engineGone={engineGone}
-              onRestart={restart}
-              passKeys={pagePassKeys}
-            />
-          </ThemeContext.Provider>
-          {state.find ? (
-            <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
-              <ThemeContext.Provider value={raisedTheme}>
-                <FindBar find={state.find} dispatch={dispatch} look={raised} />
-              </ThemeContext.Provider>
-            </View>
-          ) : null}
-          {library.card ? (
-            <View style={{ position: "absolute", right: GUTTER + SPACE.md, bottom: GUTTER + SPACE.md }}>
-              <ThemeContext.Provider value={raisedTheme}>
-                <DownloadCard library={library} dispatch={dispatch} look={raised} />
-              </ThemeContext.Provider>
-            </View>
-          ) : null}
-          {shownRequests.length > 0 ? (
-            <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
-              <ThemeContext.Provider value={raisedTheme}>
-                <Requests requests={shownRequests} answer={answer} />
-              </ThemeContext.Provider>
-            </View>
-          ) : null}
-        </View>
-        <Gutter pinned={pinned} dispatch={dispatch} />
-        {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
-            Floating, the pointer leaving it and its inset puts it away, unless something opened
-            from it is up (`settlePeek`); coming back onto it holds it out again. */}
-        <View
-          dragRegion
-          onHoverChange={
-            floating
-              ? (hovered) => {
-                  if (!hovered || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: hovered });
-                }
-              : undefined
-          }
-          style={{
-            position: "absolute",
-            left: side.left,
-            top: 0,
-            bottom: 0,
-            width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
-            transitionMs: side.ms,
-          }}
-        >
-          {side.drawn ? (
-            <ThemeContext.Provider value={floating ? floatTheme : theme}>
-              <Sidebar
-                state={state}
-                dispatch={dispatch}
-                platform={platform}
-                look={floating ? floatLook : look}
-                floating={floating}
+        <FieldKeysContext.Provider value={fieldKey}>
+          <GlassTint color={look.tint} />
+          {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
+              and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
+          <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
+            <ThemeContext.Provider value={plain}>
+              <Page
+                tab={activeTab(state)}
+                own={ownPage(state, dispatch, platform, settingsContext)}
+                pageSocket={engine?.pageSocket}
+                onReload={reload}
+                engineGone={engineGone}
+                onRestart={restart}
+                passKeys={pagePassKeys}
               />
             </ThemeContext.Provider>
-          ) : null}
-        </View>
-        <ThemeContext.Provider value={raisedTheme}>
-          {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
-          <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
-          <LibraryLayer
-            panel={panel}
-            library={library}
-            dispatch={dispatch}
-            look={raised}
-            newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
-          />
-          <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
-        </ThemeContext.Provider>
-        <ThemeContext.Provider value={plain}>
-          <EngineAsk state={state} dispatch={dispatch} />
-          <FirstRun state={state} dispatch={dispatch} platform={platform} />
-          {agents ? <AgentsLayer hub={agents} /> : null}
-        </ThemeContext.Provider>
+            {state.find ? (
+              <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
+                <ThemeContext.Provider value={raisedTheme}>
+                  <FindBar find={state.find} dispatch={dispatch} look={raised} />
+                </ThemeContext.Provider>
+              </View>
+            ) : null}
+            {library.card ? (
+              <View style={{ position: "absolute", right: GUTTER + SPACE.md, bottom: GUTTER + SPACE.md }}>
+                <ThemeContext.Provider value={raisedTheme}>
+                  <DownloadCard library={library} dispatch={dispatch} look={raised} />
+                </ThemeContext.Provider>
+              </View>
+            ) : null}
+            {shownRequests.length > 0 ? (
+              <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
+                <ThemeContext.Provider value={raisedTheme}>
+                  <Requests requests={shownRequests} answer={answer} />
+                </ThemeContext.Provider>
+              </View>
+            ) : null}
+          </View>
+          <Gutter pinned={pinned} dispatch={dispatch} />
+          {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
+              Floating, the pointer leaving it and its inset puts it away, unless something opened
+              from it is up (`settlePeek`); coming back onto it holds it out again. */}
+          <View
+            dragRegion
+            onHoverChange={
+              floating
+                ? (hovered) => {
+                    if (!hovered || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: hovered });
+                  }
+                : undefined
+            }
+            style={{
+              position: "absolute",
+              left: side.left,
+              top: 0,
+              bottom: 0,
+              width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
+              transitionMs: side.ms,
+            }}
+          >
+            {side.drawn ? (
+              <ThemeContext.Provider value={floating ? floatTheme : theme}>
+                <Sidebar
+                  state={state}
+                  dispatch={dispatch}
+                  platform={platform}
+                  look={floating ? floatLook : look}
+                  floating={floating}
+                />
+              </ThemeContext.Provider>
+            ) : null}
+          </View>
+          <ThemeContext.Provider value={raisedTheme}>
+            {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <LibraryLayer
+              panel={panel}
+              library={library}
+              dispatch={dispatch}
+              look={raised}
+              newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
+            />
+            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+          </ThemeContext.Provider>
+          <ThemeContext.Provider value={plain}>
+            <EngineAsk state={state} dispatch={dispatch} />
+            <FirstRun state={state} dispatch={dispatch} platform={platform} />
+            {agents ? <AgentsLayer hub={agents} /> : null}
+          </ThemeContext.Provider>
+        </FieldKeysContext.Provider>
       </View>
     </ThemeContext.Provider>
   );
