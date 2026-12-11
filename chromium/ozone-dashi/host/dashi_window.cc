@@ -22,6 +22,7 @@
 #include "ui/ozone/common/bitmap_cursor.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
+#include "ui/ozone/platform/dashi/host/dashi_input_method.h"
 #include "ui/ozone/platform/dashi/host/dashi_keys.h"
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
 #include "ui/ozone/platform/dashi/host/frame_sender.h"
@@ -141,6 +142,9 @@ DashiWindow::DashiWindow(PlatformWindowDelegate* delegate,
 }
 
 DashiWindow::~DashiWindow() {
+  if (input_method_) {
+    input_method_->OnWindowGone();
+  }
   frames_.reset();
   link_.reset();
   manager_->RemoveWindow(widget_);
@@ -235,6 +239,26 @@ void DashiWindow::OnHostConnected() {
   if (cursor_ != embed::Cursor::kDefault) {
     link_->Send(embed::EncodeCursor(cursor_));
   }
+  if (text_input_.enabled) {
+    link_->Send(embed::EncodeTextInput(text_input_));
+  }
+}
+
+void DashiWindow::SetInputMethod(DashiInputMethod* input_method) {
+  input_method_ = input_method;
+}
+
+void DashiWindow::SetTextInput(const embed::TextInput& text_input) {
+  const embed::TextInput& was = text_input_;
+  if (was.enabled == text_input.enabled && was.x == text_input.x &&
+      was.y == text_input.y && was.width == text_input.width &&
+      was.height == text_input.height) {
+    return;
+  }
+  text_input_ = text_input;
+  if (link_->is_connected()) {
+    link_->Send(embed::EncodeTextInput(text_input_));
+  }
 }
 
 void DashiWindow::OnHostDisconnected() {
@@ -258,6 +282,16 @@ void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
                  [&](const embed::Key& m) { OnKey(m); },
                  [&](const embed::Modifiers& m) {
                    buffer_manager_->AddModifiers(m.fourcc, m.modifiers);
+                 },
+                 [&](const embed::Compose& m) {
+                   if (input_method_) {
+                     input_method_->Compose(m.text, m.cursor);
+                   }
+                 },
+                 [&](const embed::Commit& m) {
+                   if (input_method_) {
+                     input_method_->Commit(m.text);
+                   }
                  },
              },
              message);

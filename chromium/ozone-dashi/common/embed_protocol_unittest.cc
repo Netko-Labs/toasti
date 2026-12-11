@@ -60,6 +60,9 @@ TEST(EmbedProtocolTest, HostMessagesRoundTrip) {
       Key{KeyAction::kRepeat, 30, kShift, "A"},
       Modifiers{kArgb8888, {0, 0x0200000018fb0d01, 1, 2, 3, 4}},
       Modifiers{kAbgr8888, {}},
+      Compose{1, "\xC2\xB4"},
+      Compose{0, ""},
+      Commit{"\xC3\xA9"},
   };
   for (const HostMessage& message : messages) {
     std::vector<uint8_t> packet = EncodeHostMessageForTest(message);
@@ -170,6 +173,38 @@ TEST(EmbedProtocolTest, RejectsUnknownPointerAction) {
       EncodeHostMessageForTest(Pointer{PointerAction::kLeave, 0, 0, 0, 0, 0});
   packet[4] = 4;
   EXPECT_FALSE(ParseHostMessage(packet));
+}
+
+TEST(EmbedProtocolTest, ComposeAndCommit) {
+  // The host's compose: kind, cursor, then 48 bytes of UTF-8 and zeros.
+  std::vector<uint8_t> packet = {24, 0, 0, 0, 1, 0, 0, 0, 0xC2, 0xB4};
+  packet.resize(8 + kTextBytes, 0);
+  ASSERT_LE(packet.size(), kMaxMessage);
+  std::optional<HostMessage> compose = ParseHostMessage(packet);
+  ASSERT_TRUE(compose);
+  ASSERT_TRUE(std::holds_alternative<Compose>(*compose));
+  EXPECT_EQ(std::get<Compose>(*compose).cursor, 1u);
+  EXPECT_EQ(std::get<Compose>(*compose).text, "\xC2\xB4");
+  // An empty commit means nothing: refused.
+  std::vector<uint8_t> empty = {25, 0, 0, 0};
+  empty.resize(4 + kTextBytes, 0);
+  EXPECT_FALSE(ParseHostMessage(empty));
+  // Text that isn't UTF-8 is refused.
+  std::vector<uint8_t> bad = {25, 0, 0, 0, 0xFF};
+  bad.resize(4 + kTextBytes, 0);
+  EXPECT_FALSE(ParseHostMessage(bad));
+}
+
+TEST(EmbedProtocolTest, TextInputLayout) {
+  std::vector<uint8_t> packet = EncodeTextInput({true, 10.5f, 20, 1, 18});
+  ASSERT_EQ(packet.size(), 24u);
+  EXPECT_EQ(packet[0], 5);
+  EXPECT_EQ(packet[4], 1);
+  // 10.5f is 0x41280000, little-endian.
+  EXPECT_EQ(packet[8], 0);
+  EXPECT_EQ(packet[9], 0);
+  EXPECT_EQ(packet[10], 0x28);
+  EXPECT_EQ(packet[11], 0x41);
 }
 
 }  // namespace

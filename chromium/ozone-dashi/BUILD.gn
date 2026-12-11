@@ -28,6 +28,8 @@ source_set("dashi") {
     "host/dashi_buffer_manager_connector.h",
     "host/dashi_buffer_manager_host.cc",
     "host/dashi_buffer_manager_host.h",
+    "host/dashi_input_method.cc",
+    "host/dashi_input_method.h",
     "host/dashi_keys.cc",
     "host/dashi_keys.h",
     "host/dashi_screen.cc",
