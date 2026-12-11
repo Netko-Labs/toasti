@@ -34,7 +34,12 @@ export interface Engine {
    * now and after every restart, for agents (src/agents); never handed to one.
    */
   onCdp(listener: (pipe: CdpPipe) => void): () => void;
-  stop(): void;
+  /**
+   * Quits Chrome the way a person would (the bridge's `quit`), so its
+   * session keeps the tabs to restore next time, and kills it if it hasn't
+   * gone within `graceMs`. Resolves once it's gone.
+   */
+  stop(graceMs?: number): Promise<void>;
 }
 
 export interface EngineOptions {
@@ -76,6 +81,8 @@ export function startEngine(options: EngineOptions): Engine {
         for (const line of queued.splice(0)) socket.write(line);
       },
       data(_socket, data) {
+        // Chrome quitting reports its windows closing: the shell keeps the tabs it had.
+        if (stopped) return;
         for (const line of reader.push(decoder.decode(data, { stream: true }))) {
           if (trace) console.error(`toasti: chrome → ${line}`);
           const message = parseEngineLine(line);
@@ -174,10 +181,18 @@ export function startEngine(options: EngineOptions): Engine {
       queued.length = 0;
       spawn(["--restore-last-session"]);
     },
-    stop() {
+    async stop(graceMs = 4000) {
       if (stopped) return;
       stopped = true;
-      chrome?.kill();
+      const child = chrome;
+      if (child && running) {
+        // A signal would make Chrome close its windows one by one and keep an empty session.
+        if (peer) peer.write(encodeCommand({ type: "quit" }));
+        else child.kill();
+        const timer = setTimeout(() => child.kill("SIGKILL"), graceMs);
+        await child.exited;
+        clearTimeout(timer);
+      }
       server.stop(true);
       rmSync(pageSocket, { force: true });
       rmSync(bridgeSocket, { force: true });

@@ -126,7 +126,7 @@ function step(state: BrowserState, action: Action): BrowserState {
     case "stop":
       return state;
     case "engineTabs":
-      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs));
+      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes));
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
     case "toggleSidebar":

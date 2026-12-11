@@ -91,6 +91,7 @@ little for tens of tabs and can't drift.
 | `activate` | `tab` | Shows `tab`. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
+| `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`), and kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
 warning), so a newer shell works with an older build. That's why Chrome also
@@ -100,6 +101,22 @@ xdg-desktop-portal's `color-scheme` before Chrome starts).
 
 The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
 only ever receives URLs.
+
+## Session restore
+
+With the bridge, Chrome continues where it left off: before the startup
+browser is made, `ChromeBrowserMainExtraPartsDashi::PostProfileInit` sets
+the profile's startup pref to `SessionStartupPref::LAST` (unless a policy
+manages it), so every start restores the last session's tabs, and the
+first `tabs` message lists them. The shell has no settings page for it.
+
+Tab ids are `SessionID`s, new in every Chrome process, so the shell can't
+key its Spaces by them across runs. It keeps each tab's address and Space
+in `session.json` (`docs/settings.md`, "The session") and puts each
+restored tab in the Space of the first kept tab with the same address, in
+order (`state/session.ts`). Chrome's per-tab session "extra data" was
+tried as a stable key and dropped: Chrome leaves it out whenever it
+rebuilds its session file.
 
 ## When Chrome stops
 

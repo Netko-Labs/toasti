@@ -99,7 +99,8 @@ export type Action =
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
   | { type: "back" | "forward" | "reload" | "stop" }
-  | { type: "engineTabs"; tabs: EngineTab[] }
+  /** Chrome's tabs; `homes` places tabs the shell hasn't seen (restored ones) in their Spaces. */
+  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string> }
   /** A tab an agent opened goes to the agent's own Space (`agent-spaces.ts`). */
   | { type: "agentTab"; tab: string; agent: string }
   /** Hide the sidebar, or pin it back (from hidden or floating). */

@@ -27,6 +27,7 @@ import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { Shell } from "./shell/Shell.tsx";
+import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -47,6 +48,10 @@ const path = settingsPath();
 const settings = loadSettings(path);
 const theme = kept ?? settings.theme;
 const saver = settingsSaver((next) => writeSettings(next, path), settings);
+// Which Space each tab is in, restored with Chrome's own session (docs/settings.md).
+const sessionFile = sessionPath(path);
+const session = loadSession(sessionFile);
+const sessionSave = sessionSaver((next) => writeSession(next, sessionFile));
 
 let engine: Engine | undefined;
 let agents: Agents | undefined;
@@ -77,23 +82,37 @@ const transport = spawnNativeHost(host, {
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
 });
-function stop(code: number): void {
+let stopping = false;
+async function stop(code: number): Promise<void> {
+  if (stopping) return;
+  stopping = true;
   saver.flush();
   agents?.stop();
-  engine?.stop();
+  sessionSave.flush();
+  // Chrome quits as it would for the person, so it restores these tabs next time.
+  await engine?.stop();
   transport.close();
   process.exit(code);
 }
-transport.onClose(() => stop(0));
+transport.onClose(() => void stop(0));
 // Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
 // shell says so over the page and offers to restart it (Shell.tsx).
 engine?.onExit((code) => {
   console.error(`toasti: Chrome exited (${code})`);
-  if (code === 0) stop(0);
+  if (code === 0) void stop(0);
 });
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));
 
 render(
-  <Shell platform={platform} engine={engine} settings={settings} theme={kept} onSettings={saver.save} agents={agents?.hub} />,
+  <Shell
+    platform={platform}
+    engine={engine}
+    settings={settings}
+    theme={kept}
+    onSettings={saver.save}
+    session={session}
+    onSession={sessionSave.save}
+    agents={agents?.hub}
+  />,
   transport,
 );

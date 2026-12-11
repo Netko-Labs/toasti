@@ -81,6 +81,10 @@ TEST(DashiBridgeMessages, ParsesCommands) {
       ParseCommand(R"({"type":"colorScheme","scheme":"dark"})");
   ASSERT_TRUE(scheme);
   EXPECT_TRUE(scheme->dark);
+
+  std::optional<Command> quit = ParseCommand(R"({"type":"quit"})");
+  ASSERT_TRUE(quit);
+  EXPECT_EQ(quit->kind, CommandKind::kQuit);
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {
