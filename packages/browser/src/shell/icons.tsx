@@ -15,6 +15,8 @@ export const ICONS = {
   reload: svg(`<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>`),
   lock: svg(`<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
   plus: svg(`<path d="M5 12h14"/><path d="M12 5v14"/>`),
+  up: svg(`<path d="m18 15-6-6-6 6"/>`),
+  down: svg(`<path d="m6 9 6 6 6-6"/>`),
   close: svg(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`),
   search: svg(`<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>`),
   split: svg(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>`),

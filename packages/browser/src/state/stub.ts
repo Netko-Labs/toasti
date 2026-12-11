@@ -88,6 +88,7 @@ export function stubState(
     // Favorites are yours to add with Chrome; the stub shows the canvas's.
     pins: engine ? [] : PINS,
     command: null,
+    find: null,
     sidebarHovered: false,
     nextId: 1,
     engine,

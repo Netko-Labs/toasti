@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket, Subprocess } from "bun";
 import type { CdpPipe } from "../agents/cdp.ts";
-import { type EngineCommand, type EngineTab, encodeCommand, LineReader, parseEngineLine } from "./protocol.ts";
+import { type EngineCommand, type EngineTab, encodeCommand, type FindResult, LineReader, parseEngineLine } from "./protocol.ts";
 
 export interface Engine {
   /** The socket the page area's `<Embed>` serves Chrome's window on. */
@@ -23,6 +23,8 @@ export interface Engine {
   onHello(listener: () => void): () => void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
+  /** Calls `listener` with each find in page answer; returns the way to stop. */
+  onFindResult(listener: (result: FindResult) => void): () => void;
   /**
    * Calls `listener` each time Chrome stops on its own (not by `stop`),
    * with its exit code; returns the way to stop listening.
@@ -75,6 +77,7 @@ export function startEngine(options: EngineOptions): Engine {
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
   const helloListeners = new Set<() => void>();
   let features: ReadonlySet<string> = new Set();
+  const findListeners: ((result: FindResult) => void)[] = [];
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
   const reader = new LineReader();
@@ -98,6 +101,7 @@ export function startEngine(options: EngineOptions): Engine {
             features = new Set(message.features);
             for (const listener of helloListeners) listener();
           }
+          else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
       },
@@ -174,6 +178,13 @@ export function startEngine(options: EngineOptions): Engine {
       return () => {
         const index = listeners.indexOf(listener);
         if (index !== -1) listeners.splice(index, 1);
+      };
+    },
+    onFindResult(listener) {
+      findListeners.push(listener);
+      return () => {
+        const index = findListeners.indexOf(listener);
+        if (index !== -1) findListeners.splice(index, 1);
       };
     },
     onExit(listener) {

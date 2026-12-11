@@ -156,12 +156,36 @@ export type ThemeSetting = "system" | "light" | "dark";
  */
 export type SidebarMode = "pinned" | "hidden" | "peek";
 
+/** The find bar (❖F), on the tab it was opened on. */
+export interface FindState {
+  tab: string;
+  query: string;
+  /** Chrome's count, and the active match (1-based; 0 for none). */
+  matches: number;
+  active: number;
+  /** Chrome's count is final (it counts in steps on a long page). */
+  done: boolean;
+  /** Bumped by ❖F while open, so the field takes the keys again. */
+  focus: number;
+}
+
+export type FindAction =
+  | { type: "openFind" }
+  | { type: "closeFind" }
+  | { type: "findQuery"; text: string }
+  /** The next match (1) or the previous (-1). */
+  | { type: "findStep"; by: 1 | -1 }
+  /** Chrome's answer for the shell's tab `tab`. */
+  | { type: "findResult"; tab: string; matches: number; active: number; final: boolean };
+
 export interface BrowserState {
   spaces: Space[];
   space: string;
   pins: Pin[];
   /** The command bar, when open. */
   command: CommandState | null;
+  /** The find bar, when open. */
+  find: FindState | null;
   nextId: number;
   /** Chrome owns the tabs: the shell asks it, and shows what it reports. */
   engine: boolean;
@@ -203,6 +227,7 @@ export interface Place {
 }
 
 export type Action =
+  | FindAction
   | { type: "activate"; tab: string }
   /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
   | { type: "activateAt"; index: number }
