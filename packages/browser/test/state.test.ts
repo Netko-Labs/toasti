@@ -55,19 +55,19 @@ describe("platform", () => {
 describe("reduce", () => {
   test("closing the active tab shows the one after it, then the one before", () => {
     let state = stubState();
-    state = reduce(state, { type: "activate", tab: "notes" });
-    state = reduce(state, { type: "close", tab: "notes" });
-    expect(activeTab(state)?.id).toBe("copr");
-    state = reduce(state, { type: "close", tab: "copr" });
-    expect(activeTab(state)?.id).toBe("shop");
+    state = reduce(state, { type: "activate", tab: "miso" });
+    state = reduce(state, { type: "close", tab: "miso" });
+    expect(activeTab(state)?.id).toBe("knife");
+    state = reduce(state, { type: "close", tab: "knife" });
+    expect(activeTab(state)?.id).toBe("ume");
   });
 
   test("a Space can be emptied, and going somewhere then opens a tab", () => {
-    let state = reduce(stubState(), { type: "switchSpace", space: "home" });
-    state = reduce(state, { type: "close", tab: "recipes" });
+    let state = reduce(stubState(), { type: "switchSpace", space: "weekend" });
+    state = reduce(state, { type: "close", tab: "ramen" });
     expect(activeTab(state)).toBeNull();
     state = reduce(state, { type: "go", text: "example.com", newTab: false });
-    expect(activeTab(state)).toMatchObject({ url: "https://example.com", title: "example.com", letter: "E" });
+    expect(activeTab(state)).toMatchObject({ url: "https://example.com", title: "example.com" });
   });
 
   test("going somewhere navigates the tab, or opens a new one", () => {
@@ -81,17 +81,17 @@ describe("reduce", () => {
 
   test("activating a tab in another Space goes to that Space, and closes the command bar", () => {
     let state = reduce(stubState(), { type: "openCommand", newTab: false });
-    state = reduce(state, { type: "activate", tab: "recipes" });
-    expect(state.space).toBe("home");
+    state = reduce(state, { type: "activate", tab: "release" });
+    expect(state.space).toBe("work");
     expect(state.command).toBeNull();
   });
 
   test("a pin goes to its open tab, or opens one", () => {
-    let state = reduce(stubState(), { type: "openPin", pin: "mail" });
+    let state = reduce(stubState(), { type: "openPin", pin: "tide" });
     const opened = activeTab(state);
-    expect(opened).toMatchObject({ url: "https://mail.example", letter: "@" });
-    state = reduce(state, { type: "activate", tab: "trails" });
-    state = reduce(state, { type: "openPin", pin: "mail" });
+    expect(opened).toMatchObject({ url: "https://tides.example", favicon: "mark:tide" });
+    state = reduce(state, { type: "activate", tab: "stock" });
+    state = reduce(state, { type: "openPin", pin: "tide" });
     expect(activeTab(state)?.id).toBe(opened?.id);
     expect(currentSpace(state).tabs).toHaveLength(6);
   });
@@ -106,12 +106,12 @@ describe("reduce", () => {
 describe("command bar", () => {
   test("offers the typed address first, then matching tabs everywhere", () => {
     let state = reduce(stubState(), { type: "openCommand", newTab: false });
-    state = reduce(state, { type: "query", text: "metal" });
+    state = reduce(state, { type: "query", text: "notes" });
     const items = commandItems(state, "dashi");
-    expect(items[0]).toMatchObject({ group: "Go", label: "Search for “metal”", detail: "This tab" });
+    expect(items[0]).toMatchObject({ group: "Go", label: "Search for “notes”", detail: "This tab" });
     expect(items.filter((item) => item.group === "Tabs").map((item) => item.detail)).toEqual([
       "Switch to tab",
-      "In Dashi",
+      "In Work",
     ]);
   });
 
@@ -129,7 +129,7 @@ describe("keys", () => {
     const state = stubState();
     expect(keyAction(state, "dashi", key("l", { meta: true }))).toEqual({ type: "openCommand", newTab: false, address: true });
     expect(keyAction(state, "dashi", key("l", { ctrl: true }))).toBeNull();
-    expect(keyAction(state, "windows", key("w", { ctrl: true }))).toEqual({ type: "close", tab: "trails" });
+    expect(keyAction(state, "windows", key("w", { ctrl: true }))).toEqual({ type: "close", tab: "stock" });
     expect(keyAction(state, "mac", key("tab", { ctrl: true, shift: true }))).toEqual({ type: "cycle", by: -1 });
   });
 

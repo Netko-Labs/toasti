@@ -75,7 +75,7 @@ describe("the ink on the glass", () => {
     const host = drawing;
     expect(glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host).ink.light).toBe(true);
     expect(glassLook({ ...DEFAULT_GLASS, tint: "white" }, true, host).ink.light).toBe(false);
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "broth", opacity: 95 }, true, host).ink.light).toBe(false);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "broth", opacity: 95 }, false, host).ink.light).toBe(true);
     expect(glassLook({ ...DEFAULT_GLASS, tint: "mizu", opacity: 35 }, true, host).ink.light).toBe(true);
   });
 
@@ -97,7 +97,7 @@ describe("the glass's look", () => {
     const dark = glassLook(DEFAULT_GLASS, true, drawing);
     expect(dark).toMatchObject({ material: "regular", tint: "#1C1C1E9E", ink: { light: true } });
     // Colored tints start at 40%.
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "kombu" }, false, drawing).tint).toBe("#4A9A7E66");
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "kombu" }, false, drawing).tint).toBe("#2F7D5B66");
   });
 
   test("untinted where the compositor can: the same tint is the whole tint", () => {
@@ -130,7 +130,7 @@ describe("the glass's look", () => {
     const off = glassLook({ ...DEFAULT_GLASS, on: false }, false, drawing);
     expect(off).toMatchObject({ material: undefined, tint: null, solid: "#FFFFFF" });
     expect(solidColor(DEFAULT_GLASS, true)).toBe("#1C1C1E");
-    expect(solidColor({ ...DEFAULT_GLASS, tint: "ume" }, false)).toBe(mix("#D0596F", "#E9E9EA", 0.35));
+    expect(solidColor({ ...DEFAULT_GLASS, tint: "ume" }, false)).toBe(mix("#A8435A", "#E9E9EA", 0.35));
     // The host takes glass but the compositor isn't drawing yet: the level is asked, the solid shows.
     const waiting = glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, { available: true, drawing: false });
     expect(waiting).toMatchObject({ material: "regular", tint: null, solid: "#1C1C1E", ink: { light: true } });

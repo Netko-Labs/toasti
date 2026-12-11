@@ -20,7 +20,7 @@ import {
   tintName,
 } from "../glass.ts";
 import type { Action } from "../state/types.ts";
-import { useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { GlassTint } from "./parts.tsx";
 import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
 
@@ -28,8 +28,6 @@ type Dispatch = (action: Action) => void;
 
 const WIDTH = 300;
 const SWATCH = 30;
-/** The switch's color when on: kombu, deep enough for its white knob. */
-const SWITCH_ON = "#2F7A60";
 /** What an opacity key step moves, percent. */
 const STEP = 5;
 
@@ -65,23 +63,23 @@ export function GlassPanel({
           left: SIDEBAR_WIDTH + 12,
           bottom: 14,
           width: WIDTH,
-          padding: 16,
-          gap: 16,
-          borderRadius: 14,
+          padding: SPACE.lg,
+          gap: SPACE.lg,
+          borderRadius: RADIUS.card,
           borderWidth: 1,
-          borderColor: theme.line,
+          borderColor: theme.popLine,
           backgroundColor: look.solid,
-          shadow: "xl",
+          shadow: SHADOW.pop,
         }}
       >
-        <GlassTint color={look.tint} radius={13} />
+        <GlassTint color={look.tint} radius={RADIUS.card - 1} />
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={{ fontSize: 14, fontWeight: "semibold", color: theme.ink }}>Sidebar glass</Text>
+          <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>Sidebar glass</Text>
           <View
             accessibilityRole="button"
             accessibilityLabel="Reset sidebar glass"
             onPress={() => dispatch({ type: "resetGlass" })}
-            style={{ marginLeft: "auto", paddingVertical: 4, paddingHorizontal: 6, borderRadius: 6, hoverBackgroundColor: theme.fieldHover }}
+            style={{ marginLeft: "auto", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.chip, hoverBackgroundColor: theme.fieldHover }}
           >
             <Text style={{ fontSize: 12, color: theme.mute }}>Reset</Text>
           </View>
@@ -131,17 +129,15 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
       onPress={() => onChange(!on)}
       style={{
         marginLeft: "auto",
-        width: 40,
-        height: 24,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: theme.line,
-        backgroundColor: on ? SWITCH_ON : theme.field,
+        width: 36,
+        height: 20,
+        borderRadius: RADIUS.pill,
+        backgroundColor: on ? theme.accent : theme.dark ? "#8E8E93" : "#8F8174",
         justifyContent: "center",
         paddingLeft: on ? 18 : 2,
       }}
     >
-      <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF", shadow: "xs" }} />
+      <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: "#FFFFFF", shadow: SHADOW.lift }} />
     </View>
   );
 }
@@ -173,7 +169,7 @@ function Swatch({
         height: SWATCH + 6,
         borderRadius: (SWATCH + 6) / 2,
         borderWidth: 2,
-        borderColor: on ? theme.accent : "#00000000",
+        borderColor: on ? theme.accentInk : "#00000000",
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -231,7 +227,7 @@ function Opacity({ value, onChange }: { value: number; onChange: (value: number)
         style={{ height: 20, justifyContent: "center" }}
       >
         <View style={{ height: 4, borderRadius: 2, backgroundColor: theme.field, borderWidth: 1, borderColor: theme.line }}>
-          <View style={{ width: `${Math.round(fraction * 100)}%`, height: 2, borderRadius: 1, backgroundColor: theme.accent }} />
+          <View style={{ width: `${Math.round(fraction * 100)}%`, height: 2, borderRadius: 1, backgroundColor: theme.accentInk }} />
         </View>
         <View style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center" }}>
           <View style={{ width: `${Math.round(fraction * 100)}%` }} />
@@ -258,7 +254,7 @@ function Blur({ value, onChange }: { value: GlassSettings["blur"]; onChange: (bl
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ fontSize: 12, color: theme.mute }}>Blur</Text>
-      <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: 9, backgroundColor: theme.field }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: RADIUS.control, backgroundColor: theme.field }}>
         {BLURS.map((blur) => {
           const on = blur.id === value;
           return (
@@ -271,7 +267,7 @@ function Blur({ value, onChange }: { value: GlassSettings["blur"]; onChange: (bl
               style={{
                 flex: 1,
                 height: 28,
-                borderRadius: 7,
+                borderRadius: RADIUS.chip,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: on ? theme.active : undefined,
