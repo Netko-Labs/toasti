@@ -33,6 +33,13 @@ void ChromeBrowserMainExtraPartsDashi::PostProfileInit(
     pref_service->SetString(prefs::kNewTabPageLocationOverride,
                             kShellNewTabUrl);
   }
+  // Chrome's print preview is WebUI the shell can't show, so window.print()
+  // would block the page behind it. Until Metal draws a print sheet, print is
+  // off: script prints return at once and IDC_PRINT is disabled. A policy
+  // that sets it still wins.
+  if (!pref_service->IsManagedPreference(prefs::kPrintingEnabled)) {
+    pref_service->SetBoolean(prefs::kPrintingEnabled, false);
+  }
   if (SessionStartupPref::TypeIsManaged(pref_service)) {
     return;
   }
