@@ -87,6 +87,13 @@ export class CdpBrowser {
   /** Targets whose renderer crashed (`Target.targetCrashed`), until their page answers again. */
   #crashed = new Set<string>();
   #listeners = new Set<() => void>();
+  #popups = new Set<(tab: BrowserTab) => void>();
+  /** Tabs a page in an agent's tab opened, as Chrome makes them (they carry the agent). */
+  onAgentPopup(listener: (tab: BrowserTab) => void): () => void {
+    this.#popups.add(listener);
+    return () => this.#popups.delete(listener);
+  }
+
   /** Fires when a tab comes, goes or changes. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
@@ -116,9 +123,13 @@ export class CdpBrowser {
           known.url = info.url;
         } else {
           const id = `t${this.#next++}`;
+          // A tab a page in an agent's tab opened (a link to a new tab, window.open) is the agent's too.
+          const opener = info.openerId ? this.#tabs.get(String(info.openerId)) : undefined;
+          const tab: BrowserTab = { id, targetId: info.targetId, title: info.title, url: info.url, agent: opener?.agent ?? null, since: Date.now() };
           this.#byAlias.set(id, info.targetId);
-          this.#tabs.set(info.targetId, { id, targetId: info.targetId, title: info.title, url: info.url, agent: null, since: Date.now() });
+          this.#tabs.set(info.targetId, tab);
           if (this.#collecting) void this.#session(info.targetId).catch(() => {});
+          if (tab.agent !== null) for (const listener of this.#popups) listener(tab);
         }
         this.#changed();
         return;

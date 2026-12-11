@@ -260,7 +260,12 @@ answers with a scope request (see below) rather than vanishing, and
   agent's Space shows a working dot in the Spaces row, and the pill says
   which Space it's in, so the owner can go and watch. Its tabs keep rendering while hidden
   (Chrome's capturer count, as tab capture does), so screenshots and
-  traces are real.
+  traces are real. A tab a page in the agent's tab opens (a link to a new
+  tab, `window.open`) is the agent's too and goes to its Space; Chrome
+  brings such a tab in front, so the shell asks Chrome to show the owner's
+  tab again and the owner stays where they are (`engineWant`). Before a
+  click or a key, a tab never shown is made to draw one frame: Chrome drops
+  input to a page that has drawn nothing.
 - **In the owner's tab.** Only on the owner's tab ids from `list_tabs`, and
   the tool descriptions say to do so only when asked. That tab gets the
   agent bar over the page (the plan's "Agent at work" mockup): what the

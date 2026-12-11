@@ -77,7 +77,19 @@ export function applyEngineTabs(
   // stays shown until Chrome shows another tab than before (`engineShown`).
   const here = state.spaces.find((space) => space.id === state.space);
   const ownShown = here?.active != null && engineId(here.active) === null;
-  const moved = shownId !== null && (!ownShown || shownId !== state.engineShown);
+  // While Chrome still shows an agent's tab the shell moved out of the person's Space (`engineWant`),
+  // the person stays where they are.
+  const want = state.engineWant ?? null;
+  const shownSpace = shownId !== null ? known.get(shownId)?.space : undefined;
+  // (If the person's tab closed meanwhile, there is nothing to wait for.)
+  const holding =
+    want !== null &&
+    tabs.some((tab) => tabId(tab.id) === want) &&
+    shownId !== null &&
+    shownId !== want &&
+    shownSpace !== state.space &&
+    state.spaces.some((s) => s.id === shownSpace && s.agent);
+  const moved = !holding && shownId !== null && (!ownShown || shownId !== state.engineShown);
   const current = moved ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();
   for (const engineTab of tabs) {
@@ -111,7 +123,7 @@ export function applyEngineTabs(
     return normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
   });
   const selected = state.selected.filter((id) => placed.has(id));
-  return { ...state, spaces, space: current, selected, engineShown: shownId };
+  return { ...state, spaces, space: current, selected, engineShown: shownId, engineWant: holding ? want : null };
 }
 
 /** No `undefined` fields left from a merge. */
