@@ -1,0 +1,86 @@
+/**
+ * The design review's small-window fixes (tasks/alpha/design-fixes-c.md):
+ * the first run, the command bar and the new tab page fit a short or
+ * narrow window, and the high-contrast selection and Dark radios keep
+ * their contrast.
+ */
+import { describe, expect, test } from "bun:test";
+import { contrast } from "../src/glass.ts";
+import { commandFit, HIGH_SELECTED } from "../src/shell/CommandBar.tsx";
+import { newTabFit } from "../src/shell/NewTabPage.tsx";
+import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
+import { DARK, HEIGHT } from "../src/theme.ts";
+
+const SMALL = { width: 900, height: 480 };
+const ROOMY = { width: 1440, height: 900 };
+
+describe("the first run's sheet", () => {
+  test("keeps its 640 × 400 body in a roomy window", () => {
+    const fit = sheetFit(ROOMY, 640, true, BODY);
+    expect(fit.width).toBe(640);
+    expect(fit.body.height).toBe(BODY);
+  });
+
+  test("in a 480 px window its header, body and actions fit inside 16 px edges", () => {
+    const fit = sheetFit(SMALL, 640, true, BODY);
+    // Padding 16 + 32, the 32 px header and the 36 px actions, 12 px gaps, the border.
+    const whole = 16 + 32 + 32 + 12 + fit.body.height + 12 + HEIGHT.row + 2;
+    expect(whole).toBeLessThanOrEqual(SMALL.height - 32);
+    expect(fit.body.height).toBeGreaterThanOrEqual(200);
+  });
+
+  test("a narrow window narrows it to 16 px from each side", () => {
+    expect(sheetFit({ width: 500, height: 700 }, 640, true, BODY).width).toBe(468);
+  });
+});
+
+describe("the command bar", () => {
+  test("80 px down and 600 wide in a roomy window", () => {
+    expect(commandFit(ROOMY)).toMatchObject({ top: 80, width: 600 });
+  });
+
+  test("in a short window it starts 16 px down and its results end 16 px from the bottom", () => {
+    const fit = commandFit(SMALL);
+    expect(fit.top).toBe(16);
+    // The field, its line, the results, the bar's foot and border.
+    expect(fit.top + 52 + 1 + fit.results + 4 + 2).toBe(SMALL.height - 16);
+  });
+
+  test("in a narrow window it keeps 16 px each side", () => {
+    expect(commandFit({ width: 500, height: 700 }).width).toBe(468);
+  });
+});
+
+describe("the new tab page", () => {
+  test("a 960 px window with the sidebar pinned (702 px of page): nothing wider than the page", () => {
+    const fit = newTabFit({ width: 702, height: 700 }, true);
+    expect(fit.lists).toBe(654);
+    expect(fit.search).toBe(600);
+    expect(fit.columns).toBe(6);
+  });
+
+  test("narrow: sites in two rows of three, lists stacked", () => {
+    const fit = newTabFit({ width: 460, height: 700 }, true);
+    expect(fit.columns).toBe(3);
+    expect(fit.stacked).toBe(true);
+  });
+
+  test("short: the top gap shrinks to 96 px", () => {
+    expect(newTabFit({ width: 700, height: 480 }, true).top).toBe(96);
+    expect(newTabFit({ width: 700, height: 800 }, true).top).toBe(200);
+  });
+});
+
+describe("contrast", () => {
+  test("high contrast's selected command: light words on graphite, a yellow outline", () => {
+    expect(contrast(HIGH_SELECTED.ink, HIGH_SELECTED.fill)).toBeGreaterThanOrEqual(12);
+    expect(contrast(HIGH_SELECTED.ring, HIGH_SELECTED.fill)).toBeGreaterThanOrEqual(3);
+  });
+
+  test("Dark radios ring in the accent's ink: 3:1 or better on the panel and the field", () => {
+    for (const ground of [DARK.panel, DARK.field, "#2C2C2E", "#3A3A3C"]) {
+      expect(contrast(DARK.accentInk, ground)).toBeGreaterThanOrEqual(3);
+      expect(contrast(DARK.accent, ground)).toBeLessThan(3);
+    }
+  });
+});

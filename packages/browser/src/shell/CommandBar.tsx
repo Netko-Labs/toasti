@@ -5,8 +5,11 @@
  * Opened on the address (the sidebar's address, ❖L) it is where the page's
  * address is edited: it starts with the tab's whole address selected, so
  * typing replaces it and the arrows edit it, and Enter takes this tab there.
+ * It keeps 16 px from the window's edges (600 px at most, 80 px down when
+ * there's room): the field stays put and the results scroll, the selected
+ * one always in view, so Enter never runs a row you can't see.
  */
-import { Text, TextInput, type TextSelection, View } from "@mirinjs/metal";
+import { ScrollView, Text, TextInput, type TextSelection, View, type ViewHandle } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import { tileColor } from "../palette.ts";
@@ -17,33 +20,62 @@ import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { clamp, type Size, useSize } from "./size.ts";
+
+/** The bar's widest, and the room it keeps from the window's edges. */
+const WIDTH = 600;
+const EDGE = SPACE.lg;
+/** The query field's height. */
+const FIELD = 52;
+
+/** Where the bar goes in a window this size: how far down, how wide, and the most its results may take. */
+export function commandFit(win: Size): { top: number; width: number; results: number } {
+  // 80 px down in a roomy window, closing to the 16 px edge in a short one.
+  const top = clamp(Math.round((win.height - 480) / 2), EDGE, 80);
+  const width = Math.min(WIDTH, win.width - 2 * EDGE);
+  // The results take what is left under the field (and its line, and the bar's foot and border).
+  const results = Math.max(HEIGHT.row, win.height - top - EDGE - FIELD - 1 - SPACE.xs - 2);
+  return { top, width, results };
+}
+
+/**
+ * High contrast's selected row (design review, hc-selection): graphite with
+ * light words and a 2 px yellow outline inside it, never black words on
+ * yellow or on a wash (12.8:1 for the words).
+ */
+export const HIGH_SELECTED = { fill: "#2C2C2E", ink: "#F5F5F7", ring: "#FFE066" } as const;
 
 export function CommandBar({
   state,
   dispatch,
   platform,
   look,
+  high = false,
 }: {
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
   /** The raised surfaces' glass (`glassLook(…, true)`); its words take `useTheme()`'s ink for it. */
   look: GlassLook;
+  /** High contrast is on: the selected row is outlined, not filled (`HIGH_SELECTED`). */
+  high?: boolean;
 }): React.ReactElement | null {
   const theme = useTheme();
+  const [win, onLayout] = useSize();
   const command = state.command;
   if (!command) return null;
+  const { top, width, results } = commandFit(win);
   const items = commandItems(state, platform);
   const selected = Math.min(command.selected, Math.max(0, items.length - 1));
   let group: CommandGroup | null = null;
   return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+    <View onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       <View
         accessibilityLabel="Close the command bar"
         onPress={() => dispatch({ type: "closeCommand" })}
         style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.scrim }}
       />
-      <View style={{ alignItems: "center", paddingTop: 80 }}>
+      <View style={{ alignItems: "center", paddingTop: top }}>
         <View
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
@@ -51,7 +83,7 @@ export function CommandBar({
           material={look.material}
           materialTint={look.materialTint}
           style={{
-            width: 600,
+            width,
             backgroundColor: theme.panel,
             borderRadius: RADIUS.card,
             borderWidth: 1,
@@ -73,20 +105,22 @@ export function CommandBar({
             }}
           />
           <View style={{ height: 1, backgroundColor: theme.line }} />
-          {items.map((item, index) => {
-            const header = item.group !== group ? item.group : null;
-            group = item.group;
-            return (
-              <View key={item.id}>
-                {header ? (
-                  <View style={{ paddingLeft: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs }}>
-                    <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
-                  </View>
-                ) : null}
-                <Row item={item} selected={index === selected} onPress={() => dispatch(item.action)} />
-              </View>
-            );
-          })}
+          <ScrollView style={{ maxHeight: results }}>
+            {items.map((item, index) => {
+              const header = item.group !== group ? item.group : null;
+              group = item.group;
+              return (
+                <View key={item.id}>
+                  {header ? (
+                    <View style={{ paddingLeft: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs }}>
+                      <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
+                    </View>
+                  ) : null}
+                  <Row item={item} selected={index === selected} high={high} onPress={() => dispatch(item.action)} />
+                </View>
+              );
+            })}
+          </ScrollView>
         </View>
       </View>
     </View>
@@ -140,7 +174,7 @@ function Query({
       onSubmitEditing={onSubmit}
       onKeyPress={fieldKeys}
       style={{
-        height: 52,
+        height: FIELD,
         fontSize: TYPE.reading,
         color: theme.ink,
         placeholderColor: theme.mute,
@@ -154,12 +188,30 @@ function Query({
   );
 }
 
-function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean; onPress: () => void }): React.ReactElement {
+function Row({
+  item,
+  selected,
+  high,
+  onPress,
+}: {
+  item: CommandItem;
+  selected: boolean;
+  high: boolean;
+  onPress: () => void;
+}): React.ReactElement {
   const theme = useTheme();
+  // The selected row scrolls into view as the arrows move it (a no-op when it shows).
+  const ref = useRef<ViewHandle>(null);
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView();
+  }, [selected]);
+  const fill = selected ? (high ? HIGH_SELECTED.fill : theme.accentWash) : undefined;
   return (
     <View
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={item.label}
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -170,7 +222,9 @@ function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean
         marginRight: SPACE.xs,
         paddingHorizontal: SPACE.md,
         borderRadius: RADIUS.control,
-        backgroundColor: selected ? theme.accentWash : undefined,
+        backgroundColor: fill,
+        borderWidth: selected && high ? 2 : 0,
+        borderColor: HIGH_SELECTED.ring,
         hoverBackgroundColor: selected ? undefined : theme.field,
       }}
     >
@@ -182,7 +236,7 @@ function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean
         <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
       )}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? theme.activeInk : theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? (high ? HIGH_SELECTED.ink : theme.activeInk) : theme.ink }}>
           {item.label}
         </Text>
       </View>
