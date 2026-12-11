@@ -34,7 +34,8 @@ std::string EncodeHello() {
                   .Set("version", kVersion)
                   .Set("features", base::ListValue()
                                               .Append("clearData")
-                                              .Append("downloadFolder")));
+                                              .Append("downloadFolder")
+                                              .Append("mute")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -75,7 +76,9 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("favicon", tab.favicon)
                     .Set("progress", tab.progress)
                     .Set("crashed", tab.crashed)
-                    .Set("target", tab.target));
+                    .Set("target", tab.target)
+                    .Set("audible", tab.audible)
+                    .Set("muted", tab.muted));
   }
   return Line(
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
@@ -115,6 +118,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"clearData", CommandKind::kClearData},
           {"downloadFolder", CommandKind::kDownloadFolder},
           {"exitFullscreen", CommandKind::kExitFullscreen},
+          {"mute", CommandKind::kMute},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -264,6 +268,14 @@ std::optional<Command> ParseCommand(std::string_view line) {
     if (!command.folder.IsAbsolute() || command.folder.ReferencesParent()) {
       return std::nullopt;
     }
+    return command;
+  }
+  if (command.kind == CommandKind::kMute) {
+    std::optional<bool> muted = message->FindBool("muted");
+    if (!command.tab || !muted) {
+      return std::nullopt;
+    }
+    command.muted = *muted;
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {

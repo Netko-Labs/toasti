@@ -1,0 +1,44 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1950,6 +1950,13 @@
+         "//dbus",
+       ]
+     }
++
++    # Toasti: restored tabs stay silent until the person uses them
++    # (chromium/ui-bridge/restored_tabs.cc), apart from 0001's sources.
++    sources += [
++      "dashi/restored_tabs.cc",
++      "dashi/restored_tabs.h",
++    ]
+   }
+ 
+   if (enable_offline_pages) {
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -80,6 +80,10 @@
+ #include "chrome/browser/chrome_content_browser_client_binder_policies.h"
+ #include "chrome/browser/chrome_content_browser_client_navigation_throttles.h"
+ #include "chrome/browser/chrome_content_browser_client_parts.h"
++
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/dashi/restored_tabs.h"  // Toasti
++#endif
+ #include "chrome/browser/content_settings/cookie_settings_factory.h"
+ #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+ #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
+@@ -1138,7 +1142,14 @@
+     NOTREACHED();
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  // Toasti: a tab session restore brought back plays sound only once the
++  // person uses it (chrome/browser/dashi/restored_tabs.h).
++  return dashi::AutoplayPolicyFor(
++      web_contents, DetermineWebContentsAutoplayPolicy(web_contents, result));
++#else
+   return DetermineWebContentsAutoplayPolicy(web_contents, result);
++#endif
+ }
+ 
+ #if BUILDFLAG(IS_ANDROID)

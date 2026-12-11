@@ -32,6 +32,7 @@
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
+#include "chrome/browser/ui/tabs/tab_muted_utils.h"
 #include "components/favicon/content/content_favicon_driver.h"
 #include "components/find_in_page/find_notification_details.h"
 #include "components/find_in_page/find_types.h"
@@ -134,6 +135,11 @@ class DashiBridge::TabWatcher : public content::WebContentsObserver {
   void LoadProgressChanged(double progress) override { bridge_->ScheduleTabs(); }
   void PrimaryMainFrameRenderProcessGone(
       base::TerminationStatus status) override {
+    bridge_->ScheduleTabs();
+  }
+  // The shell's speaker: a tab starting or stopping sound, or (un)muted.
+  void OnAudioStateChanged(bool audible) override { bridge_->ScheduleTabs(); }
+  void DidUpdateAudioMutingState(bool muted) override {
     bridge_->ScheduleTabs();
   }
 
@@ -265,6 +271,8 @@ void DashiBridge::SendTabs() {
       tab.progress = tab.loading ? contents->GetLoadProgress() : 1.0;
       // The page's target, as CDP names it: kept for the tab's life.
       tab.target = content::DevToolsAgentHost::GetOrCreateFor(contents)->GetId();
+      tab.audible = contents->IsCurrentlyAudible();
+      tab.muted = contents->IsAudioMuted();
       seen[contents] = std::move(watchers_[contents]);
       tabs.push_back(std::move(tab));
     }
@@ -440,6 +448,12 @@ void DashiBridge::Handle(const bridge::Command& command) {
     }
     case bridge::CommandKind::kActivate:
       found->model->ActivateTabAt(found->index);
+      return;
+    case bridge::CommandKind::kMute:
+      // As the speaker on Chrome's own tab does; the tabs go out again when
+      // the muting changes (DidUpdateAudioMutingState).
+      SetTabAudioMuted(found->contents, command.muted,
+                       TabMutedReason::kAudioIndicator, std::string());
       return;
     case bridge::CommandKind::kFind: {
       auto* finder =
