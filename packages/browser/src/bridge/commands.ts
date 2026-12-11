@@ -5,7 +5,8 @@
  */
 import { toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
-import { activeTab, currentSpace } from "../state/reduce.ts";
+import { activeTab, currentSpace, reduce } from "../state/reduce.ts";
+import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
 
@@ -75,7 +76,37 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
     case "reload":
     case "stop":
       return shownId === null ? [] : [{ type: action.type, tab: shownId }];
+    case "sweep":
+      // Cleaned up tabs close in Chrome; the Cleaned up list keeps their addresses.
+      return idleTabs(state, action.now).flatMap(({ tab }) => on("close", tab.id));
+    case "restoreCleaned": {
+      const gone = state.cleaned.find((tab) => tab.id === action.id);
+      if (!gone) return [];
+      // Its Space first, so the tab Chrome opens joins it.
+      return [...showAfter(state, action), { type: "go", url: gone.url }];
+    }
+    case "deleteSpace": {
+      const space = state.spaces.find((s) => s.id === action.space);
+      if (!space) return [];
+      return [...space.tabs.flatMap((tab) => on("close", tab.id)), ...showAfter(state, action)];
+    }
+    case "activateAt":
+    case "switchSpaceAt":
+    case "cycleSpace":
+    case "moveTabs":
+    case "dropTab":
+    case "saveSpace":
+      return showAfter(state, action);
     default:
       return [];
   }
+}
+
+/** When the action changes the tab the page area shows, Chrome activates the new one. */
+function showAfter(state: BrowserState, action: Action): EngineCommand[] {
+  const before = activeTab(state)?.id ?? null;
+  const after = activeTab(reduce(state, action))?.id ?? null;
+  if (after === null || after === before) return [];
+  const tab = engineId(after);
+  return tab === null ? [] : [{ type: "activate", tab }];
 }

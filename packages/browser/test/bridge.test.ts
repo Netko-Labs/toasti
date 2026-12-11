@@ -85,10 +85,10 @@ describe("Chrome's tabs in Spaces", () => {
 
 describe("commands for Chrome", () => {
   const withTabs = () =>
-    reduce(stubState(true), {
-      type: "engineTabs",
-      tabs: [tab(1, "https://a.example/", true), tab(2, "https://tides.example")],
-    });
+    reduce(
+      { ...stubState(true), pins: stubState().pins },
+      { type: "engineTabs", tabs: [tab(1, "https://a.example/", true), tab(2, "https://tides.example")] },
+    );
 
   test("typing goes in the shown tab, or a new one", () => {
     const state = withTabs();

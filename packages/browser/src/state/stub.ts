@@ -3,6 +3,7 @@
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
+import { normalize } from "./spaces.ts";
 import type { BrowserState, Pin, SidebarMode, Space, Tab, ThemeSetting } from "./types.ts";
 
 const tab = (id: string, title: string, url: string, mark: string): Tab => ({ id, title, url, favicon: `mark:${mark}` });
@@ -13,6 +14,9 @@ const SPACES: Space[] = [
     id: "home",
     name: "Home",
     color: "kombu",
+    icon: null,
+    cleanup: "off",
+    folders: [],
     active: "stock",
     tabs: [
       tab("stock", "A clear stock, start to finish", "https://brothnotes.org/stock", "broth"),
@@ -26,11 +30,15 @@ const SPACES: Space[] = [
     id: "work",
     name: "Work",
     color: "mizu",
+    icon: "bag",
+    cleanup: "1w",
+    folders: [{ id: "f-reading", name: "Reading", open: true }],
     active: "release",
     tabs: [
       tab("release", "Release notes draft", "https://kettle.example/release-notes", "kettle"),
       tab("prices", "Price per gram, 6 shops", "https://pantry.example/prices", "pantry"),
-      tab("intranet", "Team directory", "https://intranet.example/people", "intranet"),
+      { ...tab("intranet", "Team directory", "https://intranet.example/people", "intranet"), pinned: true },
+      { ...tab("wiki", "Stock rotation runbook", "https://wiki.example/runbook", "wiki"), folder: "f-reading" },
       tab("blank", "localhost:5173 · cart", "http://localhost:5173/cart", "globe"),
     ],
   },
@@ -38,8 +46,22 @@ const SPACES: Space[] = [
     id: "weekend",
     name: "Weekend",
     color: "kabocha",
+    icon: null,
+    cleanup: "off",
+    folders: [],
     active: "ramen",
     tabs: [tab("ramen", "Noodle bars near the market", "https://noodlemap.example/market", "noodle")],
+  },
+  {
+    id: "agent-claude",
+    name: "Claude Code",
+    color: "#6E56CF",
+    icon: null,
+    cleanup: "off",
+    folders: [],
+    active: "checkout",
+    agent: true,
+    tabs: [tab("checkout", "Checkout test: kombu-shop", "https://kombu.shop/checkout", "kombu")],
   },
 ];
 
@@ -58,11 +80,13 @@ export function stubState(
   sidebar: SidebarMode = "pinned",
 ): BrowserState {
   return {
-    spaces: SPACES.map((space) =>
-      engine ? { ...space, tabs: [], active: null } : { ...space, tabs: space.tabs.map((t) => ({ ...t })) },
+    // With Chrome, no agents' Spaces yet (their wiring comes after the alpha).
+    spaces: SPACES.filter((space) => !(engine && space.agent)).map((space) =>
+      engine ? { ...space, tabs: [], folders: [], active: null } : normalize({ ...space, tabs: space.tabs.map((t) => ({ ...t })) }),
     ),
     space: "home",
-    pins: PINS,
+    // Favorites are yours to add with Chrome; the stub shows the canvas's.
+    pins: engine ? [] : PINS,
     command: null,
     find: null,
     sidebarHovered: false,
@@ -72,5 +96,9 @@ export function stubState(
     theme,
     glass,
     customize: false,
+    cleaned: [],
+    selected: [],
+    overlay: null,
+    drag: null,
   };
 }

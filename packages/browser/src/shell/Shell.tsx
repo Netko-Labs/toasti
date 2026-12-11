@@ -20,20 +20,24 @@ import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, glassLook } from "../glass.ts";
-import { holdsShortcutKey, type Platform } from "../platform.ts";
+import { holdsShortcutKey, type Platform, spaceKey } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
 import { tabId } from "../state/engine-tabs.ts";
-import { EMPTY_SESSION, restoredHomes, type SavedSession, snapshotSession } from "../state/session.ts";
+import { snapshot, withSaved } from "../state/saved.ts";
+import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
+import type { AgentHub } from "../agents/server.ts";
+import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
+import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
@@ -41,6 +45,8 @@ import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 const RESTORE_MS = 5000;
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
 const EDGE = 12;
+/** How often Spaces that clean up look for idle tabs. */
+const SWEEP_MS = 60_000;
 
 /** What a key no field took does: an action, or nothing. */
 export function keyAction(state: BrowserState, platform: Platform, key: WindowKeyInfo): Action | null {
@@ -51,14 +57,27 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "up") return { type: "select", by: -1, count };
   }
   if (key.key === "escape" && state.find) return { type: "closeFind" };
+  if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
+  if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
+  const digit = /^[1-9]$/.test(key.key) ? Number(key.key) : null;
+  // ⌃1–⌃9 (Alt+1–9 where Ctrl+digits are the tabs'): your Spaces.
+  const spaceHeld = spaceKey(platform) === "ctrl" ? key.ctrl && !key.alt : key.alt && !key.ctrl;
+  if (digit !== null && spaceHeld && !key.meta && !key.shift) return { type: "switchSpaceAt", index: digit - 1 };
+  // ⌃⇧N a new Space, ⌃⇧M the shown tab (or the selection) to a Space.
+  if (key.ctrl && key.shift && !key.alt && !key.meta) {
+    if (key.key === "n") return { type: "newSpace", tabs: state.selected };
+    if (key.key === "m") return activeTab(state) || state.selected.length > 0 ? { type: "openCommand", newTab: false, mode: "move" } : null;
+  }
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
   if (key.shift) return null;
   const tab = activeTab(state);
+  // ❖1–❖8 this Space's tabs, ❖9 its last.
+  if (digit !== null) return { type: "activateAt", index: digit - 1 };
   switch (key.key) {
     case "l":
       return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false, address: true };
@@ -83,9 +102,12 @@ export function Shell({
   onSettings,
   session = EMPTY_SESSION,
   onSession,
+  agents,
 }: {
   platform: Platform;
   engine?: Engine;
+  /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
+  agents?: AgentHub;
   /** What was kept from the last run. */
   settings?: Settings;
   /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
@@ -98,7 +120,7 @@ export function Shell({
   onSession?: (session: SavedSession) => void;
 }): React.ReactElement {
   const [state, apply] = useReducer(reduce, undefined, () =>
-    stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar),
+    withSaved(stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar), settings.spaces),
   );
   const appearance = useWindowAppearance();
   const glass = useWindowGlass();
@@ -134,13 +156,21 @@ export function Shell({
   const themePicked = useRef(false);
   if (state.theme !== startTheme.current) themePicked.current = true;
   const savedSidebar = state.sidebar === "pinned" ? "pinned" : "hidden";
+  const { spaces, space, pins, cleaned, engine: withChrome } = state;
+  const savedSpaces = useMemo(
+    () => snapshot({ ...state, spaces, space, pins, cleaned, engine: withChrome }),
+    // biome-ignore lint/correctness/useExhaustiveDependencies: only what the file keeps
+    [spaces, space, pins, cleaned, withChrome],
+  );
   useEffect(() => {
     onSettings?.({
       theme: themePicked.current || keptTheme === undefined ? state.theme : settings.theme,
       glass: state.glass,
       sidebar: savedSidebar,
+      // The stub's demo Spaces and Favorites are never kept: a stub run leaves the file's as they were.
+      spaces: engine ? savedSpaces : settings.spaces,
     });
-  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme]);
+  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme, savedSpaces, engine, settings.spaces]);
   const latest = useRef(state);
   latest.current = state;
   // Every action moves the shell's state; with Chrome as the engine it also
@@ -148,7 +178,8 @@ export function Shell({
   const dispatch = useCallback(
     (action: Action) => {
       if (engine) for (const command of engineCommands(latest.current, action)) engine.send(command);
-      apply(action);
+      // Stamped: the shown tab was seen now (cleaning up counts from it).
+      apply({ ...action, at: Date.now() });
     },
     [engine],
   );
@@ -166,9 +197,9 @@ export function Shell({
         const now = Date.now();
         restoreUntil.current ??= now + RESTORE_MS;
         started.current = true;
-        if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs });
+        if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs, at: now });
         const spaces = latest.current.spaces.map((space) => space.id);
-        apply({ type: "engineTabs", tabs, homes: restoredHomes(restoreFrom.current, tabs, spaces) });
+        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now });
       }),
     [engine],
   );
@@ -185,6 +216,12 @@ export function Shell({
       ),
     [engine],
   );
+  // Spaces that clean up do it as time passes.
+  useEffect(() => {
+    const timer = setInterval(() => dispatch({ type: "sweep", now: Date.now() }), SWEEP_MS);
+    return () => clearInterval(timer);
+  }, [dispatch]);
+  useAgentSpaces(agents, engine, apply, latest);
   // What Chrome asks the person (menus, dialogs, logins, permissions), drawn over the page (`Requests`).
   const [requests, setRequests] = useState<ShellRequest[]>([]);
   useEffect(
@@ -304,8 +341,10 @@ export function Shell({
         </View>
         <ThemeContext.Provider value={raisedTheme}>
           {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+          <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
           <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
         </ThemeContext.Provider>
+        <ThemeContext.Provider value={plain}>{agents ? <AgentsLayer hub={agents} /> : null}</ThemeContext.Provider>
       </View>
     </ThemeContext.Provider>
   );

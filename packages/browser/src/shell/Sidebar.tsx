@@ -1,7 +1,8 @@
 /**
  * The sidebar, as the plan's "Browsing" mockup draws it: the window
  * controls' place and the page's buttons, the address, the pins, the
- * Space's tabs, and the Spaces. The window controls are the platform's
+ * Space's tabs (`SidebarTabs.tsx`), and the Spaces (`SpacesRow.tsx`); two
+ * fingers swiped sideways over it go to the next or previous Space. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
  * it (Dashi, macOS) and draws nothing of its own for them. Its empty places
  * move the window, as a title bar's would.
@@ -15,17 +16,19 @@
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
 import { Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
-import { useState } from "react";
-import { type GlassLook, luminance } from "../glass.ts";
-import { dotColor } from "../palette.ts";
-import { type Platform, shortcutLabel } from "../platform.ts";
+import { useMemo, useRef } from "react";
+import type { GlassLook } from "../glass.ts";
+import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
-import { activeTab, currentSpace } from "../state/reduce.ts";
-import type { Action, BrowserState, Space, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
+import { activeTab } from "../state/reduce.ts";
+import type { Action, BrowserState, Tab } from "../state/types.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { ROW, sidebarFrame } from "./lights.ts";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
+import { SpaceTabs } from "./SidebarTabs.tsx";
+import { SpacesRow } from "./SpacesRow.tsx";
 
 export { FLOAT_INSET } from "./lights.ts";
 export const SIDEBAR_WIDTH = 250;
@@ -47,8 +50,10 @@ export function Sidebar({
   floating?: boolean;
 }): React.ReactElement {
   const theme = useTheme();
-  const space = currentSpace(state);
   const chrome = useWindowChrome();
+  // Where rows and pills were painted, for dropping a dragged tab (`drag.ts`).
+  const geometry = useMemo(newGeometry, []);
+  const swipe = useRef<Swipe>(NO_SWIPE);
   const controls = chrome.titleBar === "unified" ? chrome.controls : null;
   const frame = sidebarFrame(controls, floating);
   const base: ViewStyle = {
@@ -75,6 +80,12 @@ export function Sidebar({
     <View
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
+      // Two fingers sideways switch Space (the next one to the left).
+      onWheel={(event) => {
+        const { swipe: next, by } = swiped(swipe.current, event.dx, event.dy, Date.now());
+        swipe.current = next;
+        if (by !== null) dispatch({ type: "cycleSpace", by });
+      }}
       material={floating ? look.material : undefined}
       materialTint={floating ? look.materialTint : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
@@ -82,17 +93,11 @@ export function Sidebar({
       {floating ? <GlassTint color={look.tint} radius={11} /> : null}
       <TopRow tab={activeTab(state)} dispatch={dispatch} start={frame.left + frame.padX} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />
-      <Pins state={state} dispatch={dispatch} />
+      {state.pins.length > 0 ? <Pins state={state} dispatch={dispatch} /> : null}
       <View style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}>
-        <View style={{ height: 24, justifyContent: "flex-end", paddingLeft: SPACE.sm, paddingBottom: SPACE.xs }}>
-          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>Today</Text>
-        </View>
-        {space.tabs.map((tab) => (
-          <TabRow key={tab.id} tab={tab} active={tab.id === space.active} dispatch={dispatch} />
-        ))}
-        <NewTab dispatch={dispatch} platform={platform} />
+        <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
       </View>
-      <Spaces state={state} dispatch={dispatch} />
+      <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
     </View>
   );
 }
@@ -187,6 +192,7 @@ function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }):
           accessibilityRole="button"
           accessibilityLabel={pin.title}
           onPress={() => dispatch({ type: "openPin", pin: pin.id })}
+          onContextMenu={(event) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y })}
           style={{
             flex: 1,
             height: HEIGHT.row,
@@ -200,125 +206,6 @@ function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }):
           <Favicon favicon={pin.favicon} />
         </View>
       ))}
-    </View>
-  );
-}
-
-function TabRow({ tab, active, dispatch }: { tab: Tab; active: boolean; dispatch: Dispatch }): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole="tab"
-      accessibilityLabel={tab.title}
-      accessibilityState={{ selected: active }}
-      onPress={() => dispatch({ type: "activate", tab: tab.id })}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm,
-        paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
-        backgroundColor: active ? theme.active : undefined,
-        hoverBackgroundColor: active ? undefined : theme.fieldHover,
-        shadow: active && !surfaceIsDark(theme) ? SHADOW.lift : undefined,
-      }}
-    >
-      <Favicon favicon={tab.favicon} />
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: active ? theme.activeInk : theme.ink }}>
-          {tab.title}
-        </Text>
-      </View>
-      {active ? (
-        <IconButton icon="close" label={`Close ${tab.title}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
-      ) : null}
-    </View>
-  );
-}
-
-function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole="button"
-      accessibilityLabel="New tab"
-      onPress={() => dispatch({ type: "openCommand", newTab: true })}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.control,
-        hoverBackgroundColor: theme.fieldHover,
-      }}
-    >
-      <Icon name="plus" size={14} color={theme.mute} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>New tab</Text>
-      </View>
-      <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
-    </View>
-  );
-}
-
-/** Whether the sidebar's surface is dark (its words light): no lift shadow there, and night-twin dots. */
-function surfaceIsDark(theme: Theme): boolean {
-  return luminance(theme.ink) > 0.5;
-}
-
-/**
- * The Spaces row: the Space you are in shows its name, the others their
- * dot, named while the pointer is on them.
- */
-function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
-  const theme = useTheme();
-  const dark = surfaceIsDark(theme);
-  const [hovered, setHovered] = useState<string | null>(null);
-  return (
-    <View style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", padding: SPACE.xs }}>
-      {state.spaces.map((space) => {
-        const on = space.id === state.space;
-        const named = on || hovered === space.id;
-        return (
-          <View
-            key={space.id}
-            accessibilityRole="tab"
-            accessibilityLabel={`Space ${space.name}`}
-            accessibilityState={{ selected: on }}
-            onPress={() => dispatch({ type: "switchSpace", space: space.id })}
-            onHoverChange={(hover) => setHovered((was) => (hover ? space.id : was === space.id ? null : was))}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: SPACE.xs,
-              height: HEIGHT.small,
-              paddingHorizontal: SPACE.sm,
-              borderRadius: RADIUS.pill,
-              backgroundColor: on ? theme.active : undefined,
-              hoverBackgroundColor: on ? undefined : theme.fieldHover,
-              shadow: on && !dark ? SHADOW.lift : undefined,
-            }}
-          >
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor(space.color, dark) }} />
-            {named ? (
-              <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: on ? theme.activeInk : theme.mute }}>
-                {space.name}
-              </Text>
-            ) : null}
-          </View>
-        );
-      })}
-      <View style={{ marginLeft: "auto" }}>
-        <IconButton
-          icon="palette"
-          label="Sidebar colour and glass"
-          on={state.customize}
-          onPress={() => dispatch({ type: "customize", open: !state.customize })}
-        />
-      </View>
     </View>
   );
 }
