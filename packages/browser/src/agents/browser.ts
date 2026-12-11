@@ -262,17 +262,31 @@ export class CdpBrowser {
     return tab;
   }
 
-  /** The tabs showing a page to the person (their window's front tab). */
-  async front(): Promise<BrowserTab | null> {
-    for (const tab of this.list()) {
-      // A crashed page isn't the one shown working, and would hold up the rest.
-      if (this.#crashed.has(tab.targetId)) continue;
-      try {
-        const r = await this.send(tab, "Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, 2000);
-        if (r.result?.value === "visible") return tab;
-      } catch {}
-    }
-    return null;
+  /**
+   * The tab showing a page to the person (their window's front tab). Every
+   * tab is asked at once and the first to say it's visible is the answer: a
+   * tab that doesn't answer (one session restore hasn't loaded yet, which
+   * Chrome loads only once shown) costs at most the 2 s limit, not 2 s each
+   * (asked in turn, 40 restored tabs took 34 s).
+   */
+  front(): Promise<BrowserTab | null> {
+    // A crashed page isn't the one shown working.
+    const tabs = this.list().filter((tab) => !this.#crashed.has(tab.targetId));
+    if (tabs.length === 0) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let left = tabs.length;
+      for (const tab of tabs) {
+        this.send(tab, "Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, 2000)
+          .then((r) => {
+            if (r.result?.value === "visible") resolve(tab);
+          })
+          .catch(() => {})
+          .finally(() => {
+            left -= 1;
+            if (left === 0) resolve(null);
+          });
+      }
+    });
   }
 
   /** The session of a tab, attached once. */
