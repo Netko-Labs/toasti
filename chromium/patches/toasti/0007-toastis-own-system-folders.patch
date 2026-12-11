@@ -1,0 +1,34 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1913,6 +1913,8 @@
+       "dashi/dashi_library.h",
+       "dashi/dashi_shell_ui.cc",
+       "dashi/dashi_shell_ui.h",
++      "dashi/toasti_paths.cc",
++      "dashi/toasti_paths.h",
+       "chrome_browser_main_linux.h",
+       "fullscreen_linux.cc",
+       "icon_loader_auralinux.cc",
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -193,6 +193,9 @@
+ #include "chrome/browser/headless/headless_mode_util.h"  // nogncheck
+ #include "chrome/browser/lifetime/browser_shutdown.h"  // nogncheck
+ #include "chrome/browser/metrics/chrome_feature_list_creator.h"  // nogncheck
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/dashi/toasti_paths.h"  // nogncheck
++#endif
+ #include "chrome/browser/startup_data.h"  // nogncheck
+ #include "chrome/gpu/chrome_content_gpu_client.h"  // nogncheck
+ #include "chrome/utility/chrome_content_utility_client.h"  // nogncheck
+@@ -1397,6 +1400,10 @@
+   if (!IsInitFeatureListEarly()) {
+     chrome::RegisterPathProvider();
+   }
++#if BUILDFLAG(IS_LINUX) && !defined(BUILDING_CHROME_RENDERER)
++  // Toasti: its own system folders, not Chromium's (chrome/browser/dashi).
++  dashi::UseToastiSystemFolders();
++#endif
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   ash::RegisterPathProvider();
