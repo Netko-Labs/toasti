@@ -237,7 +237,7 @@ function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }):
                   borderRadius: squircle(18),
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: playing.muted ? theme.field : theme.accentWash,
+                  backgroundColor: playing.muted ? theme.field : theme.cue,
                   hoverBackgroundColor: theme.fieldHover,
                 }}
               >

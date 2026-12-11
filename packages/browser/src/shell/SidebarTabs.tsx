@@ -150,6 +150,7 @@ function TabRow({
   const draggedLast = useRef(false);
   useEffect(() => () => void geometry.rows.delete(tab.id), [geometry, tab.id]);
   const toggleKey = shortcutKey(platform) === "super" ? "super" : "control";
+  const ring = active ? theme.activeRing : undefined;
   return (
     <View
       accessibilityRole="tab"
@@ -194,8 +195,11 @@ function TabRow({
         alignItems: "center",
         gap: SPACE.sm,
         height: HEIGHT.row,
-        paddingLeft: SPACE.sm + indent * SPACE.lg,
-        paddingRight: SPACE.xs,
+        // High contrast marks the active row with a 2 px yellow inner outline (`activeRing`), the content kept in place.
+        borderWidth: ring ? 2 : 0,
+        borderColor: ring,
+        paddingLeft: SPACE.sm + indent * SPACE.lg - (ring ? 2 : 0),
+        paddingRight: SPACE.xs - (ring ? 2 : 0),
         borderRadius: RADIUS.control,
         opacity: dragged ? 0.5 : 1,
         backgroundColor: active ? theme.active : selected ? theme.accentWash : undefined,
@@ -236,7 +240,7 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
         borderRadius: squircle(20),
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: muted ? theme.field : theme.accentWash,
+        backgroundColor: muted ? theme.field : theme.cue,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
