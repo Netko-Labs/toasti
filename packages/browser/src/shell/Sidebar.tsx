@@ -15,12 +15,14 @@
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
 import { Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
-import type { GlassLook } from "../glass.ts";
+import { useState } from "react";
+import { type GlassLook, luminance } from "../glass.ts";
+import { dotColor } from "../palette.ts";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState, Space, Tab } from "../state/types.ts";
-import { type Theme, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { ROW, sidebarFrame } from "./lights.ts";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
@@ -52,20 +54,20 @@ export function Sidebar({
   const base: ViewStyle = {
     width: SIDEBAR_WIDTH,
     paddingTop: frame.padTop,
-    paddingBottom: 12,
+    paddingBottom: SPACE.md,
     paddingHorizontal: frame.padX,
-    gap: 10,
+    gap: SPACE.sm,
   };
   const float: ViewStyle = {
     position: "absolute",
     left: frame.left,
     top: frame.top,
     bottom: frame.left,
-    borderRadius: 12,
+    borderRadius: RADIUS.card,
     borderWidth: 1,
-    borderColor: theme.line,
+    borderColor: theme.popLine,
     backgroundColor: theme.toolbar,
-    shadow: "xl",
+    shadow: SHADOW.pop,
   };
   return (
     // The sidebar is the window's title bar: its empty places move the window
@@ -81,9 +83,9 @@ export function Sidebar({
       <TopRow tab={activeTab(state)} dispatch={dispatch} start={frame.left + frame.padX} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
-      <View style={{ flex: 1, gap: 2, overflow: "scroll" }}>
-        <View style={{ paddingLeft: 6, paddingTop: 4, paddingBottom: 2 }}>
-          <Text style={{ fontSize: 12, color: useTheme().mute }}>Today</Text>
+      <View style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}>
+        <View style={{ height: 24, justifyContent: "flex-end", paddingLeft: SPACE.sm, paddingBottom: SPACE.xs }}>
+          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>Today</Text>
         </View>
         {space.tabs.map((tab) => (
           <TabRow key={tab.id} tab={tab} active={tab.id === space.active} dispatch={dispatch} />
@@ -114,7 +116,7 @@ function TopRow({
   return (
     <View style={{ flexDirection: "row", alignItems: "center", height: ROW, paddingLeft: 2 }}>
       <View style={{ width: reserve }} />
-      <View style={{ flexDirection: "row", gap: 2, marginLeft: "auto" }}>
+      <View style={{ flexDirection: "row", gap: SPACE.xs, marginLeft: "auto" }}>
         <IconButton
           icon="sidebar"
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
@@ -150,10 +152,10 @@ function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch 
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
-        height: 34,
-        paddingHorizontal: 10,
-        borderRadius: 9,
+        gap: SPACE.sm,
+        height: HEIGHT.row,
+        paddingHorizontal: SPACE.md,
+        borderRadius: RADIUS.control,
         backgroundColor: theme.field,
         hoverBackgroundColor: theme.fieldHover,
       }}
@@ -161,15 +163,15 @@ function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch 
       <Icon name={shown?.secure ? "lock" : "search"} size={13} color={theme.mute} />
       {shown ? (
         <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
-          <Text numberOfLines={1} style={{ fontSize: 13, color: theme.ink }}>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
             {shown.host}
           </Text>
-          <Text numberOfLines={1} style={{ fontSize: 13, color: theme.mute }}>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.mute }}>
             {shown.rest}
           </Text>
         </View>
       ) : (
-        <Text style={{ fontSize: 13, color: theme.mute }}>Search or type an address</Text>
+        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
       )}
     </View>
   );
@@ -178,7 +180,7 @@ function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch 
 function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ flexDirection: "row", gap: 6 }}>
+    <View style={{ flexDirection: "row", gap: SPACE.sm }}>
       {state.pins.map((pin) => (
         <View
           key={pin.id}
@@ -187,15 +189,15 @@ function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }):
           onPress={() => dispatch({ type: "openPin", pin: pin.id })}
           style={{
             flex: 1,
-            height: 40,
-            borderRadius: 9,
+            height: HEIGHT.row,
+            borderRadius: RADIUS.control,
             backgroundColor: theme.field,
             hoverBackgroundColor: theme.fieldHover,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Favicon color={pin.color} letter={pin.letter} />
+          <Favicon favicon={pin.favicon} />
         </View>
       ))}
     </View>
@@ -213,19 +215,19 @@ function TabRow({ tab, active, dispatch }: { tab: Tab; active: boolean; dispatch
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
-        height: 32,
-        paddingLeft: 8,
-        paddingRight: 4,
-        borderRadius: 8,
+        gap: SPACE.sm,
+        height: HEIGHT.row,
+        paddingLeft: SPACE.sm,
+        paddingRight: SPACE.xs,
+        borderRadius: RADIUS.control,
         backgroundColor: active ? theme.active : undefined,
         hoverBackgroundColor: active ? undefined : theme.fieldHover,
-        shadow: active && !theme.dark ? "xs" : undefined,
+        shadow: active && !surfaceIsDark(theme) ? SHADOW.lift : undefined,
       }}
     >
-      <Favicon color={tab.color} letter={tab.letter} />
+      <Favicon favicon={tab.favicon} />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: 13, color: theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: active ? theme.activeInk : theme.ink }}>
           {tab.title}
         </Text>
       </View>
@@ -246,32 +248,40 @@ function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 8,
-        height: 32,
-        paddingHorizontal: 8,
-        borderRadius: 8,
+        gap: SPACE.sm,
+        height: HEIGHT.row,
+        paddingHorizontal: SPACE.sm,
+        borderRadius: RADIUS.control,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
       <Icon name="plus" size={14} color={theme.mute} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 13, color: theme.mute }}>New tab</Text>
+        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>New tab</Text>
       </View>
-      <Text style={{ fontSize: 12, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
+      <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
     </View>
   );
 }
 
-function spaceColor(theme: Theme, space: Space): string {
-  return theme[space.color];
+/** Whether the sidebar's surface is dark (its words light): no lift shadow there, and night-twin dots. */
+function surfaceIsDark(theme: Theme): boolean {
+  return luminance(theme.ink) > 0.5;
 }
 
+/**
+ * The Spaces row: the Space you are in shows its name, the others their
+ * dot, named while the pointer is on them.
+ */
 function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
+  const dark = surfaceIsDark(theme);
+  const [hovered, setHovered] = useState<string | null>(null);
   return (
-    <View style={{ flexDirection: "row", gap: 6, alignItems: "center", padding: 4 }}>
+    <View style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", padding: SPACE.xs }}>
       {state.spaces.map((space) => {
         const on = space.id === state.space;
+        const named = on || hovered === space.id;
         return (
           <View
             key={space.id}
@@ -279,27 +289,32 @@ function Spaces({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }
             accessibilityLabel={`Space ${space.name}`}
             accessibilityState={{ selected: on }}
             onPress={() => dispatch({ type: "switchSpace", space: space.id })}
+            onHoverChange={(hover) => setHovered((was) => (hover ? space.id : was === space.id ? null : was))}
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 6,
-              paddingVertical: 5,
-              paddingHorizontal: 10,
-              borderRadius: 20,
+              gap: SPACE.xs,
+              height: HEIGHT.small,
+              paddingHorizontal: SPACE.sm,
+              borderRadius: RADIUS.pill,
               backgroundColor: on ? theme.active : undefined,
               hoverBackgroundColor: on ? undefined : theme.fieldHover,
-              shadow: on && !theme.dark ? "xs" : undefined,
+              shadow: on && !dark ? SHADOW.lift : undefined,
             }}
           >
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: spaceColor(theme, space) }} />
-            <Text style={{ fontSize: 12, fontWeight: "semibold", color: on ? theme.ink : theme.mute }}>{space.name}</Text>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor(space.color, dark) }} />
+            {named ? (
+              <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: on ? theme.activeInk : theme.mute }}>
+                {space.name}
+              </Text>
+            ) : null}
           </View>
         );
       })}
       <View style={{ marginLeft: "auto" }}>
         <IconButton
           icon="palette"
-          label="Customize sidebar"
+          label="Sidebar colour and glass"
           on={state.customize}
           onPress={() => dispatch({ type: "customize", open: !state.customize })}
         />

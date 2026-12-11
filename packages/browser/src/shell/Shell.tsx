@@ -149,7 +149,7 @@ export function Shell({
         // The window's background is the sidebar's glass (the tint over it), or solid.
         material={look.material}
         materialTint={look.materialTint}
-        style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar }}
+        style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={(key) => {
           const action = keyAction(state, platform, key);
           if (action) dispatch(action);

@@ -6,9 +6,11 @@ export interface Tab {
   id: string;
   title: string;
   url: string;
-  /** The stand-in favicon: a letter on a color. */
-  color: string;
-  letter: string;
+  /**
+   * The page's favicon: Chrome's image as a `data:` URL, or one of the
+   * stub's marks (`mark:<name>`); none draws the globe.
+   */
+  favicon?: string;
   /** What Chrome says, when it is the engine. */
   loading?: boolean;
   canGoBack?: boolean;
@@ -19,12 +21,11 @@ export interface Pin {
   id: string;
   title: string;
   url: string;
-  color: string;
-  letter: string;
+  favicon?: string;
 }
 
-/** A Space's dot takes a theme color by name. */
-export type SpaceColor = "accent" | "web" | "ume" | "broth";
+/** A Space's colour: a palette colour's id (`palette.ts`), or a custom `#RRGGBB`. */
+export type SpaceColor = string;
 
 export interface Space {
   id: string;

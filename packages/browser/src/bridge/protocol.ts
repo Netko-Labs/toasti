@@ -17,6 +17,8 @@ export interface EngineTab {
   forward: boolean;
   /** Its window's active tab: the one the page area shows. */
   active: boolean;
+  /** The page's favicon as a `data:image/png;base64,…` URL (16–32 px), or empty when it has none. */
+  favicon?: string;
 }
 
 export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] };
@@ -37,7 +39,8 @@ function parseTab(value: unknown): EngineTab | null {
   if (typeof title !== "string" || typeof url !== "string") return null;
   if (typeof loading !== "boolean" || typeof back !== "boolean") return null;
   if (typeof forward !== "boolean" || typeof active !== "boolean") return null;
-  return { id, window, title, url, loading, back, forward, active };
+  const favicon = typeof value.favicon === "string" && value.favicon !== "" ? value.favicon : undefined;
+  return { id, window, title, url, loading, back, forward, active, ...(favicon ? { favicon } : {}) };
 }
 
 /** One line from Chrome; null for a malformed or unknown one. */

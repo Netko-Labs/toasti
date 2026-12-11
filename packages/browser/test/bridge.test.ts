@@ -37,23 +37,23 @@ describe("Chrome's tabs in Spaces", () => {
   test("new tabs join the current Space, and Chrome's active tab is shown", () => {
     let state = stubState(true);
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true, "A")] });
-    expect(activeTab(state)).toMatchObject({ id: "e1", title: "A", letter: "A" });
-    state = reduce(state, { type: "switchSpace", space: "home" });
+    expect(activeTab(state)).toMatchObject({ id: "e1", title: "A" });
+    state = reduce(state, { type: "switchSpace", space: "weekend" });
     state = reduce(state, {
       type: "engineTabs",
       tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)],
     });
-    expect(state.space).toBe("home");
+    expect(state.space).toBe("weekend");
     expect(currentSpace(state).tabs.map((t) => t.id)).toEqual(["e2"]);
-    expect(state.spaces.find((s) => s.id === "work")?.tabs.map((t) => t.id)).toEqual(["e1"]);
+    expect(state.spaces.find((s) => s.id === "home")?.tabs.map((t) => t.id)).toEqual(["e1"]);
   });
 
   test("Chrome showing a tab of another Space goes to that Space", () => {
     let state = stubState(true);
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
-    state = reduce(state, { type: "switchSpace", space: "home" });
+    state = reduce(state, { type: "switchSpace", space: "weekend" });
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
-    expect(state.space).toBe("work");
+    expect(state.space).toBe("home");
   });
 
   test("a closed tab leaves its Space, and an untitled one is named by its site", () => {
@@ -61,7 +61,7 @@ describe("Chrome's tabs in Spaces", () => {
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.example/", true), tab(2, "https://www.b.example/x")] });
     state = reduce(state, { type: "engineTabs", tabs: [tab(2, "https://www.b.example/x", true)] });
     expect(currentSpace(state).tabs).toHaveLength(1);
-    expect(activeTab(state)).toMatchObject({ id: "e2", title: "www.b.example", letter: "B" });
+    expect(activeTab(state)).toMatchObject({ id: "e2", title: "www.b.example" });
   });
 });
 
@@ -69,7 +69,7 @@ describe("commands for Chrome", () => {
   const withTabs = () =>
     reduce(stubState(true), {
       type: "engineTabs",
-      tabs: [tab(1, "https://a.example/", true), tab(2, "https://mail.example")],
+      tabs: [tab(1, "https://a.example/", true), tab(2, "https://tides.example")],
     });
 
   test("typing goes in the shown tab, or a new one", () => {
@@ -87,13 +87,13 @@ describe("commands for Chrome", () => {
     const state = withTabs();
     expect(engineCommands(state, { type: "close", tab: "e2" })).toEqual([{ type: "close", tab: 2 }]);
     expect(engineCommands(state, { type: "cycle", by: 1 })).toEqual([{ type: "activate", tab: 2 }]);
-    expect(engineCommands(state, { type: "openPin", pin: "mail" })).toEqual([{ type: "activate", tab: 2 }]);
-    expect(engineCommands(state, { type: "openPin", pin: "wiki" })).toEqual([
-      { type: "go", url: "https://wiki.example" },
+    expect(engineCommands(state, { type: "openPin", pin: "tide" })).toEqual([{ type: "activate", tab: 2 }]);
+    expect(engineCommands(state, { type: "openPin", pin: "broth" })).toEqual([
+      { type: "go", url: "https://brothnotes.org" },
     ]);
     expect(engineCommands(state, { type: "reload" })).toEqual([{ type: "reload", tab: 1 }]);
-    expect(engineCommands(state, { type: "switchSpace", space: "home" })).toEqual([]);
-    expect(engineCommands(stubState(), { type: "close", tab: "trails" })).toEqual([]);
+    expect(engineCommands(state, { type: "switchSpace", space: "weekend" })).toEqual([]);
+    expect(engineCommands(stubState(), { type: "close", tab: "stock" })).toEqual([]);
   });
 
   test("with Chrome as the engine, the shell doesn't make tabs itself", () => {
