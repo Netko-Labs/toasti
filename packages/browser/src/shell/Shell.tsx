@@ -10,6 +10,7 @@
 import {
   useHostProtocol,
   useWindowAppearance,
+  useWindowChrome,
   useWindowGlass,
   View,
   type WindowKeyInfo,
@@ -56,6 +57,7 @@ import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 import { useWindowLights } from "./window-lights.ts";
+import { lightsZone, usePeekHold } from "./peek-hold.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
 /** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
@@ -428,6 +430,20 @@ export function Shell({
     sidebarWidth: SIDEBAR_WIDTH,
     slideMs: side.ms,
   });
+  // Floating, the pointer leaving the sidebar and its inset puts it away, unless it went onto the
+  // window's controls in it (`peek-hold.ts`), or something opened from it is up (`settlePeek`).
+  const peekHover = usePeekHold(floating, (to) => {
+    if (to === "out" || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: to === "in" });
+  });
+  const chrome = useWindowChrome();
+  const zone = floating
+    ? lightsZone(chrome.titleBar === "unified" ? chrome.controls : null, {
+        side: sidebarSide,
+        placed: chrome.movable === true,
+        windowWidth,
+        sidebarWidth: SIDEBAR_WIDTH,
+      })
+    : null;
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
   const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled);
   const windowKey = (key: WindowKeyInfo): void => {
@@ -452,6 +468,7 @@ export function Shell({
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={windowKey}
         onLayout={(bounds) => setWindowWidth(bounds.width)}
+        onHoverChange={floating ? peekHover.window : undefined}
       >
         <FieldKeysContext.Provider value={fieldKey}>
           <GlassTint color={look.tint} />
@@ -500,17 +517,10 @@ export function Shell({
           </View>
           {filled ? null : <Gutter pinned={pinned} side={sidebarSide} dispatch={dispatch} />}
           {/* The sidebar's layer, always there, sliding in and out of the window's edge on its side.
-              Floating, the pointer leaving it and its inset puts it away, unless something opened
-              from it is up (`settlePeek`); coming back onto it holds it out again. */}
+              Floating, coming back onto it holds it out again (`peekHover`). */}
           <View
             dragRegion
-            onHoverChange={
-              floating
-                ? (hovered) => {
-                    if (!hovered || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: hovered });
-                  }
-                : undefined
-            }
+            onHoverChange={floating ? peekHover.layer : undefined}
             style={{
               position: "absolute",
               ...edge(sidebarSide, filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.offset),
@@ -520,6 +530,12 @@ export function Shell({
               transitionMs: side.ms,
             }}
           >
+            {zone && side.drawn && !filled ? (
+              <View
+                style={{ position: "absolute", left: zone.x, top: zone.y, width: zone.width, height: zone.height }}
+                onHoverChange={peekHover.zone}
+              />
+            ) : null}
             {side.drawn && !filled ? (
               <ThemeContext.Provider value={floating ? floatTheme : theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>

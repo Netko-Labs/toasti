@@ -92,7 +92,7 @@ without the owner's answer.
   side (left or right) are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
-  `shell/window-lights.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
+  `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
   bridge (Linux); the look is the redesign's (Toasti blue, warm Light,
   graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
