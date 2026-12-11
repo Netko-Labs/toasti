@@ -11,5 +11,7 @@ describe("Chrome's flags", () => {
   test("pages don't see an automated browser because of the agents' DevTools pipe", () => {
     // --remote-debugging-pipe turns on AutomationControlled: navigator.webdriver was true in every tab.
     expect(DISABLED_BLINK_FEATURES).toContain("AutomationControlled");
+    // A page's Picture-in-Picture window would be a Chrome window no Metal host shows.
+    expect(DISABLED_BLINK_FEATURES).toContain("DocumentPictureInPictureAPI");
   });
 });
