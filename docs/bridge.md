@@ -41,6 +41,18 @@ either (`isEngineNewTab`). The shell also turns off `Prewarm`, Chrome's
 warm-up of `google.com/search/warmup.html` at start: it searches with the
 engine the person picked.
 
+No AI comes with the browser. The build runs Chromium's defaults, not its
+experiments (`disable_fieldtrial_testing_config` in `chromium/args/`): a
+build that isn't Chrome-branded otherwise applies
+`fieldtrial_testing_config.json`, and a fresh profile then held 596 MB,
+with Gemini's Contextual Tasks, voice typing and the 237 MB speech models
+(SODA). Patch `0009` drops four AI components from the component updater
+(the omnibox's on-device suggestion model, Gemini's actor safety lists,
+Google's dictation connector and Reading Mode's speech engine). The shell
+turns off `Glic` and `ApiGlicPrivate` (Gemini and its component
+extension). The component updater still runs for the rest: CRLSets,
+Widevine and the security lists.
+
 Printing is off (the `PrintingEnabled` pref, set at profile start unless a
 policy sets it) until Metal draws a print sheet. Chrome's print preview is
 WebUI the shell can't show: `window.print()` blocked the page behind it,
