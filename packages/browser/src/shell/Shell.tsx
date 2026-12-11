@@ -23,14 +23,16 @@ import { holdsShortcutKey, type Platform, spaceKey } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
+import { tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { isDark, ThemeContext, themeFor } from "../theme.ts";
+import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
+import { FindBar } from "./FindBar.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
@@ -52,6 +54,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
   }
+  if (key.key === "escape" && state.find) return { type: "closeFind" };
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
@@ -66,7 +69,10 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "n") return { type: "newSpace", tabs: state.selected };
     if (key.key === "m") return activeTab(state) || state.selected.length > 0 ? { type: "openCommand", newTab: false, mode: "move" } : null;
   }
-  if (!holdsShortcutKey(platform, key) || key.shift) return null;
+  if (!holdsShortcutKey(platform, key)) return null;
+  // ❖G and ❖⇧G: the next and previous match.
+  if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
+  if (key.shift) return null;
   const tab = activeTab(state);
   // ❖1–❖8 this Space's tabs, ❖9 its last.
   if (digit !== null) return { type: "activateAt", index: digit - 1 };
@@ -79,6 +85,8 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return tab ? { type: "close", tab: tab.id } : null;
     case "s":
       return { type: "toggleSidebar" };
+    case "f":
+      return tab ? { type: "openFind" } : null;
     default:
       return null;
   }
@@ -199,6 +207,13 @@ export function Shell({
     saved.current = snapshotSession(state);
     onSession?.(saved.current);
   }, [engine, onSession, state.spaces, state.space]);
+  useEffect(
+    () =>
+      engine?.onFindResult(({ tab, matches, active, final }) =>
+        apply({ type: "findResult", tab: tabId(tab), matches, active, final }),
+      ),
+    [engine],
+  );
   // Spaces that clean up do it as time passes.
   useEffect(() => {
     const timer = setInterval(() => dispatch({ type: "sweep", now: Date.now() }), SWEEP_MS);
@@ -250,6 +265,13 @@ export function Shell({
               onRestart={restart}
             />
           </ThemeContext.Provider>
+          {state.find ? (
+            <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
+              <ThemeContext.Provider value={raisedTheme}>
+                <FindBar find={state.find} dispatch={dispatch} look={raised} />
+              </ThemeContext.Provider>
+            </View>
+          ) : null}
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
         {/* The sidebar's layer, always there, sliding in and out of the window's left edge.

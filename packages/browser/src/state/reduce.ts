@@ -3,6 +3,7 @@ import { dropEmptyAgentSpaces, placeAgentTab } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs } from "./engine-tabs.ts";
+import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -21,7 +22,7 @@ import {
   sweep,
   toggleFolder,
 } from "./spaces.ts";
-import type { BrowserState, Space, Stamped, Tab } from "./types.ts";
+import type { BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
 
 export function currentSpace(state: BrowserState): Space {
   return state.spaces.find((space) => space.id === state.space) ?? (state.spaces[0] as Space);
@@ -62,7 +63,9 @@ export function settlePeek(state: BrowserState): BrowserState {
 }
 
 export function reduce(state: BrowserState, action: Stamped): BrowserState {
-  const next = settlePeek(step(state, action));
+  if (isFindAction(action)) return reduceFind(state, action, activeTab(state)?.id ?? null);
+  const stepped = step(state, action as Exclude<Stamped, FindAction>);
+  const next = settlePeek(settleFind(stepped, activeTab(stepped)?.id ?? null));
   return action.at === undefined ? next : stamp(next, action.at);
 }
 
@@ -82,7 +85,7 @@ function switchTo(state: BrowserState, space: string | undefined): BrowserState 
     : state;
 }
 
-function step(state: BrowserState, action: Stamped): BrowserState {
+function step(state: BrowserState, action: Exclude<Stamped, FindAction>): BrowserState {
   switch (action.type) {
     case "activate": {
       const owner = ownerOf(state, action.tab);

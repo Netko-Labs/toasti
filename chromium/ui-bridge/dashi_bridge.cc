@@ -6,6 +6,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 #include <vector>
@@ -27,6 +28,8 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "components/favicon/content/content_favicon_driver.h"
+#include "components/find_in_page/find_notification_details.h"
+#include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
@@ -176,6 +179,23 @@ void DashiBridge::ScheduleTabs() {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(&DashiBridge::SendTabs, weak_factory_.GetWeakPtr()));
+}
+
+void DashiBridge::OnFindResultAvailable(content::WebContents* web_contents) {
+  auto* finder = find_in_page::FindTabHelper::FromWebContents(web_contents);
+  if (!finder) {
+    return;
+  }
+  const find_in_page::FindNotificationDetails& result = finder->find_result();
+  Write(bridge::EncodeFindResult(
+      sessions::SessionTabHelper::IdForTab(web_contents).id(),
+      std::max(result.number_of_matches(), 0),
+      std::max(result.active_match_ordinal(), 0), result.final_update()));
+}
+
+void DashiBridge::OnFindTabHelperDestroyed(
+    find_in_page::FindTabHelper* helper) {
+  finding_.RemoveObservation(helper);
 }
 
 DashiBridge::TabWatcher& DashiBridge::WatcherFor(
@@ -363,6 +383,28 @@ void DashiBridge::Handle(const bridge::Command& command) {
     }
     case bridge::CommandKind::kActivate:
       found->model->ActivateTabAt(found->index);
+      return;
+    case bridge::CommandKind::kFind: {
+      auto* finder =
+          find_in_page::FindTabHelper::FromWebContents(found->contents);
+      if (!finder) {
+        return;
+      }
+      if (!finding_.IsObservingSource(finder)) {
+        finding_.AddObservation(finder);
+      }
+      // The same text again goes to the next match, as Chrome's find bar.
+      finder->StartFinding(command.text, command.forward,
+                           command.case_sensitive, /*find_match=*/true);
+      return;
+    }
+    case bridge::CommandKind::kStopFind:
+      if (auto* finder =
+              find_in_page::FindTabHelper::FromWebContents(found->contents)) {
+        finder->StopFinding(command.activate
+                                ? find_in_page::SelectionAction::kActivate
+                                : find_in_page::SelectionAction::kKeep);
+      }
       return;
     case bridge::CommandKind::kColorScheme:
     case bridge::CommandKind::kQuit:
