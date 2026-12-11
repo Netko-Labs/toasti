@@ -85,7 +85,7 @@ export class AgentHub {
   /** The shell's Spaces, once it gives them. */
   spaces: (() => SpaceInfo[]) | undefined;
   /** Where a person's tab an agent closes is remembered (`ToolHost.closing`), once the shell gives it. */
-  closing: ((target: string) => void) | undefined;
+  closing: ((target: string) => (() => void) | undefined) | undefined;
   /** The DevTools target of the page the shell shows (`ToolHost.shown`), once it gives it. */
   shown: (() => string | null | undefined) | undefined;
   /** This run's log lines, for a hub that keeps no file (tests). */

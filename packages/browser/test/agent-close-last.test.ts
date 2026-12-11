@@ -11,7 +11,10 @@ function browser(ids: string[], agentTabs: string[] = []) {
     browser: {
       list: () => tabs,
       tab: (id: string) => tabs.find((t) => t.id === id)!,
-      close: async (t: { id: string }) => void done.push(`close ${t.id}`),
+      close: async (t: { id: string }) => {
+        if (t.id === "fails") throw new Error("no such target");
+        done.push(`close ${t.id}`);
+      },
       navigate: async (t: { id: string }, url: string) => {
         done.push(`navigate ${t.id} ${url}`);
         return { loaded: true, error: null };
@@ -36,11 +39,13 @@ describe("an agent closing a tab", () => {
     expect((result.content[0] as { text: string }).text).toContain("last tab");
   });
 
-  test("a person's tab it closes is remembered for Recently closed; its own tabs aren't", async () => {
-    const { browser: b } = browser(["t1", "t2", "t3"], ["t3"]);
-    const closing: string[] = [];
-    await callTool({ browser: b, closing: (target: string) => closing.push(target) } as never, agent, "close_tab", { tab: "t2" });
-    await callTool({ browser: b, closing: (target: string) => closing.push(target) } as never, agent, "close_tab", { tab: "t3" });
-    expect(closing).toEqual(["T1"]);
+  test("a person's tab it closes is remembered for Recently closed once closed; its own tabs aren't", async () => {
+    const { browser: b } = browser(["t1", "t2", "t3", "fails"], ["t3"]);
+    const kept: string[] = [];
+    const closing = (target: string) => () => void kept.push(target);
+    for (const tab of ["t2", "t3"]) await callTool({ browser: b, closing } as never, agent, "close_tab", { tab });
+    await expect(callTool({ browser: b, closing } as never, agent, "close_tab", { tab: "fails" })).rejects.toThrow("no such target");
+    // t3 is the agent's own; "fails" didn't close.
+    expect(kept).toEqual(["T1"]);
   });
 });

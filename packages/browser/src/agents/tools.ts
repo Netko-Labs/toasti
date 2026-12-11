@@ -47,8 +47,11 @@ export interface ToolHost {
   browser: CdpBrowser;
   /** The shell's Spaces, when a shell is there. */
   spaces?: () => SpaceInfo[];
-  /** Tells the shell a person's tab is being closed (by its DevTools target), so they can open it again. */
-  closing?: (target: string) => void;
+  /**
+   * Tells the shell a person's tab (by its DevTools target) is about to close, so they can open it
+   * again: what it answers is called once the close succeeded.
+   */
+  closing?: (target: string) => (() => void) | undefined;
   /**
    * The DevTools target of the page the shell shows, when a shell is there:
    * null when it shows one of its own pages, undefined when it doesn't know.
@@ -399,8 +402,10 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
         return text(`${t.id} was the last tab: it shows the new tab page instead, since closing it would quit Toasti.`);
       }
       // A person's tab goes to Recently closed, as when they close it: the tool promises they can reopen it.
-      if (t.agent === null) h.closing?.(t.targetId);
+      // Taken before the close (Chrome may report the tab gone first), kept once it succeeded.
+      const remember = t.agent === null ? h.closing?.(t.targetId) : undefined;
       await b.close(t);
+      remember?.();
       if (agent.lastTab === t.id) agent.lastTab = null;
       return text(`Closed ${t.id}.`);
     }

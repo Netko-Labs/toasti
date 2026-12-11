@@ -16,6 +16,7 @@ import {
   normalize,
   ownerOf,
   pinTab,
+  keepClosed,
   rememberClosed,
   reorderTab,
   rowOrder,
@@ -218,7 +219,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return settled(dropTabFrom(kept, action.tab));
     }
     case "rememberClosed":
-      return rememberClosed(state, action.tab, action.at ?? Date.now());
+      return keepClosed(state, action.entry);
     case "cycle": {
       const space = currentSpace(state);
       if (space.tabs.length === 0) return state;
