@@ -319,6 +319,17 @@ describe("press", () => {
     expect(keyEvents({ mods: ["shift"], key: "x" })[0]).toMatchObject({ key: "X", text: "X", modifiers: 8 });
     expect(keyEvents({ mods: [], key: "Tab" })[1]).toMatchObject({ type: "keyUp", key: "Tab" });
   });
+
+  test("punctuation is sent as its own key, never as the key its char code names", () => {
+    // "." by its char code (46) is Delete: a field erased a letter instead of typing the dot.
+    expect(keyEvents({ mods: [], key: "." })[0]).toMatchObject({ type: "keyDown", text: ".", code: "Period", windowsVirtualKeyCode: 190 });
+    expect(keyEvents({ mods: [], key: "-" })[0]).toMatchObject({ code: "Minus", windowsVirtualKeyCode: 189 });
+    // ❖= is Chrome's zoom in: Ctrl with VK_OEM_PLUS.
+    expect(keyEvents({ mods: ["super"], key: "=" }, false)[0]).toMatchObject({ type: "rawKeyDown", code: "Equal", windowsVirtualKeyCode: 187, modifiers: 2 });
+    expect(keyEvents({ mods: [], key: "@" })[0]).toMatchObject({ text: "@", code: "Digit2", windowsVirtualKeyCode: 50 });
+    expect(keyEvents({ mods: [], key: "é" })[0]).toMatchObject({ text: "é", windowsVirtualKeyCode: 0 });
+    expect(keyEvents({ mods: [], key: "7" })[0]).toMatchObject({ code: "Digit7", windowsVirtualKeyCode: 55 });
+  });
 });
 
 describe("toasti mcp", () => {

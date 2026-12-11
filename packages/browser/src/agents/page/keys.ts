@@ -55,6 +55,31 @@ const NAMED: Record<string, DomKey> = {
   space: { key: " ", code: "Space", keyCode: 32 },
 };
 
+/**
+ * Punctuation's key on a US keyboard: its `code` and Windows key code. A char's own code would be
+ * the wrong key ("." is 46, Delete's, so a page's field erased a letter instead of typing it).
+ */
+const PUNCTUATION: Record<string, [code: string, keyCode: number]> = {};
+for (const [chars, code, keyCode] of [
+  [";:", "Semicolon", 186],
+  ["=+", "Equal", 187],
+  [",<", "Comma", 188],
+  ["-_", "Minus", 189],
+  [".>", "Period", 190],
+  ["/?", "Slash", 191],
+  ["`~", "Backquote", 192],
+  ["[{", "BracketLeft", 219],
+  ["\\|", "Backslash", 220],
+  ["]}", "BracketRight", 221],
+  ["'\"", "Quote", 222],
+] as const) {
+  for (const char of chars) PUNCTUATION[char] = [code, keyCode];
+}
+// The shifted digits are their digit's key.
+[...")!@#$%^&*("].forEach((char, digit) => {
+  PUNCTUATION[char] = [`Digit${digit}`, 48 + digit];
+});
+
 /** The DOM's key for a keysym; null for one the page can't be sent. */
 export function domKey(chord: PressChord): DomKey | null {
   const named = NAMED[chord.key];
@@ -65,8 +90,12 @@ export function domKey(chord: PressChord): DomKey | null {
   const shifted = chord.mods.includes("shift");
   const key = shifted ? chord.key.toUpperCase() : chord.key;
   const upper = chord.key.toUpperCase();
-  const code = /^[A-Z]$/.test(upper) ? `Key${upper}` : /^[0-9]$/.test(chord.key) ? `Digit${chord.key}` : "";
-  return { key, code, keyCode: upper.charCodeAt(0) };
+  const punctuation = PUNCTUATION[chord.key];
+  if (punctuation) return { key, code: punctuation[0], keyCode: punctuation[1] };
+  if (/^[A-Z]$/.test(upper)) return { key, code: `Key${upper}`, keyCode: upper.charCodeAt(0) };
+  if (/^[0-9]$/.test(chord.key)) return { key, code: `Digit${chord.key}`, keyCode: chord.key.charCodeAt(0) };
+  // Any other letter (é, ß) is typed by its text: no key code, which could be another key's.
+  return { key, code: "", keyCode: 0 };
 }
 
 /** What the browser would do with a chord, `inField` when the focus is in a text field. */
