@@ -21,7 +21,7 @@ import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, glassLook } from "../glass.ts";
-import { holdsShortcutKey, type Platform, spaceKey } from "../platform.ts";
+import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
@@ -97,7 +97,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   const digit = /^[1-9]$/.test(key.key) ? Number(key.key) : null;
   // ⌃1–⌃9 (Alt+1–9 where Ctrl+digits are the tabs'): your Spaces.
-  const spaceHeld = spaceKey(platform) === "ctrl" ? key.ctrl && !key.alt : key.alt && !key.ctrl;
+  const spaceHeld = holdsSpaceKey(platform, key);
   if (digit !== null && spaceHeld && !key.meta && !key.shift) return { type: "switchSpaceAt", index: digit - 1 };
   // ⌃⇧N a new Space, ⌃⇧M the shown tab (or the selection) to a Space.
   if (key.ctrl && key.shift && !key.alt && !key.meta) {

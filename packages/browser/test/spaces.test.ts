@@ -36,8 +36,10 @@ describe("switching", () => {
     const state = stubState();
     expect(run(state, { type: "switchSpaceAt", index: 1 }).space).toBe("work");
     expect(run(state, { type: "switchSpaceAt", index: 3 }).space).toBe("home");
-    expect(keyAction(state, "dashi", key("2", { ctrl: true }))).toEqual({ type: "switchSpaceAt", index: 1 });
+    expect(keyAction(state, "mac", key("2", { ctrl: true }))).toEqual({ type: "switchSpaceAt", index: 1 });
     expect(keyAction(state, "linux", key("2", { alt: true }))).toEqual({ type: "switchSpaceAt", index: 1 });
+    // On Dashi ⌃1–⌃9 are Dashi's desktops and never arrive; a Ctrl+digit that does is ❖ and the digit.
+    expect(keyAction(state, "dashi", key("2", { ctrl: true }))).toEqual({ type: "activateAt", index: 1 });
     // Off Dashi, Ctrl+digits stay the tabs'.
     expect(keyAction(state, "linux", key("2", { ctrl: true }))).toEqual({ type: "activateAt", index: 1 });
     expect(keyAction(state, "dashi", key("2", { meta: true }))).toEqual({ type: "activateAt", index: 1 });

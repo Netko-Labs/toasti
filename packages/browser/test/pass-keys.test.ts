@@ -37,4 +37,13 @@ describe("the shortcuts the page passes to the shell", () => {
     expect(passKeys("dashi")).toContain("super+y");
     expect(passKeys("dashi")).toContain("ctrl+1");
   });
+
+  test("on Dashi the ❖ chords that arrive as Ctrl chords are the shell's too", () => {
+    for (const key of ["l", "t", "w", "f", "j", "y", "s", "shift+g", "1", "9"]) {
+      expect(passKeys("dashi")).toContain(`super+${key}`);
+      expect(passKeys("dashi")).toContain(`ctrl+${key}`);
+    }
+    // Copy, paste, select all and undo stay the page's.
+    for (const key of ["a", "c", "v", "x", "z"]) expect(passKeys("dashi")).not.toContain(`ctrl+${key}`);
+  });
 });
