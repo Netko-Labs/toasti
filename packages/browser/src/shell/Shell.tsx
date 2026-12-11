@@ -52,7 +52,7 @@ import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
-import { fillsWindow } from "./exclusive.ts";
+import { fillsWindow, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
 /** The pinned Chromium, for Settings › About. */
@@ -370,6 +370,18 @@ export function Shell({
   // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
   const access = useExclusiveAccess(engine);
   const filled = fillsWindow(access.kind);
+  // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
+  const shownEngine = shownId === undefined ? null : engineId(shownId);
+  const fullscreenOn = useRef<number | null>(null);
+  useEffect(() => {
+    if (access.kind === "none") {
+      fullscreenOn.current = null;
+      return;
+    }
+    fullscreenOn.current ??= shownEngine;
+    const leave = leaveOnSwitch(access.kind, fullscreenOn.current, shownEngine);
+    if (leave !== null) engine?.send({ type: "exitFullscreen", tab: leave });
+  }, [access.kind, shownEngine, engine]);
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const host = useHostProtocol();
   const motion = host?.motion === true;
@@ -386,8 +398,9 @@ export function Shell({
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
     if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
     // Escape leaves fullscreen as it does in the page, when the shell has the keys.
-    const shown = shownId === undefined ? null : engineId(shownId);
-    if (key.key === "escape" && access.kind !== "none" && shown !== null) return engine?.send({ type: "exitFullscreen", tab: shown });
+    if (key.key === "escape" && access.kind !== "none" && shownEngine !== null) {
+      return engine?.send({ type: "exitFullscreen", tab: shownEngine });
+    }
     const action = keyAction(state, platform, key);
     if (action) dispatch(action);
   };
