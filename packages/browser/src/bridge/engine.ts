@@ -10,7 +10,16 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket, Subprocess } from "bun";
-import { type EngineCommand, type EngineTab, encodeCommand, type FindResult, LineReader, parseEngineLine } from "./protocol.ts";
+import {
+  type Dismiss,
+  type EngineCommand,
+  type EngineTab,
+  encodeCommand,
+  type FindResult,
+  LineReader,
+  parseEngineLine,
+  type ShellRequest,
+} from "./protocol.ts";
 
 export interface Engine {
   /** The socket the page area's `<Embed>` serves Chrome's window on. */
@@ -18,6 +27,8 @@ export interface Engine {
   send(command: EngineCommand): void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
+  /** Calls `listener` with each menu, popup, dialog or prompt Chrome asks to show, and each it puts away. */
+  onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
   onFindResult(listener: (result: FindResult) => void): () => void;
   /**
@@ -65,6 +76,7 @@ export function startEngine(options: EngineOptions): Engine {
   const trace = process.env.TOASTI_TRACE === "1";
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
   const findListeners: ((result: FindResult) => void)[] = [];
+  const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
   const reader = new LineReader();
@@ -85,6 +97,7 @@ export function startEngine(options: EngineOptions): Engine {
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
+          else if (message && message.type !== "hello") for (const listener of requestListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
       },
@@ -148,6 +161,13 @@ export function startEngine(options: EngineOptions): Engine {
       return () => {
         const index = listeners.indexOf(listener);
         if (index !== -1) listeners.splice(index, 1);
+      };
+    },
+    onRequest(listener) {
+      requestListeners.push(listener);
+      return () => {
+        const index = requestListeners.indexOf(listener);
+        if (index !== -1) requestListeners.splice(index, 1);
       };
     },
     onFindResult(listener) {

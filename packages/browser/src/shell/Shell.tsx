@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
+import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
@@ -30,6 +31,7 @@ import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
+import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
 import { GlassTint } from "./parts.tsx";
@@ -183,6 +185,26 @@ export function Shell({
       ),
     [engine],
   );
+  // What Chrome asks the person (menus, dialogs, logins, permissions), drawn over the page (`Requests`).
+  const [requests, setRequests] = useState<ShellRequest[]>([]);
+  useEffect(
+    () =>
+      engine?.onRequest((message) =>
+        setRequests((now) =>
+          message.type === "dismiss" ? now.filter((r) => r.id !== message.id) : [...now, message],
+        ),
+      ),
+    [engine],
+  );
+  const answer = useCallback(
+    (a: Answer) => {
+      engine?.send({ type: "answer", ...a });
+      setRequests((now) => now.filter((r) => r.id !== a.id));
+    },
+    [engine],
+  );
+  const shownId = activeTab(state)?.id;
+  const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
@@ -211,6 +233,9 @@ export function Shell({
         materialTint={look.materialTint}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={(key) => {
+          // Escape puts away what Chrome asked first (a quiet request stays until answered).
+          const front = key.key === "escape" ? frontRequest(shownRequests) : null;
+          if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
           const action = keyAction(state, platform, key);
           if (action) dispatch(action);
         }}
@@ -232,6 +257,13 @@ export function Shell({
             <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: GUTTER + SPACE.md }}>
               <ThemeContext.Provider value={raisedTheme}>
                 <FindBar find={state.find} dispatch={dispatch} look={raised} />
+              </ThemeContext.Provider>
+            </View>
+          ) : null}
+          {shownRequests.length > 0 ? (
+            <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
+              <ThemeContext.Provider value={raisedTheme}>
+                <Requests requests={shownRequests} answer={answer} />
               </ThemeContext.Provider>
             </View>
           ) : null}

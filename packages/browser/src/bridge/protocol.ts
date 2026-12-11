@@ -37,7 +37,80 @@ export interface FindResult {
   final: boolean;
 }
 
-export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] } | FindResult;
+/** A context menu item, or a line between groups. */
+export type MenuItem = { id: string; label: string; enabled: boolean } | { separator: true };
+
+/** A `<select>`'s option, a group's label, or a line. */
+export interface SelectItem {
+  label: string;
+  kind: "option" | "group" | "separator";
+  enabled: boolean;
+  checked: boolean;
+}
+
+export type PermissionKind = "camera" | "microphone" | "location" | "notifications" | "clipboard";
+
+/**
+ * Something Chrome asks the shell to show over a page (docs/bridge.md,
+ * "Popups and dialogs"), answered by `id` with `answer`. Places are in the
+ * page's coordinates (DIPs from its top left).
+ */
+export type ShellRequest =
+  | { type: "menu"; id: number; tab: number; x: number; y: number; items: MenuItem[] }
+  | {
+      type: "select";
+      id: number;
+      tab: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      selected: number;
+      multiple: boolean;
+      items: SelectItem[];
+    }
+  | {
+      type: "dialog";
+      id: number;
+      tab: number;
+      kind: "alert" | "confirm" | "prompt" | "beforeunload";
+      title: string;
+      message: string;
+      default: string;
+      /** beforeunload: the page is reloading rather than leaving. */
+      reload: boolean;
+    }
+  | { type: "auth"; id: number; tab: number; authority: string; explanation: string; proxy: boolean }
+  | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean };
+
+/** Chrome put request `id` away (a navigation, the tab closing). */
+export interface Dismiss {
+  type: "dismiss";
+  id: number;
+}
+
+export type EngineMessage =
+  | { type: "hello"; version: number }
+  | { type: "tabs"; tabs: EngineTab[] }
+  | FindResult
+  | ShellRequest
+  | Dismiss;
+
+/** The person's answer to request `id`; with none of the rest, they dismissed it. */
+export interface Answer {
+  id: number;
+  /** A menu item's id. */
+  choice?: string;
+  /** A `<select>`'s chosen options. */
+  indices?: number[];
+  /** A dialog's OK (true) or Cancel (false). */
+  accept?: boolean;
+  /** A prompt's text. */
+  text?: string;
+  username?: string;
+  password?: string;
+  decision?: "allow" | "allowOnce" | "block" | "dismiss";
+}
 
 export type EngineCommand =
   | { type: "go"; url: string; tab?: number }
@@ -49,7 +122,9 @@ export type EngineCommand =
   /** Find `text` in `tab`: the same text again goes to the next match (or the previous, `forward: false`). */
   | { type: "find"; tab: number; text: string; forward?: boolean; caseSensitive?: boolean }
   /** Stop finding in `tab`; `activate` clicks the active match (a link). */
-  | { type: "stopFind"; tab: number; activate?: boolean };
+  | { type: "stopFind"; tab: number; activate?: boolean }
+  /** The person's answer to something Chrome asked the shell to show. */
+  | ({ type: "answer" } & Answer);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -68,6 +143,77 @@ function parseTab(value: unknown): EngineTab | null {
   return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed };
 }
 
+const str = (value: unknown): string => (typeof value === "string" ? value : "");
+const num = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const PERMISSIONS: readonly string[] = ["camera", "microphone", "location", "notifications", "clipboard"];
+const DIALOGS: readonly string[] = ["alert", "confirm", "prompt", "beforeunload"];
+
+function parseRequest(value: Record<string, unknown>): ShellRequest | null {
+  const { id, tab } = value;
+  if (typeof id !== "number" || typeof tab !== "number") return null;
+  switch (value.type) {
+    case "menu": {
+      if (!Array.isArray(value.items)) return null;
+      const items: MenuItem[] = value.items.filter(isRecord).map((item) =>
+        item.separator === true
+          ? { separator: true as const }
+          : { id: str(item.id), label: str(item.label), enabled: item.enabled !== false },
+      );
+      return { type: "menu", id, tab, x: num(value.x), y: num(value.y), items };
+    }
+    case "select": {
+      if (!Array.isArray(value.items)) return null;
+      const items: SelectItem[] = value.items.filter(isRecord).map((item) => ({
+        label: str(item.label),
+        kind: item.kind === "group" || item.kind === "separator" ? item.kind : "option",
+        enabled: item.enabled !== false,
+        checked: item.checked === true,
+      }));
+      return {
+        type: "select",
+        id,
+        tab,
+        x: num(value.x),
+        y: num(value.y),
+        width: num(value.width),
+        height: num(value.height),
+        selected: typeof value.selected === "number" ? value.selected : -1,
+        multiple: value.multiple === true,
+        items,
+      };
+    }
+    case "dialog":
+      if (!DIALOGS.includes(value.kind as string)) return null;
+      return {
+        type: "dialog",
+        id,
+        tab,
+        kind: value.kind as "alert" | "confirm" | "prompt" | "beforeunload",
+        title: str(value.title),
+        message: str(value.message),
+        default: str(value.default),
+        reload: value.reload === true,
+      };
+    case "auth":
+      return {
+        type: "auth",
+        id,
+        tab,
+        authority: str(value.authority),
+        explanation: str(value.explanation),
+        proxy: value.proxy === true,
+      };
+    case "permission": {
+      if (!Array.isArray(value.kinds)) return null;
+      const kinds = value.kinds.filter((kind): kind is PermissionKind => PERMISSIONS.includes(kind as string));
+      if (kinds.length === 0) return null;
+      return { type: "permission", id, tab, origin: str(value.origin), kinds, quiet: value.quiet === true };
+    }
+    default:
+      return null;
+  }
+}
+
 /** One line from Chrome; null for a malformed or unknown one. */
 export function parseEngineLine(line: string): EngineMessage | null {
   let value: unknown;
@@ -80,6 +226,9 @@ export function parseEngineLine(line: string): EngineMessage | null {
   if (value.type === "hello" && typeof value.version === "number") {
     return { type: "hello", version: value.version };
   }
+  const request = parseRequest(value);
+  if (request) return request;
+  if (value.type === "dismiss" && typeof value.id === "number") return { type: "dismiss", id: value.id };
   if (value.type === "findResult") {
     const { tab, matches, active, final } = value;
     if (typeof tab !== "number" || typeof matches !== "number" || typeof active !== "number") return null;
