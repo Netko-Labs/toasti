@@ -117,6 +117,21 @@ describe("command bar", () => {
     ]);
   });
 
+  test("every action it offers puts it away; New tab keeps it, over the new tab page", () => {
+    for (const sidebar of ["pinned", "hidden"] as const) {
+      for (const query of ["", "sidebar", "theme", "space", "history", "settings", "customize", "close", "move", "notes"]) {
+        let state = reduce({ ...stubState(), sidebar }, { type: "openCommand", newTab: false });
+        if (query) state = reduce(state, { type: "query", text: query });
+        for (const item of commandItems(state, "dashi")) {
+          const after = reduce(state, item.action);
+          // Some open the bar again in another mode (Move this tab to…, Cleaned up tabs).
+          const stays = after.command !== null && after.command.mode === state.command?.mode;
+          expect({ label: item.label, stays }).toEqual({ label: item.label, stays: item.action.type === "newTab" });
+        }
+      }
+    }
+  });
+
   test("with nothing typed: this Space's tabs and the actions", () => {
     const state = reduce(stubState(), { type: "openCommand", newTab: false });
     const items = commandItems(state, "linux");

@@ -340,7 +340,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "takeOverAgentSpace":
       return settled(takeOverAgentSpace(state, action.agent));
     case "toggleSidebar":
-      return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
+      // From the command bar ("Hide sidebar"), the bar is put away as for every other action.
+      return { ...state, command: null, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":
       // Only a hidden sidebar floats out; leaving it puts it back unless something holds it (`settlePeek`).
       if (action.open) {
