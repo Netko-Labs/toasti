@@ -19,8 +19,15 @@ export interface Tab {
   crashed?: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  /** Pinned in its Space: above Today, never cleaned up. */
+  pinned?: boolean;
+  /** The folder it is in (its Space's), if any. */
+  folder?: string;
+  /** When it was last shown (ms since the epoch), for cleaning up idle tabs. */
+  lastActive?: number;
 }
 
+/** A Favorite: shared by every Space, the tiles under the address. */
 export interface Pin {
   id: string;
   title: string;
@@ -31,13 +38,74 @@ export interface Pin {
 /** A Space's colour: a palette colour's id (`palette.ts`), or a custom `#RRGGBB`. */
 export type SpaceColor = string;
 
+/** A line icon a Space's tile can show instead of its letter (`icons.tsx`). */
+export type SpaceIcon = "home" | "bag" | "book" | "code" | "plane" | "star" | "cart" | "leaf";
+
+/** When a Space cleans up idle tabs: never (the default), or after that long unseen. */
+export type CleanupAfter = "off" | "12h" | "1d" | "1w";
+
+/** A simple folder: one level, in one Space. */
+export interface Folder {
+  id: string;
+  name: string;
+  open: boolean;
+}
+
 export interface Space {
   id: string;
   name: string;
   color: SpaceColor;
+  /** A line icon on its tile; null shows the name's first letter. */
+  icon: SpaceIcon | null;
+  /** Its tabs in the sidebar's order: pinned ones, those in folders and Today's. */
   tabs: Tab[];
+  folders: Folder[];
   /** The tab shown; null when the Space has none. */
   active: string | null;
+  cleanup: CleanupAfter;
+  /** An agent's Space: after the divider, unnumbered, in shiso. */
+  agent?: boolean;
+}
+
+/** A tab that was cleaned up (or whose Space was deleted): reopened from the command bar. */
+export interface CleanedTab {
+  id: string;
+  title: string;
+  url: string;
+  favicon?: string;
+  /** The Space it was in; gone, it reopens in the current one. */
+  space: string;
+  /** When it was cleaned up, ms since the epoch. */
+  at: number;
+}
+
+/** The Space being made or edited in the sheet. */
+export interface SpaceDraft {
+  /** The Space edited; null for a new one. */
+  space: string | null;
+  name: string;
+  color: SpaceColor;
+  icon: SpaceIcon | null;
+  cleanup: CleanupAfter;
+  /** Tabs a new Space takes with it ("New Space with these"). */
+  tabs: string[];
+  /** The custom colour field's text while it is typed. */
+  custom: string | null;
+}
+
+/** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
+export type Overlay =
+  | { kind: "spaces" }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "pinMenu"; pin: string; x: number; y: number }
+  | { kind: "sheet"; draft: SpaceDraft }
+  | { kind: "confirmDelete"; space: string };
+
+/** A tab being dragged: where it would land. */
+export interface DragState {
+  tab: string;
+  /** A Space's dot it is over, or a place in this Space's list (before that index). */
+  over: { space: string } | { index: number } | null;
 }
 
 export interface CommandState {
@@ -51,6 +119,12 @@ export interface CommandState {
    * that tab.
    */
   address: boolean;
+  /**
+   * What it lists: places, tabs and actions (`go`), the Spaces to move the
+   * shown tab or the selection to (`move`, ⌃⇧M), or the cleaned up tabs
+   * (`cleaned`).
+   */
+  mode: "go" | "move" | "cleaned";
 }
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -83,22 +157,79 @@ export interface BrowserState {
   glass: GlassSettings;
   /** The "Sidebar glass" panel is open. */
   customize: boolean;
+  /** Tabs cleaned up, newest first. */
+  cleaned: CleanedTab[];
+  /** Tabs selected with ⇧ or ❖ click, in this Space. */
+  selected: string[];
+  overlay: Overlay | null;
+  drag: DragState | null;
+}
+
+/** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
+export interface Place {
+  space: string;
+  pinned?: boolean;
+  folder?: string;
+  /** When it was last shown, so cleaning up counts across runs. */
+  seen?: number;
 }
 
 export type Action =
   | { type: "activate"; tab: string }
+  /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
+  | { type: "activateAt"; index: number }
+  /** ⌃1–⌃9: the Space at that place among yours (agents' aren't numbered). */
+  | { type: "switchSpaceAt"; index: number }
+  /** The next or previous Space (a swipe on the sidebar). */
+  | { type: "cycleSpace"; by: 1 | -1 }
+  | { type: "openSpaces" }
+  | { type: "openTabMenu"; tab: string; x: number; y: number }
+  | { type: "openPinMenu"; pin: string; x: number; y: number }
+  /** The tab menu's "Move to ›" list. */
+  | { type: "tabMenuMove" }
+  | { type: "closeOverlay" }
+  /** Open the sheet for a new Space (with these tabs), or to edit one. */
+  | { type: "newSpace"; tabs?: string[] }
+  | { type: "editSpace"; space: string }
+  | { type: "draft"; change: Partial<SpaceDraft> }
+  | { type: "saveSpace" }
+  /** Ask, then delete: its tabs go to Cleaned up. */
+  | { type: "askDeleteSpace"; space: string }
+  | { type: "deleteSpace"; space: string }
+  /** Move tabs to a Space (at the top of its Today), or to a place in their own. */
+  | { type: "moveTabs"; tabs: string[]; space: string }
+  | { type: "reorderTab"; tab: string; index: number }
+  | { type: "pinTab"; tab: string; pinned: boolean }
+  | { type: "newFolder"; tabs: string[] }
+  | { type: "toggleFolder"; folder: string }
+  | { type: "leaveFolder"; tab: string }
+  | { type: "deleteFolder"; folder: string }
+  /** ⇧ click adds the range, ❖ click toggles one; a plain click clears it (by activating). */
+  | { type: "selectTab"; tab: string; how: "toggle" | "range" }
+  | { type: "dragTab"; drag: DragState | null }
+  | { type: "dropTab" }
+  /** Clean up idle tabs in the Spaces that do, as of `now`. */
+  | { type: "sweep"; now: number }
+  | { type: "restoreCleaned"; id: string }
+  /** Add a tab's page to the Favorites (shared by every Space), or take one away. */
+  | { type: "favorite"; tab: string }
+  | { type: "unfavorite"; pin: string }
   | { type: "close"; tab: string }
   | { type: "cycle"; by: 1 | -1 }
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
-  | { type: "openCommand"; newTab: boolean; address?: boolean }
+  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" }
   | { type: "closeCommand" }
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
   | { type: "back" | "forward" | "reload" | "stop" }
-  /** Chrome's tabs; `homes` places tabs the shell hasn't seen (restored ones) in their Spaces. */
-  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string> }
+  /**
+   * Chrome's tabs, seen `at`; `homes` places tabs the shell hasn't seen
+   * (restored ones) in their Spaces, with their pin, folder and when they
+   * were last seen (`state/session.ts`).
+   */
+  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */
@@ -109,3 +240,6 @@ export type Action =
   | { type: "resetGlass" }
   /** Open or close the "Sidebar glass" panel. */
   | { type: "customize"; open: boolean };
+
+/** An action and when it happened (ms since the epoch): the shown tab's `lastActive` takes it. */
+export type Stamped = Action & { at?: number };

@@ -12,11 +12,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { EngineTab } from "../bridge/protocol.ts";
 import { tabId } from "./engine-tabs.ts";
-import type { BrowserState } from "./types.ts";
+import type { BrowserState, Place } from "./types.ts";
 
-export interface SavedTab {
+/** A tab's address and where it was: its Space, and its pin, folder and when it was last seen when it had them. */
+export interface SavedTab extends Place {
   url: string;
-  space: string;
 }
 
 export interface SavedSession {
@@ -55,7 +55,13 @@ export function parseSession(text: string): SavedSession {
   return {
     version: 1,
     space: typeof space === "string" ? space : "",
-    tabs: kept.map(({ url, space: home }) => ({ url, space: home })),
+    tabs: kept.map(({ url, space: home, pinned, folder, seen }) => ({
+      url,
+      space: home,
+      ...(pinned === true ? { pinned: true } : {}),
+      ...(typeof folder === "string" && folder.length > 0 ? { folder } : {}),
+      ...(typeof seen === "number" && Number.isFinite(seen) ? { seen } : {}),
+    })),
   };
 }
 
@@ -83,7 +89,15 @@ export function snapshotSession(state: BrowserState): SavedSession {
   return {
     version: 1,
     space: state.space,
-    tabs: state.spaces.flatMap((space) => space.tabs.map((tab) => ({ url: tab.url, space: space.id }))),
+    tabs: state.spaces.flatMap((space) =>
+      space.tabs.map((tab) => ({
+        url: tab.url,
+        space: space.id,
+        ...(tab.pinned ? { pinned: true } : {}),
+        ...(tab.folder ? { folder: tab.folder } : {}),
+        ...(tab.lastActive !== undefined ? { seen: tab.lastActive } : {}),
+      })),
+    ),
   };
 }
 
@@ -93,19 +107,24 @@ export function snapshotSession(state: BrowserState): SavedSession {
  * Tabs with no match (new ones, an address that changed) get none.
  */
 export function restoredHomes(saved: SavedSession, tabs: EngineTab[], spaces: readonly string[]): Record<string, string> {
-  const waiting = new Map<string, string[]>();
-  for (const tab of saved.tabs) {
-    if (!spaces.includes(tab.space)) continue;
-    const list = waiting.get(tab.url) ?? [];
-    list.push(tab.space);
-    waiting.set(tab.url, list);
+  return Object.fromEntries(Object.entries(restoredPlaces(saved, tabs, spaces)).map(([id, place]) => [id, place.space]));
+}
+
+/** As `restoredHomes`, with each tab's pin, folder and when it was last seen. */
+export function restoredPlaces(saved: SavedSession, tabs: EngineTab[], spaces: readonly string[]): Record<string, Place> {
+  const waiting = new Map<string, Place[]>();
+  for (const { url, ...place } of saved.tabs) {
+    if (!spaces.includes(place.space)) continue;
+    const list = waiting.get(url) ?? [];
+    list.push(place);
+    waiting.set(url, list);
   }
-  const homes: Record<string, string> = {};
+  const places: Record<string, Place> = {};
   for (const tab of tabs) {
-    const space = waiting.get(tab.url)?.shift();
-    if (space !== undefined) homes[tabId(tab.id)] = space;
+    const place = waiting.get(tab.url)?.shift();
+    if (place !== undefined) places[tabId(tab.id)] = place;
   }
-  return homes;
+  return places;
 }
 
 /** Writes the session a moment after the last change, and never the same twice. */

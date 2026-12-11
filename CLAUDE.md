@@ -94,6 +94,10 @@ without the owner's answer.
   graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
   the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
+  Spaces hold tabs, pinned tabs and folders, with a colour and a tile, and
+  are switched, made, edited and moved between from the Spaces row, the
+  tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
+  `docs/settings.md`, "Spaces");
   `bun test` and `bun run typecheck` there check it.
 - `packages/browser/assets/icon/`: there. Toasti's app icon, from the logo
   canvas (https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z): Tostada over
