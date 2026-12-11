@@ -114,7 +114,7 @@ Tab ids are `SessionID`s, new in every Chrome process, so the shell can't
 key its Spaces by them across runs. It keeps each tab's address and Space
 in `session.json` (`docs/settings.md`, "The session") and puts each
 restored tab in the Space of the first kept tab with the same address, in
-order (`state/session.ts`). Chrome's per-tab session "extra data" was
+order, with its pin and folder (`state/session.ts`). Chrome's per-tab session "extra data" was
 tried as a stable key and dropped: Chrome leaves it out whenever it
 rebuilds its session file.
 
@@ -146,9 +146,16 @@ The shell shows one Chrome window's tabs, so Chrome doesn't make others:
 
 ## Spaces
 
-Spaces belong to the shell. Chrome knows windows and tabs, so a tab stays
-in the Space where it first appeared, and Chrome's active tab decides the
-current Space (`state/engine-tabs.ts`).
+Spaces belong to the shell (`docs/settings.md`, "Spaces"). Chrome knows
+windows and tabs, so a tab stays in the Space where it first appeared (the
+one being shown), keeps its place, pin and folder there, and Chrome's
+active tab decides the current Space (`state/engine-tabs.ts`). Moving tabs
+between Spaces, pinning, folders and reordering are the shell's alone;
+Chrome is only asked to activate the tab the page area should show after
+one (`bridge/commands.ts`, `showAfter`). Cleaning up a tab, or deleting
+its Space, closes it in Chrome; opening it again from Cleaned up is a
+`go` in its Space. A restored tab's Space, pin and folder come back from
+the session (above).
 
 ## Not yet
 

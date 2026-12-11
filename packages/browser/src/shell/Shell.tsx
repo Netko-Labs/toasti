@@ -152,9 +152,10 @@ export function Shell({
       theme: themePicked.current || keptTheme === undefined ? state.theme : settings.theme,
       glass: state.glass,
       sidebar: savedSidebar,
-      spaces: savedSpaces,
+      // The stub's demo Spaces and Favorites are never kept: a stub run leaves the file's as they were.
+      spaces: engine ? savedSpaces : settings.spaces,
     });
-  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme, savedSpaces]);
+  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme, savedSpaces, engine, settings.spaces]);
   const latest = useRef(state);
   latest.current = state;
   // Every action moves the shell's state; with Chrome as the engine it also
