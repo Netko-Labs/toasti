@@ -31,19 +31,21 @@ describe("the session", () => {
   });
 
   test("restored tabs go back to their Spaces, by address, in order", () => {
-    // A run: three tabs, one moved to the Dashi Space by Chrome showing it there.
+    // A run: three tabs, one opened in a second Space.
     let state = stubState(true);
+    const first = state.space;
+    const second = state.spaces.find((space) => space.id !== first)?.id as string;
     state = reduce(state, { type: "engineTabs", tabs: [tab(1, "https://a.test/", true), tab(2, "https://b.test/")] });
-    state = reduce(state, { type: "switchSpace", space: "dashi" });
+    state = reduce(state, { type: "switchSpace", space: second });
     state = reduce(state, {
       type: "engineTabs",
       tabs: [tab(1, "https://a.test/"), tab(2, "https://b.test/"), tab(3, "https://a.test/", true)],
     });
     const saved = snapshotSession(state);
     expect(saved.tabs).toEqual([
-      { url: "https://a.test/", space: "work" },
-      { url: "https://b.test/", space: "work" },
-      { url: "https://a.test/", space: "dashi" },
+      { url: "https://a.test/", space: first },
+      { url: "https://b.test/", space: first },
+      { url: "https://a.test/", space: second },
     ]);
 
     // The next Chrome restores them with new ids, and a new tab of its own.
@@ -53,13 +55,13 @@ describe("the session", () => {
       tab(43, "https://a.test/", true),
       tab(44, "https://new.test/"),
     ];
-    const spaces = ["work", "dashi", "home"];
+    const spaces = state.spaces.map((space) => space.id);
     const homes = restoredHomes(saved, restored, spaces);
-    expect(homes).toEqual({ e41: "work", e42: "work", e43: "dashi" });
+    expect(homes).toEqual({ e41: first, e42: first, e43: second });
     const next = reduce(stubState(true), { type: "engineTabs", tabs: restored, homes });
-    expect(next.space).toBe("dashi");
-    expect(next.spaces.find((s) => s.id === "work")?.tabs.map((t) => t.id)).toEqual(["e41", "e42"]);
-    expect(next.spaces.find((s) => s.id === "dashi")?.tabs.map((t) => t.id)).toEqual(["e43", "e44"]);
+    expect(next.space).toBe(second);
+    expect(next.spaces.find((s) => s.id === first)?.tabs.map((t) => t.id)).toEqual(["e41", "e42"]);
+    expect(next.spaces.find((s) => s.id === second)?.tabs.map((t) => t.id)).toEqual(["e43", "e44"]);
   });
 
   test("a Space that's gone gives its tabs none", () => {
