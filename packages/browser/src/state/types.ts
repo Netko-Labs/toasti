@@ -317,6 +317,8 @@ export type Action =
   | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number }
   /** A tab an agent opened goes to the agent's own Space (`agent-spaces.ts`). */
   | { type: "agentTab"; tab: string; agent: string }
+  /** Take over: the agent's Space becomes one of the person's, and they go to it. */
+  | { type: "takeOverAgentSpace"; agent: string }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */

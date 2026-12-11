@@ -255,11 +255,13 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
       custom: null,
     };
   }
+  return { space: null, name: "", color: freeColor(state), icon: null, cleanup: state.prefs.cleanup, tabs, custom: null };
+}
+
+/** The first Space colour no Space wears yet, for a new one. */
+export function freeColor(state: BrowserState): string {
   const used = new Set(state.spaces.map((s) => s.color));
-  const color = ["mizu", "kabocha", "matcha", "ume", "wakame", "nori", "kombu", "broth", "miso", "shiitake", "goma"].find(
-    (c) => !used.has(c),
-  );
-  return { space: null, name: "", color: color ?? "mizu", icon: null, cleanup: state.prefs.cleanup, tabs, custom: null };
+  return ["mizu", "kabocha", "matcha", "ume", "wakame", "nori", "kombu", "broth", "miso", "shiitake", "goma"].find((c) => !used.has(c)) ?? "mizu";
 }
 
 /** Save the sheet: make the Space (and go to it, with its tabs) or change the one edited. */

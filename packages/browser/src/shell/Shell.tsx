@@ -38,7 +38,7 @@ import { readDesktopContrast } from "../desktop-contrast.ts";
 import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import { type FieldKey, FieldKeysContext, fieldKeyInfo } from "./field-keys.ts";
 import type { AgentHub } from "../agents/server.ts";
-import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
+import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
 import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
@@ -269,6 +269,7 @@ export function Shell({
     return () => clearInterval(timer);
   }, [dispatch]);
   useAgentSpaces(agents, engine, apply, latest);
+  const workingSpaces = useWorkingSpaces(agents);
   // What Chrome asks the person (menus, dialogs, logins, permissions), drawn over the page (`Requests`).
   const [requests, setRequests] = useState<ShellRequest[]>([]);
   useEffect(
@@ -435,13 +436,15 @@ export function Shell({
           >
             {side.drawn ? (
               <ThemeContext.Provider value={floating ? floatTheme : theme}>
-                <Sidebar
-                  state={state}
-                  dispatch={dispatch}
-                  platform={platform}
-                  look={floating ? floatLook : look}
-                  floating={floating}
-                />
+                <WorkingSpaces.Provider value={workingSpaces}>
+                  <Sidebar
+                    state={state}
+                    dispatch={dispatch}
+                    platform={platform}
+                    look={floating ? floatLook : look}
+                    floating={floating}
+                  />
+                </WorkingSpaces.Provider>
               </ThemeContext.Provider>
             ) : null}
           </View>
@@ -460,7 +463,7 @@ export function Shell({
           <ThemeContext.Provider value={plain}>
             <EngineAsk state={state} dispatch={dispatch} />
             <FirstRun state={state} dispatch={dispatch} platform={platform} />
-            {agents ? <AgentsLayer hub={agents} /> : null}
+            {agents ? <AgentsLayer hub={agents} dispatch={dispatch} /> : null}
           </ThemeContext.Provider>
         </FieldKeysContext.Provider>
       </View>
