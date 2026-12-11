@@ -10,6 +10,15 @@ import { type Platform, shortcutKey, spaceKey } from "../platform.ts";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
+/**
+ * Chrome's keys whose answer is a Views dialog, which the shell never shows:
+ * they go to the shell, which does nothing with them, so Chrome never sees
+ * them. F7 asks "Turn on caret browsing?" in a dialog that holds the
+ * keyboard and can't be answered: the page took no more typing until a
+ * restart.
+ */
+export const DROPPED_KEYS = ["f7"];
+
 export function passKeys(platform: Platform): string[] {
   const held = shortcutKey(platform);
   const letters = held === "super" ? ["l", "t", "w", "s", "f", "g", "y", "j", ","] : ["l", "t", "w", "f", "g", "j", ","];
@@ -25,5 +34,6 @@ export function passKeys(platform: Platform): string[] {
     "ctrl+shift+tab",
     "ctrl+shift+n",
     "ctrl+shift+m",
+    ...DROPPED_KEYS,
   ];
 }
