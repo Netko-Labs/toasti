@@ -13,6 +13,8 @@ export interface Tab {
   favicon?: string;
   /** What Chrome says, when it is the engine. */
   loading?: boolean;
+  /** How far the page has loaded, 0 to 1, while `loading`. */
+  progress?: number;
   canGoBack?: boolean;
   canGoForward?: boolean;
 }

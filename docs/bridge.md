@@ -29,6 +29,11 @@ Offering to restore pages is now the shell's job.
   by `scripts/sync-chromium`. It starts from one `AddParts` line and some
   build sources (`chromium/patches/toasti/0001-…`). It runs only with
   `--dashi-bridge-socket`.
+- **Tests:** the messages build on their own
+  (`chromium/ui-bridge/BUILD.gn`, `:bridge_messages`), and
+  `dashi_bridge_unittests` tests them
+  (`scripts/build-chromium dev dashi_bridge_unittests`, then
+  `chromium/src/out/Dev/dashi_bridge_unittests`).
 - **The shell's side:** `packages/browser/src/bridge/`. The shell starts
   Chrome with `bun src/main.tsx --chrome [url]`.
 
@@ -57,6 +62,15 @@ Each tab has these fields:
 - `back` and `forward`: whether it can go back or forward.
 - `active`: whether it is its window's active tab, the one the page area
   shows.
+- `favicon`: the page's favicon as a `data:image/png;base64,…` URL, at the
+  page's device scale (16 px times the scale), or empty when the page has
+  none (the shell draws its globe). Chrome encodes each image once.
+- `progress`: how far the page has loaded, 0 to 1 (Chrome's
+  `GetLoadProgress`), meaningful while `loading`. Chrome sends the tabs
+  again as it changes, coalesced like any change.
+
+A shell takes `favicon` and `progress` as optional: a Chrome from before
+them sends neither (no favicon, and progress 0 while loading, else 1).
 
 The message always lists every tab, not just the changes. That costs
 little for tens of tabs and can't drift.
@@ -80,6 +94,21 @@ xdg-desktop-portal's `color-scheme` before Chrome starts).
 The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
 only ever receives URLs.
 
+## One window
+
+The shell shows one Chrome window's tabs, so Chrome doesn't make others:
+
+- **Popups and new windows open as tabs.** `window.open` with features,
+  shift-click and other `kNewPopup` and `kNewWindow` navigations open a new
+  foreground tab instead (`chromium/patches/toasti/0003-…`, at the top of
+  `chrome::Navigate`).
+- **Other normal windows are adopted.** A normal window that opens anyway
+  (Ctrl+N, a second window from session restore) gives its tabs to the
+  first normal window of the same profile, and closes as its last tab
+  leaves (`DashiBridge::AdoptStrayTabs`). An incognito window isn't
+  adopted: its tabs can't join a normal profile's window, and the shell
+  doesn't show it yet.
+
 ## Spaces
 
 Spaces belong to the shell. Chrome knows windows and tabs, so a tab stays
@@ -96,7 +125,7 @@ current Space (`state/engine-tabs.ts`).
   to Chrome, so ❖L (and ❖S, the sidebar) reaches Chrome rather than the shell. Fixing it needs a
   mirin change: the embed should let the shell's shortcuts through.
   Chrome's own Ctrl+T and Ctrl+W already work through the bridge.
-- **Favicons, the NTP and the omnibox.** Chrome's location bar is hidden;
+- **The NTP and the omnibox.** Chrome's location bar is hidden;
   its suggestions will come over the bridge later.
 - **Chrome's Views UI.** Hiding its parts is the first step. The real swap gives
   Chrome a `BrowserWindow` with no Views chrome at all.

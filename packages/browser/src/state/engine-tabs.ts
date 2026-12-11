@@ -27,6 +27,7 @@ export function fromEngine(tab: EngineTab): Tab {
     url: tab.url,
     ...(tab.favicon ? { favicon: tab.favicon } : {}),
     loading: tab.loading,
+    progress: tab.progress,
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };
