@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/values.h"
 
 #include "url/gurl.h"
 
@@ -46,6 +47,8 @@ struct Tab {
 };
 
 std::string EncodeHello();
+// Any message as a line: `message` has its "type" already.
+std::string EncodeMessage(base::DictValue message);
 // A PNG's bytes as the `data:` URL a tab's `favicon` carries; empty for none.
 std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.

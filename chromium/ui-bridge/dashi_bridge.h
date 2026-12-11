@@ -20,11 +20,17 @@
 
 class TabStripModel;
 
+namespace base {
+class DictValue;
+}
+
 namespace content {
 class WebContents;
 }
 
 namespace dashi {
+
+class ShellUi;
 
 // Chrome's end of the bridge to the Metal shell: tells it every window's
 // tabs whenever one changes, and does what it asks (go, back, close, …).
@@ -45,6 +51,12 @@ class DashiBridge : public TabStripModelObserver,
                               const TabStripSelectionChange& selection) override;
   void OnTabChangedAt(tabs::TabInterface* tab,
                       TabChangeType change_type) override;
+
+  // The shell's id for `contents`: its SessionID.
+  static int32_t TabId(content::WebContents* contents);
+  bool connected() const { return fd_.is_valid(); }
+  // Sends `message` (its "type" set) to the shell.
+  void WriteMessage(base::DictValue message);
 
   // BrowserTabStripTrackerDelegate:
   bool ShouldTrackBrowser(BrowserWindowInterface* browser) override;
@@ -76,6 +88,8 @@ class DashiBridge : public TabStripModelObserver,
   std::optional<Found> FindTab(int32_t id);
 
   base::ScopedFD fd_;
+  // Menus, popups, dialogs and prompts, drawn by the shell.
+  std::unique_ptr<ShellUi> ui_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> read_watch_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> write_watch_;
   std::string read_buffer_;

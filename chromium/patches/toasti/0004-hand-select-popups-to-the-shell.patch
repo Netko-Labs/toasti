@@ -1,0 +1,87 @@
+--- a/content/browser/web_contents/web_contents_view_aura.cc
++++ b/content/browser/web_contents/web_contents_view_aura.cc
+@@ -4,6 +4,10 @@
+ 
+ #include "content/browser/web_contents/web_contents_view_aura.h"
+ 
++#include "base/no_destructor.h"
++#include "content/public/browser/dashi_popup_menu.h"
++#include "mojo/public/cpp/bindings/remote.h"
++
+ #include <stddef.h>
+ #include <stdint.h>
+ 
+@@ -2047,6 +2051,18 @@ bool WebContentsViewAura::DoBrowserControlsShrinkRendererSize() const {
+   return delegate->DoBrowserControlsShrinkRendererSize(web_contents_);
+ }
+ 
++namespace {
++// Toasti: the Metal shell's <select> popups (dashi_popup_menu.h).
++DashiPopupMenuHandler& DashiPopupMenus() {
++  static base::NoDestructor<DashiPopupMenuHandler> handler;
++  return *handler;
++}
++}  // namespace
++
++void SetDashiPopupMenuHandler(DashiPopupMenuHandler handler) {
++  DashiPopupMenus() = std::move(handler);
++}
++
+ #if BUILDFLAG(USE_EXTERNAL_POPUP_MENU)
+ void WebContentsViewAura::ShowPopupMenu(
+     RenderFrameHost* render_frame_host,
+@@ -2057,7 +2073,15 @@ void WebContentsViewAura::ShowPopupMenu(
+     std::vector<blink::mojom::MenuItemPtr> menu_items,
+     bool right_aligned,
+     bool allow_multiple_selection) {
++  if (DashiPopupMenus()) {
++    DashiPopupMenus().Run(render_frame_host, std::move(popup_client), bounds,
++                          selected_item, std::move(menu_items),
++                          allow_multiple_selection);
++    return;
++  }
+   NOTIMPLEMENTED() << " show " << menu_items.size() << " menu items";
++  mojo::Remote<blink::mojom::PopupMenuClient>(std::move(popup_client))
++      ->DidCancel();
+ }
+ #endif
+ 
+--- /dev/null
++++ b/content/public/browser/dashi_popup_menu.h
+@@ -0,0 +1,36 @@
++// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++
++#ifndef CONTENT_PUBLIC_BROWSER_DASHI_POPUP_MENU_H_
++#define CONTENT_PUBLIC_BROWSER_DASHI_POPUP_MENU_H_
++
++#include <vector>
++
++#include "base/functional/callback.h"
++#include "content/common/content_export.h"
++#include "mojo/public/cpp/bindings/pending_remote.h"
++#include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
++#include "ui/gfx/geometry/rect.h"
++
++namespace content {
++
++class RenderFrameHost;
++
++// Toasti: <select> popups for the Metal shell. With use_external_popup_menu,
++// Blink asks the browser to show a <select>'s popup; on Aura nothing drew
++// it. A handler set here takes it instead (chrome/browser/dashi), and must
++// answer `client` (DidAcceptIndices or DidCancel). `bounds` is the <select>
++// in the page's coordinates (DIPs).
++using DashiPopupMenuHandler = base::RepeatingCallback<void(
++    RenderFrameHost* render_frame_host,
++    mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
++    const gfx::Rect& bounds,
++    int selected_item,
++    std::vector<blink::mojom::MenuItemPtr> items,
++    bool allow_multiple_selection)>;
++
++// Sets the handler, or clears it with a null callback.
++CONTENT_EXPORT void SetDashiPopupMenuHandler(DashiPopupMenuHandler handler);
++
++}  // namespace content
++
++#endif  // CONTENT_PUBLIC_BROWSER_DASHI_POPUP_MENU_H_

@@ -1,0 +1,71 @@
+--- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
++++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.h"
+ 
++#include "chrome/browser/dashi/dashi_shell_ui.h"
+ #include "base/functional/callback.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/javascript_dialogs/javascript_tab_modal_dialog_manager_delegate_desktop.h"
+@@ -175,6 +176,14 @@ JavaScriptTabModalDialogManagerDelegateDesktop::CreateNewDialog(
+     const std::u16string& default_prompt_text,
+     content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+     base::OnceClosure dialog_force_closed_callback) {
++  // Toasti: the Metal shell draws the dialog when it runs
++  // (chrome/browser/dashi).
++  if (dashi::ShellDrawsDialogs()) {
++    return dashi::ShowJavaScriptDialogInShell(
++        alerting_web_contents, title, dialog_type, message_text,
++        default_prompt_text, std::move(dialog_callback),
++        std::move(dialog_force_closed_callback));
++  }
+   return (new JavaScriptTabModalDialogViewViews(
+               web_contents_, alerting_web_contents, title, dialog_type,
+               message_text, default_prompt_text, std::move(dialog_callback),
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -9,7 +9,8 @@
+ #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
+ #include "chrome/browser/ui/dialogs/browser_dialogs.h"
+ #include "chrome/browser/ui/login/login_handler.h"
+-#include "chrome/browser/ui/views/login_view.h"
++
++#include "chrome/browser/dashi/dashi_shell_ui.h"#include "chrome/browser/ui/views/login_view.h"
+ #include "components/constrained_window/constrained_window_views.h"
+ #include "components/password_manager/core/browser/password_manager.h"
+ #include "components/strings/grit/components_strings.h"
+@@ -231,6 +232,12 @@ std::unique_ptr<LoginHandler> LoginHandler::Create(
+     const net::AuthChallengeInfo& auth_info,
+     content::WebContents* web_contents,
+     content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
++  // Toasti: the Metal shell asks for the login when it runs
++  // (chrome/browser/dashi).
++  if (dashi::ShellDrawsDialogs()) {
++    return dashi::CreateLoginHandlerForShell(auth_info, web_contents,
++                                             std::move(auth_required_callback));
++  }
+   return std::make_unique<LoginHandlerViews>(auth_info, web_contents,
+                                              std::move(auth_required_callback));
+ }
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.h"
+ 
++#include "chrome/browser/dashi/dashi_shell_ui.h"
+ #include <memory>
+ #include <utility>
+ 
+@@ -104,6 +105,10 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
+ void ChromeWebContentsViewDelegateViews::ShowContextMenu(
+     content::RenderFrameHost& render_frame_host,
+     const content::ContextMenuParams& params) {
++  // Toasti: the Metal shell draws the menu when it runs (chrome/browser/dashi).
++  if (dashi::ShowContextMenuInShell(render_frame_host, params)) {
++    return;
++  }
+   BuildMenuAsync(render_frame_host, params,
+                  base::BindOnce(&ChromeWebContentsViewDelegateViews::ShowMenu,
+                                 weak_ptr_factory_.GetWeakPtr()));

@@ -1,0 +1,790 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#include "chrome/browser/dashi/dashi_shell_ui.h"
+
+#include <algorithm>
+#include <optional>
+#include <utility>
+
+#include "base/command_line.h"
+#include "base/functional/bind.h"
+#include "base/no_destructor.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/dashi/chrome_browser_main_extra_parts_dashi.h"
+#include "chrome/browser/dashi/dashi_bridge.h"
+#include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/devtools/devtools_window.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/login/login_handler.h"
+#include "chrome/browser/ui/navigator/browser_navigator.h"
+#include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "components/javascript_dialogs/app_modal_dialog_controller.h"
+#include "components/javascript_dialogs/app_modal_dialog_manager.h"
+#include "components/javascript_dialogs/app_modal_dialog_view.h"
+#include "components/permissions/permission_prompt.h"
+#include "components/permissions/permission_request.h"
+#include "components/permissions/permission_request_manager.h"
+#include "components/permissions/permission_uma_constants.h"
+#include "components/permissions/request_type.h"
+#include "components/permissions/resolvers/permission_prompt_options.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/context_menu_params.h"
+#include "content/public/browser/dashi_popup_menu.h"
+#include "content/public/browser/global_routing_id.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/reload_type.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/common/referrer.h"
+#include "mojo/public/cpp/bindings/remote.h"
+#include "net/base/auth.h"
+#include "services/network/public/mojom/referrer_policy.mojom-shared.h"
+#include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+#include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
+#include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/base/window_open_disposition.h"
+#include "ui/gfx/geometry/rect.h"
+#include "url/gurl.h"
+
+namespace dashi {
+
+namespace {
+
+ShellUi* g_shell_ui = nullptr;
+
+int32_t TabIdOf(content::WebContents* contents) {
+  return contents ? DashiBridge::TabId(contents) : 0;
+}
+
+bool IsDismissed(const bridge::Answer& answer) {
+  return !answer.choice && !answer.indices && !answer.accept &&
+         !answer.username && !answer.decision;
+}
+
+// ---------------------------------------------------------------------------
+// Context menus.
+
+// A page's context menu: the usual items for what was clicked (a link, an
+// image, a selection, a field, the page), and Inspect.
+class ContextMenu : public ShellUi::Request {
+ public:
+  ContextMenu(content::RenderFrameHost& frame,
+              const content::ContextMenuParams& params)
+      : frame_(frame.GetGlobalId()), params_(params) {}
+
+  void Open() {
+    content::WebContents* contents = Contents();
+    base::ListValue items;
+    auto add = [&items](std::string_view id, std::string_view label,
+                        bool enabled = true) {
+      items.Append(base::DictValue()
+                       .Set("id", id)
+                       .Set("label", label)
+                       .Set("enabled", enabled));
+    };
+    auto separator = [&items] {
+      if (!items.empty() &&
+          !items.back().GetDict().FindBool("separator").value_or(false)) {
+        items.Append(base::DictValue().Set("separator", true));
+      }
+    };
+    const bool link = params_.link_url.is_valid();
+    const bool image =
+        params_.media_type == blink::mojom::ContextMenuDataMediaType::kImage;
+    const bool selection = !params_.selection_text.empty();
+    const int edit = params_.edit_flags;
+    if (link) {
+      add("openLinkInNewTab", "Open Link in New Tab");
+      add("copyLink", "Copy Link Address");
+      separator();
+    }
+    if (image) {
+      if (params_.src_url.is_valid() && !params_.src_url.SchemeIs("data")) {
+        add("openImageInNewTab", "Open Image in New Tab");
+      }
+      add("saveImage", "Save Image");
+      add("copyImage", "Copy Image");
+      if (params_.src_url.is_valid() && !params_.src_url.SchemeIs("data")) {
+        add("copyImageAddress", "Copy Image Address");
+      }
+      separator();
+    }
+    if (params_.is_editable) {
+      add("cut", "Cut", edit & blink::kCanCut);
+      add("copy", "Copy", edit & blink::kCanCopy);
+      add("paste", "Paste", edit & blink::kCanPaste);
+      add("selectAll", "Select All", edit & blink::kCanSelectAll);
+      separator();
+    } else if (selection) {
+      add("copy", "Copy");
+      separator();
+    }
+    if (!link && !image && !selection && !params_.is_editable && contents) {
+      add("back", "Back", contents->GetController().CanGoBack());
+      add("forward", "Forward", contents->GetController().CanGoForward());
+      add("reload", "Reload");
+      separator();
+    }
+    add("inspect", "Inspect");
+    Show(base::DictValue()
+             .Set("type", "menu")
+             .Set("tab", TabIdOf(contents))
+             .Set("x", params_.x)
+             .Set("y", params_.y)
+             .Set("items", std::move(items)));
+  }
+
+  void Answer(const bridge::Answer& answer) override {
+    if (answer.choice) {
+      Run(*answer.choice);
+    }
+  }
+
+ private:
+  content::WebContents* Contents() {
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    return frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
+  }
+
+  void OpenInNewTab(const GURL& url) {
+    content::WebContents* contents = Contents();
+    tabs::TabInterface* tab =
+        contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+    if (!tab || !url.is_valid()) {
+      return;
+    }
+    NavigateParams params(tab->GetBrowserWindowInterface(), url,
+                          ui::PAGE_TRANSITION_LINK);
+    params.disposition = WindowOpenDisposition::kNewBackgroundTab;
+    params.referrer = content::Referrer(params_.page_url,
+                                        network::mojom::ReferrerPolicy::kDefault);
+    params.source_contents = contents;
+    if (content::RenderFrameHost* frame =
+            content::RenderFrameHost::FromID(frame_)) {
+      params.initiator_origin = frame->GetLastCommittedOrigin();
+    }
+    Navigate(&params);
+  }
+
+  static void CopyText(const GURL& url) {
+    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+        .WriteText(base::UTF8ToUTF16(url.spec()));
+  }
+
+  void Run(const std::string& choice) {
+    content::WebContents* contents = Contents();
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    if (!contents || !frame) {
+      return;
+    }
+    if (choice == "openLinkInNewTab") {
+      OpenInNewTab(params_.link_url);
+    } else if (choice == "copyLink") {
+      CopyText(params_.unfiltered_link_url.is_valid()
+                   ? params_.unfiltered_link_url
+                   : params_.link_url);
+    } else if (choice == "openImageInNewTab") {
+      OpenInNewTab(params_.src_url);
+    } else if (choice == "saveImage") {
+      // Saved as Chrome saves it (into the downloads folder, no dialog).
+      frame->SaveImageAt(params_.x, params_.y);
+    } else if (choice == "copyImage") {
+      frame->CopyImageAt(params_.x, params_.y);
+    } else if (choice == "copyImageAddress") {
+      CopyText(params_.src_url);
+    } else if (choice == "cut") {
+      contents->Cut();
+    } else if (choice == "copy") {
+      contents->Copy();
+    } else if (choice == "paste") {
+      contents->Paste();
+    } else if (choice == "selectAll") {
+      contents->SelectAll();
+    } else if (choice == "back") {
+      if (contents->GetController().CanGoBack()) {
+        contents->GetController().GoBack();
+      }
+    } else if (choice == "forward") {
+      if (contents->GetController().CanGoForward()) {
+        contents->GetController().GoForward();
+      }
+    } else if (choice == "reload") {
+      contents->GetController().Reload(content::ReloadType::NORMAL, true);
+    } else if (choice == "inspect") {
+      DevToolsWindow::InspectElement(frame, params_.x, params_.y);
+    }
+  }
+
+  content::GlobalRenderFrameHostId frame_;
+  content::ContextMenuParams params_;
+};
+
+// ---------------------------------------------------------------------------
+// <select> popups.
+
+class SelectPopup : public ShellUi::Request {
+ public:
+  explicit SelectPopup(
+      mojo::PendingRemote<blink::mojom::PopupMenuClient> client)
+      : client_(std::move(client)) {}
+
+  ~SelectPopup() override {
+    if (client_.is_bound()) {
+      client_->DidCancel();
+    }
+  }
+
+  void Open(content::WebContents* contents,
+            const gfx::Rect& bounds,
+            int selected_item,
+            const std::vector<blink::mojom::MenuItemPtr>& items,
+            bool multiple) {
+    // The page took the popup back (it closed the <select>, or went away).
+    client_.set_disconnect_handler(
+        base::BindOnce(&SelectPopup::Withdraw, base::Unretained(this)));
+    base::ListValue list;
+    for (const blink::mojom::MenuItemPtr& item : items) {
+      std::string_view kind = "option";
+      if (item->type == blink::mojom::MenuItem::Type::kGroup) {
+        kind = "group";
+      } else if (item->type == blink::mojom::MenuItem::Type::kSeparator) {
+        kind = "separator";
+      }
+      list.Append(base::DictValue()
+                      .Set("label", item->label.value_or(std::string()))
+                      .Set("kind", kind)
+                      .Set("enabled", item->enabled)
+                      .Set("checked", item->checked));
+    }
+    Show(base::DictValue()
+             .Set("type", "select")
+             .Set("tab", TabIdOf(contents))
+             .Set("x", bounds.x())
+             .Set("y", bounds.y())
+             .Set("width", bounds.width())
+             .Set("height", bounds.height())
+             .Set("selected", selected_item)
+             .Set("multiple", multiple)
+             .Set("items", std::move(list)));
+  }
+
+  void Answer(const bridge::Answer& answer) override {
+    if (!client_.is_bound()) {
+      return;
+    }
+    if (answer.indices) {
+      client_->DidAcceptIndices(*answer.indices);
+    } else {
+      client_->DidCancel();
+    }
+    client_.reset();
+  }
+
+ private:
+  mojo::Remote<blink::mojom::PopupMenuClient> client_;
+};
+
+// ---------------------------------------------------------------------------
+// JavaScript dialogs.
+
+std::string_view DialogKind(content::JavaScriptDialogType type) {
+  switch (type) {
+    case content::JAVASCRIPT_DIALOG_TYPE_ALERT:
+      return "alert";
+    case content::JAVASCRIPT_DIALOG_TYPE_CONFIRM:
+      return "confirm";
+    case content::JAVASCRIPT_DIALOG_TYPE_PROMPT:
+      return "prompt";
+  }
+  return "alert";
+}
+
+base::DictValue DialogMessage(content::WebContents* contents,
+                              std::string_view kind,
+                              const std::u16string& title,
+                              const std::u16string& message,
+                              const std::u16string& default_text) {
+  return base::DictValue()
+      .Set("type", "dialog")
+      .Set("tab", TabIdOf(contents))
+      .Set("kind", kind)
+      .Set("title", base::UTF16ToUTF8(title))
+      .Set("message", base::UTF16ToUTF8(message))
+      .Set("default", base::UTF16ToUTF8(default_text));
+}
+
+// alert, confirm and prompt: a sheet over the page.
+class TabDialog : public javascript_dialogs::TabModalDialogView,
+                  public ShellUi::Request {
+ public:
+  TabDialog(content::JavaScriptDialogManager::DialogClosedCallback callback,
+            base::OnceClosure force_closed)
+      : callback_(std::move(callback)), force_closed_(std::move(force_closed)) {}
+
+  void Open(content::WebContents* contents,
+            content::JavaScriptDialogType type,
+            const std::u16string& title,
+            const std::u16string& message,
+            const std::u16string& default_text) {
+    Show(DialogMessage(contents, DialogKind(type), title, message,
+                       default_text));
+  }
+
+  base::WeakPtr<TabDialog> GetWeakPtr() {
+    return dialog_weak_factory_.GetWeakPtr();
+  }
+
+  // javascript_dialogs::TabModalDialogView:
+  void CloseDialogWithoutCallback() override {
+    callback_.Reset();
+    force_closed_.Reset();
+    Finish();
+  }
+  std::u16string GetUserInput() override { return input_; }
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    input_ = answer.text;
+    if (answer.accept) {
+      if (callback_) {
+        std::move(callback_).Run(*answer.accept, answer.text);
+      }
+    } else if (force_closed_) {
+      // Dismissed without an answer, as a Views dialog closed by its window.
+      std::move(force_closed_).Run();
+    }
+    Finish();
+  }
+
+ private:
+  void Finish() {
+    if (finishing_) {
+      return;
+    }
+    finishing_ = true;
+    dialog_weak_factory_.InvalidateWeakPtrs();
+    base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                               this);
+  }
+
+  content::JavaScriptDialogManager::DialogClosedCallback callback_;
+  base::OnceClosure force_closed_;
+  std::u16string input_;
+  bool finishing_ = false;
+  base::WeakPtrFactory<TabDialog> dialog_weak_factory_{this};
+};
+
+// beforeunload (and any other app-modal dialog): the same sheet. It owns its
+// controller, as the Views dialog does.
+class AppDialog : public javascript_dialogs::AppModalDialogView,
+                  public ShellUi::Request {
+ public:
+  explicit AppDialog(
+      std::unique_ptr<javascript_dialogs::AppModalDialogController> controller)
+      : controller_(std::move(controller)) {}
+
+  static javascript_dialogs::AppModalDialogView* Create(
+      std::unique_ptr<javascript_dialogs::AppModalDialogController>
+          controller) {
+    return new AppDialog(std::move(controller));
+  }
+
+  // javascript_dialogs::AppModalDialogView:
+  void ShowAppModalDialog() override {
+    showing_ = true;
+    const bool unload = controller_->is_before_unload_dialog();
+    std::string_view kind =
+        unload ? "beforeunload"
+               : DialogKind(controller_->javascript_dialog_type());
+    Show(DialogMessage(controller_->web_contents(), kind, controller_->title(),
+                       controller_->message_text(),
+                       controller_->default_prompt_text())
+             .Set("reload", controller_->is_reload()));
+  }
+  void ActivateAppModalDialog() override {}
+  void CloseAppModalDialog() override { Finish(/*accept=*/false, {}); }
+  void AcceptAppModalDialog() override { Finish(/*accept=*/true, {}); }
+  void CancelAppModalDialog() override { Finish(/*accept=*/false, {}); }
+  bool IsShowing() const override { return showing_; }
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    Finish(answer.accept.value_or(false), answer.text);
+  }
+
+ private:
+  void Finish(bool accept, const std::u16string& text) {
+    if (done_) {
+      return;
+    }
+    done_ = true;
+    showing_ = false;
+    Withdraw();
+    if (accept) {
+      controller_->OnAccept(text, /*suppress_js_messages=*/false);
+    } else {
+      controller_->OnCancel(/*suppress_js_messages=*/false);
+    }
+    base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                               this);
+  }
+
+  std::unique_ptr<javascript_dialogs::AppModalDialogController> controller_;
+  bool showing_ = false;
+  bool done_ = false;
+};
+
+// ---------------------------------------------------------------------------
+// HTTP logins.
+
+class ShellLogin : public LoginHandler, public ShellUi::Request {
+ public:
+  ShellLogin(const net::AuthChallengeInfo& auth_info,
+             content::WebContents* web_contents,
+             content::LoginDelegate::LoginAuthRequiredCallback callback)
+      : LoginHandler(auth_info, web_contents, std::move(callback)) {}
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    if (answer.username) {
+      SetAuth(*answer.username, answer.password);
+    } else {
+      CancelAuth(/*notify_others=*/true);
+    }
+  }
+
+ protected:
+  // LoginHandler:
+  bool BuildViewImpl(const std::u16string& authority,
+                     const std::u16string& explanation,
+                     LoginModelData* login_model_data) override {
+    Show(base::DictValue()
+             .Set("type", "auth")
+             .Set("tab", TabIdOf(web_contents()))
+             .Set("authority", base::UTF16ToUTF8(authority))
+             .Set("explanation", base::UTF16ToUTF8(explanation))
+             .Set("proxy", auth_info().is_proxy));
+    return true;
+  }
+  void CloseDialog() override { Withdraw(); }
+};
+
+// ---------------------------------------------------------------------------
+// Permission prompts: critical-only consent. The shell asks for the camera,
+// the microphone, the location and reading the clipboard; a notification
+// request is held quietly (it tells the site nothing, and stays "ask"
+// until the person answers it). Anything else is dismissed unasked.
+
+std::optional<std::string_view> PermissionKind(permissions::RequestType type) {
+  switch (type) {
+    case permissions::RequestType::kCameraStream:
+      return "camera";
+    case permissions::RequestType::kMicStream:
+      return "microphone";
+    case permissions::RequestType::kGeolocation:
+      return "location";
+    case permissions::RequestType::kNotifications:
+      return "notifications";
+    case permissions::RequestType::kClipboard:
+      return "clipboard";
+    default:
+      return std::nullopt;
+  }
+}
+
+class PermissionPrompt : public permissions::PermissionPrompt,
+                         public ShellUi::Request {
+ public:
+  PermissionPrompt(content::WebContents* contents,
+                   permissions::PermissionPrompt::Delegate* delegate)
+      : delegate_(delegate->GetWeakPtr()) {
+    base::ListValue kinds;
+    bool quiet = true;
+    for (const auto& request : delegate->Requests()) {
+      std::optional<std::string_view> kind =
+          PermissionKind(request->request_type());
+      if (!kind) {
+        // Not something Toasti asks about.
+        kinds.clear();
+        break;
+      }
+      quiet = quiet && *kind == "notifications";
+      kinds.Append(*kind);
+    }
+    if (kinds.empty()) {
+      // Answered after the manager has its prompt.
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&PermissionPrompt::Decide,
+                         prompt_weak_factory_.GetWeakPtr(),
+                         "dismiss"));
+      return;
+    }
+    Show(base::DictValue()
+             .Set("type", "permission")
+             .Set("tab", TabIdOf(contents))
+             .Set("origin", delegate->GetRequestingOrigin().spec())
+             .Set("kinds", std::move(kinds))
+             .Set("quiet", quiet));
+  }
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    // A quiet request the person put away stays pending: it tells the site
+    // nothing.
+    if (IsDismissed(answer)) {
+      return;
+    }
+    Decide(*answer.decision);
+  }
+
+  // permissions::PermissionPrompt:
+  bool UpdateAnchor() override { return true; }
+  TabSwitchingBehavior GetTabSwitchingBehavior() override {
+    return kKeepPromptAlive;
+  }
+  permissions::PermissionPromptDisposition GetPromptDisposition()
+      const override {
+    return permissions::PermissionPromptDisposition::ANCHORED_BUBBLE;
+  }
+  bool IsAskPrompt() const override { return true; }
+  std::optional<gfx::Rect> GetViewBoundsInScreen() const override {
+    return std::nullopt;
+  }
+  std::vector<permissions::ElementAnchoredBubbleVariant> GetPromptVariants()
+      const override {
+    return {};
+  }
+  std::optional<permissions::feature_params::PermissionElementPromptPosition>
+  GetPromptPosition() const override {
+    return std::nullopt;
+  }
+
+ private:
+  void Decide(const std::string& decision) {
+    // The manager destroys this prompt as it decides.
+    base::WeakPtr<permissions::PermissionPrompt::Delegate> delegate = delegate_;
+    if (!delegate) {
+      return;
+    }
+    const permissions::PromptOptions options = std::monostate();
+    if (decision == "allow") {
+      delegate->Accept(options);
+    } else if (decision == "allowOnce") {
+      delegate->AcceptThisTime(options);
+    } else if (decision == "block") {
+      delegate->Deny(options);
+    } else {
+      delegate->Dismiss(options);
+    }
+  }
+
+  base::WeakPtr<permissions::PermissionPrompt::Delegate> delegate_;
+  base::WeakPtrFactory<PermissionPrompt> prompt_weak_factory_{this};
+};
+
+std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
+    content::WebContents* contents,
+    permissions::PermissionPrompt::Delegate* delegate) {
+  return std::make_unique<PermissionPrompt>(contents, delegate);
+}
+
+void ShowSelectInShell(
+    content::RenderFrameHost* frame,
+    mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
+    const gfx::Rect& bounds,
+    int selected_item,
+    std::vector<blink::mojom::MenuItemPtr> items,
+    bool allow_multiple_selection) {
+  if (ShellUi* ui = ShellUi::Get()) {
+    ui->ShowSelect(frame, std::move(client), bounds, selected_item,
+                   std::move(items), allow_multiple_selection);
+    return;
+  }
+  mojo::Remote<blink::mojom::PopupMenuClient>(std::move(client))->DidCancel();
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+
+ShellUi::Request::Request() = default;
+
+ShellUi::Request::~Request() {
+  Withdraw();
+}
+
+void ShellUi::Request::Show(base::DictValue message) {
+  ShellUi* ui = ShellUi::Get();
+  if (!ui) {
+    // No shell to ask: dismissed.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<Request> request) {
+                         if (request) {
+                           request->Answer(bridge::Answer());
+                         }
+                       },
+                       weak_factory_.GetWeakPtr()));
+    return;
+  }
+  id_ = ui->Add(this);
+  ui->Send(std::move(message).Set("id", id_));
+}
+
+void ShellUi::Request::Withdraw() {
+  if (id_ == 0) {
+    return;
+  }
+  const int32_t id = id_;
+  id_ = 0;
+  if (ShellUi* ui = ShellUi::Get()) {
+    ui->Remove(id, /*tell_shell=*/true);
+  }
+}
+
+ShellUi::ShellUi(DashiBridge* bridge) : bridge_(bridge) {
+  g_shell_ui = this;
+  content::SetDashiPopupMenuHandler(base::BindRepeating(&ShowSelectInShell));
+  javascript_dialogs::AppModalDialogManager::GetInstance()
+      ->SetNativeDialogFactory(base::BindRepeating(&AppDialog::Create));
+}
+
+ShellUi::~ShellUi() {
+  DismissAll();
+  content::SetDashiPopupMenuHandler(content::DashiPopupMenuHandler());
+  g_shell_ui = nullptr;
+}
+
+// static
+ShellUi* ShellUi::Get() {
+  // Without a shell to answer, Chrome's requests are dismissed.
+  return g_shell_ui && g_shell_ui->bridge_->connected() ? g_shell_ui
+                                                        : nullptr;
+}
+
+int32_t ShellUi::Add(Request* request) {
+  const int32_t id = next_id_++;
+  open_[id] = request->weak_factory_.GetWeakPtr();
+  return id;
+}
+
+void ShellUi::Remove(int32_t id, bool tell_shell) {
+  if (open_.erase(id) && tell_shell) {
+    Send(base::DictValue().Set("type", "dismiss").Set("id", id));
+  }
+}
+
+void ShellUi::Send(base::DictValue message) {
+  bridge_->WriteMessage(std::move(message));
+}
+
+void ShellUi::Own(std::unique_ptr<Request> request) {
+  Request* key = request.get();
+  owned_[key] = std::move(request);
+}
+
+void ShellUi::OnAnswer(const bridge::Answer& answer) {
+  auto it = open_.find(answer.id);
+  if (it == open_.end()) {
+    return;  // already gone
+  }
+  base::WeakPtr<Request> request = it->second;
+  open_.erase(it);
+  if (!request) {
+    return;
+  }
+  request->id_ = 0;  // answered: nothing to withdraw
+  Request* raw = request.get();
+  raw->Answer(answer);
+  // A menu or a <select> is done once answered.
+  owned_.erase(raw);
+}
+
+void ShellUi::DismissAll() {
+  std::vector<int32_t> ids;
+  for (const auto& [id, request] : open_) {
+    ids.push_back(id);
+  }
+  for (int32_t id : ids) {
+    bridge::Answer dismissed;
+    dismissed.id = id;
+    OnAnswer(dismissed);
+  }
+}
+
+void ShellUi::OnTabAdded(content::WebContents* contents) {
+  if (auto* manager =
+          permissions::PermissionRequestManager::FromWebContents(contents)) {
+    // Every prompt of this tab is the shell's.
+    manager->set_view_factory_for_testing(
+        base::BindRepeating(&CreatePermissionPrompt));
+  }
+}
+
+bool ShellUi::ShowContextMenu(content::RenderFrameHost& frame,
+                              const content::ContextMenuParams& params) {
+  auto menu = std::make_unique<ContextMenu>(frame, params);
+  ContextMenu* raw = menu.get();
+  Own(std::move(menu));
+  raw->Open();
+  return true;
+}
+
+void ShellUi::ShowSelect(
+    content::RenderFrameHost* frame,
+    mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
+    const gfx::Rect& bounds,
+    int selected_item,
+    std::vector<blink::mojom::MenuItemPtr> items,
+    bool allow_multiple_selection) {
+  auto popup = std::make_unique<SelectPopup>(std::move(client));
+  SelectPopup* raw = popup.get();
+  Own(std::move(popup));
+  raw->Open(content::WebContents::FromRenderFrameHost(frame), bounds,
+            selected_item, items, allow_multiple_selection);
+}
+
+bool ShellDrawsDialogs() {
+  static const bool draws =
+      base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket);
+  return draws;
+}
+
+bool ShowContextMenuInShell(content::RenderFrameHost& frame,
+                            const content::ContextMenuParams& params) {
+  ShellUi* ui = ShellUi::Get();
+  return ui && ui->ShowContextMenu(frame, params);
+}
+
+base::WeakPtr<javascript_dialogs::TabModalDialogView>
+ShowJavaScriptDialogInShell(
+    content::WebContents* alerting_web_contents,
+    const std::u16string& title,
+    content::JavaScriptDialogType dialog_type,
+    const std::u16string& message_text,
+    const std::u16string& default_prompt_text,
+    content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+    base::OnceClosure dialog_force_closed_callback) {
+  // It deletes itself once answered or closed.
+  auto* dialog = new TabDialog(std::move(dialog_callback),
+                               std::move(dialog_force_closed_callback));
+  base::WeakPtr<TabDialog> weak = dialog->GetWeakPtr();
+  dialog->Open(alerting_web_contents, dialog_type, title, message_text,
+               default_prompt_text);
+  return weak;
+}
+
+std::unique_ptr<LoginHandler> CreateLoginHandlerForShell(
+    const net::AuthChallengeInfo& auth_info,
+    content::WebContents* web_contents,
+    content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
+  return std::make_unique<ShellLogin>(auth_info, web_contents,
+                                      std::move(auth_required_callback));
+}
+
+}  // namespace dashi
