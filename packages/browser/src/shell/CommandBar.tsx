@@ -16,6 +16,7 @@ import type { Action, BrowserState } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 export function CommandBar({
   state,
@@ -114,6 +115,7 @@ function Query({
   onSubmit: () => void;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   const [selection, setSelection] = useState<TextSelection>(() =>
     selectAll ? { start: 0, end: query.length } : { start: query.length, end: query.length },
   );
@@ -126,6 +128,7 @@ function Query({
       placeholder={placeholder}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
+      onKeyPress={fieldKeys}
       style={{
         height: 52,
         fontSize: TYPE.reading,

@@ -17,6 +17,7 @@ import type { Action, BrowserState, CommandState } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint, IconButton, SheetButton } from "./parts.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -310,6 +311,7 @@ function HistorySheet({
   open: (url: string) => void;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   const [clearing, setClearing] = useState(false);
   const { history } = library;
   const rows: React.ReactNode[] = [];
@@ -375,6 +377,7 @@ function HistorySheet({
           autoFocus
           placeholder="Search history"
           onChangeText={library.search}
+          onKeyPress={fieldKeys}
           style={{
             height: HEIGHT.row,
             fontSize: TYPE.body,

@@ -13,6 +13,7 @@ import { useState } from "react";
 import type { Answer, MenuItem, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 const MENU_WIDTH = 232;
 const ROW = HEIGHT.small;
@@ -264,6 +265,7 @@ function Field({
   autoFocus?: boolean;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   return (
     <TextInput
       value={value}
@@ -272,6 +274,7 @@ function Field({
       placeholder={placeholder}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
+      onKeyPress={fieldKeys}
       style={{
         height: HEIGHT.row,
         fontSize: TYPE.body,

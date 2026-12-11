@@ -18,6 +18,7 @@ import {
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 const NAV = 232;
 
@@ -42,6 +43,7 @@ export function SettingsPage({
   context: SettingsContext;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   const look = pageLook(theme.dark);
   const [current, setCurrent] = useState<SectionId>("appearance");
   const [query, setQuery] = useState("");
@@ -74,6 +76,7 @@ export function SettingsPage({
               value={query}
               placeholder="Search settings"
               onChangeText={setQuery}
+              onKeyPress={fieldKeys}
               style={{
                 height: 34,
                 fontSize: TYPE.row,

@@ -12,6 +12,7 @@ import type { Action, BrowserState, CleanupAfter, SpaceDraft, SpaceIcon } from "
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { GlassTint, SheetButton, SpaceTile } from "./parts.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -36,6 +37,7 @@ export function SpaceSheet({
   look: GlassLook;
 }): React.ReactElement {
   const theme = useTheme();
+  const fieldKeys = useFieldKeys();
   const change = (part: Partial<SpaceDraft>): void => dispatch({ type: "draft", change: part });
   const editing = draft.space === null ? undefined : state.spaces.find((space) => space.id === draft.space);
   // The last of your Spaces stays.
@@ -75,6 +77,7 @@ export function SpaceSheet({
             placeholder="Work, Home, a trip…"
             onChangeText={(name) => change({ name })}
             onSubmitEditing={() => dispatch({ type: "saveSpace" })}
+            onKeyPress={fieldKeys}
             style={{
               height: HEIGHT.row,
               fontSize: TYPE.body,
@@ -116,6 +119,7 @@ export function SpaceSheet({
               value={draft.custom ?? (custom ? draft.color : "")}
               placeholder="#RRGGBB"
               accessibilityLabel="Custom colour"
+              onKeyPress={fieldKeys}
               onChangeText={(text) => {
                 const hex = text.trim().startsWith("#") ? text.trim() : `#${text.trim()}`;
                 change(isSpaceColor(hex) && /^#[0-9a-f]{6}$/i.test(hex) ? { custom: text, color: hex.toUpperCase() } : { custom: text });
