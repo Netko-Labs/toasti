@@ -272,7 +272,10 @@ every key, modifier keys alone included. The shell's own shortcuts skip it:
 the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
 ❖G, ❖⇧G, ❖⇧T, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
 (and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
-keeps Ctrl+S and Ctrl+Y). The shell sends them only to a host whose
+keeps Ctrl+S and Ctrl+Y). F7 goes to the shell too, which drops it
+(`DROPPED_KEYS`): Chrome would ask "Turn on caret browsing?" in a Views
+dialog that holds the keyboard and can't be answered, and the page took no
+more typing until a restart. The shell sends them only to a host whose
 protocol line says `embedKeys` (mirin #91); an older host gives the page
 every key. Chrome's own shortcuts that reach it anyway (Ctrl+H on Dashi,
 say) come back as `show`: history, downloads, find, the address, a new tab
