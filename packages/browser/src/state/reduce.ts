@@ -63,6 +63,16 @@ export function blankTab(state: BrowserState): Tab | null {
   return tab && internalPage(tab.url) === "newtab" ? tab : null;
 }
 
+/** Every tab, in every Space, through `change`. */
+function mapTabs(state: BrowserState, change: (tab: Tab) => Tab): BrowserState {
+  return { ...state, spaces: state.spaces.map((space) => ({ ...space, tabs: space.tabs.map(change) })) };
+}
+
+/** Whether "Mute all tabs" (`muted`) mutes `tab`: it plays sound; "Unmute all tabs" unmutes the muted ones. */
+export function mutedByAll(tab: Tab, muted: boolean): boolean {
+  return engineId(tab.id) !== null && (muted ? tab.audible === true && !tab.muted : tab.muted === true);
+}
+
 /** A tab gone from the shell: the tab after it is shown, or the one before at the end. */
 function dropTabFrom(state: BrowserState, id: string): BrowserState {
   const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === id));
@@ -212,6 +222,11 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     }
     case "unfavorite":
       return settled({ ...state, pins: state.pins.filter((pin) => pin.id !== action.pin) });
+    // Shown at once; Chrome reports the tab's sound back (`audible`, `muted`).
+    case "mute":
+      return settled(mapTabs(state, (tab) => (tab.id === action.tab ? { ...tab, muted: action.muted } : tab)));
+    case "muteAll":
+      return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {
       const kept = rememberClosed(state, action.tab, action.at ?? Date.now());
       // Chrome closes its tabs and reports the tabs left; the shell's own pages close here.
@@ -340,7 +355,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "stop":
       return state;
     case "engineTabs":
-      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes, action.at));
+      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes, action.at, action.start));
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
     case "takeOverAgentSpace":

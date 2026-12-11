@@ -19,6 +19,10 @@ export interface Tab {
   progress?: number;
   /** Why the page's renderer is gone ("crashed", "oom", "killed"); empty or missing while it runs. */
   crashed?: string;
+  /** It plays sound now (Chrome's tabs); the row shows a speaker. */
+  audible?: boolean;
+  /** Its sound is muted (Chrome's tabs); the row shows a crossed speaker. */
+  muted?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */
@@ -239,6 +243,12 @@ export interface BrowserState {
    * their tab again (`agent-spaces.ts`, `engine-tabs.ts`).
    */
   engineWant?: string | null;
+  /**
+   * At start, the tab of the shown Space the shell asked Chrome to show
+   * (`engine-tabs.ts`), or `START_NEW_TAB` for a new tab when that Space has
+   * none of Chrome's: the shell stays in its saved Space until Chrome does.
+   */
+  engineStart?: string | null;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -296,6 +306,10 @@ export type Action =
   | { type: "unfavorite"; pin: string }
   /** `at`: when, for Cleaned up (now if left out). */
   | { type: "close"; tab: string; at?: number }
+  /** Mute a tab's sound, or unmute it (Chrome's tabs). */
+  | { type: "mute"; tab: string; muted: boolean }
+  /** Mute every tab playing sound, or unmute every muted one. */
+  | { type: "muteAll"; muted: boolean }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }
@@ -324,7 +338,7 @@ export type Action =
    * (restored ones) in their Spaces, with their pin, folder and when they
    * were last seen (`state/session.ts`).
    */
-  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number }
+  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number; start?: boolean }
   /** A tab an agent opened goes to the agent's own Space (`agent-spaces.ts`). */
   | { type: "agentTab"; tab: string; agent: string }
   /** Take over: the agent's Space becomes one of the person's, and they go to it. */

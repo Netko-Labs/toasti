@@ -44,10 +44,19 @@ export function fromEngine(tab: EngineTab): Tab {
     loading: tab.loading,
     progress: tab.progress,
     crashed: tab.crashed,
+    ...(tab.audible ? { audible: true } : {}),
+    ...(tab.muted ? { muted: true } : {}),
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };
 }
+
+/**
+ * What the shell asks of Chrome at start (`BrowserState.engineStart`): show this tab of the shown
+ * Space, or, when that Space has none of Chrome's tabs, a new tab (Chrome's new tab page, which the
+ * shell shows as Toasti's).
+ */
+export const START_NEW_TAB = "newtab";
 
 /**
  * Chrome's tabs into the Spaces: a tab the shell knows keeps its Space, its
@@ -56,12 +65,19 @@ export function fromEngine(tab: EngineTab): Tab {
  * when it was last seen); any other joins the Space being shown at the end
  * of Today (after a restore, the restored shown tab's). Chrome's active tab
  * is the one the page area shows, so its Space becomes the current one.
+ *
+ * At `start` (the first tabs a Chrome reports, restored from its session) it is the other way
+ * round: the shell stays in the Space it saved, each Space shows its most recently seen tab, and
+ * Chrome is asked to show the shown Space's (`engineStart`), or a new tab when it has none; until
+ * Chrome does, the person stays where they are. Otherwise Chrome would show, and play, a tab of a
+ * Space nobody is looking at.
  */
 export function applyEngineTabs(
   state: BrowserState,
   tabs: EngineTab[],
   homes: Record<string, string | Place> = {},
   at?: number,
+  start = false,
 ): BrowserState {
   const known = new Map<string, { space: string; tab: Tab }>();
   for (const space of state.spaces) for (const tab of space.tabs) known.set(tab.id, { space: space.id, tab });
@@ -76,7 +92,9 @@ export function applyEngineTabs(
   // The shell shows the tab Chrome shows, except one of its own pages (new tab, Settings): that
   // stays shown until Chrome shows another tab than before (`engineShown`).
   const here = state.spaces.find((space) => space.id === state.space);
-  const ownShown = here?.active != null && engineId(here.active) === null;
+  // An empty Space too: Chrome still shows another Space's tab under it, and its every change
+  // (a title, a speaker) mustn't take the person back there.
+  const ownShown = here?.active == null || engineId(here.active) === null;
   // While Chrome still shows an agent's tab the shell moved out of the person's Space (`engineWant`),
   // the person stays where they are.
   const want = state.engineWant ?? null;
@@ -89,7 +107,18 @@ export function applyEngineTabs(
     shownId !== want &&
     shownSpace !== state.space &&
     state.spaces.some((s) => s.id === shownSpace && s.agent);
-  const moved = !holding && shownId !== null && (!ownShown || shownId !== state.engineShown);
+  // At start, the shell asked Chrome to show the shown Space's tab (`engineStart`): until it does,
+  // or the person shows another, the shell stays.
+  const asked = state.engineStart ?? null;
+  const startHolding =
+    !start &&
+    asked !== null &&
+    shownId !== null &&
+    (asked === START_NEW_TAB
+      ? shownId === state.engineShown
+      : shownId !== asked && tabs.some((tab) => tabId(tab.id) === asked) && shownSpace !== state.space);
+  const moved =
+    !holding && !startHolding && !(start && exists(state.space)) && shownId !== null && (!ownShown || shownId !== state.engineShown);
   const current = moved ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();
   for (const engineTab of tabs) {
@@ -119,11 +148,40 @@ export function applyEngineTabs(
     const mine = [...kept, ...added];
     let active = space.active;
     if (moved && space.id === current) active = shownId;
+    // At start: Chrome's shown tab where it is in the shown Space, else each Space's most recently seen.
+    if (start && !mine.some((tab) => tab.id === active)) {
+      active = space.id === current && mine.some((tab) => tab.id === shownId) ? shownId : lastSeen(mine);
+    }
     if (!mine.some((tab) => tab.id === active)) active = mine[0]?.id ?? null;
     return normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
   });
   const selected = state.selected.filter((id) => placed.has(id));
-  return { ...state, spaces, space: current, selected, engineShown: shownId, engineWant: holding ? want : null };
+  const engineStart = start ? startAsk(spaces.find((space) => space.id === current), shownId) : startHolding ? asked : null;
+  return {
+    ...state,
+    spaces,
+    space: current,
+    selected,
+    engineShown: shownId,
+    engineWant: holding ? want : null,
+    engineStart,
+  };
+}
+
+/** The tab of `tabs` seen last (`lastActive`), or the first. */
+function lastSeen(tabs: Tab[]): string | null {
+  let best: Tab | undefined;
+  for (const tab of tabs) {
+    if (best === undefined || (tab.lastActive ?? 0) > (best.lastActive ?? 0)) best = tab;
+  }
+  return best?.id ?? null;
+}
+
+/** What Chrome is asked to show at start for the shown Space: its tab, a new tab, or nothing (it shows it). */
+function startAsk(space: Space | undefined, shownId: string | null): string | null {
+  const tab = space?.tabs.find((t) => t.id === space.active && engineId(t.id) !== null);
+  if (!tab) return START_NEW_TAB;
+  return tab.id === shownId ? null : tab.id;
 }
 
 /** No `undefined` fields left from a merge. */

@@ -25,6 +25,10 @@ export interface EngineTab {
   crashed: CrashReason;
   /** Its page's DevTools target id (CDP's `targetId`), or empty from a Chrome before it. */
   target: string;
+  /** It plays sound now (false from a Chrome before sound). */
+  audible: boolean;
+  /** Its sound is muted. */
+  muted: boolean;
 }
 
 export type CrashReason = "" | "crashed" | "oom" | "killed";
@@ -227,6 +231,8 @@ export type EngineCommand =
   /** `url` in `tab`, or in a new tab: shown, or behind the shown one with `background`. */
   | { type: "go"; url: string; tab?: number; background?: boolean }
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
+  /** Mute `tab`'s sound, or unmute it; only to a Chrome whose `hello` lists `mute`. */
+  | { type: "mute"; tab: number; muted: boolean }
   /** Leave fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does. */
   | { type: "exitFullscreen"; tab: number }
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
@@ -266,7 +272,10 @@ function parseTab(value: unknown): EngineTab | null {
   const progress = typeof value.progress === "number" ? Math.min(1, Math.max(0, value.progress)) : loading ? 0 : 1;
   const crashed = (CRASH_REASONS.includes(value.crashed as string) ? value.crashed : "") as CrashReason;
   const target = typeof value.target === "string" ? value.target : "";
-  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed, target };
+  // A Chrome from before sound sends neither: no speaker.
+  const audible = value.audible === true;
+  const muted = value.muted === true;
+  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed, target, audible, muted };
 }
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");

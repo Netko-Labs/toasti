@@ -110,7 +110,7 @@ done: the tab stayed loading instead of showing "This page crashed".
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -151,8 +151,17 @@ Each tab has these fields:
   tab's life. The shell knows a tab an agent opened over DevTools by it
   (`state/agent-spaces.ts`).
 
-A shell takes `favicon`, `progress`, `crashed` and `target` as optional: a Chrome from before
-them sends none (no favicon, progress 0 while loading, else 1, and no target).
+- `audible`: whether it plays sound now (`WebContents::IsCurrentlyAudible`),
+  and `muted`: whether its sound is muted (`IsAudioMuted`). Chrome sends
+  the tabs again when either changes (`OnAudioStateChanged`,
+  `DidUpdateAudioMutingState`). The shell draws the canvas's speaker in the
+  tab's row (a press mutes or unmutes it, `mute`), a speaker on the tile of
+  a Space where a tab plays, and "Mute this tab" and "Mute all tabs" (or
+  "Unmute all tabs") in the command bar.
+
+A shell takes `favicon`, `progress`, `crashed`, `target`, `audible` and `muted` as optional: a
+Chrome from before them sends none (no favicon, progress 0 while loading, else 1, no target, and
+no speaker).
 
 The message always lists every tab, not just the changes. That costs
 little for tens of tabs and can't drift.
@@ -164,6 +173,7 @@ little for tens of tabs and can't drift.
 | `go` | `url`, and `tab` or `background` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). `javascript:` URLs are refused. |
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
+| `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
@@ -342,6 +352,41 @@ restored tab in the Space of the first kept tab with the same address, in
 order, with its pin and folder (`state/session.ts`). Chrome's per-tab session "extra data" was
 tried as a stable key and dropped: Chrome leaves it out whenever it
 rebuilds its session file.
+
+**Restored tabs start no sound.** Chrome shows and loads the tab that was
+in front when it quit, whichever Space the shell then shows, and a site
+Chrome thinks the person plays often (YouTube is on its preloaded media
+engagement list) autoplays: a restored YouTube radio played from a Space
+nobody was looking at. Now a page that session restore brings back plays
+sound only once the person uses it (a click or a key in the page, such as
+Play): `chrome/browser/dashi/restored_tabs.cc` marks the tabs a restore
+inserts (made at profile start, before the startup browser), and the
+autoplay policy their pages get is `kUserGestureRequired` instead of
+Chrome's (`dashi::AutoplayPolicyFor`, hooked into
+`GetAutoplayPolicyForWebContents` by patch `0012`). Muted video still
+autoplays, silently. The tab's first page the person goes to (not the page
+redirecting itself) gets Chrome's policy again, so a tab the person opens
+or navigates behaves as in Chrome. chrome.log says `dashi: a restored tab
+plays sound only once the person uses it (<host>)` and, when it's lifted,
+`dashi: a restored tab may play sound: …`. Tabs the person reopens (❖⇧T)
+aren't held.
+
+**The shown Space and Chrome's front tab agree.** The first tabs a Chrome
+reports (at start, and after Restart) don't move the shell: it stays in the
+Space it saved, each Space shows its most recently seen tab, and it asks
+Chrome to show the shown Space's tab (`activate`), or, when that Space has
+none of Chrome's tabs, opens Chrome's new tab there (`go` with
+`about:blank#toasti-newtab`, shown as Toasti's new tab page), so Chrome
+doesn't keep another Space's tab in front (`engineStart`,
+`state/engine-tabs.ts`). Until Chrome does, its reports don't move the
+shell.
+
+Switching Spaces asks Chrome to show the other Space's tab; the previous
+one keeps playing in the background, as background tabs do in every
+browser, and its Space's tile shows the speaker. Switching to an empty
+Space leaves Chrome's front tab as it was (under the empty Space's panel):
+it keeps playing too, and Chrome's reports of it no longer take the person
+back to its Space.
 
 ## When Chrome stops
 

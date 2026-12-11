@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
@@ -207,10 +207,38 @@ function TabRow({
           {tab.title}
         </Text>
       </View>
+      {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
       {tab.pinned ? <Icon name="pin" size={12} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
         <IconButton icon="close" label={`Close ${tab.title}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The canvas's status tile for sound (Tab row states): a speaker in the accent while the tab plays,
+ * a crossed speaker on a quiet tile while it is muted; a press mutes or unmutes it.
+ */
+function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  const muted = tab.muted === true;
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={muted ? `Unmute ${tab.title}` : `Mute ${tab.title}`}
+      onPress={() => dispatch({ type: "mute", tab: tab.id, muted: !muted })}
+      style={{
+        width: 20,
+        height: 20,
+        borderRadius: squircle(20),
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: muted ? theme.field : theme.accentWash,
+        hoverBackgroundColor: theme.fieldHover,
+      }}
+    >
+      <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
     </View>
   );
 }

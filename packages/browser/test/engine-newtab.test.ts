@@ -19,6 +19,8 @@ const tab = (id: number, url: string, active = false): EngineTab => ({
   progress: 0.1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 
 /** Chrome started with nothing to restore: its one tab is its own new tab page. */

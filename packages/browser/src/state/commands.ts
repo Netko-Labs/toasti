@@ -6,7 +6,8 @@
  */
 import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import { isSearch, toUrl } from "./address.ts";
-import { activeTab, currentSpace } from "./reduce.ts";
+import { engineId } from "./engine-tabs.ts";
+import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
 import { rowOrder } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
@@ -36,7 +37,9 @@ export interface CommandItem {
     | "palette"
     | "move"
     | "sweep"
-    | "edit";
+    | "edit"
+    | "sound"
+    | "muted";
   action: Action;
 }
 
@@ -113,6 +116,27 @@ function cleanedItems(state: BrowserState, query: string, now: number): CommandI
         action: { type: "restoreCleaned", id: tab.id } as Action,
       };
     });
+}
+
+/** Mute the shown tab (one of Chrome's), and mute every tab playing, or unmute every muted one. */
+function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
+  const items: CommandItem[] = [];
+  if (tab && engineId(tab.id) !== null) {
+    items.push({
+      id: "mute",
+      group: "Actions",
+      label: tab.muted ? "Unmute this tab" : "Mute this tab",
+      icon: tab.muted ? "sound" : "muted",
+      action: { type: "mute", tab: tab.id, muted: !tab.muted },
+    });
+  }
+  const tabs = state.spaces.flatMap((space) => space.tabs);
+  if (tabs.some((t) => mutedByAll(t, true))) {
+    items.push({ id: "muteAll", group: "Actions", label: "Mute all tabs", icon: "muted", action: { type: "muteAll", muted: true } });
+  } else if (tabs.some((t) => mutedByAll(t, false))) {
+    items.push({ id: "unmuteAll", group: "Actions", label: "Unmute all tabs", icon: "sound", action: { type: "muteAll", muted: false } });
+  }
+  return items;
 }
 
 /** History's pages for the command bar: those that match and aren't open in a tab. */
@@ -214,6 +238,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
           },
         ]
       : []),
+    ...soundItems(state, tab),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {

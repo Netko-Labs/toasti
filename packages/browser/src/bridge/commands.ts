@@ -6,7 +6,7 @@
 import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
-import { activeTab, blankTab, currentSpace, nextInSpace, reduce } from "../state/reduce.ts";
+import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -96,6 +96,19 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       if (space.tabs.length < 2 || index === -1) return [];
       return on("activate", space.tabs[(index + action.by + space.tabs.length) % space.tabs.length]?.id);
     }
+    case "mute": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "mute", tab, muted: action.muted }];
+    }
+    case "muteAll":
+      return state.spaces.flatMap((space) =>
+        space.tabs
+          .filter((tab) => mutedByAll(tab, action.muted))
+          .flatMap((tab) => {
+            const id = engineId(tab.id);
+            return id === null ? [] : [{ type: "mute" as const, tab: id, muted: action.muted }];
+          }),
+      );
     case "back":
     case "forward":
     case "reload":

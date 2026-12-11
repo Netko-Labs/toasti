@@ -243,6 +243,8 @@ describe("the settings file", () => {
       progress: 1,
       crashed: "",
       target: "",
+      audible: false,
+      muted: false,
     });
     const session = parseSession(
       JSON.stringify({

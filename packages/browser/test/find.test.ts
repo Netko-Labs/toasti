@@ -19,6 +19,8 @@ const tab = (id: number, active = false): EngineTab => ({
   progress: 1,
   crashed: "",
   target: "",
+  audible: false,
+  muted: false,
 });
 
 function run(state: BrowserState, actions: Action[]): { state: BrowserState; sent: unknown[] } {

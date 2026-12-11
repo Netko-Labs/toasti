@@ -13,9 +13,10 @@ import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
 import { dotColor } from "../palette.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
+import { Icon } from "./icons.tsx";
 import { IconButton, surfaceIsDark } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
@@ -126,10 +127,12 @@ function Pill({
     [geometry, space.id],
   );
   const dot = space.agent ? (dark ? theme.agentInk : theme.agent) : dotColor(space.color, dark);
+  // A tab in it plays sound (and isn't muted): a speaker on the tile, so sound is never from nowhere.
+  const playing = space.tabs.some((tab) => tab.audible && !tab.muted);
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`}
+      accessibilityLabel={`${space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`}${playing ? ", playing sound" : ""}`}
       accessibilityState={{ selected: on }}
       onLayout={(bounds) => geometry.spaces.set(space.id, bounds)}
       onHoverChange={onHover}
@@ -176,6 +179,20 @@ function Pill({
         >
           {space.name}
         </Text>
+      ) : null}
+      {playing ? (
+        <View
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: squircle(14),
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: theme.accentWash,
+          }}
+        >
+          <Icon name="sound" size={10} color={theme.accentInk} />
+        </View>
       ) : null}
     </View>
   );

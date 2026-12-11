@@ -23,13 +23,13 @@ import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
-import { internalPage } from "../state/internal.ts";
+import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
 import { activeTab, blankTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings } from "../settings.ts";
-import { engineId, tabId } from "../state/engine-tabs.ts";
+import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
@@ -257,11 +257,14 @@ export function Shell({
     () =>
       engine?.onTabs((tabs) => {
         const now = Date.now();
+        // The first tabs a Chrome reports: the shell stays in its saved Space and asks Chrome to
+        // show that Space's tab (`engineStart`), not the one Chrome restored in front.
+        const start = restoreUntil.current === null;
         restoreUntil.current ??= now + RESTORE_MS;
         started.current = true;
         if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs, at: now });
         const spaces = latest.current.spaces.map((space) => space.id);
-        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now });
+        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now, start });
       }),
     [engine],
   );
@@ -274,6 +277,17 @@ export function Shell({
     const tab = want === null ? null : engineId(want);
     if (engine && tab !== null) engine.send({ type: "activate", tab });
   }, [engine, state.engineWant]);
+  // At start, Chrome shows the shown Space's tab, or a new tab when it has none (`engineStart`).
+  const askedStart = useRef<string | null>(null);
+  useEffect(() => {
+    const ask = state.engineStart ?? null;
+    if (ask === askedStart.current) return;
+    askedStart.current = ask;
+    if (!engine || ask === null) return;
+    if (ask === START_NEW_TAB) return engine.send({ type: "go", url: ENGINE_NEW_TAB });
+    const tab = engineId(ask);
+    if (tab !== null) engine.send({ type: "activate", tab });
+  }, [engine, state.engineStart]);
   // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
   useEffect(() => {
     if (!engine || !started.current) return;

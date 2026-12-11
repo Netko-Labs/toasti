@@ -484,6 +484,8 @@ describe("an agent's Space", () => {
         progress: 1,
         crashed: "" as const,
         target: `T${id}`,
+        audible: false,
+        muted: false,
       }));
     const still = reduce(after, { type: "engineTabs", tabs: chrome(3) });
     expect(still.space).toBe(seen.space);
