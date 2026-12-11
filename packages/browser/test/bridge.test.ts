@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chromeCommand } from "../src/bridge/chrome-command.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { type EngineTab, encodeCommand, LineReader, parseEngineLine } from "../src/bridge/protocol.ts";
+import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
 import { activeTab, currentSpace, nextInSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
@@ -152,6 +153,15 @@ describe("commands for Chrome", () => {
     expect(engineCommands(state, { type: "reload" })).toEqual([{ type: "reload", tab: 1 }]);
     expect(engineCommands(state, { type: "switchSpace", space: "weekend" })).toEqual([]);
     expect(engineCommands(stubState(), { type: "close", tab: "stock" })).toEqual([]);
+  });
+
+  test("closing Chrome's last tab turns it into the new tab page", () => {
+    const one = reduce(stubState(true), { type: "engineTabs", tabs: [tab(1, "https://a.example/", true)] });
+    expect(engineCommands(one, { type: "close", tab: "e1" })).toEqual([{ type: "go", url: ENGINE_NEW_TAB, tab: 1 }]);
+    // Chrome reports it back on that address, and the shell shows Toasti's new tab page for it.
+    const closed = reduce(one, { type: "close", tab: "e1" });
+    const back = reduce(closed, { type: "engineTabs", tabs: [tab(1, ENGINE_NEW_TAB, true)] });
+    expect(activeTab(back)).toMatchObject({ id: "e1", url: "toasti:newtab" });
   });
 
   test("with Chrome as the engine, the shell doesn't make tabs itself", () => {

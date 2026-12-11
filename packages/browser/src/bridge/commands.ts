@@ -5,7 +5,7 @@
  */
 import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
-import { internalPage } from "../state/internal.ts";
+import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, nextInSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
@@ -60,6 +60,11 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       const space = currentSpace(state);
       const closing = engineId(action.tab);
       const shownHere = closing !== null && closing === shownId && space.active === action.tab;
+      // Chrome keeps its last tab (closing it would close Chrome) and would blank it as a plain
+      // `about:blank`: it becomes Chrome's new tab page instead, which the shell shows as Toasti's.
+      if (closing !== null && !otherChromeTab(state, action.tab)) {
+        return [{ type: "go", url: ENGINE_NEW_TAB, tab: closing }];
+      }
       return [...on("activate", shownHere ? nextChromeTab(space, action.tab) : null), ...on("close", action.tab)];
     }
     case "go":
@@ -120,6 +125,11 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
     default:
       return [];
   }
+}
+
+/** Whether Chrome has a tab besides `id`, in any Space. */
+function otherChromeTab(state: BrowserState, id: string): boolean {
+  return state.spaces.some((space) => space.tabs.some((tab) => tab.id !== id && engineId(tab.id) !== null));
 }
 
 /**
