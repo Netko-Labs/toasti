@@ -22,6 +22,8 @@ ozone_platform_wayland = true
 ozone_platform_headless = true
 ozone_platform = "wayland"
 
-# H.264 and AAC (docs/decisions.md, 2026-12-10, "Codecs"): as dev.gn.
+# H.264 and AAC (docs/decisions.md, 2026-12-10, "Codecs"), and <select>
+# popups drawn by the Metal shell: as dev.gn.
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
+use_external_popup_menu = true

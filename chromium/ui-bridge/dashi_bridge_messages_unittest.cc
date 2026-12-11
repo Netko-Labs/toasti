@@ -87,6 +87,48 @@ TEST(DashiBridgeMessages, ParsesCommands) {
   EXPECT_EQ(quit->kind, CommandKind::kQuit);
 }
 
+TEST(DashiBridgeMessages, Answers) {
+  std::optional<Command> menu =
+      ParseCommand(R"({"type":"answer","id":4,"choice":"copyLink"})");
+  ASSERT_TRUE(menu);
+  EXPECT_EQ(menu->kind, CommandKind::kAnswer);
+  EXPECT_EQ(menu->answer.id, 4);
+  EXPECT_EQ(menu->answer.choice, "copyLink");
+
+  std::optional<Command> select =
+      ParseCommand(R"({"type":"answer","id":5,"indices":[2]})");
+  ASSERT_TRUE(select);
+  EXPECT_EQ(select->answer.indices, std::vector<int>{2});
+
+  std::optional<Command> prompt = ParseCommand(
+      R"({"type":"answer","id":6,"accept":true,"text":"toast"})");
+  ASSERT_TRUE(prompt);
+  EXPECT_EQ(prompt->answer.accept, true);
+  EXPECT_EQ(prompt->answer.text, u"toast");
+
+  std::optional<Command> login = ParseCommand(
+      R"({"type":"answer","id":7,"username":"tostada","password":"crumbs"})");
+  ASSERT_TRUE(login);
+  EXPECT_EQ(login->answer.username, u"tostada");
+  EXPECT_EQ(login->answer.password, u"crumbs");
+
+  std::optional<Command> allow =
+      ParseCommand(R"({"type":"answer","id":8,"decision":"allowOnce"})");
+  ASSERT_TRUE(allow);
+  EXPECT_EQ(allow->answer.decision, "allowOnce");
+
+  std::optional<Command> dismissed = ParseCommand(R"({"type":"answer","id":9})");
+  ASSERT_TRUE(dismissed);
+  EXPECT_FALSE(dismissed->answer.choice || dismissed->answer.indices ||
+               dismissed->answer.accept || dismissed->answer.username ||
+               dismissed->answer.decision);
+
+  EXPECT_FALSE(ParseCommand(R"({"type":"answer"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"answer","id":1,"indices":[-1]})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"answer","id":1,"decision":"forever"})"));
+}
+
 TEST(DashiBridgeMessages, Find) {
   std::optional<Command> find = ParseCommand(
       R"({"type":"find","tab":2,"text":"toast","forward":false})");

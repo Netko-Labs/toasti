@@ -2,6 +2,8 @@
 
 #include "chrome/browser/dashi/dashi_bridge.h"
 
+#include "chrome/browser/dashi/dashi_shell_ui.h"
+
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -145,11 +147,23 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
       fd_.get(), base::BindRepeating(&DashiBridge::OnReadable,
                                      base::Unretained(this)));
   Write(bridge::EncodeHello());
+  ui_ = std::make_unique<ShellUi>(this);
   tracker_.Init();
   ScheduleTabs();
 }
 
-DashiBridge::~DashiBridge() = default;
+DashiBridge::~DashiBridge() {
+  ui_.reset();
+}
+
+// static
+int32_t DashiBridge::TabId(content::WebContents* contents) {
+  return sessions::SessionTabHelper::IdForTab(contents).id();
+}
+
+void DashiBridge::WriteMessage(base::DictValue message) {
+  Write(bridge::EncodeMessage(std::move(message)));
+}
 
 bool DashiBridge::ShouldTrackBrowser(BrowserWindowInterface* browser) {
   return fd_.is_valid() &&
@@ -203,6 +217,9 @@ DashiBridge::TabWatcher& DashiBridge::WatcherFor(
   std::unique_ptr<TabWatcher>& watcher = watchers_[contents];
   if (!watcher) {
     watcher = std::make_unique<TabWatcher>(this, contents);
+    if (ui_) {
+      ui_->OnTabAdded(contents);
+    }
   }
   return *watcher;
 }
@@ -314,6 +331,12 @@ void DashiBridge::Handle(const bridge::Command& command) {
                      : ui::NativeTheme::PreferredColorScheme::kLight);
     return;
   }
+  if (command.kind == bridge::CommandKind::kAnswer) {
+    if (ui_) {
+      ui_->OnAnswer(command.answer);
+    }
+    return;
+  }
   if (command.kind == bridge::CommandKind::kQuit) {
     // Chrome's own quit: its windows stay in the session it restores next
     // time. A signal instead would close them one by one, leaving nothing.
@@ -408,6 +431,7 @@ void DashiBridge::Handle(const bridge::Command& command) {
       return;
     case bridge::CommandKind::kColorScheme:
     case bridge::CommandKind::kQuit:
+    case bridge::CommandKind::kAnswer:
       return;  // handled above
   }
 }
@@ -483,6 +507,10 @@ void DashiBridge::Disconnect() {
   fd_.reset();
   read_buffer_.clear();
   write_buffer_.clear();
+  // What the shell showed can't be answered any more.
+  if (ui_) {
+    ui_->DismissAll();
+  }
 }
 
 }  // namespace dashi

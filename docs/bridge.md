@@ -52,6 +52,8 @@ Offering to restore pages is now the shell's job.
 | `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
+| `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
+| `dismiss` | `id` | Chrome put request `id` away itself (the page went on, the tab closed); the shell stops showing it. |
 
 Each tab has these fields:
 
@@ -96,6 +98,7 @@ little for tens of tabs and can't drift.
 | `clearData` | `what`: any of `"history"`, `"cookies"`, `"cache"`; `since`: `"hour"`, `"day"`, `"week"` or `"all"` | Clears that browsing data from `since` on (Settings › Privacy, which asks first): `content::BrowsingDataRemover` with `browsing_data::TimePeriod` (last hour, 24 hours, 7 days, all time), history as `chrome_browsing_data_remover::DATA_TYPE_HISTORY`, cookies as `DATA_TYPE_COOKIES` (and site data), cache as `DATA_TYPE_CACHE`. Sent only to a Chrome whose `hello` lists `clearData`. **Chrome side not built yet** (engine's; the shell side is in `bridge/protocol.ts` and `state/settings-page.ts`). |
 | `find` | `tab`, `text`, `forward` (default true), `caseSensitive` (default false) | Finds `text` in `tab` (`FindTabHelper::StartFinding`). The same text again goes to the next match, or the previous with `forward: false`. Empty text is refused. |
 | `stopFind` | `tab`, `activate` (default false) | Stops finding and clears the highlights, keeping the active match as the selection, or clicking it with `activate`. |
+| `answer` | `id`, and what the person chose (see "Popups and dialogs") | Answers request `id`. With nothing but `id` it is dismissed: a menu closes, a dialog is cancelled, a login is cancelled, a permission is left asking. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
 warning), so a newer shell works with an older build. That's why Chrome also
@@ -114,6 +117,53 @@ Typing sends `find` as it goes, Enter and ❖G send it again forward, ❖⇧G
 backward, and the bar shows `findResult` as "3 of 12" or "No matches".
 Escape or the close button sends `stopFind`. The bar belongs to the tab
 it was opened on: showing another tab closes it and stops finding there.
+
+## Popups and dialogs
+
+Chrome draws none of its own popups or dialogs: each one is a request to
+the shell, which draws it in Metal over the page (`shell/Requests.tsx`)
+and answers it by `id`. `chrome/browser/dashi/dashi_shell_ui.cc` holds
+the Chrome side (`ShellUi`, made when the shell says hello); its hooks are
+one line each in Chrome's own files (`0004` and `0005` in
+`chromium/patches/toasti/`). Places are the page's coordinates, DIPs from
+its top left. Requests for a tab that isn't shown wait until it is.
+
+| Request | Fields | Answer |
+| --- | --- | --- |
+| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}` | `choice`: an item's `id` |
+| `select` | `x`, `y`, `width`, `height` (the field), `selected`, `multiple`, `items`: `{label, kind: "option" \| "group" \| "separator", enabled, checked}` | `indices`: the chosen options' indices |
+| `dialog` | `kind`: `"alert"`, `"confirm"`, `"prompt"` or `"beforeunload"`; `title`, `message`, `default` (a prompt's text), `reload` (beforeunload on a reload) | `accept` (OK, Leave) and `text` |
+| `auth` | `authority`, `explanation`, `proxy` | `username` and `password` (signs in); neither cancels |
+| `permission` | `origin`, `kinds` (`camera`, `microphone`, `location`, `notifications`, `clipboard`), `quiet` | `decision`: `"allow"`, `"allowOnce"`, `"block"` or `"dismiss"` |
+
+- **Context menu.** The items follow what was clicked: a link (Open link
+  in new tab, Copy link), an image (Open image in new tab, Save image,
+  Copy image, Copy image address), an editable field (Cut, Copy, Paste,
+  Select all), a selection (Copy), else Back, Forward and Reload; Inspect
+  is always last. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
+  hands the params to `ShowContextMenuInShell`, which does the chosen
+  item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
+  `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
+- **`<select>`.** `use_external_popup_menu = true` (`chromium/args/`)
+  makes Blink hand the popup to the browser, and `0004` adds
+  `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
+  instead of drawing; the handler keeps the `PopupMenuClient` and answers
+  it with `DidAcceptIndices` or `DidCancel`.
+- **Dialogs.** Tab-modal dialogs (alert, confirm, prompt) come from
+  `JavaScriptTabModalDialogViewViews::CreateNewDialog`; beforeunload is
+  app-modal and comes through `AppModalDialogManager::SetNativeDialogFactory`.
+  Escape cancels one.
+- **Logins.** `LoginHandler::Create` makes a `ShellLogin` instead of the
+  Views one, for HTTP and proxy auth.
+- **Permissions.** Consent is critical-only: camera, microphone, location
+  and clipboard read are asked as a sheet; notifications alone are asked
+  quietly, a chip at the page's bottom right that tells the site nothing
+  until it is answered; every other kind is dismissed without asking (the
+  site sees a dismissal, as if the person closed a prompt).
+  `PermissionRequestManager`'s view factory makes the shell's prompt.
+
+When the bridge goes, Chrome dismisses every request it had out, so
+nothing waits on a shell that isn't there.
 
 ## Session restore
 
@@ -172,10 +222,8 @@ the session (above).
 
 ## Not yet
 
-- **Popups.** Menus, `<select>` and permission bubbles are separate windows
-  in Chromium, and the shell doesn't show them yet. The fix is to announce
-  each window's role and place over the embed protocol, then give each
-  popup an embed.
+- **Other popups.** Autofill and date pickers, and Chrome's own bubbles
+  (save password, translate), aren't asked of the shell yet.
 - **Shortcuts while the page has the keyboard.** The embed sends every key
   to Chrome, so ❖L (and ❖S, the sidebar) reaches Chrome rather than the shell. Fixing it needs a
   mirin change: the embed should let the shell's shortcuts through.

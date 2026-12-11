@@ -29,6 +29,10 @@ std::string EncodeHello() {
   return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
 }
 
+std::string EncodeMessage(base::DictValue message) {
+  return Line(std::move(message));
+}
+
 std::string EncodeFindResult(int32_t tab,
                              int matches,
                              int active,
@@ -94,6 +98,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"quit", CommandKind::kQuit},
           {"find", CommandKind::kFind},
           {"stopFind", CommandKind::kStopFind},
+          {"answer", CommandKind::kAnswer},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -123,6 +128,44 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.text = base::UTF8ToUTF16(*text);
     command.forward = message->FindBool("forward").value_or(true);
     command.case_sensitive = message->FindBool("caseSensitive").value_or(false);
+    return command;
+  }
+  if (command.kind == CommandKind::kAnswer) {
+    std::optional<int> id = message->FindInt("id");
+    if (!id) {
+      return std::nullopt;
+    }
+    Answer& answer = command.answer;
+    answer.id = *id;
+    if (const std::string* choice = message->FindString("choice")) {
+      answer.choice = *choice;
+    }
+    if (const base::ListValue* indices = message->FindList("indices")) {
+      answer.indices.emplace();
+      for (const base::Value& index : *indices) {
+        if (!index.is_int() || index.GetInt() < 0) {
+          return std::nullopt;
+        }
+        answer.indices->push_back(index.GetInt());
+      }
+    }
+    answer.accept = message->FindBool("accept");
+    if (const std::string* text = message->FindString("text")) {
+      answer.text = base::UTF8ToUTF16(*text);
+    }
+    if (const std::string* username = message->FindString("username")) {
+      answer.username = base::UTF8ToUTF16(*username);
+      if (const std::string* password = message->FindString("password")) {
+        answer.password = base::UTF8ToUTF16(*password);
+      }
+    }
+    if (const std::string* decision = message->FindString("decision")) {
+      if (*decision != "allow" && *decision != "allowOnce" &&
+          *decision != "block" && *decision != "dismiss") {
+        return std::nullopt;
+      }
+      answer.decision = *decision;
+    }
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {

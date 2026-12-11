@@ -1,0 +1,148 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#ifndef CHROME_BROWSER_DASHI_DASHI_SHELL_UI_H_
+#define CHROME_BROWSER_DASHI_DASHI_SHELL_UI_H_
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/values.h"
+#include "components/javascript_dialogs/tab_modal_dialog_view.h"
+#include "content/public/browser/javascript_dialog_manager.h"
+#include "content/public/browser/login_delegate.h"
+#include "mojo/public/cpp/bindings/pending_remote.h"
+#include "third_party/blink/public/mojom/choosers/popup_menu.mojom-forward.h"
+
+class LoginHandler;
+
+namespace content {
+class RenderFrameHost;
+class WebContents;
+struct ContextMenuParams;
+}  // namespace content
+
+namespace gfx {
+class Rect;
+}
+
+namespace net {
+class AuthChallengeInfo;
+}
+
+namespace dashi {
+
+namespace bridge {
+struct Answer;
+}
+
+class DashiBridge;
+
+// What Chrome would draw with Views over a page, drawn by the Metal shell
+// instead (docs/bridge.md, "Popups and dialogs"): context menus, <select>
+// popups, JavaScript dialogs (alert, confirm, prompt, beforeunload), HTTP
+// logins and permission prompts. Each is a request the shell answers by id;
+// Chrome dismissing one (a navigation, the tab closing) tells the shell.
+// Lives with the bridge, on the UI thread.
+class ShellUi {
+ public:
+  // Something the shell was asked to show, waiting for its answer.
+  class Request {
+   public:
+    Request(const Request&) = delete;
+    Request& operator=(const Request&) = delete;
+    // Leaves the shell's list, telling the shell to put it away if it's
+    // still showing.
+    virtual ~Request();
+
+    // The person's answer; with none of its fields, they dismissed it.
+    virtual void Answer(const bridge::Answer& answer) = 0;
+
+   protected:
+    Request();
+    // Shows `message` (its "type" set) in the shell with this request's id;
+    // without a shell, answers it as dismissed, soon.
+    void Show(base::DictValue message);
+    // Tells the shell it's gone, if it was showing.
+    void Withdraw();
+
+   private:
+    friend class ShellUi;
+    int32_t id_ = 0;
+    base::WeakPtrFactory<Request> weak_factory_{this};
+  };
+
+  explicit ShellUi(DashiBridge* bridge);
+  ShellUi(const ShellUi&) = delete;
+  ShellUi& operator=(const ShellUi&) = delete;
+  ~ShellUi();
+
+  // The shell's UI, while a shell is connected.
+  static ShellUi* Get();
+
+  // The shell answered request `answer.id`.
+  void OnAnswer(const bridge::Answer& answer);
+  // The shell went away: everything it showed is dismissed.
+  void DismissAll();
+  // A tab the bridge saw for the first time: its permission prompts come
+  // to the shell.
+  void OnTabAdded(content::WebContents* contents);
+
+  bool ShowContextMenu(content::RenderFrameHost& frame,
+                       const content::ContextMenuParams& params);
+  void ShowSelect(content::RenderFrameHost* frame,
+                  mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
+                  const gfx::Rect& bounds,
+                  int selected_item,
+                  std::vector<blink::mojom::MenuItemPtr> items,
+                  bool allow_multiple_selection);
+
+  // Keeps `request` (a menu or a <select>, which nothing else owns) until
+  // it's answered.
+  void Own(std::unique_ptr<Request> request);
+
+ private:
+  int32_t Add(Request* request);
+  void Remove(int32_t id, bool tell_shell);
+  void Send(base::DictValue message);
+
+  raw_ptr<DashiBridge> bridge_;
+  int32_t next_id_ = 1;
+  std::map<int32_t, base::WeakPtr<Request>> open_;
+  std::map<Request*, std::unique_ptr<Request>> owned_;
+};
+
+// Whether the Metal shell draws Chrome's dialogs: Chrome runs with the
+// bridge (--dashi-bridge-socket). The patched Views factories ask this.
+bool ShellDrawsDialogs();
+
+// For chrome_web_contents_view_delegate_views.cc: true when the shell shows
+// the menu.
+bool ShowContextMenuInShell(content::RenderFrameHost& frame,
+                            const content::ContextMenuParams& params);
+
+// For JavaScriptTabModalDialogManagerDelegateDesktop::CreateNewDialog.
+base::WeakPtr<javascript_dialogs::TabModalDialogView>
+ShowJavaScriptDialogInShell(
+    content::WebContents* alerting_web_contents,
+    const std::u16string& title,
+    content::JavaScriptDialogType dialog_type,
+    const std::u16string& message_text,
+    const std::u16string& default_prompt_text,
+    content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+    base::OnceClosure dialog_force_closed_callback);
+
+// For LoginHandler::Create.
+std::unique_ptr<LoginHandler> CreateLoginHandlerForShell(
+    const net::AuthChallengeInfo& auth_info,
+    content::WebContents* web_contents,
+    content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback);
+
+}  // namespace dashi
+
+#endif  // CHROME_BROWSER_DASHI_DASHI_SHELL_UI_H_
