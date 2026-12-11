@@ -312,6 +312,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       action: { type: "toggleSidebar" },
     },
     {
+      id: "sidebarSide",
+      group: "Actions",
+      label: state.prefs.sidebarSide === "right" ? "Move sidebar to the left" : "Move sidebar to the right",
+      detail: "Sidebar",
+      icon: "sidebar",
+      action: { type: "setPrefs", prefs: { sidebarSide: state.prefs.sidebarSide === "right" ? "left" : "right" } },
+    },
+    {
       id: "customize",
       group: "Actions",
       label: "Customize sidebar",

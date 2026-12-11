@@ -9,7 +9,7 @@ import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import { VERSION } from "../version.ts";
 import { homeShort } from "./folders.ts";
 import { ENGINES, type EngineId } from "./search.ts";
-import type { Action, BrowserState, CleanupAfter, ContrastSetting, ThemeSetting } from "./types.ts";
+import type { Action, BrowserState, CleanupAfter, ContrastSetting, SidebarSide, ThemeSetting } from "./types.ts";
 
 export type SectionId = "appearance" | "search" | "spaces" | "startup" | "downloads" | "privacy" | "agents" | "about";
 
@@ -74,6 +74,10 @@ export interface SettingsContext {
   home?: string;
 }
 
+const SIDES: { id: SidebarSide; label: string }[] = [
+  { id: "left", label: "Left" },
+  { id: "right", label: "Right" },
+];
 
 const CONTRASTS: { id: ContrastSetting; label: string }[] = [
   { id: "system", label: "System" },
@@ -151,6 +155,17 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
           name: "Classic",
           note: "Tostada off everywhere: the new tab page, first run and About.",
           control: { kind: "switch", on: state.prefs.classic, action: { type: "setPrefs", prefs: { classic: !state.prefs.classic } } },
+        },
+        {
+          id: "sidebarSide",
+          name: "Sidebar",
+          note: "The side of the window it sits on, pinned or floating out. The window's controls go with it.",
+          control: {
+            kind: "choice",
+            options: SIDES,
+            value: state.prefs.sidebarSide,
+            pick: (id) => ({ type: "setPrefs", prefs: { sidebarSide: id as SidebarSide } }),
+          },
         },
         {
           id: "glass",

@@ -6,36 +6,36 @@ describe("sidebarLayout", () => {
   test("pinned: beside the page, which starts after it", () => {
     expect(sidebarLayout("pinned", "pinned", true)).toEqual({
       look: "pinned",
-      left: 0,
+      offset: 0,
       drawn: true,
-      pageLeft: SIDEBAR_WIDTH,
+      pageStart: SIDEBAR_WIDTH,
       ms: SHOW_MS,
     });
   });
 
   test("hiding a pinned sidebar slides it away first; the page widens once it is gone", () => {
     const sliding = sidebarLayout("hidden", "pinned", true);
-    expect(sliding).toMatchObject({ look: "pinned", left: OFF, drawn: true, ms: HIDE_MS });
-    expect(sliding.pageLeft).toBe(SIDEBAR_WIDTH);
+    expect(sliding).toMatchObject({ look: "pinned", offset: OFF, drawn: true, ms: HIDE_MS });
+    expect(sliding.pageStart).toBe(SIDEBAR_WIDTH);
     const gone = sidebarLayout("hidden", "hidden", true);
-    expect(gone).toMatchObject({ look: "floating", left: OFF, drawn: false, pageLeft: GUTTER });
+    expect(gone).toMatchObject({ look: "floating", offset: OFF, drawn: false, pageStart: GUTTER });
   });
 
   test("showing a pinned sidebar narrows the page at once, from hidden or a peek", () => {
-    expect(sidebarLayout("pinned", "hidden", true).pageLeft).toBe(SIDEBAR_WIDTH);
-    expect(sidebarLayout("pinned", "peek", true)).toMatchObject({ look: "pinned", left: 0 });
+    expect(sidebarLayout("pinned", "hidden", true).pageStart).toBe(SIDEBAR_WIDTH);
+    expect(sidebarLayout("pinned", "peek", true)).toMatchObject({ look: "pinned", offset: 0 });
   });
 
   test("a peek floats out and back without moving the page", () => {
     expect(sidebarLayout("peek", "hidden", true)).toEqual({
       look: "floating",
-      left: 0,
+      offset: 0,
       drawn: true,
-      pageLeft: GUTTER,
+      pageStart: GUTTER,
       ms: SHOW_MS,
     });
     const back = sidebarLayout("hidden", "peek", true);
-    expect(back).toMatchObject({ look: "floating", left: OFF, drawn: true, pageLeft: GUTTER, ms: HIDE_MS });
+    expect(back).toMatchObject({ look: "floating", offset: OFF, drawn: true, pageStart: GUTTER, ms: HIDE_MS });
   });
 
   test("off the window is past the floating sidebar and its inset", () => {

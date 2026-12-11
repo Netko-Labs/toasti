@@ -1,7 +1,7 @@
 /**
  * How the sidebar slides. One sidebar stays mounted in a layer over the
- * window's left edge and moves between its place and off the window's left
- * (clipped by the window, so it takes no pointer and sends no glass), the
+ * window's edge on its side (left, or right: Settings › Appearance) and
+ * moves between its place and off that edge (clipped by the window, so it takes no pointer and sends no glass), the
  * host easing the move (`transitionMs`, mirin's `motion`): ~180 ms out of
  * the edge, ~140 ms back. It looks pinned (beside the page, on the window's
  * glass) or floating (inset, rounded, on its own glass), and changes look
@@ -22,18 +22,18 @@ export const GUTTER = 8;
 /** Coming out, and going back: ms. */
 export const SHOW_MS = 180;
 export const HIDE_MS = 140;
-/** Off the window's left: past the floating sidebar, its inset and its shadow. */
+/** Off the window's edge: past the floating sidebar, its inset and its shadow. */
 export const OFF = -(SIDEBAR_WIDTH + 2 * FLOAT_INSET + 40);
 
 export interface SidebarLayout {
   /** How it looks: beside the page, or floating over it. */
   look: "pinned" | "floating";
-  /** The layer's left edge in the window: 0 in its place, `OFF` away. */
-  left: number;
+  /** The layer's offset from the window's edge on its side: 0 in its place, `OFF` away. */
+  offset: number;
   /** Its content is drawn (not while it rests off the window). */
   drawn: boolean;
-  /** Where the page's box starts. */
-  pageLeft: number;
+  /** The page's box's inset on the sidebar's side (the other side keeps `GUTTER`). */
+  pageStart: number;
   /** The move's length, for a host that eases it; none for one that can't. */
   ms: number | undefined;
 }
@@ -44,11 +44,11 @@ export interface SidebarLayout {
  */
 export function sidebarLayout(mode: SidebarMode, held: SidebarMode, motion: boolean): SidebarLayout {
   const ms = motion ? (mode === "hidden" ? HIDE_MS : SHOW_MS) : undefined;
-  if (mode === "pinned") return { look: "pinned", left: 0, drawn: true, pageLeft: SIDEBAR_WIDTH, ms };
-  if (mode === "peek") return { look: "floating", left: 0, drawn: true, pageLeft: GUTTER, ms };
+  if (mode === "pinned") return { look: "pinned", offset: 0, drawn: true, pageStart: SIDEBAR_WIDTH, ms };
+  if (mode === "peek") return { look: "floating", offset: 0, drawn: true, pageStart: GUTTER, ms };
   // Hidden: a pinned one slides away as it was and the page waits for it.
-  if (held === "pinned") return { look: "pinned", left: OFF, drawn: true, pageLeft: SIDEBAR_WIDTH, ms };
-  return { look: "floating", left: OFF, drawn: held === "peek", pageLeft: GUTTER, ms };
+  if (held === "pinned") return { look: "pinned", offset: OFF, drawn: true, pageStart: SIDEBAR_WIDTH, ms };
+  return { look: "floating", offset: OFF, drawn: held === "peek", pageStart: GUTTER, ms };
 }
 
 /**

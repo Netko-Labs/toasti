@@ -164,12 +164,24 @@ export interface Prefs {
   cleanup: CleanupAfter;
   /** High contrast in Dark: the desktop's (`system`), or kept on or off. */
   contrast: ContrastSetting;
+  /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
+  sidebarSide: SidebarSide;
 }
+
+/** The window's side the sidebar sits on, pinned or floating out. */
+export type SidebarSide = "left" | "right";
 
 /** High contrast: the desktop's (`system`, the portal's `contrast`), or one kept whatever it says. */
 export type ContrastSetting = "system" | "high" | "standard";
 
-export const DEFAULT_PREFS: Prefs = { classic: false, search: null, restore: true, cleanup: "off", contrast: "system" };
+export const DEFAULT_PREFS: Prefs = {
+  classic: false,
+  search: null,
+  restore: true,
+  cleanup: "off",
+  contrast: "system",
+  sidebarSide: "left",
+};
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
 export type ThemeSetting = "system" | "light" | "dark";
