@@ -33,6 +33,8 @@ import { Page } from "./Page.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
+/** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
+const RESTORE_MS = 5000;
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
 const EDGE = 12;
 
@@ -140,27 +142,29 @@ export function Shell({
     },
     [engine],
   );
-  // The first tabs from each Chrome (at start, after a restart) are the
-  // restored ones: they go back to the Spaces they were in.
+  // The tabs each Chrome reports first (at start, after a restart) are the
+  // restored ones: they go back to the Spaces they were in. Chrome restores
+  // before it connects, but tabs still arriving a moment later are matched
+  // too (`RESTORE_MS`); tabs already placed keep their Space.
   const saved = useRef(session);
-  const restoring = useRef(true);
+  const restoreFrom = useRef(session);
+  const restoreUntil = useRef<number | null>(null);
+  const started = useRef(false);
   useEffect(
     () =>
       engine?.onTabs((tabs) => {
-        if (!restoring.current) return apply({ type: "engineTabs", tabs });
-        restoring.current = false;
-        const homes = restoredHomes(
-          saved.current,
-          tabs,
-          latest.current.spaces.map((space) => space.id),
-        );
-        apply({ type: "engineTabs", tabs, homes });
+        const now = Date.now();
+        restoreUntil.current ??= now + RESTORE_MS;
+        started.current = true;
+        if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs });
+        const spaces = latest.current.spaces.map((space) => space.id);
+        apply({ type: "engineTabs", tabs, homes: restoredHomes(restoreFrom.current, tabs, spaces) });
       }),
     [engine],
   );
   // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
   useEffect(() => {
-    if (!engine || restoring.current) return;
+    if (!engine || !started.current) return;
     saved.current = snapshotSession(state);
     onSession?.(saved.current);
   }, [engine, onSession, state.spaces, state.space]);
@@ -168,7 +172,9 @@ export function Shell({
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
   const restart = useCallback(() => {
-    restoring.current = true;
+    restoreFrom.current = saved.current;
+    restoreUntil.current = null;
+    started.current = false;
     engine?.restart();
     setEngineGone(false);
   }, [engine]);
