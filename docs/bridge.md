@@ -51,6 +51,7 @@ Offering to restore pages is now the shell's job.
 | --- | --- | --- |
 | `hello` | `version` (1) | First, on connecting. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
+| `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 
 Each tab has these fields:
 
@@ -92,6 +93,8 @@ little for tens of tabs and can't drift.
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
 | `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`), and kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
+| `find` | `tab`, `text`, `forward` (default true), `caseSensitive` (default false) | Finds `text` in `tab` (`FindTabHelper::StartFinding`). The same text again goes to the next match, or the previous with `forward: false`. Empty text is refused. |
+| `stopFind` | `tab`, `activate` (default false) | Stops finding and clears the highlights, keeping the active match as the selection, or clicking it with `activate`. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
 warning), so a newer shell works with an older build. That's why Chrome also
@@ -101,6 +104,15 @@ xdg-desktop-portal's `color-scheme` before Chrome starts).
 
 The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
 only ever receives URLs.
+
+## Find in page
+
+❖F opens the shell's find bar, a small bar over the page's top right edge
+in the raised surfaces' frost (`shell/FindBar.tsx`, `state/find.ts`).
+Typing sends `find` as it goes, Enter and ❖G send it again forward, ❖⇧G
+backward, and the bar shows `findResult` as "3 of 12" or "No matches".
+Escape or the close button sends `stopFind`. The bar belongs to the tab
+it was opened on: showing another tab closes it and stops finding there.
 
 ## Session restore
 
