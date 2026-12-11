@@ -28,21 +28,16 @@ record, with dates and reasons.
 | 2026-12-10 | **Agents: decisions 5–11** (`docs/agents.md`) | All as recommended except 6: CDP over `--remote-debugging-pipe`; Dashi's consent on Dashi; raw CDP only with its scope in an agent profile; Inspect deeply its own scope, off by default; no network transport; DevTools in M2. **6: an agent's new tabs always land in its own Space**, not in the background of the owner's, with a working dot in the Spaces row. One agent colour for all agents, told apart by name and a letter icon. The first connection offers Allow, Only this session (until Toasti quits) and Don't allow |
 | 2026-12-10 | **The screens' questions** (A–G and the review's) | No extension row in the sidebar; one or two pinned extensions live elsewhere in the one chrome row (the owner's note: "let's try show 1 or two pinned somewhere in the ui"). Private windows as drawn: no pinned tabs, the vault fills but saves nothing, extensions only if allowed, a plum-graphite tint. Continuing over plain HTTP lasts until the tab closes, and the vault fills there after a warning. Sync is between computers, end-to-end encrypted through a Toasti server. First run has a search-engine step with none pre-picked. On-device translation is allowed as a tool, downloaded when asked, never an assistant. A notification request held quietly tells the site nothing (it stays "ask"). When Toasti is uninstalled, Dashi's default browser goes back to the previous default, else Helium |
 | 2026-12-10 | **Codecs: ship H.264 and AAC** (`proprietary_codecs`) | The owner's choice, "check what other browsers do": see `research.md`, "Codecs". Chrome, Edge and Vivaldi ship them; Chromium's own builds don't; Firefox uses Cisco's OpenH264. The AVC licence (Via LA) has no royalty for the first 100,000 units a year, then $0.20 each, so the terms are checked before M5 |
+| 2026-12-11 | **The design's last questions**, taken as recommended (the owner: "use your better judgements") | Mizu `#3D7AB0` stays a site and Space tint. After "Skip setup", the search engine is asked on the first search. Sidebar rows are 36 px. Extension tiles avoid the accent. High-contrast Dark may use a yellow active row with black text (an accessibility exception to "no black text on colour in Dark"). Reader's Night paper is graphite. Pop-up edge lines in Dark are 14–18% white |
+| 2026-12-11 | **The shell's first look, fixed** (Toasti #26, mirin #88) | The owner ran the shell: "editing a website should be in the command bar", align "the stoplight buttons", focus rings that stay after blur, the peek closing while typing, glass that "looks bad and without frost". The address is edited in the command bar (❖L). The sidebar lines up with the platform's controls, which can't move. A click outside a text field blurs it; mirin's new `keepsFocus` view prop lets a combobox's list keep its field focused (a public API change the lead accepted; the owner may revisit). Hover follows the pointer only. Surfaces floating over the page are an opaque frost, because the compositor can only blur what is behind the window |
+| 2026-12-11 | **Spaces** (the owner's picks on https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj; research in `research.md`, "Spaces") | All Spaces share one cookie jar in M2 (a Space with its own logins, a Chrome profile behind it, comes later). Favorites are shared, pinned tabs belong to one Space. Cleaning up idle tabs is off by default and set per Space. ⌃1–⌃9 switch Spaces (Alt+1–9 off Dashi), ❖1–❖9 stay for tabs; ⌃⇧N makes a Space (❖⇧N is Chrome's private window). A Space shows in one window at a time. A Space's icon is a letter or a line icon. Agent Spaces sit after a divider, one pill each, folded into one past two |
+| 2026-12-11 | **Decision 1: the `dashi` Ozone platform**, taken for the alpha | The owner: "unblock your self". `chrome` runs on it in the Metal window at 120 fps with no drops and no GPU faults; the fallback (Ozone Wayland inside dashi-comp) would be Dashi only. M0's remaining measurements (latency, CPU/GPU, memory against Helium, scale, resize) are still recorded, and can reopen it |
+| 2026-12-11 | **Alpha = M1 + M2 on Linux**, worked on overnight | The owner: "let try to get first alpha version feature complete before 8 am, unblock your self, document key decisions". Real pages through Chrome's browser layer in the Metal shell, the redesigned look, Spaces, favicons, history, downloads, find, session restore, the command bar, Metal menus, popups and dialogs, crash recovery, keys and IME with the page focused, and `toasti mcp` for dev use. Not in it: macOS and Windows, M3 and later, packaging, ungoogled-chromium's patches, and the Perf rebuild (the owner's call; the alpha runs on `out/Dev`) |
 
 ## Open
 
-1. **How Chromium presents into Metal.** Recommended: a new Ozone platform,
-   `ozone/platform/dashi`. A browser "window" is a rectangle inside a Metal
-   window, viz draws into GBM buffers that mirin-metal-host shows, and input
-   comes from the host. There's no capture and no copy, and Metal can draw
-   over the page (corners, glass, thumbnails, split view). Fallback:
-   Chromium on Ozone Wayland, with dashi-comp placing its surface inside the
-   browser window through a private protocol (a sibling of
-   `dashi-chrome-v1`). That's less Chromium code of ours and keeps native
-   video overlays, but it only works on Dashi and gives less Metal. M0 decides
-   between them.
-
-Decisions 2–11 are decided (above). Decision 1 is M0's to settle.
+Decisions 1–11 are decided (above); decision 1 for the alpha, with M0's
+measurements still to record.
 
 Also waiting on the owner, not blocking M0:
 
