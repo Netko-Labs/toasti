@@ -314,6 +314,18 @@ the host, ANGLE on Mesa's GL for Chromium, both on `renderD128`).
   content_shell doesn't link (its test support names one per platform).
 - The laptop also has an NVIDIA GPU (`renderD129`); `renderD128` is the AMD
   one the host draws with, and the default.
+- Video decodes in hardware (VA-API) on the host's GPU (qa's finding 9).
+  The dashi platform hands its render node to the GPU process as
+  `--render-node-override`, as Wayland's does with its compositor's. Without
+  it, VA-API took the GPU Chrome guesses is active before GL starts. Here
+  that's the NVIDIA one, which it skips (`Should skip nVidia device`), so
+  video decoded in software. VA-API's NV12 frames are imported as plain
+  dmabuf pixmaps (`gfx::NativePixmapDmaBuf`), because Mesa's GBM refuses
+  to import NV12, and viz samples them through EGL. They never go to the
+  host. Measurements, for a 1080p60 H.264 clip on the stand-in host:
+  - with VA-API, `VaapiVideoDecoder` and 22 % of a core for all of Chrome;
+  - before, `FFmpegVideoDecoder` and 47 %;
+  - the same frames in both.
 - Not seen with eyes yet: no screenshot tool is allowed on the owner's
   screen, the VM can't import the buffers, and the private-session route
   (`bench/shot.tsx`) needs KWin, which this machine doesn't have (Weston's
