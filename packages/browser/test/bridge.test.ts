@@ -132,6 +132,18 @@ describe("commands for Chrome", () => {
       { type: "activate", tab: Number(after?.slice(1)) },
       { type: "close", tab: Number(shown.slice(1)) },
     ]);
+    // When the next is one of the shell's own pages, the nearest of Chrome's in the Space is shown instead.
+    const space = currentSpace(state);
+    const at = space.tabs.findIndex((t) => t.id === shown);
+    const withPage = {
+      ...state,
+      spaces: state.spaces.map((s) =>
+        s.id === space.id ? { ...s, tabs: [...s.tabs.slice(0, at + 1), { id: "toasti:settings#1", title: "Settings", url: "toasti:settings" }, ...s.tabs.slice(at + 1)] } : s,
+      ),
+    };
+    const commands = engineCommands(withPage, { type: "close", tab: shown });
+    expect(commands[0]?.type).toBe("activate");
+    expect(commands.at(-1)).toEqual({ type: "close", tab: Number(shown.slice(1)) });
     expect(engineCommands(state, { type: "cycle", by: 1 })).toEqual([{ type: "activate", tab: 2 }]);
     expect(engineCommands(state, { type: "openPin", pin: "tide" })).toEqual([{ type: "activate", tab: 2 }]);
     expect(engineCommands(state, { type: "openPin", pin: "broth" })).toEqual([

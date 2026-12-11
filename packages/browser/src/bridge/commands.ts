@@ -8,7 +8,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, nextInSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
-import type { Action, BrowserState } from "../state/types.ts";
+import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
 
 export function engineCommands(state: BrowserState, action: Action): EngineCommand[] {
@@ -59,8 +59,8 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       // Space's or an agent's: the shell's next in this Space is shown first.
       const space = currentSpace(state);
       const closing = engineId(action.tab);
-      const next = closing !== null && closing === shownId && space.active === action.tab ? nextInSpace(space, action.tab) : null;
-      return [...on("activate", next), ...on("close", action.tab)];
+      const shownHere = closing !== null && closing === shownId && space.active === action.tab;
+      return [...on("activate", shownHere ? nextChromeTab(space, action.tab) : null), ...on("close", action.tab)];
     }
     case "go":
     case "pickEngine": {
@@ -120,6 +120,19 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
     default:
       return [];
   }
+}
+
+/**
+ * The Chrome tab to show when `id` closes: the Space's next (`nextInSpace`), or, when that is one
+ * of the shell's own pages, the nearest of Chrome's in the Space, so Chrome never picks another Space's.
+ */
+function nextChromeTab(space: Space, id: string): string | null {
+  const next = nextInSpace(space, id);
+  if (next === null || engineId(next) !== null) return next;
+  const index = space.tabs.findIndex((tab) => tab.id === id);
+  const chrome = space.tabs.filter((tab) => tab.id !== id && engineId(tab.id) !== null);
+  const after = chrome.find((tab) => space.tabs.indexOf(tab) > index);
+  return (after ?? chrome.at(-1))?.id ?? null;
 }
 
 /** When the action changes the tab the page area shows, Chrome activates the new one. */
