@@ -88,13 +88,13 @@ export class CdpBrowser {
   #crashed = new Set<string>();
   #listeners = new Set<() => void>();
   #popups = new Set<(tab: BrowserTab) => void>();
-  /** Fires when a tab comes, goes or changes. */
   /** Tabs a page in an agent's tab opened, as Chrome makes them (they carry the agent). */
   onAgentPopup(listener: (tab: BrowserTab) => void): () => void {
     this.#popups.add(listener);
     return () => this.#popups.delete(listener);
   }
 
+  /** Fires when a tab comes, goes or changes. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);

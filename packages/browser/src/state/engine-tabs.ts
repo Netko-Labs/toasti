@@ -81,8 +81,14 @@ export function applyEngineTabs(
   // the person stays where they are.
   const want = state.engineWant ?? null;
   const shownSpace = shownId !== null ? known.get(shownId)?.space : undefined;
+  // (If the person's tab closed meanwhile, there is nothing to wait for.)
   const holding =
-    want !== null && shownId !== null && shownId !== want && shownSpace !== state.space && state.spaces.some((s) => s.id === shownSpace && s.agent);
+    want !== null &&
+    tabs.some((tab) => tabId(tab.id) === want) &&
+    shownId !== null &&
+    shownId !== want &&
+    shownSpace !== state.space &&
+    state.spaces.some((s) => s.id === shownSpace && s.agent);
   const moved = !holding && shownId !== null && (!ownShown || shownId !== state.engineShown);
   const current = moved ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();

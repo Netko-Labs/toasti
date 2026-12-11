@@ -478,6 +478,9 @@ describe("an agent's Space", () => {
     expect(still.space).toBe(seen.space);
     expect(still.spaces[0]?.active).toBe("e1");
     expect(still.engineWant).toBe("e1");
+    // The person's tab closed meanwhile: nothing to wait for, Chrome's shown tab is followed.
+    const gone = reduce(still, { type: "engineTabs", tabs: chrome(3).filter((t) => t.id !== 1) });
+    expect(gone.engineWant).toBeNull();
     const shown = reduce(still, { type: "engineTabs", tabs: chrome(1) });
     expect(shown.space).toBe(seen.space);
     expect(shown.engineWant).toBeNull();
