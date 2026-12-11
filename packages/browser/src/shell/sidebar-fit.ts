@@ -10,8 +10,22 @@ import { HEIGHT, SPACE } from "../theme.ts";
 
 /** The average advance of a letter of 13 px row text (Inter), px. */
 export const ROW_ADVANCE = 7.2;
-/** Of 12 px semibold caption text, px. */
-export const CAPTION_ADVANCE = 6.8;
+
+/**
+ * A run of text's width at `size` px, a little generous: letters by their
+ * class (narrow, wide, capitals, the rest), 10% over. Measured in the VM,
+ * "Home" in 12 px semibold takes about 36 px; this says 36.
+ */
+export function textWidth(text: string, size: number): number {
+  let em = 0;
+  for (const letter of text) {
+    if (/[ilIjtf.,:;'!|() ]/.test(letter)) em += 0.32;
+    else if (/[mwMW@]/.test(letter)) em += 0.88;
+    else if (/[A-Z0-9]/.test(letter)) em += 0.7;
+    else em += 0.58;
+  }
+  return Math.ceil(em * size * 1.1);
+}
 
 /**
  * The host to show in `width` px: whole if it fits, else cut in its middle,
@@ -76,7 +90,7 @@ export const SPACE_LABEL_MAX = 80;
 
 /** The current Space's pill: its dot, its name (at most 80 px), its speaker. */
 export function currentPillWidth(name: string, playing: boolean): number {
-  const label = Math.min(SPACE_LABEL_MAX, Math.ceil(name.length * CAPTION_ADVANCE));
+  const label = Math.min(SPACE_LABEL_MAX, textWidth(name, 12));
   return SPACE.sm + 8 + SPACE.xs + label + (playing ? SPACE.xs + 14 : 0) + SPACE.sm;
 }
 

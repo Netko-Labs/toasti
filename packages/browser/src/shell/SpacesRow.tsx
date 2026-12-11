@@ -21,7 +21,7 @@ import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { IconButton, surfaceIsDark } from "./parts.tsx";
-import { CAPTION_ADVANCE, currentPillWidth, SPACE_LABEL_MAX, SPACE_TILE, spacesFit } from "./sidebar-fit.ts";
+import { currentPillWidth, SPACE_LABEL_MAX, SPACE_TILE, spacesFit, textWidth } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -47,12 +47,12 @@ export function SpacesRow({
   const folded = agents.length > AGENT_PILLS;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
   // The row's width, once laid out: until then, the sidebar's less its padding and the palette button.
-  const [width, setWidth] = useState(250 - 2 * 10 - 2 * SPACE.xs - SPACE.xs - HEIGHT.small);
+  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - HEIGHT.small);
   const current = yours.find((space) => space.id === state.space);
   const agentsWidth =
     agents.length === 0
       ? 0
-      : 1 + 4 + SPACE.xs + (folded ? 2 * SPACE.sm + 8 + SPACE.xs + Math.ceil(`${agents.length} agents`.length * CAPTION_ADVANCE) : agents.length * (SPACE_TILE + SPACE.xs));
+      : 1 + 4 + SPACE.xs + (folded ? 2 * SPACE.sm + 8 + SPACE.xs + textWidth(`${agents.length} agents`, 12) : agents.length * (SPACE_TILE + SPACE.xs));
   const fit = spacesFit(
     yours,
     state.space,
@@ -63,7 +63,8 @@ export function SpacesRow({
   return (
     <View
       onContextMenu={() => dispatch({ type: "openSpaces" })}
-      style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", padding: SPACE.xs }}
+      // No side insets of its own: the sidebar's padding is the row's, and the Spaces get the room.
+      style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", paddingVertical: SPACE.xs }}
     >
       <View
         onLayout={(bounds) => setWidth((was) => (Math.abs(was - bounds.width) < 1 ? was : bounds.width))}
@@ -99,7 +100,7 @@ export function SpacesRow({
             <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`+${fit.hidden}`}</Text>
           </View>
         ) : null}
-        {agents.length > 0 ? <View style={{ width: 1, height: 16, backgroundColor: theme.line, marginLeft: 2, marginRight: 2 }} /> : null}
+        {agents.length > 0 ? <View style={{ width: 1, height: 16, flexShrink: 0, backgroundColor: theme.line, marginLeft: 2, marginRight: 2 }} /> : null}
         {folded ? (
           <AgentsPill
             count={agents.length}
