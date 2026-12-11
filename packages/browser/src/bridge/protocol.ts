@@ -34,7 +34,9 @@ export type EngineCommand =
   | { type: "go"; url: string; tab?: number }
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
-  | { type: "colorScheme"; scheme: "light" | "dark" };
+  | { type: "colorScheme"; scheme: "light" | "dark" }
+  /** Quit as the person would, keeping the session for next time. */
+  | { type: "quit" };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -98,7 +98,8 @@ export type Action =
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
   | { type: "back" | "forward" | "reload" | "stop" }
-  | { type: "engineTabs"; tabs: EngineTab[] }
+  /** Chrome's tabs; `homes` places tabs the shell hasn't seen (restored ones) in their Spaces. */
+  | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string> }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */

@@ -17,6 +17,8 @@
 #include "base/process/kill.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/lifetime/application_lifetime.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
@@ -187,6 +189,12 @@ DashiBridge::TabWatcher& DashiBridge::WatcherFor(
 
 void DashiBridge::SendTabs() {
   tabs_scheduled_ = false;
+  // Quitting closes the windows one by one; the shell keeps the last tabs
+  // it was told, for its session, rather than an emptying list.
+  if (browser_shutdown::IsTryingToQuit() ||
+      browser_shutdown::HasShutdownStarted()) {
+    return;
+  }
   std::vector<bridge::Tab> tabs;
   std::map<content::WebContents*, std::unique_ptr<TabWatcher>> seen;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
@@ -286,6 +294,12 @@ void DashiBridge::Handle(const bridge::Command& command) {
                      : ui::NativeTheme::PreferredColorScheme::kLight);
     return;
   }
+  if (command.kind == bridge::CommandKind::kQuit) {
+    // Chrome's own quit: its windows stay in the session it restores next
+    // time. A signal instead would close them one by one, leaving nothing.
+    chrome::AttemptExit();
+    return;
+  }
   std::optional<Found> found;
   if (command.tab) {
     found = FindTab(*command.tab);
@@ -351,6 +365,7 @@ void DashiBridge::Handle(const bridge::Command& command) {
       found->model->ActivateTabAt(found->index);
       return;
     case bridge::CommandKind::kColorScheme:
+    case bridge::CommandKind::kQuit:
       return;  // handled above
   }
 }

@@ -23,6 +23,7 @@ import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
+import { EMPTY_SESSION, restoredHomes, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
@@ -68,6 +69,8 @@ export function Shell({
   settings = DEFAULT_SETTINGS,
   theme: keptTheme,
   onSettings,
+  session = EMPTY_SESSION,
+  onSession,
 }: {
   platform: Platform;
   engine?: Engine;
@@ -77,6 +80,10 @@ export function Shell({
   theme?: ThemeSetting;
   /** The settings to keep, after each change (debounced by the caller). */
   onSettings?: (settings: Settings) => void;
+  /** The tabs' Spaces from the last run, for the tabs Chrome restores (`state/session.ts`). */
+  session?: SavedSession;
+  /** The session to keep, after each change of the tabs or Spaces (debounced by the caller). */
+  onSession?: (session: SavedSession) => void;
 }): React.ReactElement {
   const [state, apply] = useReducer(reduce, undefined, () =>
     stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar),
@@ -133,11 +140,35 @@ export function Shell({
     },
     [engine],
   );
-  useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs })), [engine]);
+  // The first tabs from each Chrome (at start, after a restart) are the
+  // restored ones: they go back to the Spaces they were in.
+  const saved = useRef(session);
+  const restoring = useRef(true);
+  useEffect(
+    () =>
+      engine?.onTabs((tabs) => {
+        if (!restoring.current) return apply({ type: "engineTabs", tabs });
+        restoring.current = false;
+        const homes = restoredHomes(
+          saved.current,
+          tabs,
+          latest.current.spaces.map((space) => space.id),
+        );
+        apply({ type: "engineTabs", tabs, homes });
+      }),
+    [engine],
+  );
+  // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
+  useEffect(() => {
+    if (!engine || restoring.current) return;
+    saved.current = snapshotSession(state);
+    onSession?.(saved.current);
+  }, [engine, onSession, state.spaces, state.space]);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
   const restart = useCallback(() => {
+    restoring.current = true;
     engine?.restart();
     setEngineGone(false);
   }, [engine]);

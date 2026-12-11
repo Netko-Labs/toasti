@@ -44,14 +44,19 @@ export function fromEngine(tab: EngineTab): Tab {
   };
 }
 
-export function applyEngineTabs(state: BrowserState, tabs: EngineTab[]): BrowserState {
-  const home = new Map<string, string>();
+export function applyEngineTabs(
+  state: BrowserState,
+  tabs: EngineTab[],
+  restored: Record<string, string> = {},
+): BrowserState {
+  const home = new Map<string, string>(Object.entries(restored));
   for (const space of state.spaces) for (const tab of space.tabs) home.set(tab.id, space.id);
   const shown = tabs.find((tab) => tab.active);
   const current = shown ? (home.get(tabId(shown.id)) ?? state.space) : state.space;
   const spaces: Space[] = state.spaces.map((space) => {
     const mine = tabs
-      .filter((tab) => (home.get(tabId(tab.id)) ?? state.space) === space.id)
+      // A tab the shell hasn't seen joins the Space being shown (after a restore, the restored one's).
+      .filter((tab) => (home.get(tabId(tab.id)) ?? current) === space.id)
       .map(fromEngine);
     let active = space.active;
     if (shown && space.id === current) active = tabId(shown.id);

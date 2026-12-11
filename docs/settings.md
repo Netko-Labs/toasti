@@ -37,6 +37,37 @@ A missing, unreadable or broken file gives the defaults; a field that is
 wrong gives its default and the rest is kept. Unknown fields are dropped on
 the next write.
 
+## The session
+
+Which Space each of Chrome's tabs is in is kept beside the settings, in
+`session.json` (`TOASTI_SESSION` names another file), written the same
+way a moment after each change of the tabs or Spaces
+(`packages/browser/src/state/session.ts`). Chrome keeps the tabs
+themselves and restores them (`docs/bridge.md`, "Session restore"); its tab
+ids change every run, so the shell keeps addresses and matches the
+restored tabs to them, in order.
+
+```json
+{
+  "version": 1,
+  "space": "work",
+  "tabs": [
+    { "url": "https://example.com/", "space": "work" },
+    { "url": "https://docs.example/", "space": "dashi" }
+  ]
+}
+```
+
+- `space`: the Space shown at the last save.
+- `tabs`: every tab, Space by Space, each Space's tabs in Chrome's order.
+  A tab whose Space no longer exists, or whose address no kept tab has,
+  joins the Space being shown.
+
+The file is first written once Chrome's tabs are in, so a start never
+saves an empty session over the last one. The Spaces themselves (their
+names and colors) are the Spaces model's and are kept with it; `space`
+names them by id.
+
 ## The sidebar's glass
 
 The palette button at the right end of the Spaces row, or the command bar's

@@ -78,6 +78,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"close", CommandKind::kClose},
           {"activate", CommandKind::kActivate},
           {"colorScheme", CommandKind::kColorScheme},
+          {"quit", CommandKind::kQuit},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -94,6 +95,9 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.dark = *scheme == "dark";
+    return command;
+  }
+  if (command.kind == CommandKind::kQuit) {
     return command;
   }
   if (command.kind == CommandKind::kGo) {
