@@ -2,6 +2,7 @@
 import type { EngineTab } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
 import type { InternalPage } from "./internal.ts";
+import type { EngineId } from "./search.ts";
 
 export interface Tab {
   id: string;
@@ -128,6 +129,20 @@ export interface CommandState {
   mode: "go" | "move" | "cleaned";
 }
 
+/** What Settings sets, kept in the settings file (`settings.ts`). */
+export interface Prefs {
+  /** Classic: Tostada off everywhere (Settings › Appearance). */
+  classic: boolean;
+  /** The engine typed words go to; null until one is picked (the first search asks). */
+  search: EngineId | null;
+  /** Continue where you left off (Chrome's session), or start with a new tab. */
+  restore: boolean;
+  /** How a new Space cleans up its tabs, until its sheet says otherwise. */
+  cleanup: CleanupAfter;
+}
+
+export const DEFAULT_PREFS: Prefs = { classic: false, search: null, restore: true, cleanup: "off" };
+
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
 export type ThemeSetting = "system" | "light" | "dark";
 
@@ -164,8 +179,12 @@ export interface BrowserState {
   selected: string[];
   overlay: Overlay | null;
   drag: DragState | null;
-  /** Classic: Tostada off everywhere (Settings › Appearance). */
-  classic: boolean;
+  /** What Settings sets that the shell's state reads (`docs/settings.md`). */
+  prefs: Prefs;
+  /** A search waiting for its engine to be picked (none was, at first run): what to search, and where. */
+  askEngine: { query: string; newTab: boolean } | null;
+  /** First run's welcome is up (no settings file at start). */
+  welcome: boolean;
   /**
    * Chrome's shown tab as it last reported it: the shell follows Chrome to
    * another tab only when this changes, so one of its own pages (a new tab,
@@ -234,6 +253,13 @@ export type Action =
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
   | { type: "openPage"; page: InternalPage }
+  /** Change some of Settings' preferences. */
+  | { type: "setPrefs"; prefs: Partial<Prefs> }
+  /** The search engine picked when a search asked for one: it is kept, and the search goes. */
+  | { type: "pickEngine"; engine: EngineId }
+  | { type: "cancelEngine" }
+  /** First run is over (finished or skipped). */
+  | { type: "welcomed" }
   | { type: "closeCommand" }
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }

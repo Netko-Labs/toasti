@@ -1,7 +1,7 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
 import { dropEmptyAgentSpaces, placeAgentTab } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
-import { titleFor, toUrl } from "./address.ts";
+import { isSearch, titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
 import {
@@ -208,7 +208,11 @@ function step(state: BrowserState, action: Stamped): BrowserState {
       return updateSpace(state, space.id, (s) => ({ ...s, active: next.id }));
     }
     case "go": {
-      const url = toUrl(action.text);
+      // No engine picked yet (first run skipped): the first search asks for one, then goes.
+      if (state.prefs.search === null && isSearch(action.text)) {
+        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab } };
+      }
+      const url = toUrl(action.text, state.prefs.search ?? undefined);
       if (url === null) return settled(state);
       const blank = blankTab(state);
       const page = internalPage(url);
@@ -282,6 +286,17 @@ function step(state: BrowserState, action: Stamped): BrowserState {
       const shown = blankTab(state) ? state : openInternal(state, "newtab");
       return { ...shown, customize: false, overlay: null, command: { query: "", selected: 0, newTab: true, address: false, mode: "go" } };
     }
+    case "setPrefs":
+      return { ...state, prefs: { ...state.prefs, ...action.prefs } };
+    case "pickEngine": {
+      const asked = state.askEngine;
+      const picked = { ...state, askEngine: null, prefs: { ...state.prefs, search: action.engine } };
+      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab }) : picked;
+    }
+    case "cancelEngine":
+      return { ...state, askEngine: null };
+    case "welcomed":
+      return { ...state, welcome: false };
     case "openPage": {
       const url = internalUrl(action.page);
       const open = currentSpace(state).tabs.find((tab) => tab.url === url);

@@ -17,6 +17,10 @@ export interface Engine {
   /** The socket the page area's `<Embed>` serves Chrome's window on. */
   pageSocket: string;
   send(command: EngineCommand): void;
+  /** What this Chrome said it can do in its `hello` (none until it connects; a restart says again). */
+  features(): ReadonlySet<string>;
+  /** Calls `listener` each time Chrome says hello; returns the way to stop. */
+  onHello(listener: () => void): () => void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
   /**
@@ -52,7 +56,8 @@ export interface EngineOptions {
   extraFlags?: string[];
 }
 
-function defaultProfile(): string {
+/** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
+export function defaultProfile(): string {
   const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
   return join(data, "toasti", "dev-profile");
 }
@@ -68,6 +73,8 @@ export function startEngine(options: EngineOptions): Engine {
   // TOASTI_TRACE=1 logs what crosses the bridge.
   const trace = process.env.TOASTI_TRACE === "1";
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
+  const helloListeners = new Set<() => void>();
+  let features: ReadonlySet<string> = new Set();
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
   const reader = new LineReader();
@@ -87,6 +94,10 @@ export function startEngine(options: EngineOptions): Engine {
           if (trace) console.error(`toasti: chrome → ${line}`);
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
+          else if (message?.type === "hello") {
+            features = new Set(message.features);
+            for (const listener of helloListeners) listener();
+          }
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
       },
@@ -152,6 +163,11 @@ export function startEngine(options: EngineOptions): Engine {
       if (trace) console.error(`toasti: shell → ${line.trimEnd()}`);
       if (peer) peer.write(line);
       else queued.push(line);
+    },
+    features: () => features,
+    onHello(listener) {
+      helloListeners.add(listener);
+      return () => helloListeners.delete(listener);
     },
     onTabs(listener) {
       listeners.push(listener);

@@ -259,7 +259,7 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
   const color = ["mizu", "kabocha", "matcha", "ume", "wakame", "nori", "kombu", "broth", "miso", "shiitake", "goma"].find(
     (c) => !used.has(c),
   );
-  return { space: null, name: "", color: color ?? "mizu", icon: null, cleanup: "off", tabs, custom: null };
+  return { space: null, name: "", color: color ?? "mizu", icon: null, cleanup: state.prefs.cleanup, tabs, custom: null };
 }
 
 /** Save the sheet: make the Space (and go to it, with its tabs) or change the one edited. */

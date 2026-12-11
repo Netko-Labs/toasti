@@ -1,26 +1,36 @@
 /** What the address field and the command bar make of typed text, and how an address is shown. */
+import { type EngineId, engineOf, searchedWords } from "./search.ts";
 
 const SCHEME = /^(https?|file|about|chrome|dashi|toasti|data|view-source):/i;
 const HOST = /^(localhost|[\w-]+(\.[\w-]+)+|\d{1,3}(\.\d{1,3}){3})(:\d{1,5})?([/?#].*)?$/i;
 
-/** The engine typed words go to until settings exist. */
-export const SEARCH = "https://duckduckgo.com/?q=";
+/** The engine `toUrl` searches with when it isn't told one (tests; the shell always says which). */
+export const SEARCH = engineOf("duckduckgo").url;
 
-/** Where typed text goes: an address as given, a bare host over https, anything else a search. Null for nothing. */
-export function toUrl(text: string): string | null {
-  const typed = text.trim();
-  if (typed === "") return null;
+/** An address typed as one (with its scheme, or a bare host), or null for words to search. */
+function typedAddress(typed: string): string | null {
   if (SCHEME.test(typed)) return typed;
   if (!/\s/.test(typed) && HOST.test(typed)) {
     const local = /^(localhost|127\.|\[::1\])/i.test(typed);
     return `${local ? "http" : "https"}://${typed}`;
   }
-  return SEARCH + encodeURIComponent(typed);
+  return null;
+}
+
+/**
+ * Where typed text goes: an address as given, a bare host over https,
+ * anything else a search with `engine` (`search.ts`). Null for nothing.
+ */
+export function toUrl(text: string, engine: EngineId = "duckduckgo"): string | null {
+  const typed = text.trim();
+  if (typed === "") return null;
+  return typedAddress(typed) ?? engineOf(engine).url + encodeURIComponent(typed);
 }
 
 /** Whether typed text would be searched rather than opened. */
 export function isSearch(text: string): boolean {
-  return toUrl(text)?.startsWith(SEARCH) ?? false;
+  const typed = text.trim();
+  return typed !== "" && typedAddress(typed) === null;
 }
 
 export interface ShownAddress {
@@ -47,8 +57,5 @@ export function showAddress(url: string): ShownAddress {
 
 /** A new tab's name before its page says one: the site. */
 export function titleFor(url: string): string {
-  if (url.startsWith(SEARCH)) {
-    return decodeURIComponent(url.slice(SEARCH.length).replace(/\+/g, " "));
-  }
-  return showAddress(url).host;
+  return searchedWords(url) ?? showAddress(url).host;
 }

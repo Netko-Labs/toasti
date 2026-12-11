@@ -23,9 +23,10 @@ import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Agents, startAgents } from "./agents/index.ts";
-import { type Engine, startEngine } from "./bridge/engine.ts";
+import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
-import { loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
+import { prepareStartup } from "./startup.ts";
+import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
@@ -45,9 +46,10 @@ const chromeFlags = split === -1 ? [] : all.slice(split + 1);
 const kept: ThemeSetting | undefined = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : undefined;
 const platform = detectPlatform();
 const path = settingsPath();
+const firstRun = isFirstRun(path);
 const settings = loadSettings(path);
 const theme = kept ?? settings.theme;
-const saver = settingsSaver((next) => writeSettings(next, path), settings);
+const saver = settingsSaver((next) => writeSettings(next, path), firstRun ? null : settings);
 // Which Space each tab is in, restored with Chrome's own session (docs/settings.md).
 const sessionFile = sessionPath(path);
 const session = loadSession(sessionFile);
@@ -63,6 +65,8 @@ if (chromeAt !== -1) {
   try {
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
+    // Settings › Startup: off, Chrome starts without the last session's tabs.
+    prepareStartup(defaultProfile(), settings.restore);
     engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
     // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
     const started = engine;
@@ -113,6 +117,7 @@ render(
     session={session}
     onSession={sessionSave.save}
     agents={agents?.hub}
+    firstRun={firstRun}
   />,
   transport,
 );

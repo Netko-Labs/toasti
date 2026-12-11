@@ -3,7 +3,7 @@
  * before it. The reducer moves the shell's own state (Spaces, overlays, the
  * shown tab); Chrome changes the tabs and reports them back.
  */
-import { toUrl } from "../state/address.ts";
+import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { internalPage } from "../state/internal.ts";
 import { activeTab, currentSpace, reduce } from "../state/reduce.ts";
@@ -23,11 +23,17 @@ export function engineCommands(state: BrowserState, action: Action): EngineComma
       return on("activate", action.tab);
     case "close":
       return on("close", action.tab);
-    case "go": {
-      const url = toUrl(action.text);
+    case "go":
+    case "pickEngine": {
+      const go = action.type === "go" ? action : state.askEngine && { ...state.askEngine, text: state.askEngine.query };
+      if (!go) return [];
+      // No engine yet: the search waits for one to be picked (`pickEngine`).
+      const engine = action.type === "pickEngine" ? action.engine : state.prefs.search;
+      if (engine === null && isSearch(go.text)) return [];
+      const url = toUrl(go.text, engine ?? undefined);
       // Toasti's own pages are the shell's: Chrome never hears of them.
       if (url === null || internalPage(url) !== null) return [];
-      return action.newTab || shownId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: shownId }];
+      return go.newTab || shownId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: shownId }];
     }
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
