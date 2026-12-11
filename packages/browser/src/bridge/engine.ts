@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket } from "bun";
+import type { CdpPipe } from "../agents/cdp.ts";
 import { type EngineCommand, type EngineTab, encodeCommand, LineReader, parseEngineLine } from "./protocol.ts";
 
 export interface Engine {
@@ -18,6 +19,8 @@ export interface Engine {
   send(command: EngineCommand): void;
   /** Calls `listener` with every window's tabs on each change; returns the way to stop. */
   onTabs(listener: (tabs: EngineTab[]) => void): () => void;
+  /** Chrome's DevTools pipe (`--remote-debugging-pipe`), for agents (src/agents); never handed to one. */
+  cdp: CdpPipe;
   /** Chrome stopped, with its exit code. */
   exited: Promise<number>;
   stop(): void;
@@ -89,6 +92,8 @@ export function startEngine(options: EngineOptions): Engine {
       // Chrome anchors its "restore pages?" bubble to its app menu, which
       // the shell hides (docs/bridge.md); the shell will ask instead.
       "--hide-crash-restore-bubble",
+      // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
+      "--remote-debugging-pipe",
       // chrome.log says what the page's window got: its sizes, and each
       // scroll (verbose level 1).
       "--enable-logging=stderr",
@@ -97,13 +102,16 @@ export function startEngine(options: EngineOptions): Engine {
       ...(options.extraFlags ?? []),
       ...(options.url ? [options.url] : []),
     ],
-    { stdout: log, stderr: log },
+    { stdio: ["ignore", log, log, "pipe", "pipe"] },
   );
+  // Bun gives the host's ends of Chrome's fd 3 (written) and fd 4 (read) as numbers.
+  const [, , , cdpWrite, cdpRead] = chrome.stdio as unknown as number[];
   console.error(`toasti: Chrome ${chrome.pid}; its log is ${join(run, "chrome.log")}`);
 
   let stopped = false;
   return {
     pageSocket,
+    cdp: { write: cdpWrite as number, read: cdpRead as number },
     send(command) {
       const line = encodeCommand(command);
       if (trace) console.error(`toasti: shell → ${line.trimEnd()}`);
