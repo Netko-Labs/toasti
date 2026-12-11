@@ -86,6 +86,7 @@ describe("favicons", () => {
   test("the stub's marks are the canvas's sites, the globe for the rest", () => {
     expect(markOf("mark:tide")).toBe("tide");
     expect(markOf("mark:nope")).toBeNull();
+    expect(markOf("mark:toString")).toBeNull();
     expect(markOf("data:image/png;base64,AA==")).toBeNull();
     expect(Object.keys(MARKS)).toContain("globe");
     // Bare glyphs keep 3:1 on graphite by night.
