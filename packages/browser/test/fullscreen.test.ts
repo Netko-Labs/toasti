@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { encodeCommand, parseEngineLine } from "../src/bridge/protocol.ts";
-import { fillsWindow, leaveHint, leaveOnSwitch } from "../src/shell/exclusive.ts";
+import { fillsWindow, fullscreenStart, leaveHint, leaveOnSwitch } from "../src/shell/exclusive.ts";
 
 describe("fullscreen", () => {
   test("Chrome's exclusive access messages parse, and unknown kinds don't", () => {
@@ -27,6 +27,17 @@ describe("fullscreen", () => {
     // Nothing is fullscreen, or it began with nothing of Chrome's shown.
     expect(leaveOnSwitch("none", 7, null)).toBeNull();
     expect(leaveOnSwitch("fullscreen", null, 9)).toBeNull();
+  });
+
+  test("fullscreen behind one of the shell's own pages ends at once", () => {
+    // The shown tab is where it began.
+    expect(fullscreenStart(7, [3, 7])).toBe(7);
+    // The shell shows its new tab page; Chrome's active tab behind it went fullscreen (an agent's
+    // click): it began on one of Chrome's tabs, which isn't the shown one, so it ends.
+    const start = fullscreenStart(null, [3, 7]);
+    expect(start).toBe(3);
+    expect(leaveOnSwitch("fullscreen", start, null)).toBe(3);
+    expect(fullscreenStart(null, [])).toBeNull();
   });
 
   test("a fullscreen page fills the window; a locked pointer alone doesn't", () => {

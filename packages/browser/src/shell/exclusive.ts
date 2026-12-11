@@ -21,6 +21,15 @@ export function fillsWindow(kind: ExclusiveKind): boolean {
  * only when its active tab changes, and the shell's pages aren't Chrome's, so the page kept the
  * window with nothing to show it. Null to leave it be.
  */
+/**
+ * Where fullscreen began, as the shell sees it: the shown tab, or, when the shell shows one of its
+ * own pages, any of Chrome's. Chrome's active tab is behind that page, and an agent's click there
+ * can still make it fullscreen; leaving works from any tab of the window.
+ */
+export function fullscreenStart(shown: number | null, chromeTabs: readonly number[]): number | null {
+  return shown ?? chromeTabs[0] ?? null;
+}
+
 export function leaveOnSwitch(kind: ExclusiveKind, startedOn: number | null, shown: number | null): number | null {
   return kind !== "none" && startedOn !== null && startedOn !== shown ? startedOn : null;
 }
