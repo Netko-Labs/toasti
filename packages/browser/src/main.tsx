@@ -27,6 +27,7 @@ import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
+import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
@@ -97,13 +98,17 @@ let stopping = false;
 async function stop(code: number): Promise<void> {
   if (stopping) return;
   stopping = true;
-  saver.flush();
-  agents?.stop();
-  sessionSave.flush();
-  // Chrome quits as it would for the person, so it restores these tabs next time.
-  await engine?.stop();
-  transport.close();
-  process.exit(code);
+  try {
+    saver.flush();
+    agents?.stop();
+    sessionSave.flush();
+    // Chrome quits as it would for the person, so it restores these tabs next time.
+    await engine?.stop();
+  } finally {
+    // Whatever failed above, the window closes and the process ends.
+    transport.close();
+    process.exit(code);
+  }
 }
 transport.onClose(() => void stop(0));
 // Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
@@ -113,6 +118,7 @@ engine?.onExit((code) => {
   if (code === 0) void stop(0);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));
+quitOnFatal((code) => void stop(code), process as FatalEvents);
 
 render(
   <Shell
