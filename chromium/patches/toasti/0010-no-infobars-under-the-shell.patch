@@ -1,0 +1,16 @@
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2067,8 +2067,12 @@
+         bookmark_bar_state(), BookmarkBar::DONT_ANIMATE_STATE_CHANGE);
+   }
+ 
++  // Toasti: no infobars over the page under the Metal shell
++  // (chrome/browser/dashi); Chrome's are Views, not the shell's UI.
+   infobar_container_->ChangeInfoBarManager(
+-      infobars::ContentInfoBarManager::FromWebContents(new_contents));
++      dashi::ShowInfoBarsInPage()
++          ? infobars::ContentInfoBarManager::FromWebContents(new_contents)
++          : nullptr);
+ 
+   // When switching tabs within a split, we want to layout to be done
+   // asynchronously in order to ensure the input events are triggered at the

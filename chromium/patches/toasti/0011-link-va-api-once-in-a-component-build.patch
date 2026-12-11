@@ -1,0 +1,50 @@
+diff --git a/components/viz/service/BUILD.gn b/components/viz/service/BUILD.gn
+index f26d694210..12bbd3b6ec 100644
+--- a/components/viz/service/BUILD.gn
++++ b/components/viz/service/BUILD.gn
+@@ -524,7 +524,8 @@ viz_component("service") {
+   }
+ 
+   if (use_vaapi) {
+-    deps += [ "//media/gpu/vaapi" ]
++    # Toasti: media_gpu holds VA-API (see media/gpu/sandbox/BUILD.gn).
++    deps += [ "//media/gpu" ]
+   }
+ 
+   if (enable_vulkan) {
+diff --git a/media/gpu/BUILD.gn b/media/gpu/BUILD.gn
+index 8b1ccec716..bdf84dbf9d 100644
+--- a/media/gpu/BUILD.gn
++++ b/media/gpu/BUILD.gn
+@@ -66,6 +66,15 @@ component("gpu") {
+     visibility += [ "//content/common" ]
+   }
+ 
++  if (use_vaapi) {
++    # Toasti: VA-API's users outside media/gpu reach it through media_gpu
++    # (see media/gpu/sandbox/BUILD.gn).
++    visibility += [
++      "//components/viz/service",
++      "//media/gpu/sandbox",
++    ]
++  }
++
+   defines = [
+     "MEDIA_GPU_IMPLEMENTATION",
+ 
+diff --git a/media/gpu/sandbox/BUILD.gn b/media/gpu/sandbox/BUILD.gn
+index e6f554c645..131d2a86d3 100644
+--- a/media/gpu/sandbox/BUILD.gn
++++ b/media/gpu/sandbox/BUILD.gn
+@@ -25,7 +25,10 @@ source_set("sandbox") {
+     "//sandbox/policy",
+   ]
+   if (use_vaapi) {
+-    deps += [ "//media/gpu/vaapi:common" ]
++    # Toasti: through media_gpu, not its VA-API source set, so a component
++    # build links VA-API once. Linked here too, a second copy's VA-API stubs
++    # are the ones loaded, and media_gpu's stay null (a crash on VP9).
++    deps += [ "//media/gpu" ]
+   }
+   if (use_v4l2_codec) {
+     deps += [ "//media/gpu/v4l2" ]

@@ -25,6 +25,15 @@ pages?" bubble, which anchors to the app menu, crashed Chrome after an
 unclean exit, so the shell starts Chrome with `--hide-crash-restore-bubble`.
 Offering to restore pages is now the shell's job.
 
+Chrome's infobars (the strip across the top of the page: "You are using an
+unsupported command-line flag", missing Google API keys, "Reload to apply",
+…) are Views over the page, so none show with the bridge on
+(`chromium/patches/toasti/0010-…`, in `BrowserView`). Each one Chrome adds
+is logged in chrome.log as `dashi: hid Chrome's infobar <id>: <text>`, with
+"(with buttons)" when it asks something. Upstream calls those message boxes
+some features wait on: the ones that turn out to matter come to the shell
+as requests.
+
 Toasti's Chrome reads its own system folders, not Chromium's:
 `/etc/toasti/policies`, `/etc/toasti/native-messaging-hosts` and
 `/usr/share/toasti/extensions` (`toasti_paths.cc`, called right after
@@ -344,6 +353,16 @@ The page's embed reconnects by itself (mirin's embed reconnects whenever
 its producer goes away), and the new Chrome connects to the bridge again.
 Tab ids are `SessionID`s, new in every Chrome process, so the shell's
 tabs are replaced by the restored ones.
+
+A crashed GPU process is started again, however often: the dashi platform
+turns Chrome's GPU crash limit off (`--disable-gpu-process-crash-limit`,
+added in `InitializeUI`). Past that limit Chrome would fall back to
+software compositing, which needs an output the platform doesn't have
+(`CreateSoftwareOutputDeviceForPlatform`'s `surface_ozone` check), and once
+no mode was left it ended itself ("GPU process isn't usable. Goodbye.",
+exit 134). One case still ends Chrome: a GPU process that fails to *start*
+falls back regardless of the limit, and the software one then crashes on
+that check each time.
 
 ## One window
 
