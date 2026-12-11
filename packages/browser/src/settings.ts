@@ -1,6 +1,6 @@
 /**
  * What Toasti keeps between runs (docs/settings.md): the theme setting, the
- * sidebar's glass and whether the sidebar is pinned, in one small JSON
+ * sidebar's glass, whether the sidebar is pinned and the Spaces, in one JSON
  * file in the platform's config folder. Read once at start; written a
  * moment after a change (debounced), whole, through a temporary file
  * renamed over it. A file that is missing, unreadable or wrong gives the
@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
+import { parseSavedSpaces, type SavedSpaces } from "./state/saved.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
 export interface Settings {
@@ -17,6 +18,8 @@ export interface Settings {
   glass: GlassSettings;
   /** Pinned beside the page, or hidden (a peek is kept as hidden). */
   sidebar: "pinned" | "hidden";
+  /** Your Spaces, the Favorites, Cleaned up and (with Chrome) where each tab was; none before the first change. */
+  spaces?: SavedSpaces;
 }
 
 export const DEFAULT_SETTINGS: Settings = { theme: "system", glass: DEFAULT_GLASS, sidebar: "pinned" };
@@ -57,8 +60,11 @@ export function parseSettings(text: string): Settings {
     theme: theme === "system" || theme === "light" || theme === "dark" ? theme : DEFAULT_SETTINGS.theme,
     glass: parseGlass(read.get("glass")),
     sidebar: sidebar === "pinned" || sidebar === "hidden" ? sidebar : DEFAULT_SETTINGS.sidebar,
+    ...withSpaces(parseSavedSpaces(read.get("spaces"))),
   };
 }
+
+const withSpaces = (spaces: SavedSpaces | undefined): { spaces?: SavedSpaces } => (spaces ? { spaces } : {});
 
 export function serializeSettings(settings: Settings): string {
   return `${JSON.stringify({ version: 1, ...settings }, null, 2)}\n`;

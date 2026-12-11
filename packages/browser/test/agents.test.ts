@@ -15,7 +15,7 @@ import type { PageNode } from "../src/agents/page/node.ts";
 import { prettyName } from "../src/agents/server.ts";
 import { findLines, part, TOOL_SCOPES, TOOLS, webAddress } from "../src/agents/tools.ts";
 import { SocketWriter } from "../src/agents/writer.ts";
-import { AgentTabMatcher, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
+import { AgentTabMatcher, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -403,8 +403,8 @@ describe("an agent's Space", () => {
 
   test("an agent's tab goes to its Space, made on first use; the person stays where they are", () => {
     const state = placeAgentTab(base(), "e2", "Claude Code");
-    const agent = state.spaces.find((s) => s.agent === "Claude Code");
-    expect(agent).toMatchObject({ id: "agent:Claude Code", name: "Claude Code", active: "e2" });
+    const agent = state.spaces.find((s) => s.id === agentSpaceId("Claude Code"));
+    expect(agent).toMatchObject({ id: "agent:Claude Code", name: "Claude Code", active: "e2", agent: true });
     expect(agent?.tabs.map((t) => t.id)).toEqual(["e2"]);
     expect(state.spaces[0]?.tabs.map((t) => t.id)).toEqual(["e1"]);
     expect(state.space).toBe(base().space);

@@ -33,7 +33,7 @@ export function placeAgentTab(state: BrowserState, tabId: string, agent: string)
   if (home) {
     spaces = spaces.map((space) => (space.id === id ? { ...space, tabs: [...space.tabs, tab], active: space.active ?? tab.id } : space));
   } else {
-    spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, tabs: [tab], active: tab.id, agent }];
+    spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, icon: null, cleanup: "off", folders: [], tabs: [tab], active: tab.id, agent: true }];
   }
   return { ...state, spaces };
 }

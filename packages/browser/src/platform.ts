@@ -39,3 +39,21 @@ export function holdsShortcutKey(
   if (event.alt) return false;
   return shortcutKey(platform) === "super" ? event.meta && !event.ctrl : event.ctrl && !event.meta;
 }
+
+/**
+ * The key Spaces are switched with (⌃1–⌃9): Ctrl on Dashi and macOS, where
+ * tabs take ❖ or ⌘; Alt elsewhere, where Ctrl+1–9 are the tabs'.
+ */
+export function spaceKey(platform: Platform): "ctrl" | "alt" {
+  return platform === "dashi" || platform === "mac" ? "ctrl" : "alt";
+}
+
+/** How a Space's key is written: "⌃2", "Alt+2". */
+export function spaceKeyLabel(platform: Platform, digit: number): string {
+  return spaceKey(platform) === "ctrl" ? (platform === "windows" || platform === "linux" ? `Ctrl+${digit}` : `⌃${digit}`) : `Alt+${digit}`;
+}
+
+/** Ctrl+Shift and a letter (⌃⇧N, ⌃⇧M) on every platform. */
+export function ctrlShiftLabel(platform: Platform, key: string): string {
+  return platform === "dashi" || platform === "mac" ? `⌃⇧${key}` : `Ctrl+Shift+${key}`;
+}
