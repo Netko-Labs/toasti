@@ -58,6 +58,10 @@ export function useAgentSpaces(
       if (!tab || engineId(tab.id) === null) return null;
       return targets.get(tab.id) || undefined;
     };
+    hub.closing = (target) => {
+      const tab = [...targets].find(([, t]) => t === target)?.[0];
+      if (tab) apply({ type: "rememberClosed", tab });
+    };
     const pairer = new AgentTabPairer();
     const place = (pairs: { tab: string; agent: string }[]) => {
       for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
@@ -72,6 +76,7 @@ export function useAgentSpaces(
       offOpen();
       hub.spaces = undefined;
       hub.shown = undefined;
+      hub.closing = undefined;
     };
   }, [hub, engine, apply, latest]);
 }

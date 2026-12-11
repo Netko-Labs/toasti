@@ -84,6 +84,8 @@ export class AgentHub {
   #offPopups: (() => void) | undefined;
   /** The shell's Spaces, once it gives them. */
   spaces: (() => SpaceInfo[]) | undefined;
+  /** Where a person's tab an agent closes is remembered (`ToolHost.closing`), once the shell gives it. */
+  closing: ((target: string) => void) | undefined;
   /** The DevTools target of the page the shell shows (`ToolHost.shown`), once it gives it. */
   shown: (() => string | null | undefined) | undefined;
   /** This run's log lines, for a hub that keeps no file (tests). */
@@ -276,7 +278,7 @@ export class AgentHub {
     const started = performance.now();
     let result: ToolResult;
     try {
-      result = await callTool({ browser, spaces: this.spaces, shown: this.shown }, agent, name, args);
+      result = await callTool({ browser, spaces: this.spaces, shown: this.shown, closing: this.closing }, agent, name, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       result = { content: [{ type: "text", text: error instanceof Refusal ? message : `Toasti couldn't: ${message}` }], isError: true };

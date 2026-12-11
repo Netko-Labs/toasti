@@ -217,6 +217,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       if (state.engine && engineId(action.tab) !== null) return settled(kept);
       return settled(dropTabFrom(kept, action.tab));
     }
+    case "rememberClosed":
+      return rememberClosed(state, action.tab, action.at ?? Date.now());
     case "cycle": {
       const space = currentSpace(state);
       if (space.tabs.length === 0) return state;

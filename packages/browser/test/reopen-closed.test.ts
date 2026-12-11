@@ -79,3 +79,16 @@ describe("a closed tab", () => {
     expect(passKeys("dashi")).toEqual(expect.arrayContaining(["super+shift+t", "ctrl+shift+t"]));
   });
 });
+
+describe("a person's tab an agent closed", () => {
+  test("goes to Recently closed without closing the person's command bar", () => {
+    const two = reduce(stubState(true), {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)],
+    });
+    const typing = reduce(two, { type: "openCommand", newTab: false });
+    const remembered = reduce(typing, { type: "rememberClosed", tab: "e2", at: 7 });
+    expect(remembered.cleaned[0]).toMatchObject({ url: "https://b.example/", at: 7 });
+    expect(remembered.command).not.toBeNull();
+  });
+});

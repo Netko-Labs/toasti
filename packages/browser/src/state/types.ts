@@ -296,6 +296,8 @@ export type Action =
   | { type: "unfavorite"; pin: string }
   /** `at`: when, for Cleaned up (now if left out). */
   | { type: "close"; tab: string; at?: number }
+  /** A person's tab an agent closed (`close_tab`): to Cleaned up, like the person's own close, and nothing else. */
+  | { type: "rememberClosed"; tab: string; at?: number }
   | { type: "cycle"; by: 1 | -1 }
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
