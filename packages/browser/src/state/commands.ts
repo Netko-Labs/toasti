@@ -8,7 +8,7 @@ import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../
 import { isSearch, toUrl } from "./address.ts";
 import { engineId } from "./engine-tabs.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
-import { rowOrder } from "./spaces.ts";
+import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
 export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "History" | "Actions" | "Move to";
@@ -187,11 +187,11 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
   for (const space of state.spaces) {
     for (const tab of space.tabs) {
       if (query === "" && space.id !== here.id) continue;
-      if (query !== "" && !matches(query, tab.title, tab.url)) continue;
+      if (query !== "" && !matches(query, tabLabel(tab), tab.title, tab.url)) continue;
       items.push({
         id: `tab:${tab.id}`,
         group: "Tabs",
-        label: tab.title,
+        label: tabLabel(tab),
         // Tabs in every Space, each tagged with its Space.
         detail: space.id === here.id ? "Switch to tab" : space.name,
         tab,

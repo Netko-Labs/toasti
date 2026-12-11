@@ -15,6 +15,7 @@ import type {
   CleanedTab,
   CleanupAfter,
   DragState,
+  Pin,
   Space,
   SpaceDraft,
   Tab,
@@ -118,11 +119,77 @@ export function pinTab(state: BrowserState, id: string, pinned: boolean): Browse
       ...space,
       tabs: space.tabs.map((tab) => {
         if (tab.id !== id) return tab;
-        const { pinned: _, folder: __, ...plain } = tab;
-        return pinned ? { ...plain, pinned: true } : plain;
+        const { pinned: _, folder: __, name: ___, home: ____, ...plain } = tab;
+        // Pinned, it keeps this page as its own; unpinned, it is a plain tab again.
+        return pinned ? { ...plain, pinned: true, home: tab.url } : plain;
       }),
     }),
   );
+}
+
+/** A tab that plays a Favorite's site, in any Space, for the speaker on its tile; none when nothing there plays. */
+export function favoritePlaying(state: BrowserState, pin: Pin): Tab | undefined {
+  const site = hostOf(pin.url);
+  if (site === null) return undefined;
+  return state.spaces.flatMap((space) => space.tabs).find((tab) => tab.audible === true && hostOf(tab.url) === site);
+}
+
+function hostOf(url: string): string | null {
+  try {
+    const host = new URL(url).host;
+    return host === "" ? null : host.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/** What a tab's row says: a pinned tab's own name, else its page's title. */
+export function tabLabel(tab: Tab): string {
+  return tab.name ?? tab.title;
+}
+
+/** A pinned tab's own name; empty gives it its page's title back. Other tabs aren't named. */
+export function renameTab(state: BrowserState, id: string, name: string): BrowserState {
+  const owner = ownerOf(state, id);
+  if (!owner) return state;
+  const trimmed = name.trim();
+  return mapSpace(state, owner.id, (space) => ({
+    ...space,
+    tabs: space.tabs.map((tab) => {
+      if (tab.id !== id || !tab.pinned) return tab;
+      const { name: _, ...plain } = tab;
+      return trimmed === "" ? plain : { ...plain, name: trimmed };
+    }),
+  }));
+}
+
+/** A folder's new name; an empty one keeps the old. */
+export function renameFolder(state: BrowserState, id: string, name: string): BrowserState {
+  const trimmed = name.trim();
+  if (trimmed === "") return state;
+  return {
+    ...state,
+    spaces: state.spaces.map((space) => ({
+      ...space,
+      folders: space.folders.map((folder) => (folder.id === id ? { ...folder, name: trimmed } : folder)),
+    })),
+  };
+}
+
+/** A pinned tab now on another page than its own: "Back to the pinned page" and "Pin this page instead" apply. */
+export function awayFromHome(tab: Tab): boolean {
+  return tab.pinned === true && tab.home !== undefined && tab.home !== tab.url;
+}
+
+/** "Pin this page instead": the page it shows becomes its own. */
+export function pinHere(state: BrowserState, id: string): BrowserState {
+  return mapTab(state, id, (tab) => (awayFromHome(tab) ? { ...tab, home: tab.url } : tab));
+}
+
+function mapTab(state: BrowserState, id: string, change: (tab: Tab) => Tab): BrowserState {
+  const owner = ownerOf(state, id);
+  if (!owner) return state;
+  return mapSpace(state, owner.id, (space) => ({ ...space, tabs: space.tabs.map((tab) => (tab.id === id ? change(tab) : tab)) }));
 }
 
 /** A new folder in the first tab's Space, holding those of these tabs that are in it. */
@@ -197,13 +264,15 @@ export function selectTab(state: BrowserState, id: string, how: "toggle" | "rang
   return { ...state, selected: [...mine.filter((tab) => !range.includes(tab)), ...range] };
 }
 
-/** The tabs a Space would clean up now: unseen past its time, never pinned, shown or an agent's. */
+/** The tabs a Space would clean up now: unseen past its time, never pinned, shown, playing or an agent's. */
 export function idleTabs(state: BrowserState, now: number): { space: Space; tab: Tab }[] {
   return state.spaces.flatMap((space) => {
     if (space.cleanup === "off" || space.agent) return [];
     const limit = CLEANUP_MS[space.cleanup];
     return space.tabs
-      .filter((tab) => !tab.pinned && tab.id !== space.active && tab.lastActive !== undefined && now - tab.lastActive > limit)
+      .filter(
+        (tab) => !tab.pinned && !tab.audible && tab.id !== space.active && tab.lastActive !== undefined && now - tab.lastActive > limit,
+      )
       .map((tab) => ({ space, tab }));
   });
 }

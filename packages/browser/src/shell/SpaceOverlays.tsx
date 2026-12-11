@@ -1,20 +1,22 @@
 /**
  * What floats over the sidebar for Spaces (`BrowserState.overlay`): a tab's
- * menu (Pin, Favorites, Move to ›, New Space with these, folders, Close),
- * a Favorite's menu, the full list of Spaces (a long press or a right click
+ * menu (Pin, Rename, Back to the pinned page, Favorites, Move to ›, New
+ * Space with these, folders, Close), a folder's menu, the field that renames
+ * a pinned tab or a folder, a Favorite's menu, the full list of Spaces (a long press or a right click
  * on the Spaces row), the sheet that makes or edits a Space, and the
  * question before one is deleted. Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
-import { Text, View } from "@mirinjs/metal";
+import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import { ctrlShiftLabel, type Platform, spaceKeyLabel } from "../platform.ts";
-import { ownerOf, rowOrder } from "../state/spaces.ts";
+import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { GlassTint, SheetButton, SpaceTile } from "./parts.tsx";
+import { useFieldKeys } from "./field-keys.ts";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
 
@@ -85,6 +87,22 @@ function Content({
         </Menu>
       );
     }
+    case "folderMenu": {
+      const folder = state.spaces.flatMap((space) => space.folders).find((f) => f.id === overlay.folder);
+      if (!folder) return null;
+      return (
+        <Menu look={look} at={place(overlay.x, overlay.y, 2, size)} label={`${folder.name} menu`}>
+          <Item
+            icon="edit"
+            label="Rename…"
+            onPress={() => dispatch({ type: "startRename", what: "folder", id: folder.id, x: overlay.x, y: overlay.y })}
+          />
+          <Item icon="trash" label="Delete folder" danger onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
+        </Menu>
+      );
+    }
+    case "rename":
+      return <RenameField overlay={overlay} dispatch={dispatch} look={look} size={size} />;
     case "spaces":
       return <SpacesList state={state} dispatch={dispatch} platform={platform} look={look} />;
     case "sheet":
@@ -235,6 +253,12 @@ function TabMenu({
   }
   const favorite = state.pins.find((pin) => pin.url === tab.url);
   const items: React.ReactElement[] = [];
+  if (!many && awayFromHome(tab)) {
+    items.push(
+      <Item key="home" icon="back" label="Back to the pinned page" onPress={() => dispatch({ type: "backToPinned", tab: tab.id })} />,
+      <Item key="here" icon="pin" label="Pin this page instead" onPress={() => dispatch({ type: "pinHere", tab: tab.id })} />,
+    );
+  }
   if (!many) {
     items.push(
       <Item
@@ -243,6 +267,18 @@ function TabMenu({
         label={tab.pinned ? `Unpin from ${owner.name}` : `Pin in ${owner.name}`}
         onPress={() => dispatch({ type: "pinTab", tab: tab.id, pinned: !tab.pinned })}
       />,
+    );
+    if (tab.pinned) {
+      items.push(
+        <Item
+          key="rename"
+          icon="edit"
+          label="Rename…"
+          onPress={() => dispatch({ type: "startRename", what: "tab", id: tab.id, x: overlay.x, y: overlay.y })}
+        />,
+      );
+    }
+    items.push(
       favorite ? (
         <Item key="fav" icon="star" label="Remove from Favorites" onPress={() => dispatch({ type: "unfavorite", pin: favorite.id })} />
       ) : (
@@ -270,10 +306,52 @@ function TabMenu({
     items.push(<Item key="leave" icon="folder" label="Remove from folder" onPress={() => dispatch({ type: "leaveFolder", tab: tab.id })} />);
   }
   return (
-    <Menu look={look} at={place(overlay.x, overlay.y, items.length + 1, size)} label={`${tab.title} menu`}>
+    <Menu look={look} at={place(overlay.x, overlay.y, items.length + 1, size)} label={`${tabLabel(tab)} menu`}>
       {items}
       <Divider />
       <Item icon="close" label="Close tab" danger onPress={() => dispatch({ type: "close", tab: tab.id })} />
+    </Menu>
+  );
+}
+
+/** The name of a pinned tab or a folder, typed in place: Return saves it, Escape leaves it. */
+function RenameField({
+  overlay,
+  dispatch,
+  look,
+  size,
+}: {
+  overlay: Extract<Overlay, { kind: "rename" }>;
+  dispatch: Dispatch;
+  look: GlassLook;
+  size: { width: number; height: number };
+}): React.ReactElement {
+  const theme = useTheme();
+  const fieldKeys = useFieldKeys();
+  return (
+    <Menu look={look} at={place(overlay.x, overlay.y, 1, size)} label={overlay.what === "tab" ? "Rename tab" : "Rename folder"}>
+      <View style={{ paddingHorizontal: SPACE.xs }}>
+        <TextInput
+          value={overlay.text}
+          autoFocus
+          placeholder={overlay.what === "tab" ? "The page's title" : "Folder name"}
+          onChangeText={(text) => dispatch({ type: "renameText", text })}
+          onSubmitEditing={() => dispatch({ type: "saveRename" })}
+          onKeyPress={fieldKeys}
+          style={{
+            height: HEIGHT.row,
+            fontSize: TYPE.row,
+            color: theme.ink,
+            placeholderColor: theme.mute,
+            backgroundColor: theme.field,
+            paddingLeft: SPACE.sm,
+            paddingRight: SPACE.sm,
+            borderRadius: RADIUS.control,
+            borderColor: theme.line,
+            focusBorderColor: theme.focus,
+          }}
+        />
+      </View>
     </Menu>
   );
 }

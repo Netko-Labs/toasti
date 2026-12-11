@@ -27,6 +27,10 @@ export interface Tab {
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */
   pinned?: boolean;
+  /** A pinned tab's own name, shown in place of the page's title. */
+  name?: string;
+  /** A pinned tab's page: where "Back to the pinned page" goes. */
+  home?: string;
   /** The folder it is in (its Space's), if any. */
   folder?: string;
   /** When it was last shown (ms since the epoch), for cleaning up idle tabs. */
@@ -104,6 +108,9 @@ export type Overlay =
   | { kind: "spaces" }
   | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
+  | { kind: "folderMenu"; folder: string; x: number; y: number }
+  /** Renaming a pinned tab or a folder: the name being typed. */
+  | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
   /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
@@ -255,6 +262,9 @@ export interface BrowserState {
 export interface Place {
   space: string;
   pinned?: boolean;
+  /** A pinned tab's name and page (`Tab.name`, `Tab.home`). */
+  name?: string;
+  home?: string;
   folder?: string;
   /** When it was last shown, so cleaning up counts across runs. */
   seen?: number;
@@ -294,6 +304,14 @@ export type Action =
   | { type: "toggleFolder"; folder: string }
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
+  | { type: "openFolderMenu"; folder: string; x: number; y: number }
+  /** Name a pinned tab or a folder: open the field, type, save. An empty name gives a tab its page's title back. */
+  | { type: "startRename"; what: "tab" | "folder"; id: string; x: number; y: number }
+  | { type: "renameText"; text: string }
+  | { type: "saveRename" }
+  /** A pinned tab that went elsewhere: back to its page, or keep this page as its page. */
+  | { type: "backToPinned"; tab: string }
+  | { type: "pinHere"; tab: string }
   /** ⇧ click adds the range, ❖ click toggles one; a plain click clears it (by activating). */
   | { type: "selectTab"; tab: string; how: "toggle" | "range" }
   | { type: "dragTab"; drag: DragState | null }

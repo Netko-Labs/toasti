@@ -125,14 +125,18 @@ export function applyEngineTabs(
     const fresh = fromEngine(engineTab);
     const was = known.get(fresh.id);
     if (was) {
-      const { pinned, folder, lastActive } = was.tab;
-      placed.set(fresh.id, { space: was.space, tab: { ...fresh, pinned, folder, lastActive } });
+      const { pinned, name, home, folder } = was.tab;
+      // A tab that just stopped playing counts as seen then: cleaning up waits from there.
+      const lastActive = was.tab.audible && !fresh.audible && at !== undefined ? at : was.tab.lastActive;
+      placed.set(fresh.id, { space: was.space, tab: { ...fresh, pinned, name, home, folder, lastActive } });
       continue;
     }
     const place = placeOf(fresh.id);
     const tab: Tab = {
       ...fresh,
       ...(place?.pinned ? { pinned: true } : {}),
+      ...(place?.pinned && place.name ? { name: place.name } : {}),
+      ...(place?.pinned ? { home: place.home || fresh.url } : {}),
       ...(place?.folder ? { folder: place.folder } : {}),
       ...(place?.seen !== undefined ? { lastActive: place.seen } : at !== undefined ? { lastActive: at } : {}),
     };

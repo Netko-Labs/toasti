@@ -104,6 +104,14 @@ The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
 
+A pinned tab keeps the page it was pinned on as its own. Its menu (right
+click) renames it ("Rename…": an empty name gives it the page's title
+back), and once it has gone to another page, "Back to the pinned page"
+loads its own page again and "Pin this page instead" makes the page it
+shows its own. A folder's menu renames or deletes it. A Favorite shows a
+speaker while a tab on its site plays, in any Space; a press on the
+speaker mutes or unmutes that tab.
+
 `spaces` in the settings file keeps them (`state/saved.ts`):
 
 - `current`: the Space shown at the last save.
@@ -127,7 +135,8 @@ valid Space keeps the stub's (or, with Chrome, empty) Spaces.
 
 **Cleaning up.** Off by default. A Space set to clean up closes tabs
 left unseen that long (12 hours, a day, a week), never a pinned tab, the
-shown tab or an agent's, and lists them under "Cleaned up" in the command
+shown tab, a tab playing sound (it counts as seen when it stops) or an
+agent's, and lists them under "Cleaned up" in the command
 bar ("Cleaned up tabs"), where Enter opens one again in its Space. It
 looks once a minute. A deleted Space's tabs go there too, and so does a
 tab the person closes (❖W, its close button or menu, or an agent's
@@ -178,7 +187,7 @@ restored tabs to them, in order.
   "version": 1,
   "space": "work",
   "tabs": [
-    { "url": "https://example.com/", "space": "work", "pinned": true, "seen": 1765400000000 },
+    { "url": "https://example.com/a", "space": "work", "pinned": true, "name": "Docs", "home": "https://example.com/", "seen": 1765400000000 },
     { "url": "https://docs.example/", "space": "dashi", "folder": "f12" }
   ]
 }
@@ -188,7 +197,9 @@ restored tabs to them, in order.
 - `tabs`: every tab, Space by Space, each Space's tabs in the sidebar's
   order (pinned, folders, Today), with `pinned`, `folder` and `seen` (when
   it was last shown, ms since the epoch, so cleaning up counts across runs)
-  when it has them. A tab whose Space no longer exists, or whose address no
+  when it has them, and a pinned tab's `name` (its own, when renamed) and
+  `home` (the page it was pinned on; one saved without it takes the page
+  it shows). A tab whose Space no longer exists, or whose address no
   kept tab has, joins the Space being shown, at the end of Today. New tabs
   Chrome opens join the Space being shown.
 

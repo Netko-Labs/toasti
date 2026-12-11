@@ -21,8 +21,9 @@ import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
 import { activeTab } from "../state/reduce.ts";
+import { favoritePlaying } from "../state/spaces.ts";
 import type { Action, BrowserState, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { ROW, sidebarFrame } from "./lights.ts";
@@ -188,26 +189,51 @@ function Pins({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }):
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: SPACE.sm }}>
-      {state.pins.map((pin) => (
-        <View
-          key={pin.id}
-          accessibilityRole="button"
-          accessibilityLabel={pin.title}
-          onPress={() => dispatch({ type: "openPin", pin: pin.id })}
-          onContextMenu={(event) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y })}
-          style={{
-            flex: 1,
-            height: HEIGHT.row,
-            borderRadius: RADIUS.control,
-            backgroundColor: theme.field,
-            hoverBackgroundColor: theme.fieldHover,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Favicon favicon={pin.favicon} />
-        </View>
-      ))}
+      {state.pins.map((pin) => {
+        // The Favorite's site playing in a tab, in any Space: its speaker, a press mutes it.
+        const playing = favoritePlaying(state, pin);
+        return (
+          <View
+            key={pin.id}
+            accessibilityRole="button"
+            accessibilityLabel={pin.title}
+            onPress={() => dispatch({ type: "openPin", pin: pin.id })}
+            onContextMenu={(event) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y })}
+            style={{
+              flex: 1,
+              height: HEIGHT.row,
+              borderRadius: RADIUS.control,
+              backgroundColor: theme.field,
+              hoverBackgroundColor: theme.fieldHover,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Favicon favicon={pin.favicon} />
+            {playing ? (
+              <View
+                accessibilityRole="button"
+                accessibilityLabel={playing.muted ? `Unmute ${pin.title}` : `Mute ${pin.title}`}
+                onPress={() => dispatch({ type: "mute", tab: playing.id, muted: !playing.muted })}
+                style={{
+                  position: "absolute",
+                  top: 3,
+                  right: 3,
+                  width: 18,
+                  height: 18,
+                  borderRadius: squircle(18),
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: playing.muted ? theme.field : theme.accentWash,
+                  hoverBackgroundColor: theme.fieldHover,
+                }}
+              >
+                <Icon name={playing.muted ? "muted" : "sound"} size={11} color={playing.muted ? theme.mute : theme.accentInk} />
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
     </View>
   );
 }

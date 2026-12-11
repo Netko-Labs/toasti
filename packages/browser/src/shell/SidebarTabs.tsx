@@ -11,6 +11,7 @@ import { Text, View } from "@mirinjs/metal";
 import { useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
+import { tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
@@ -93,6 +94,7 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
       accessibilityLabel={`Folder ${folder.name}, ${count} tabs`}
       accessibilityState={{ expanded: folder.open }}
       onPress={() => dispatch({ type: "toggleFolder", folder: folder.id })}
+      onContextMenu={(event) => dispatch({ type: "openFolderMenu", folder: folder.id, x: event.x, y: event.y })}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -151,7 +153,7 @@ function TabRow({
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={tab.title}
+      accessibilityLabel={tabLabel(tab)}
       accessibilityState={{ selected: active }}
       onLayout={(bounds) => geometry.rows.set(tab.id, bounds)}
       onPress={(info) => {
@@ -204,13 +206,13 @@ function TabRow({
       <Favicon favicon={tab.favicon} />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: active ? theme.activeInk : theme.ink }}>
-          {tab.title}
+          {tabLabel(tab)}
         </Text>
       </View>
       {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
       {tab.pinned ? <Icon name="pin" size={12} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
-        <IconButton icon="close" label={`Close ${tab.title}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
+        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={22} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
     </View>
   );
@@ -226,7 +228,7 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
   return (
     <View
       accessibilityRole="button"
-      accessibilityLabel={muted ? `Unmute ${tab.title}` : `Mute ${tab.title}`}
+      accessibilityLabel={muted ? `Unmute ${tabLabel(tab)}` : `Mute ${tabLabel(tab)}`}
       onPress={() => dispatch({ type: "mute", tab: tab.id, muted: !muted })}
       style={{
         width: 20,
