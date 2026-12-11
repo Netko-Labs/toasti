@@ -80,7 +80,8 @@ export class AgentHub {
   #agents = new Map<string, Agent>();
   #listeners = new Set<() => void>();
   #placements = new Set<(tab: BrowserTab, agent: string) => void>();
-  browser: CdpBrowser | null;
+  #browser: CdpBrowser | null = null;
+  #offPopups: (() => void) | undefined;
   /** The shell's Spaces, once it gives them. */
   spaces: (() => SpaceInfo[]) | undefined;
   /** This run's log lines, for a hub that keeps no file (tests). */
@@ -91,6 +92,21 @@ export class AgentHub {
     this.browser = options.browser;
     this.spaces = options.spaces;
     this.asker.onChange(() => this.#changed());
+  }
+
+  /** Chrome over CDP, while it is up; a tab one of the agent's pages opens goes to the agent's Space too. */
+  get browser(): CdpBrowser | null {
+    return this.#browser;
+  }
+
+  set browser(browser: CdpBrowser | null) {
+    this.#offPopups?.();
+    this.#browser = browser;
+    this.#offPopups = browser?.onAgentPopup((tab) => {
+      const agent = this.#agents.get(tab.agent ?? "");
+      if (!agent || agent.tookOver) return;
+      for (const listener of this.#placements) listener(tab, agent.name);
+    });
   }
 
   snapshot(): AgentsSnapshot {

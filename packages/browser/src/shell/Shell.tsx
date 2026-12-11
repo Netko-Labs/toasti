@@ -29,7 +29,7 @@ import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
 import { activeTab, blankTab, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings } from "../settings.ts";
-import { tabId } from "../state/engine-tabs.ts";
+import { engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
@@ -261,6 +261,15 @@ export function Shell({
       }),
     [engine],
   );
+  // A tab an agent's page opened went to the agent's Space: Chrome shows the person's tab again.
+  const askedShow = useRef<string | null>(null);
+  useEffect(() => {
+    const want = state.engineWant ?? null;
+    if (want === askedShow.current) return;
+    askedShow.current = want;
+    const tab = want === null ? null : engineId(want);
+    if (engine && tab !== null) engine.send({ type: "activate", tab });
+  }, [engine, state.engineWant]);
   // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
   useEffect(() => {
     if (!engine || !started.current) return;

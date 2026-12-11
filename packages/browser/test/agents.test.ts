@@ -15,6 +15,7 @@ import type { PageNode } from "../src/agents/page/node.ts";
 import { activityRow, parseActivity } from "../src/agents/activity.ts";
 import { identityKey } from "../src/agents/consent.ts";
 import { AgentHub, prettyName } from "../src/agents/server.ts";
+import { CdpBrowser } from "../src/agents/browser.ts";
 import { findLines, part, TOOL_SCOPES, TOOLS, webAddress } from "../src/agents/tools.ts";
 import { SocketWriter } from "../src/agents/writer.ts";
 import { AgentTabPairer, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
@@ -447,6 +448,81 @@ describe("an agent's Space", () => {
     const after = dropEmptyAgentSpaces(emptied);
     expect(after.spaces.some((s) => s.agent)).toBe(false);
     expect(after.spaces.length).toBe(base().spaces.length);
+  });
+
+  test("a tab a page in the agent's tab opened (shown by Chrome) goes to its Space, and the person's last tab is shown again", () => {
+    const seen = { ...base(), spaces: base().spaces.map((s, i) => (i === 0 ? { ...s, tabs: [{ ...tab("e1"), lastActive: 5 }, { ...tab("e2"), lastActive: 1 }, { ...tab("e3"), lastActive: 9 }], active: "e3" } : s)) };
+    const action = { type: "agentTab", tab: "e3", agent: "Claude Code" } as const;
+    const after = reduce(seen, action);
+    expect(after.space).toBe(seen.space);
+    expect(after.spaces[0]?.active).toBe("e1");
+    expect(after.spaces.find((s) => s.agent)?.tabs.map((t) => t.id)).toEqual(["e3"]);
+    // Chrome is asked to show the person's tab; until it does, its showing the agent's doesn't move them.
+    expect(after.engineWant).toBe("e1");
+    const chrome = (shown: number) =>
+      [1, 2, 3].map((id) => ({
+        id,
+        window: 1,
+        title: `e${id}`,
+        url: `https://e${id}.example/`,
+        loading: false,
+        back: false,
+        forward: false,
+        active: id === shown,
+        favicon: "",
+        progress: 1,
+        crashed: "" as const,
+        target: `T${id}`,
+      }));
+    const still = reduce(after, { type: "engineTabs", tabs: chrome(3) });
+    expect(still.space).toBe(seen.space);
+    expect(still.spaces[0]?.active).toBe("e1");
+    expect(still.engineWant).toBe("e1");
+    const shown = reduce(still, { type: "engineTabs", tabs: chrome(1) });
+    expect(shown.space).toBe(seen.space);
+    expect(shown.engineWant).toBeNull();
+    // After that, Chrome showing the agent's tab (switch_tab) goes there, as before.
+    expect(reduce(shown, { type: "engineTabs", tabs: chrome(3) }).space).toBe(agentSpaceId("Claude Code"));
+    // A tab the agent opened in the background moves without changing what the person sees.
+    expect(placeAgentTab(base(), "e2", "Claude Code").engineWant ?? null).toBeNull();
+  });
+
+  test("Chrome's tabs a page in an agent's tab opens are the agent's", () => {
+    const client: CdpClient = new CdpClient(() => {});
+    const browser = new CdpBrowser(client);
+    const popups: string[] = [];
+    browser.onAgentPopup((t) => popups.push(`${t.id} ${t.agent}`));
+    const created = (targetId: string, openerId?: string) =>
+      client.receive(JSON.stringify({ method: "Target.targetCreated", params: { targetInfo: { targetId, type: "page", title: "", url: "https://a.test/", ...(openerId ? { openerId } : {}) } } }));
+    created("A");
+    const opened = browser.list()[0];
+    if (opened) opened.agent = "claude-code";
+    created("B", "A");
+    created("C", "B");
+    created("D");
+    created("E", "D");
+    expect(popups).toEqual(["t2 claude-code", "t3 claude-code"]);
+    expect(browser.list().map((t) => t.agent)).toEqual(["claude-code", "claude-code", "claude-code", null, null]);
+  });
+
+  test("the hub hands such a tab to the shell under the agent's name", () => {
+    const client: CdpClient = new CdpClient(() => {});
+    const hub = new AgentHub({ browser: new CdpBrowser(client), grants: new Grants(null), logPath: null });
+    const identity = { client: "claude-code", program: "/usr/bin/claude" };
+    hub.connected(identity, { name: "claude-code", title: "Claude Code", version: "1" }, 1);
+    const placed: string[] = [];
+    hub.onAgentTab((t, agent) => placed.push(`${t.id} ${agent}`));
+    const created = (targetId: string, openerId?: string) =>
+      client.receive(JSON.stringify({ method: "Target.targetCreated", params: { targetInfo: { targetId, type: "page", title: "", url: "https://a.test/", ...(openerId ? { openerId } : {}) } } }));
+    created("A");
+    const first = hub.browser?.list()[0];
+    if (first) first.agent = identityKey(identity);
+    created("B", "A");
+    expect(placed).toEqual(["t2 Claude Code"]);
+    // Chrome restarted: the old one's tabs are no longer heard.
+    hub.browser = null;
+    created("C", "A");
+    expect(placed).toEqual(["t2 Claude Code"]);
   });
 
   test("an agent's open pairs with Chrome's tab by its DevTools target, either heard first", () => {
