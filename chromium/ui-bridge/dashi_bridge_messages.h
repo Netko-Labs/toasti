@@ -60,6 +60,7 @@ enum class CommandKind {
   kClose,
   kActivate,
   kColorScheme,  // `dark`: the color scheme pages are told they prefer
+  kQuit,         // quit as the person would, keeping the session to restore
 };
 
 struct Command {

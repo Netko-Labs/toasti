@@ -1,0 +1,138 @@
+/**
+ * Which Space each of Chrome's tabs is in, kept between runs and restored
+ * with Chrome's own session (docs/settings.md, "The session").
+ *
+ * Chrome restores its tabs itself ("continue where you left off",
+ * chromium/ui-bridge), but its tab ids are new in every Chrome process, so
+ * the shell can't key its Spaces by them across a restart. It keeps each
+ * tab's address and Space in Chrome's order instead, and gives each restored
+ * tab the Space of the first kept tab with the same address, in order.
+ */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { EngineTab } from "../bridge/protocol.ts";
+import { tabId } from "./engine-tabs.ts";
+import type { BrowserState } from "./types.ts";
+
+export interface SavedTab {
+  url: string;
+  space: string;
+}
+
+export interface SavedSession {
+  version: 1;
+  /** The Space shown at the last save. */
+  space: string;
+  /** Every tab, Space by Space, each Space's tabs in Chrome's order. */
+  tabs: SavedTab[];
+}
+
+export const EMPTY_SESSION: SavedSession = { version: 1, space: "", tabs: [] };
+
+/** `session.json` beside the settings file; `TOASTI_SESSION` names another. */
+export function sessionPath(settingsFile: string, env: Record<string, string | undefined> = process.env): string {
+  return env.TOASTI_SESSION ?? join(dirname(settingsFile), "session.json");
+}
+
+export function parseSession(text: string): SavedSession {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return EMPTY_SESSION;
+  }
+  if (typeof value !== "object" || value === null) return EMPTY_SESSION;
+  const { space, tabs } = value as Record<string, unknown>;
+  const kept = Array.isArray(tabs)
+    ? tabs.filter(
+        (tab): tab is SavedTab =>
+          typeof tab === "object" &&
+          tab !== null &&
+          typeof (tab as SavedTab).url === "string" &&
+          typeof (tab as SavedTab).space === "string",
+      )
+    : [];
+  return {
+    version: 1,
+    space: typeof space === "string" ? space : "",
+    tabs: kept.map(({ url, space: home }) => ({ url, space: home })),
+  };
+}
+
+export function loadSession(path: string): SavedSession {
+  try {
+    return parseSession(readFileSync(path, "utf8"));
+  } catch {
+    return EMPTY_SESSION;
+  }
+}
+
+export function writeSession(session: SavedSession, path: string): void {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, `${JSON.stringify(session, null, 2)}\n`);
+    renameSync(temporary, path);
+  } catch (error) {
+    console.error(`toasti: session not saved to ${path}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+/** What to keep of the shell's state: every tab's address and Space. */
+export function snapshotSession(state: BrowserState): SavedSession {
+  return {
+    version: 1,
+    space: state.space,
+    tabs: state.spaces.flatMap((space) => space.tabs.map((tab) => ({ url: tab.url, space: space.id }))),
+  };
+}
+
+/**
+ * The Space of each restored tab (by the shell's tab id): the first unused
+ * kept tab with its address, so two tabs on one address keep their order.
+ * Tabs with no match (new ones, an address that changed) get none.
+ */
+export function restoredHomes(saved: SavedSession, tabs: EngineTab[], spaces: readonly string[]): Record<string, string> {
+  const waiting = new Map<string, string[]>();
+  for (const tab of saved.tabs) {
+    if (!spaces.includes(tab.space)) continue;
+    const list = waiting.get(tab.url) ?? [];
+    list.push(tab.space);
+    waiting.set(tab.url, list);
+  }
+  const homes: Record<string, string> = {};
+  for (const tab of tabs) {
+    const space = waiting.get(tab.url)?.shift();
+    if (space !== undefined) homes[tabId(tab.id)] = space;
+  }
+  return homes;
+}
+
+/** Writes the session a moment after the last change, and never the same twice. */
+export function sessionSaver(write: (session: SavedSession) => void, delay = 400): {
+  save(session: SavedSession): void;
+  flush(): void;
+} {
+  let written = "";
+  let pending: SavedSession | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (pending === null) return;
+    const text = JSON.stringify(pending);
+    const session = pending;
+    pending = null;
+    if (text === written) return;
+    written = text;
+    write(session);
+  };
+  return {
+    save(session) {
+      pending = session;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(flush, delay);
+    },
+    flush,
+  };
+}
