@@ -49,6 +49,12 @@ struct Tab {
 std::string EncodeHello();
 // Any message as a line: `message` has its "type" already.
 std::string EncodeMessage(base::DictValue message);
+// Find in page's answer for `tab`: how many matches, which is active
+// (1-based, 0 for none), and whether the count is final.
+std::string EncodeFindResult(int32_t tab,
+                             int matches,
+                             int active,
+                             bool final_update);
 // A PNG's bytes as the `data:` URL a tab's `favicon` carries; empty for none.
 std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.
@@ -64,6 +70,23 @@ enum class CommandKind {
   kActivate,
   kColorScheme,  // `dark`: the color scheme pages are told they prefer
   kQuit,         // quit as the person would, keeping the session to restore
+  kFind,         // find `text` in `tab`, `forward` or back from the active match
+  kStopFind,     // stop finding in `tab`; `activate` clicks the active match
+  kAnswer,       // the person's answer to a menu, popup, dialog or prompt `id`
+};
+
+// The person's answer to something Chrome asked the shell to show (a
+// context menu, a <select> popup, a JavaScript dialog, a login, a
+// permission). With none of its fields, it was dismissed.
+struct Answer {
+  int32_t id = 0;
+  std::optional<std::string> choice;        // a menu item's id
+  std::optional<std::vector<int>> indices;  // a <select>'s chosen options
+  std::optional<bool> accept;               // a dialog's OK or Cancel
+  std::u16string text;                      // a prompt's text
+  std::optional<std::u16string> username;   // a login's
+  std::u16string password;
+  std::optional<std::string> decision;  // allow, allowOnce, block, dismiss
 };
 
 struct Command {
@@ -71,6 +94,11 @@ struct Command {
   std::optional<int32_t> tab;
   GURL url;          // kGo only
   bool dark = false;  // kColorScheme only
+  std::u16string text;         // kFind only
+  bool forward = true;         // kFind only
+  bool case_sensitive = false;  // kFind only
+  bool activate = false;       // kStopFind only
+  Answer answer;               // kAnswer only
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL

@@ -64,6 +64,7 @@ export function stubState(
     space: "home",
     pins: PINS,
     command: null,
+    find: null,
     sidebarHovered: false,
     nextId: 1,
     engine,

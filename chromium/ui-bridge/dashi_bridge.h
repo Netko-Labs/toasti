@@ -13,10 +13,13 @@
 #include "base/files/scoped_file.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_multi_source_observation.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker_delegate.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "components/find_in_page/find_result_observer.h"
+#include "components/find_in_page/find_tab_helper.h"
 
 class TabStripModel;
 
@@ -37,7 +40,8 @@ class ShellUi;
 // Chrome's own tab strip and toolbar aren't shown (patch 0002);
 // the shell draws them. Lives on the UI thread.
 class DashiBridge : public TabStripModelObserver,
-                    public BrowserTabStripTrackerDelegate {
+                    public BrowserTabStripTrackerDelegate,
+                    public find_in_page::FindResultObserver {
  public:
   // Connects to the shell at `socket`; does nothing more if it can't.
   explicit DashiBridge(const base::FilePath& socket);
@@ -60,6 +64,10 @@ class DashiBridge : public TabStripModelObserver,
 
   // BrowserTabStripTrackerDelegate:
   bool ShouldTrackBrowser(BrowserWindowInterface* browser) override;
+
+  // find_in_page::FindResultObserver:
+  void OnFindResultAvailable(content::WebContents* web_contents) override;
+  void OnFindTabHelperDestroyed(find_in_page::FindTabHelper* helper) override;
 
  private:
   struct Found {
@@ -97,6 +105,10 @@ class DashiBridge : public TabStripModelObserver,
   bool tabs_scheduled_ = false;
   bool adopt_scheduled_ = false;
   std::map<content::WebContents*, std::unique_ptr<TabWatcher>> watchers_;
+  // The tabs find in page ran in, for their results.
+  base::ScopedMultiSourceObservation<find_in_page::FindTabHelper,
+                                     find_in_page::FindResultObserver>
+      finding_{this};
   BrowserTabStripTracker tracker_{this, this};
   base::WeakPtrFactory<DashiBridge> weak_factory_{this};
 };

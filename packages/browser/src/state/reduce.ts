@@ -2,7 +2,8 @@
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs } from "./engine-tabs.ts";
-import type { Action, BrowserState, Space, Tab } from "./types.ts";
+import { isFindAction, reduceFind, settleFind } from "./find.ts";
+import type { Action, BrowserState, FindAction, Space, Tab } from "./types.ts";
 
 export function currentSpace(state: BrowserState): Space {
   return state.spaces.find((space) => space.id === state.space) ?? (state.spaces[0] as Space);
@@ -42,10 +43,12 @@ export function settlePeek(state: BrowserState): BrowserState {
 }
 
 export function reduce(state: BrowserState, action: Action): BrowserState {
-  return settlePeek(step(state, action));
+  if (isFindAction(action)) return reduceFind(state, action, activeTab(state)?.id ?? null);
+  const next = step(state, action);
+  return settlePeek(settleFind(next, activeTab(next)?.id ?? null));
 }
 
-function step(state: BrowserState, action: Action): BrowserState {
+function step(state: BrowserState, action: Exclude<Action, FindAction>): BrowserState {
   switch (action.type) {
     case "activate": {
       const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === action.tab));

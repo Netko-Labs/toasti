@@ -127,6 +127,31 @@ TEST(DashiBridgeMessages, Answers) {
   EXPECT_FALSE(ParseCommand(R"({"type":"answer","id":1,"indices":[-1]})"));
   EXPECT_FALSE(
       ParseCommand(R"({"type":"answer","id":1,"decision":"forever"})"));
+TEST(DashiBridgeMessages, Find) {
+  std::optional<Command> find = ParseCommand(
+      R"({"type":"find","tab":2,"text":"toast","forward":false})");
+  ASSERT_TRUE(find);
+  EXPECT_EQ(find->kind, CommandKind::kFind);
+  EXPECT_EQ(find->text, u"toast");
+  EXPECT_FALSE(find->forward);
+  EXPECT_FALSE(find->case_sensitive);
+
+  std::optional<Command> stop =
+      ParseCommand(R"({"type":"stopFind","tab":2,"activate":true})");
+  ASSERT_TRUE(stop);
+  EXPECT_EQ(stop->kind, CommandKind::kStopFind);
+  EXPECT_TRUE(stop->activate);
+
+  EXPECT_FALSE(ParseCommand(R"({"type":"find","tab":2,"text":""})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"find","text":"x"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"stopFind"})"));
+
+  base::DictValue result = Decode(EncodeFindResult(2, 5, 1, true));
+  EXPECT_EQ(*result.FindString("type"), "findResult");
+  EXPECT_EQ(*result.FindInt("tab"), 2);
+  EXPECT_EQ(*result.FindInt("matches"), 5);
+  EXPECT_EQ(*result.FindInt("active"), 1);
+  EXPECT_EQ(*result.FindBool("final"), true);
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {
