@@ -32,6 +32,15 @@ Chrome registers its paths: `chromium/patches/toasti/0007-…`). Dashi's
 policy for Helium in `/etc/chromium/policies` had force-installed Dashi's
 extension into Toasti's profile and started its native host.
 
+With the bridge, Chrome's new tab (`chrome://newtab`) loads
+`about:blank#toasti-newtab` (the `NewTabPageLocation` pref, set at profile
+start unless a policy sets it), so its WebUI page and the requests it makes
+to Google never load. The tab still reads `chrome://newtab/` (a rewritten
+URL keeps the one asked for), and the shell shows Toasti's new tab page for
+either (`isEngineNewTab`). The shell also turns off `Prewarm`, Chrome's
+warm-up of `google.com/search/warmup.html` at start: it searches with the
+engine the person picked.
+
 The shell starts Chrome with core dumps off (`ulimit -c 0`, then exec:
 `bridge/chrome-command.ts`). With systemd-coredump, a crashed renderer took
 8–20 s to dump its core, and Chrome didn't hear of the crash until it was

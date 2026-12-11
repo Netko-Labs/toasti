@@ -1,14 +1,19 @@
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1913,6 +1913,8 @@
-       "dashi/dashi_library.h",
-       "dashi/dashi_shell_ui.cc",
-       "dashi/dashi_shell_ui.h",
+@@ -1928,6 +1928,13 @@
+       "//ui/linux:display_server_utils",
+     ]
+ 
++    # Toasti: its own system folders (chromium/ui-bridge/toasti_paths.cc),
++    # apart from 0001's sources so that patch still reads as applied.
++    sources += [
 +      "dashi/toasti_paths.cc",
 +      "dashi/toasti_paths.h",
-       "chrome_browser_main_linux.h",
-       "fullscreen_linux.cc",
-       "icon_loader_auralinux.cc",
++    ]
++
+     if (use_dbus) {
+       sources += [
+         "dbus_memory_pressure_evaluator_linux.cc",
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -193,6 +193,9 @@
