@@ -10,6 +10,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/cancelable_task_tracker.h"
 #include "base/time/time.h"
+#include "components/prefs/pref_change_registrar.h"
 #include "components/download/content/public/all_download_item_notifier.h"
 
 class Profile;
@@ -59,6 +60,10 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   void SendDownloads();
   void QueryHistory(const bridge::Command& command);
   void ClearData(const bridge::Command& command);
+  // Where downloads go, and whether a policy decides it: sent on
+  // connecting and whenever it changes.
+  void SendDownloadFolder();
+  void SetDownloadFolder(const base::FilePath& folder);
 
   raw_ptr<DashiBridge> bridge_;
   raw_ptr<Profile> profile_;
@@ -67,6 +72,7 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   bool downloads_scheduled_ = false;
   base::TimeTicks downloads_sent_;
   base::CancelableTaskTracker history_tasks_;
+  PrefChangeRegistrar prefs_;
   base::WeakPtrFactory<Library> weak_factory_{this};
 };
 

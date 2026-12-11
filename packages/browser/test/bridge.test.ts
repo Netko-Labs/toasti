@@ -44,6 +44,12 @@ describe("protocol", () => {
     expect(oom?.type === "tabs" && oom.tabs[0]?.crashed).toBe("oom");
     const odd = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(9, "https://e.test/"), crashed: "boom" }] }));
     expect(odd?.type === "tabs" && odd.tabs[0]?.crashed).toBe("");
+    expect(parseEngineLine('{"type":"downloadFolder","path":"/home/a/Downloads","managed":true}')).toEqual({
+      type: "downloadFolder",
+      path: "/home/a/Downloads",
+      managed: true,
+    });
+    expect(parseEngineLine('{"type":"downloadFolder","path":"Downloads"}')).toBeNull();
     expect(parseEngineLine("not json")).toBeNull();
     expect(parseEngineLine('{"type":"later"}')).toBeNull();
   });

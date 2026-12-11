@@ -18,8 +18,11 @@
 #include "chrome/browser/browsing_data/chrome_browsing_data_remover_constants.h"
 #include "chrome/browser/download/download_commands.h"
 #include "chrome/browser/download/download_item_model.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/common/pref_names.h"
+#include "components/prefs/pref_service.h"
 #include "components/browsing_data/core/browsing_data_utils.h"
 #include "components/download/public/common/download_item.h"
 #include "components/history/core/browser/history_service.h"
@@ -93,7 +96,36 @@ Library::Library(DashiBridge* bridge, Profile* profile)
     notifier_ =
         std::make_unique<download::AllDownloadItemNotifier>(manager_, this);
   }
+  prefs_.Init(profile->GetPrefs());
+  prefs_.Add(prefs::kDownloadDefaultDirectory,
+             base::BindRepeating(&Library::SendDownloadFolder,
+                                 base::Unretained(this)));
+  SendDownloadFolder();
   ScheduleDownloads();
+}
+
+void Library::SendDownloadFolder() {
+  DownloadPrefs* prefs = DownloadPrefs::FromBrowserContext(profile_);
+  if (!prefs || !bridge_->connected()) {
+    return;
+  }
+  bridge_->WriteMessage(
+      base::DictValue()
+          .Set("type", "downloadFolder")
+          .Set("path", prefs->DownloadPath().AsUTF8Unsafe())
+          .Set("managed", prefs->IsDownloadPathManaged()));
+}
+
+void Library::SetDownloadFolder(const base::FilePath& folder) {
+  DownloadPrefs* prefs = DownloadPrefs::FromBrowserContext(profile_);
+  if (!prefs || prefs->IsDownloadPathManaged()) {
+    SendDownloadFolder();  // the shell shows what stays
+    return;
+  }
+  // Downloads and saved pages and images both go there, as Chrome's own
+  // setting does. The pref's observer tells the shell.
+  prefs->SetDownloadPath(folder);
+  prefs->SetSaveFilePath(folder);
 }
 
 Library::~Library() = default;
@@ -305,6 +337,9 @@ void Library::ClearData(const bridge::Command& command) {
 
 void Library::Handle(const bridge::Command& command) {
   switch (command.kind) {
+    case bridge::CommandKind::kDownloadFolder:
+      SetDownloadFolder(command.folder);
+      return;
     case bridge::CommandKind::kClearData:
       ClearData(command);
       return;

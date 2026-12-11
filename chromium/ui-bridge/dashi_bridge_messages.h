@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/files/file_path.h"
 #include "base/values.h"
 
 #include "url/gurl.h"
@@ -78,6 +79,7 @@ enum class CommandKind {
   kHistoryDelete,  // forget `urls`
   kHistoryClear,   // forget the visits from `from` to `to`
   kClearData,      // clear `clear` (history, cookies, cache) from `since` on
+  kDownloadFolder,  // save downloads in `folder` from now on
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -119,6 +121,7 @@ struct Command {
   // "hour", "day", "week" or "all".
   std::vector<std::string> clear;
   std::string since;
+  base::FilePath folder;  // kDownloadFolder: an absolute path
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL
