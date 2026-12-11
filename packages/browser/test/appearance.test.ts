@@ -6,6 +6,7 @@ import { keyAction } from "../src/shell/Shell.tsx";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
+import type { BrowserState } from "../src/state/types.ts";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { DARK, isDark, LIGHT, themeFor } from "../src/theme.ts";
 
@@ -89,5 +90,41 @@ describe("light and dark", () => {
     expect(prefersDarkFromReply('{"type":"v","data":[{"type":"u","data":0}]}')).toBe(false);
     expect(prefersDarkFromReply("Call failed")).toBe(false);
     expect(prefersDarkFromReply("null")).toBe(false);
+  });
+});
+
+describe("the floating sidebar", () => {
+  const peeked = (): BrowserState =>
+    reduce(reduce(stubState(), { type: "toggleSidebar" }), { type: "peekSidebar", open: true });
+
+  test("stays while the command bar opened from it is up, typing or not, and goes when it closes", () => {
+    let state = reduce(peeked(), { type: "openCommand", newTab: false, address: true });
+    // The pointer leaves for the bar; keys go to its field.
+    state = reduce(state, { type: "peekSidebar", open: false });
+    state = reduce(state, { type: "query", text: "dashi" });
+    expect(state.sidebar).toBe("peek");
+    state = reduce(state, { type: "closeCommand" });
+    expect(state.sidebar).toBe("hidden");
+  });
+
+  test("stays after the bar closes while the pointer came back onto it", () => {
+    let state = reduce(peeked(), { type: "openCommand", newTab: true });
+    state = reduce(state, { type: "peekSidebar", open: false });
+    state = reduce(state, { type: "peekSidebar", open: true });
+    state = reduce(state, { type: "closeCommand" });
+    expect(state.sidebar).toBe("peek");
+  });
+
+  test("the glass panel opened from it holds it too; Escape puts it away", () => {
+    let state = reduce(peeked(), { type: "customize", open: true });
+    state = reduce(state, { type: "peekSidebar", open: false });
+    expect(state.sidebar).toBe("peek");
+    state = reduce(state, { type: "customize", open: false });
+    expect(state.sidebar).toBe("hidden");
+    const again = peeked();
+    const escape = keyAction(again, "dashi", { ...meta("escape"), meta: false });
+    expect(escape).toEqual({ type: "peekSidebar", open: false });
+    if (!escape) throw new Error("an action");
+    expect(reduce(again, escape).sidebar).toBe("hidden");
   });
 });

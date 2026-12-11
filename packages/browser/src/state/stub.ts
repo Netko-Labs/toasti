@@ -67,7 +67,7 @@ export function stubState(
     space: "work",
     pins: PINS,
     command: null,
-    editingAddress: false,
+    sidebarHovered: false,
     nextId: 1,
     engine,
     sidebar,

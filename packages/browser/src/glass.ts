@@ -14,6 +14,16 @@
  * neutral tints as their own color, a colored tint mixed 35% into the
  * theme's base.
  *
+ * The compositor blurs only what is behind the window, never what the
+ * window draws itself. So the surfaces that float over the page inside the
+ * window (the sidebar floating out, the command bar, the glass panel) can't
+ * be glass: a pane there would show the page through a thin tint, sharp.
+ * They are an opaque frost instead (`floatingLook`): the color the tint
+ * comes out as over the blurred backdrop (the compositor's `tone`, or the
+ * theme's neutral), so they read as the pinned sidebar's frost, solid, and
+ * their words keep their contrast whatever the page shows. Until mirin
+ * blurs what it draws under a view, that is the most they can be.
+ *
  * Words on it take dark or light ink by contrast against the color the
  * surface comes out as (`surfaceColor`: the tint at its opacity over the
  * blurred backdrop: the compositor's `tone` of it while the glass is
@@ -255,6 +265,23 @@ export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass, 
     solid,
     ink: inkFor(surfaceColor(glass, dark, frosted, opacity, backdrop)),
   };
+}
+
+/**
+ * The look of a surface that floats over the window's own content (`raised`
+ * false: the floating sidebar; true: the command bar, the glass panel): no
+ * pane (nothing could blur the page under it), and an opaque fill in the
+ * color the frost comes out as where the glass is drawn (the tint at its
+ * opacity over the backdrop's `tone`, or the theme's neutral), else the
+ * solid color. The person's tint, opacity and Frosted switch still decide it.
+ */
+export function floatingLook(glass: GlassSettings, dark: boolean, host: HostGlass, raised = false): GlassLook {
+  const frosted = glass.on && host.available && host.drawing;
+  const untinted = frosted && host.untinted === true;
+  const opacity = raised ? raisedOpacity(glass, dark) : glassOpacity(glass, dark);
+  const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
+  const solid = surfaceColor(glass, dark, frosted, opacity, backdrop);
+  return { material: undefined, materialTint: undefined, tint: null, solid, ink: inkFor(solid) };
 }
 
 /** Glass settings read from outside (the settings file): what is valid of them, the defaults for the rest. */

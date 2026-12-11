@@ -44,11 +44,19 @@ The palette button at the right end of the Spaces row, or the command bar's
 https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`). Escape or a
 press outside closes it. Every change applies at once.
 
-- **Frosted glass**: on, the window's background (the sidebar and the
-  gutter), the floating sidebar and the command bar are the compositor's
-  glass with the tint laid over it (a translucent fill under everything
+- **Frosted glass**: on, the window's background (the pinned sidebar and
+  the gutter) is the compositor's glass, what is behind the window
+  blurred, with the tint laid over it (a translucent fill under everything
   else: mirin paints no background on a material view while the
-  compositor draws it). Off, they are solid: Auto, White and Graphite as
+  compositor draws it). The surfaces that float over the page inside the
+  window (the sidebar floating out, the command bar, this panel) can't be
+  blurred: the compositor blurs only what is behind the window, not what
+  the window draws, so a pane there showed the page sharp through a thin
+  tint. They are an opaque frost instead (`glass.ts`, `floatingLook`): the
+  color the tint at its opacity comes out as over the blurred backdrop
+  (the compositor's `tone` of it, or the base colors below), so they read
+  as the pinned sidebar's frost, and their words keep their contrast
+  whatever the page shows. Off, they are all solid: Auto, White and Graphite as
   that color (Auto is White in Light and Graphite in Dark), a colored tint
   mixed 35% into the theme's base (`#E9E9EA` in Light, `#202022` in Dark).
   Where no compositor draws glass (macOS, Windows, other Linux desktops, or
@@ -60,9 +68,8 @@ press outside closes it. Every change applies at once.
   whether the words read (Zen keeps its window's alpha at 0.35 or more too;
   the idea only, Zen is MPL and no code is taken).
 - **Blur**: Light, Medium, Strong, the glass levels `thin`, `regular` and
-  `thick`, for the window's background and the floating sidebar. The
-  command bar and the panel are always `thick`, at 18 points more of the
-  tint (92% at most).
+  `thick`, for the window's background. The command bar and the panel take
+  18 points more of the tint (92% at most).
 
 ### Contrast
 

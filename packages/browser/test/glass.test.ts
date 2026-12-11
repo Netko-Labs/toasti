@@ -3,6 +3,7 @@ import {
   BODY_CONTRAST,
   contrast,
   DEFAULT_GLASS,
+  floatingLook,
   type GlassSettings,
   glassLook,
   INK,
@@ -174,4 +175,40 @@ describe("customizing the glass", () => {
     expect(reduce(state, { type: "openCommand", newTab: false }).customize).toBe(false);
     expect(reduce(state, { type: "customize", open: false }).customize).toBe(false);
   });
+});
+
+describe("what floats over the page inside the window", () => {
+  // The compositor can't blur the window's own content, so these are an opaque frost:
+  // their words hold whatever the page shows under them.
+  test("is no pane and an opaque frost: the tint at its opacity over the backdrop", () => {
+    const host = { ...drawing, untinted: true, tone: "#121313" };
+    const look = floatingLook({ ...DEFAULT_GLASS, tint: "graphite" }, true, host);
+    expect(look).toMatchObject({ material: undefined, materialTint: undefined, tint: null });
+    expect(look.solid).toBe(surfaceColor({ ...DEFAULT_GLASS, tint: "graphite" }, true, true, 62, "#121313"));
+    expect(look.solid).toMatch(/^#[0-9A-F]{6}$/);
+    // Off, or with no glass drawn, it is the solid color.
+    expect(floatingLook({ ...DEFAULT_GLASS, on: false }, false, host).solid).toBe(solidColor(DEFAULT_GLASS, false));
+    expect(floatingLook(DEFAULT_GLASS, false, { available: true, drawing: false }).solid).toBe(
+      solidColor(DEFAULT_GLASS, false),
+    );
+  });
+
+  for (const tone of [null, "#000000", "#FFFFFF", "#3D7AB0"]) {
+    test(`over ${tone ?? "no tone"}, every swatch and opacity keeps body text at 4.5:1 and secondary at 3:1`, () => {
+      for (const tint of TINTS) {
+        for (const dark of [false, true]) {
+          for (const opacity of [MIN_OPACITY, 58, MAX_OPACITY]) {
+            for (const on of [true, false]) {
+              for (const raised of [false, true]) {
+                const glass: GlassSettings = { ...DEFAULT_GLASS, tint: tint.id, opacity, on };
+                const look = floatingLook(glass, dark, { ...drawing, untinted: true, tone }, raised);
+                expect(contrast(look.ink.ink, look.solid)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+                expect(contrast(look.ink.mute, look.solid)).toBeGreaterThanOrEqual(MUTE_CONTRAST);
+              }
+            }
+          }
+        }
+      }
+    });
+  }
 });

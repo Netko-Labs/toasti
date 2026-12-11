@@ -127,7 +127,7 @@ describe("command bar", () => {
 describe("keys", () => {
   test("shortcuts take the platform's key", () => {
     const state = stubState();
-    expect(keyAction(state, "dashi", key("l", { meta: true }))).toEqual({ type: "openCommand", newTab: false });
+    expect(keyAction(state, "dashi", key("l", { meta: true }))).toEqual({ type: "openCommand", newTab: false, address: true });
     expect(keyAction(state, "dashi", key("l", { ctrl: true }))).toBeNull();
     expect(keyAction(state, "windows", key("w", { ctrl: true }))).toEqual({ type: "close", tab: "trails" });
     expect(keyAction(state, "mac", key("tab", { ctrl: true, shift: true }))).toEqual({ type: "cycle", by: -1 });
@@ -137,5 +137,45 @@ describe("keys", () => {
     const state = reduce(stubState(), { type: "openCommand", newTab: false });
     expect(keyAction(state, "dashi", key("escape"))).toEqual({ type: "closeCommand" });
     expect(keyAction(state, "dashi", key("down"))).toMatchObject({ type: "select", by: 1 });
+  });
+});
+
+describe("the address, edited in the command bar", () => {
+  test("opens on the tab's whole address, and Enter takes this tab there", () => {
+    const start = stubState();
+    const tab = activeTab(start);
+    if (!tab) throw new Error("the stub has a tab");
+    let state = reduce(start, { type: "openCommand", newTab: false, address: true });
+    expect(state.command).toEqual({ query: tab.url, selected: 0, newTab: false, address: true });
+    state = reduce(state, { type: "query", text: "example.com/new" });
+    const go = commandItems(state, "dashi")[0];
+    expect(go).toMatchObject({ id: "go", detail: "This tab", action: { type: "go", newTab: false } });
+    if (!go) throw new Error("a Go item");
+    const count = currentSpace(state).tabs.length;
+    state = reduce(state, go.action);
+    expect(state.command).toBeNull();
+    expect(currentSpace(state).tabs.length).toBe(count);
+    expect(activeTab(state)).toMatchObject({ id: tab.id, url: "https://example.com/new" });
+  });
+
+  test("Escape closes it and changes nothing; ❖T still opens a new tab's bar", () => {
+    const start = stubState();
+    const open = reduce(start, { type: "openCommand", newTab: false, address: true });
+    const escape = keyAction(open, "dashi", key("escape"));
+    expect(escape).toEqual({ type: "closeCommand" });
+    if (!escape) throw new Error("an action");
+    const closed = reduce(open, escape);
+    expect(closed.spaces).toEqual(start.spaces);
+    expect(closed.command).toBeNull();
+    const fresh = reduce(start, { type: "openCommand", newTab: true });
+    expect(fresh.command).toEqual({ query: "", selected: 0, newTab: true, address: false });
+  });
+
+  test("with no tab it is a plain bar", () => {
+    const empty = { ...stubState(), spaces: stubState().spaces.map((space) => ({ ...space, tabs: [], active: null })) };
+    expect(reduce(empty, { type: "openCommand", newTab: false, address: true }).command).toMatchObject({
+      query: "",
+      address: false,
+    });
   });
 });

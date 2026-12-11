@@ -10,9 +10,11 @@
  * from the window's left edge (`floating`): inset, rounded, on its own
  * pane of the sidebar's glass (`look`, the tint over it), until the pointer leaves it and its inset (the shell's wrapper hears that). The button left of Back (and ❖S) hides it and
  * pins it back. Either way it fills the shell's sliding layer (`slide.ts`).
+ * Where the controls sit in it, its first row is centred on their line and
+ * its content starts where they do (`lights.ts`). The address is a button:
+ * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
-import { Text, TextInput, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
-import { useState } from "react";
+import { Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
 import type { GlassLook } from "../glass.ts";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
@@ -20,12 +22,11 @@ import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState, Space, Tab } from "../state/types.ts";
 import { type Theme, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
+import { ROW, sidebarFrame } from "./lights.ts";
 import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 
+export { FLOAT_INSET } from "./lights.ts";
 export const SIDEBAR_WIDTH = 250;
-const PAD_X = 10;
-/** The floating sidebar's inset from the window's edges. */
-export const FLOAT_INSET = 8;
 
 type Dispatch = (action: Action) => void;
 
@@ -45,12 +46,21 @@ export function Sidebar({
 }): React.ReactElement {
   const theme = useTheme();
   const space = currentSpace(state);
-  const base: ViewStyle = { width: SIDEBAR_WIDTH, paddingTop: 12, paddingBottom: 12, paddingHorizontal: PAD_X, gap: 10 };
+  const chrome = useWindowChrome();
+  const controls = chrome.titleBar === "unified" ? chrome.controls : null;
+  const frame = sidebarFrame(controls, floating);
+  const base: ViewStyle = {
+    width: SIDEBAR_WIDTH,
+    paddingTop: frame.padTop,
+    paddingBottom: 12,
+    paddingHorizontal: frame.padX,
+    gap: 10,
+  };
   const float: ViewStyle = {
     position: "absolute",
-    left: FLOAT_INSET,
-    top: FLOAT_INSET,
-    bottom: FLOAT_INSET,
+    left: frame.left,
+    top: frame.top,
+    bottom: frame.left,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.line,
@@ -68,7 +78,7 @@ export function Sidebar({
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
       {floating ? <GlassTint color={look.tint} radius={11} /> : null}
-      <TopRow tab={activeTab(state)} dispatch={dispatch} left={floating ? FLOAT_INSET : 0} pinned={!floating} />
+      <TopRow tab={activeTab(state)} dispatch={dispatch} start={frame.left + frame.padX} pinned={!floating} />
       <Address state={state} dispatch={dispatch} />
       <Pins state={state} dispatch={dispatch} />
       <View style={{ flex: 1, gap: 2, overflow: "scroll" }}>
@@ -88,21 +98,21 @@ export function Sidebar({
 function TopRow({
   tab,
   dispatch,
-  left,
+  start,
   pinned,
 }: {
   tab: Tab | null;
   dispatch: Dispatch;
-  /** Where the sidebar starts in the window. */
-  left: number;
+  /** Where the row starts in the window (the sidebar's left and its padding). */
+  start: number;
   pinned: boolean;
 }): React.ReactElement {
   const chrome = useWindowChrome();
-  // Window pixels the controls take, less where the sidebar starts and its own padding.
+  // Window pixels the controls take, less where the row starts.
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = controls ? Math.max(0, controls.x + controls.width - left - PAD_X + 8) : 0;
+  const reserve = controls ? Math.max(0, controls.x + controls.width - start + 8) : 0;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", height: 28, paddingLeft: 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, paddingLeft: 2 }}>
       <View style={{ width: reserve }} />
       <View style={{ flexDirection: "row", gap: 2, marginLeft: "auto" }}>
         <IconButton
@@ -131,42 +141,12 @@ function TopRow({
 function Address({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   const tab = activeTab(state);
-  const [typed, setTyped] = useState("");
-  if (state.editingAddress) {
-    return (
-      <TextInput
-        value={typed}
-        autoFocus
-        placeholder="Search or type an address"
-        onChangeText={setTyped}
-        onSubmitEditing={(text) => dispatch({ type: "go", text, newTab: false })}
-        onFocusChange={(event) => {
-          if (!event.focused) dispatch({ type: "editAddress", editing: false });
-        }}
-        style={{
-          height: 34,
-          fontSize: 13,
-          color: theme.ink,
-          placeholderColor: theme.mute,
-          backgroundColor: theme.active,
-          borderRadius: 9,
-          paddingLeft: 10,
-          paddingRight: 10,
-          borderColor: theme.line,
-          focusBorderColor: theme.accent,
-        }}
-      />
-    );
-  }
   const shown = tab ? showAddress(tab.url) : null;
   return (
     <View
       accessibilityRole="button"
       accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
-      onPress={() => {
-        setTyped(tab?.url ?? "");
-        dispatch({ type: "editAddress", editing: true });
-      }}
+      onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })}
       style={{
         flexDirection: "row",
         alignItems: "center",
