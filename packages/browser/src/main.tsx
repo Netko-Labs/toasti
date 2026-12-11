@@ -22,6 +22,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
+import { type Agents, startAgents } from "./agents/index.ts";
 import { type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
@@ -53,6 +54,7 @@ const session = loadSession(sessionFile);
 const sessionSave = sessionSaver((next) => writeSession(next, sessionFile));
 
 let engine: Engine | undefined;
+let agents: Agents | undefined;
 const chromeAt = args.indexOf("--chrome");
 if (chromeAt !== -1) {
   const next = args[chromeAt + 1];
@@ -62,6 +64,9 @@ if (chromeAt !== -1) {
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
     engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
+    // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
+    const started = engine;
+    agents = startAgents((listener) => started.onCdp(listener));
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
@@ -82,6 +87,7 @@ async function stop(code: number): Promise<void> {
   if (stopping) return;
   stopping = true;
   saver.flush();
+  agents?.stop();
   sessionSave.flush();
   // Chrome quits as it would for the person, so it restores these tabs next time.
   await engine?.stop();
@@ -106,6 +112,7 @@ render(
     onSettings={saver.save}
     session={session}
     onSession={sessionSave.save}
+    agents={agents?.hub}
   />,
   transport,
 );

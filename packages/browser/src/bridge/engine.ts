@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket, Subprocess } from "bun";
+import type { CdpPipe } from "../agents/cdp.ts";
 import { type EngineCommand, type EngineTab, encodeCommand, LineReader, parseEngineLine } from "./protocol.ts";
 
 export interface Engine {
@@ -28,6 +29,11 @@ export interface Engine {
    * embed reconnects by itself), restoring the last session's tabs.
    */
   restart(): void;
+  /**
+   * Calls `listener` with each Chrome's DevTools pipe (`--remote-debugging-pipe`),
+   * now and after every restart, for agents (src/agents); never handed to one.
+   */
+  onCdp(listener: (pipe: CdpPipe) => void): () => void;
   /**
    * Quits Chrome the way a person would (the bridge's `quit`), so its
    * session keeps the tabs to restore next time, and kills it if it hasn't
@@ -102,6 +108,8 @@ export function startEngine(options: EngineOptions): Engine {
     // Chrome anchors its "restore pages?" bubble to its app menu, which
     // the shell hides (docs/bridge.md); the shell asks instead.
     "--hide-crash-restore-bubble",
+    // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
+    "--remote-debugging-pipe",
     // chrome.log says what the page's window got: its sizes, and each
     // scroll (verbose level 1).
     "--enable-logging=stderr",
@@ -110,6 +118,8 @@ export function startEngine(options: EngineOptions): Engine {
     ...(options.extraFlags ?? []),
   ];
   const exitListeners: ((code: number) => void)[] = [];
+  const cdpListeners: ((pipe: CdpPipe) => void)[] = [];
+  let cdp: CdpPipe | null = null;
   let stopped = false;
   let chrome: Subprocess | undefined;
   // Bun leaves `exitCode` null for a process a signal ended (a crash), so the shell keeps its own.
@@ -117,7 +127,11 @@ export function startEngine(options: EngineOptions): Engine {
   function spawn(extra: string[]): void {
     // A restart appends to the log, after the first run's.
     const log = openSync(logPath, chrome === undefined ? "w" : "a");
-    const child = Bun.spawn([options.chrome, ...flags, ...extra], { stdout: log, stderr: log });
+    const child = Bun.spawn([options.chrome, ...flags, ...extra], { stdio: ["ignore", log, log, "pipe", "pipe"] });
+    // Bun gives the host's ends of Chrome's fd 3 (written) and fd 4 (read) as numbers.
+    const [, , , write, read] = child.stdio as unknown as number[];
+    cdp = { write: write as number, read: read as number };
+    for (const listener of cdpListeners) listener(cdp);
     chrome = child;
     running = true;
     console.error(`toasti: Chrome ${child.pid}; its log is ${logPath}`);
@@ -151,6 +165,14 @@ export function startEngine(options: EngineOptions): Engine {
       return () => {
         const index = exitListeners.indexOf(listener);
         if (index !== -1) exitListeners.splice(index, 1);
+      };
+    },
+    onCdp(listener) {
+      cdpListeners.push(listener);
+      if (cdp) listener(cdp);
+      return () => {
+        const index = cdpListeners.indexOf(listener);
+        if (index !== -1) cdpListeners.splice(index, 1);
       };
     },
     restart() {

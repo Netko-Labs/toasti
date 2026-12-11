@@ -1,0 +1,356 @@
+/**
+ * Toasti's side of `toasti mcp` (docs/agents.md, "How it's built"): the
+ * agents socket, an MCP session per connection, and the policy around each
+ * call: who the agent is, the person's consent (consent.ts), scopes, Stop,
+ * and the activity log. Tools run on the host's CDP sessions (browser.ts);
+ * agents never get the pipe.
+ *
+ * `toasti mcp` (proxy.ts) starts each connection with one line of its own,
+ * `{"toasti":"hello","pid":…,"ppid":…}`, before MCP's: the program that
+ * started it (its parent, read from /proc on Linux) is half of the agent's
+ * identity. Any program of the same user can open the socket, so this is
+ * the person's consent, not a sandbox (docs/agents.md).
+ */
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { LineReader } from "../bridge/protocol.ts";
+import { SocketWriter } from "./writer.ts";
+import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
+import { type Ask, Asker, type Answer, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
+import { type ClientInfo, McpSession } from "./mcp.ts";
+import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult } from "./tools.ts";
+
+export interface AgentView {
+  key: string;
+  name: string;
+  /** Busy with a call now. */
+  working: boolean;
+  /** What it did last, in words. */
+  step: string | null;
+  stopped: boolean;
+  connected: boolean;
+  /** When its last call ended (ms since the epoch). */
+  lastActive: number;
+}
+
+export interface AgentsSnapshot {
+  asks: Ask[];
+  agents: AgentView[];
+}
+
+interface Agent extends AgentContext {
+  identity: Identity;
+  calls: number;
+  stopped: boolean;
+  stepText: string | null;
+  connections: number;
+  lastActive: number;
+}
+
+export interface AgentHubOptions {
+  /** Chrome's tabs over CDP; null until Chrome is up (and between a crash and its restart). */
+  browser: CdpBrowser | null;
+  grants: Grants;
+  asker?: Asker;
+  /** The activity log (JSON lines); null keeps none. */
+  logPath: string | null;
+  spaces?: () => SpaceInfo[];
+}
+
+/** The program that started `toasti mcp`, from its hello: its parent's executable, when the parent really is its parent. */
+export function peerProgram(hello: { pid?: unknown; ppid?: unknown }, os: string = process.platform): string | null {
+  const { pid, ppid } = hello;
+  if (typeof pid !== "number" || typeof ppid !== "number" || os !== "linux") return null;
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    if (Number(/^PPid:\s+(\d+)/m.exec(status)?.[1]) !== ppid) return null;
+    return readlinkSync(`/proc/${ppid}/exe`);
+  } catch {
+    return null;
+  }
+}
+
+/** The agents, their consent and their calls; the shell draws its asks and agents and answers through it. */
+export class AgentHub {
+  readonly asker: Asker;
+  #agents = new Map<string, Agent>();
+  #listeners = new Set<() => void>();
+  #placements = new Set<(tab: BrowserTab, agent: string) => void>();
+  browser: CdpBrowser | null;
+  /** The shell's Spaces, once it gives them. */
+  spaces: (() => SpaceInfo[]) | undefined;
+
+  constructor(private readonly options: AgentHubOptions) {
+    this.asker = options.asker ?? new Asker();
+    this.browser = options.browser;
+    this.spaces = options.spaces;
+    this.asker.onChange(() => this.#changed());
+  }
+
+  snapshot(): AgentsSnapshot {
+    return {
+      asks: this.asker.pending(),
+      agents: [...this.#agents.values()].map((a) => ({
+        key: a.key,
+        name: a.name,
+        working: a.calls > 0,
+        step: a.stepText,
+        stopped: a.stopped,
+        connected: a.connections > 0,
+        lastActive: a.lastActive,
+      })),
+    };
+  }
+
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** A tab an agent opened, for the shell to put in the agent's Space. */
+  onAgentTab(listener: (tab: BrowserTab, agent: string) => void): () => void {
+    this.#placements.add(listener);
+    return () => this.#placements.delete(listener);
+  }
+
+  answer(id: number, answer: Answer, scopes?: Scope[]): void {
+    this.asker.answer(id, answer, scopes);
+  }
+
+  /** Stop: the agent's calls answer "stopped by the person" until it is resumed. */
+  stop(key: string): void {
+    const agent = this.#agents.get(key);
+    if (!agent) return;
+    agent.stopped = true;
+    this.#log(agent, { event: "stopped" });
+    this.#changed();
+  }
+
+  resume(key: string): void {
+    const agent = this.#agents.get(key);
+    if (!agent) return;
+    agent.stopped = false;
+    this.#log(agent, { event: "resumed" });
+    this.#changed();
+  }
+
+  #changed(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  #agent(identity: Identity, client: ClientInfo): Agent {
+    const key = identityKey(identity);
+    let agent = this.#agents.get(key);
+    if (!agent) {
+      const name = client.title || prettyName(client.name);
+      const created: Agent = {
+        key,
+        name,
+        identity,
+        lastTab: null,
+        calls: 0,
+        stopped: false,
+        stepText: null,
+        connections: 0,
+        lastActive: 0,
+        step: (text) => {
+          created.stepText = text;
+          this.#changed();
+        },
+        opened: (tab) => {
+          for (const listener of this.#placements) listener(tab, created.name);
+        },
+      };
+      agent = created;
+      this.#agents.set(key, agent);
+    }
+    return agent;
+  }
+
+  #log(agent: Agent, entry: Record<string, unknown>): void {
+    if (!this.options.logPath) return;
+    try {
+      mkdirSync(dirname(this.options.logPath), { recursive: true });
+      appendFileSync(
+        this.options.logPath,
+        `${JSON.stringify({ time: new Date().toISOString(), agent: agent.name, client: agent.identity.client, program: agent.identity.program, ...entry })}\n`,
+        { mode: 0o600 },
+      );
+    } catch {}
+  }
+
+  /** The scopes the agent holds, asking the person the first time. */
+  async #consent(agent: Agent, scope: Scope): Promise<string | null> {
+    const grants = this.options.grants;
+    let grant = grants.lookup(agent.identity);
+    if (grant === "denied") return `The person didn't allow ${agent.name} to use Toasti.`;
+    if (grant === null) {
+      const asked = await this.asker.ask(agent.identity, agent.name, null);
+      if (asked.answer === "timeout") return "Not allowed yet: the person hasn't answered Toasti's question. Try again when they're there.";
+      this.#log(agent, { event: "consent", answer: asked.answer, scopes: asked.scopes });
+      grant = grants.answer(agent.identity, asked.answer, asked.scopes);
+      if (grant === "denied") return `The person didn't allow ${agent.name} to use Toasti.`;
+    }
+    if (!grant.scopes.includes(scope)) {
+      const asked = await this.asker.ask(agent.identity, agent.name, scope);
+      if (asked.answer === "timeout") return `Needs ${SCOPE_NAMES[scope]}: the person hasn't answered yet.`;
+      this.#log(agent, { event: "scope", scope, answer: asked.answer });
+      if (asked.answer === "deny") return `Needs ${SCOPE_NAMES[scope]}, which the person didn't allow.`;
+      grants.addScope(agent.identity, scope);
+    }
+    if (grant.scopes.includes("devtools")) await this.browser?.collect();
+    return null;
+  }
+
+  /** One tool call, under the agent's consent, Stop and the log. */
+  async call(identity: Identity, client: ClientInfo, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    const agent = this.#agent(identity, client);
+    const scope = TOOL_SCOPES.get(name);
+    if (!scope) return { content: [{ type: "text", text: `No tool ${JSON.stringify(name)}.` }], isError: true };
+    if (agent.stopped) return { content: [{ type: "text", text: "Stopped by the person. Wait until they resume you in Toasti." }], isError: true };
+    const browser = this.browser ?? (await this.#browserSoon(15_000));
+    if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
+    const refused = await this.#consent(agent, scope);
+    if (refused) return { content: [{ type: "text", text: refused }], isError: true };
+    agent.calls++;
+    this.#changed();
+    const started = performance.now();
+    let result: ToolResult;
+    try {
+      result = await callTool({ browser, spaces: this.spaces }, agent, name, args);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      result = { content: [{ type: "text", text: error instanceof Refusal ? message : `Toasti couldn't: ${message}` }], isError: true };
+    } finally {
+      agent.calls--;
+      agent.lastActive = Date.now();
+    }
+    if (agent.stopped) result = { content: [{ type: "text", text: "Stopped by the person while this ran." }], isError: true };
+    const tab = agent.lastTab ? browser.list().find((t) => t.id === agent.lastTab) : undefined;
+    this.#log(agent, {
+      tool: name,
+      tab: tab?.id ?? null,
+      site: tab ? siteOf(tab.url) : null,
+      ok: !result.isError,
+      ...(result.isError ? { error: result.content[0]?.type === "text" ? result.content[0].text : "error" } : {}),
+      ms: Math.round(performance.now() - started),
+    });
+    this.#changed();
+    return result;
+  }
+
+  /** Chrome, once it is up (it starts with the window, and again after a crash); null if it isn't in time. */
+  async #browserSoon(ms: number): Promise<CdpBrowser | null> {
+    const until = Date.now() + ms;
+    while (!this.browser && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+    return this.browser;
+  }
+
+  connected(identity: Identity, client: ClientInfo, delta: 1 | -1): void {
+    const agent = this.#agent(identity, client);
+    agent.connections += delta;
+    if (delta === 1) this.#log(agent, { event: "connected" });
+    this.#changed();
+  }
+}
+
+function siteOf(url: string): string | null {
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** "claude-code" as "Claude Code". */
+export function prettyName(client: string): string {
+  return client
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((word) => word[0]?.toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+interface Connection {
+  reader: LineReader;
+  decoder: TextDecoder;
+  session: McpSession | null;
+  program: string | null;
+  greeted: boolean;
+  client: ClientInfo | null;
+  writer: SocketWriter;
+}
+
+/** Serves the hub on the agents socket; returns the way to stop (which removes the socket). */
+export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop(): void } | null> {
+  if (existsSync(path)) {
+    // Another Toasti answers there: leave it be. Otherwise it's stale.
+    const live = await Bun.connect({ unix: path, socket: { data() {}, open(s) { s.end(); } } }).then(
+      () => true,
+      () => false,
+    );
+    if (live) {
+      console.error(`toasti: another Toasti serves agents at ${path}; this one doesn't`);
+      return null;
+    }
+    rmSync(path, { force: true });
+  }
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  chmodSync(dirname(path), 0o700);
+  const server = Bun.listen<Connection>({
+    unix: path,
+    socket: {
+      open(socket) {
+        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, greeted: false, client: null, writer: new SocketWriter(socket) };
+      },
+      data(socket, bytes) {
+        const c = socket.data;
+        for (const line of c.reader.push(c.decoder.decode(bytes, { stream: true }))) {
+          if (!c.session) {
+            let hello: Record<string, unknown> | null = null;
+            try {
+              const value = JSON.parse(line);
+              if (value?.toasti === "hello") hello = value;
+            } catch {}
+            if (hello) c.program = peerProgram(hello);
+            c.session = startSession(hub, c);
+            if (hello) continue;
+          }
+          void c.session.receive(line);
+        }
+      },
+      drain(socket) {
+        socket.data.writer.drain();
+      },
+      close(socket) {
+        const c = socket.data;
+        if (c?.greeted && c.client) hub.connected({ client: c.client.name, program: c.program }, c.client, -1);
+      },
+    },
+  });
+  chmodSync(path, 0o600);
+  console.error(`toasti: agents connect at ${path} (toasti mcp)`);
+  return {
+    stop() {
+      server.stop(true);
+      rmSync(path, { force: true });
+    },
+  };
+}
+
+function startSession(hub: AgentHub, c: Connection): McpSession {
+  const identity = (): Identity => ({ client: c.client?.name ?? "unknown agent", program: c.program });
+  return new McpSession(
+    {
+      initialize(client) {
+        c.client = client;
+        c.greeted = true;
+        hub.connected(identity(), client, 1);
+      },
+      callTool(name, args) {
+        return hub.call(identity(), c.client ?? { name: "unknown agent" }, name, args);
+      },
+    },
+    (line) => c.writer.write(line),
+  );
+}

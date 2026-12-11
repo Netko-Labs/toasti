@@ -29,6 +29,8 @@ import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } fro
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { isDark, ThemeContext, themeFor } from "../theme.ts";
+import type { AgentHub } from "../agents/server.ts";
+import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
@@ -97,9 +99,12 @@ export function Shell({
   onSettings,
   session = EMPTY_SESSION,
   onSession,
+  agents,
 }: {
   platform: Platform;
   engine?: Engine;
+  /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
+  agents?: AgentHub;
   /** What was kept from the last run. */
   settings?: Settings;
   /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
@@ -206,6 +211,7 @@ export function Shell({
     const timer = setInterval(() => dispatch({ type: "sweep", now: Date.now() }), SWEEP_MS);
     return () => clearInterval(timer);
   }, [dispatch]);
+  useAgentSpaces(agents, engine, apply, latest);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
@@ -292,6 +298,7 @@ export function Shell({
           <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
           <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
         </ThemeContext.Provider>
+        <ThemeContext.Provider value={plain}>{agents ? <AgentsLayer hub={agents} /> : null}</ThemeContext.Provider>
       </View>
     </ThemeContext.Provider>
   );
