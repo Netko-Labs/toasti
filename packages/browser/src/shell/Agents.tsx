@@ -14,7 +14,8 @@ import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
-import { tabId } from "../state/engine-tabs.ts";
+import { engineId, tabId } from "../state/engine-tabs.ts";
+import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
 
@@ -49,16 +50,28 @@ export function useAgentSpaces(
     if (!hub || !engine) return;
     hub.spaces = () =>
       latest.current.spaces.map((space) => ({ id: space.id, name: space.name, tabs: space.tabs.length, shown: space.id === latest.current.space }));
+    // The page the shell shows, by its DevTools target: the agents' "tab in front".
+    let targets = new Map<string, string>();
+    // Null: the shell shows one of its own pages; undefined: Chrome hasn't said the tab's target yet.
+    hub.shown = () => {
+      const tab = activeTab(latest.current);
+      if (!tab || engineId(tab.id) === null) return null;
+      return targets.get(tab.id) || undefined;
+    };
     const pairer = new AgentTabPairer();
     const place = (pairs: { tab: string; agent: string }[]) => {
       for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
     };
-    const offTabs = engine.onTabs((tabs) => place(pairer.tabs(tabs.map((t) => ({ id: tabId(t.id), target: t.target })))));
+    const offTabs = engine.onTabs((tabs) => {
+      targets = new Map(tabs.map((t) => [tabId(t.id), t.target]));
+      place(pairer.tabs(tabs.map((t) => ({ id: tabId(t.id), target: t.target }))));
+    });
     const offOpen = hub.onAgentTab((tab, agent) => place(pairer.opened(tab.targetId, agent)));
     return () => {
       offTabs();
       offOpen();
       hub.spaces = undefined;
+      hub.shown = undefined;
     };
   }, [hub, engine, apply, latest]);
 }

@@ -46,6 +46,11 @@ export interface ToolHost {
   browser: CdpBrowser;
   /** The shell's Spaces, when a shell is there. */
   spaces?: () => SpaceInfo[];
+  /**
+   * The DevTools target of the page the shell shows, when a shell is there:
+   * null when it shows one of its own pages, undefined when it doesn't know.
+   */
+  shown?: () => string | null | undefined;
 }
 
 const tab = { type: "string", description: "A tab's id from list_tabs (t3). Without it: the tab you used last, else your newest tab, else the tab in front." };
@@ -305,12 +310,19 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
   const b = h.browser;
   const str = (key: string): string | undefined => (typeof args[key] === "string" ? (args[key] as string) : undefined);
   const num = (key: string): number | undefined => (typeof args[key] === "number" ? (args[key] as number) : undefined);
+  // The shell knows the page it shows; without its word, Chrome's visible tabs are asked.
+  const frontTab = async (): Promise<BrowserTab | null> => {
+    const target = h.shown?.();
+    if (target === null) return null;
+    const shown = target === undefined ? undefined : b.list().find((t) => t.targetId === target);
+    return shown ?? b.front();
+  };
   const which = async (): Promise<BrowserTab> => {
     const id = str("tab");
     if (id) return b.tab(id);
     const tabs = b.list();
     const last = agent.lastTab ? tabs.find((t) => t.id === agent.lastTab) : undefined;
-    const chosen = last ?? tabs.filter((t) => t.agent === agent.key).at(-1) ?? (await b.front());
+    const chosen = last ?? tabs.filter((t) => t.agent === agent.key).at(-1) ?? (await frontTab());
     if (!chosen) throw new Refusal("There is no tab: open one with new_tab or open_url.");
     return chosen;
   };
@@ -341,7 +353,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
   switch (name) {
     case "list_tabs": {
       await b.refresh();
-      const front = (await b.front())?.id ?? null;
+      const front = (await frontTab())?.id ?? null;
       const tabs = b.list();
       return text(tabs.length ? tabs.map((t) => describeTab(t, agent.key, front)).join("\n") : "No tabs.");
     }

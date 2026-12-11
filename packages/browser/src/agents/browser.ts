@@ -262,17 +262,26 @@ export class CdpBrowser {
     return tab;
   }
 
-  /** The tabs showing a page to the person (their window's front tab). */
+  /**
+   * The tab showing a page to the person (their window's front tab), when
+   * the shell doesn't say (`ToolHost.shown`): every tab is asked at once, and
+   * the first visible one in `list()` order is the answer. A tab that doesn't
+   * answer (one session restore hasn't loaded yet, which Chrome loads only
+   * once shown) costs the one 2 s limit, not 2 s each (asked in turn, 40
+   * restored tabs took 34 s).
+   */
   async front(): Promise<BrowserTab | null> {
-    for (const tab of this.list()) {
-      // A crashed page isn't the one shown working, and would hold up the rest.
-      if (this.#crashed.has(tab.targetId)) continue;
-      try {
-        const r = await this.send(tab, "Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, 2000);
-        if (r.result?.value === "visible") return tab;
-      } catch {}
-    }
-    return null;
+    // A crashed page isn't the one shown working.
+    const tabs = this.list().filter((tab) => !this.#crashed.has(tab.targetId));
+    const visible = await Promise.all(
+      tabs.map((tab) =>
+        this.send(tab, "Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, 2000).then(
+          (r) => r.result?.value === "visible",
+          () => false,
+        ),
+      ),
+    );
+    return tabs.find((_, i) => visible[i]) ?? null;
   }
 
   /** The session of a tab, attached once. */

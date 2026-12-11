@@ -149,7 +149,9 @@ only: a stdio server takes its credentials from its environment
 ## Tools
 
 Every tool takes an optional `tab`. Without one it uses the tab the agent
-used last, else the agent's newest tab, else the tab in front. Tabs are
+used last, else the agent's newest tab, else the tab in front: the page
+the shell shows (none while it shows one of its own pages), or, when the
+shell can't say, the first tab Chrome calls visible. Tabs are
 named by Toasti's ids from `list_tabs`. Element numbers come from
 `read_page` and keep Dashi's rules: a number names one element until its
 page goes, and a stale number answers with the page around it, freshly
