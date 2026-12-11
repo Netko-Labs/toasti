@@ -57,6 +57,11 @@ describe("the Spaces row (spaces-row)", () => {
     expect(SPACE_TILE).toBe(28);
   });
 
+  test("the stub's row in the VM (182 px, one agent): Home playing and two more fit, no +N", () => {
+    const fit = spacesFit(spaces(3), "s0", currentPillWidth("Home", true), 182, 4 + 5 + 4 + 28);
+    expect(fit.hidden).toBe(0);
+  });
+
   test("all fit: no +N", () => {
     const fit = spacesFit(spaces(4), "s0", 60, 190);
     expect(fit.hidden).toBe(0);
