@@ -19,6 +19,12 @@ import { FLOAT_INSET, SIDEBAR_WIDTH } from "./Sidebar.tsx";
 
 /** The gutter round the page. */
 export const GUTTER = 8;
+/**
+ * With the sidebar hidden, the pointer rests this long on the gutter on its
+ * side before it peeks out (the design picks of 2026-12-11, `peek-trigger`):
+ * passing through on the way to a page's scrollbar doesn't bring it.
+ */
+export const PEEK_DELAY_MS = 150;
 /** Coming out, and going back: ms. */
 export const SHOW_MS = 180;
 export const HIDE_MS = 140;
