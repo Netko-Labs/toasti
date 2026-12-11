@@ -250,9 +250,10 @@ export class AgentHub {
     if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
     const refused = await this.#consent(agent, scope);
     if (refused) return { content: [{ type: "text", text: refused }], isError: true };
+    // Each call names its own step; one that names none shows "Working", not the last call's
+    // (unless another call is still running: its step stays).
+    if (agent.calls === 0) agent.stepText = null;
     agent.calls++;
-    // Each call names its own step; one that names none shows "Working", not the last call's.
-    agent.stepText = null;
     this.#changed();
     const started = performance.now();
     let result: ToolResult;
