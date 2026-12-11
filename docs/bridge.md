@@ -25,6 +25,13 @@ pages?" bubble, which anchors to the app menu, crashed Chrome after an
 unclean exit, so the shell starts Chrome with `--hide-crash-restore-bubble`.
 Offering to restore pages is now the shell's job.
 
+Toasti's Chrome reads its own system folders, not Chromium's:
+`/etc/toasti/policies`, `/etc/toasti/native-messaging-hosts` and
+`/usr/share/toasti/extensions` (`toasti_paths.cc`, called right after
+Chrome registers its paths: `chromium/patches/toasti/0007-…`). Dashi's
+policy for Helium in `/etc/chromium/policies` had force-installed Dashi's
+extension into Toasti's profile and started its native host.
+
 The shell starts Chrome with core dumps off (`ulimit -c 0`, then exec:
 `bridge/chrome-command.ts`). With systemd-coredump, a crashed renderer took
 8–20 s to dump its core, and Chrome didn't hear of the crash until it was
