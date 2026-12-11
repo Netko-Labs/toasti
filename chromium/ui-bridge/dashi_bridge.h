@@ -33,6 +33,7 @@ class WebContents;
 
 namespace dashi {
 
+class Library;
 class ShellUi;
 
 // Chrome's end of the bridge to the Metal shell: tells it every window's
@@ -98,6 +99,8 @@ class DashiBridge : public TabStripModelObserver,
   base::ScopedFD fd_;
   // Menus, popups, dialogs and prompts, drawn by the shell.
   std::unique_ptr<ShellUi> ui_;
+  // Downloads and history.
+  std::unique_ptr<Library> library_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> read_watch_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> write_watch_;
   std::string read_buffer_;

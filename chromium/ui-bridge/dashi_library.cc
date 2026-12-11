@@ -1,0 +1,279 @@
+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+
+#include "chrome/browser/dashi/dashi_library.h"
+
+#include <algorithm>
+#include <set>
+#include <utility>
+#include <vector>
+
+#include "base/containers/fixed_flat_map.h"
+#include "base/files/file_path.h"
+#include "base/functional/bind.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
+#include "base/values.h"
+#include "chrome/browser/dashi/dashi_bridge.h"
+#include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/download/download_commands.h"
+#include "chrome/browser/download/download_item_model.h"
+#include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/profiles/profile.h"
+#include "components/download/public/common/download_item.h"
+#include "components/history/core/browser/history_service.h"
+#include "components/history/core/browser/history_types.h"
+#include "components/keyed_service/core/service_access_type.h"
+#include "content/public/browser/download_manager.h"
+
+namespace dashi {
+
+namespace {
+
+// The shell lists this many, newest first.
+constexpr size_t kMaxDownloads = 100;
+// Between two `downloads` messages while bytes arrive.
+constexpr base::TimeDelta kDownloadsEvery = base::Milliseconds(250);
+
+const char* StateOf(const download::DownloadItem& item) {
+  switch (item.GetState()) {
+    case download::DownloadItem::IN_PROGRESS:
+      return "progress";
+    case download::DownloadItem::COMPLETE:
+      return "complete";
+    case download::DownloadItem::CANCELLED:
+      return "cancelled";
+    case download::DownloadItem::INTERRUPTED:
+    case download::DownloadItem::MAX_DOWNLOAD_STATE:
+      return "interrupted";
+  }
+  return "interrupted";
+}
+
+double Ms(base::Time time) {
+  return time.is_null() ? 0 : time.InMillisecondsFSinceUnixEpoch();
+}
+
+base::Time TimeOf(double ms) {
+  return ms <= 0 ? base::Time() : base::Time::FromMillisecondsSinceUnixEpoch(ms);
+}
+
+}  // namespace
+
+Library::Library(DashiBridge* bridge, Profile* profile)
+    : bridge_(bridge), profile_(profile) {
+  manager_ = profile->GetDownloadManager();
+  if (manager_) {
+    notifier_ =
+        std::make_unique<download::AllDownloadItemNotifier>(manager_, this);
+  }
+  ScheduleDownloads();
+}
+
+Library::~Library() = default;
+
+void Library::OnManagerInitialized(content::DownloadManager* manager) {
+  ScheduleDownloads();
+}
+
+void Library::OnManagerGoingDown(content::DownloadManager* manager) {
+  notifier_.reset();
+  manager_ = nullptr;
+}
+
+void Library::OnDownloadCreated(content::DownloadManager* manager,
+                                download::DownloadItem* item) {
+  ScheduleDownloads();
+}
+
+void Library::OnDownloadUpdated(content::DownloadManager* manager,
+                                download::DownloadItem* item) {
+  ScheduleDownloads();
+}
+
+void Library::OnDownloadRemoved(content::DownloadManager* manager,
+                                download::DownloadItem* item) {
+  ScheduleDownloads();
+}
+
+void Library::ScheduleDownloads() {
+  if (downloads_scheduled_) {
+    return;
+  }
+  downloads_scheduled_ = true;
+  base::TimeDelta wait = std::max(
+      base::TimeDelta(), kDownloadsEvery - (base::TimeTicks::Now() - downloads_sent_));
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&Library::SendDownloads, weak_factory_.GetWeakPtr()),
+      wait);
+}
+
+void Library::SendDownloads() {
+  downloads_scheduled_ = false;
+  downloads_sent_ = base::TimeTicks::Now();
+  if (!manager_ || !bridge_->connected()) {
+    return;
+  }
+  content::DownloadManager::DownloadVector all;
+  manager_->GetAllDownloads(&all);
+  std::vector<download::DownloadItem*> items;
+  for (download::DownloadItem* item : all) {
+    // Saved pages' parts, extensions' and the like aren't the person's.
+    if (!item->IsTemporary() && !item->IsTransient()) {
+      items.push_back(item);
+    }
+  }
+  std::sort(items.begin(), items.end(), [](auto* a, auto* b) {
+    return a->GetStartTime() > b->GetStartTime();
+  });
+  if (items.size() > kMaxDownloads) {
+    items.resize(kMaxDownloads);
+  }
+  base::ListValue list;
+  for (download::DownloadItem* item : items) {
+    DownloadItemModel model(item);
+    const char* danger = model.IsMalicious()  ? "malicious"
+                         : model.IsDangerous() ? "warn"
+                                               : "";
+    list.Append(
+        base::DictValue()
+            .Set("id", item->GetGuid())
+            .Set("url", item->GetURL().spec())
+            .Set("name", item->GetFileNameToReportUser().AsUTF8Unsafe())
+            .Set("path", item->GetTargetFilePath().AsUTF8Unsafe())
+            .Set("received", static_cast<double>(item->GetReceivedBytes()))
+            .Set("total", static_cast<double>(std::max<int64_t>(
+                              0, item->GetTotalBytes())))
+            .Set("speed", static_cast<double>(item->CurrentSpeed()))
+            .Set("state", StateOf(*item))
+            .Set("paused", item->IsPaused())
+            .Set("canResume", item->CanResume())
+            .Set("danger", danger)
+            .Set("removed", item->GetFileExternallyRemoved())
+            .Set("started", Ms(item->GetStartTime())));
+  }
+  bridge_->WriteMessage(base::DictValue()
+                            .Set("type", "downloads")
+                            .Set("downloads", std::move(list)));
+}
+
+void Library::DoDownload(const std::string& guid, const std::string& action) {
+  if (!manager_) {
+    return;
+  }
+  download::DownloadItem* item = manager_->GetDownloadByGuid(guid);
+  if (!item) {
+    return;
+  }
+  if (action == "remove") {
+    // Forgets it; the file stays.
+    item->Remove();
+    return;
+  }
+  static constexpr auto kCommands =
+      base::MakeFixedFlatMap<std::string_view, DownloadCommands::Command>({
+          {"open", DownloadCommands::OPEN_WHEN_COMPLETE},
+          {"show", DownloadCommands::SHOW_IN_FOLDER},
+          {"cancel", DownloadCommands::CANCEL},
+          {"pause", DownloadCommands::PAUSE},
+          {"resume", DownloadCommands::RESUME},
+          {"retry", DownloadCommands::RETRY},
+          {"keep", DownloadCommands::KEEP},
+          {"discard", DownloadCommands::DISCARD},
+      });
+  auto command = kCommands.find(action);
+  if (command == kCommands.end()) {
+    return;
+  }
+  // As Chrome's own download UI does it: its model and commands.
+  DownloadItemModel model(item);
+  DownloadCommands commands(model.GetWeakPtr());
+  if (command->second == DownloadCommands::RETRY ||
+      commands.IsCommandEnabled(command->second)) {
+    commands.ExecuteCommand(command->second);
+  }
+}
+
+void Library::QueryHistory(const bridge::Command& command) {
+  history::HistoryService* history = HistoryServiceFactory::GetForProfile(
+      profile_, ServiceAccessType::EXPLICIT_ACCESS);
+  if (!history) {
+    return;
+  }
+  history::QueryOptions options;
+  options.max_count = command.max;
+  options.end_time = TimeOf(command.before);
+  // Typed text finds each page once; the history view lists each page
+  // once a day, as Chrome's own does.
+  options.duplicate_policy =
+      command.text.empty() ? history::QueryOptions::REMOVE_DUPLICATES_PER_DAY
+                           : history::QueryOptions::REMOVE_ALL_DUPLICATES;
+  history->QueryHistory(
+      command.text, options,
+      base::BindOnce(
+          [](base::WeakPtr<Library> self, int32_t request,
+             history::QueryResults results) {
+            if (!self || !self->bridge_->connected()) {
+              return;
+            }
+            base::ListValue entries;
+            for (const history::URLResult& result : results) {
+              entries.Append(base::DictValue()
+                                 .Set("url", result.url().spec())
+                                 .Set("title", base::UTF16ToUTF8(result.title()))
+                                 .Set("time", Ms(result.visit_time())));
+            }
+            self->bridge_->WriteMessage(
+                base::DictValue()
+                    .Set("type", "historyResults")
+                    .Set("request", request)
+                    .Set("entries", std::move(entries))
+                    .Set("end", results.reached_beginning()));
+          },
+          weak_factory_.GetWeakPtr(), command.request),
+      &history_tasks_);
+}
+
+void Library::Handle(const bridge::Command& command) {
+  switch (command.kind) {
+    case bridge::CommandKind::kDownload:
+      DoDownload(command.download, command.action);
+      return;
+    case bridge::CommandKind::kHistory:
+      QueryHistory(command);
+      return;
+    case bridge::CommandKind::kHistoryDelete:
+    case bridge::CommandKind::kHistoryClear: {
+      history::HistoryService* history = HistoryServiceFactory::GetForProfile(
+          profile_, ServiceAccessType::EXPLICIT_ACCESS);
+      if (!history) {
+        return;
+      }
+      auto done = base::BindOnce(
+          [](base::WeakPtr<Library> self) {
+            if (self && self->bridge_->connected()) {
+              self->bridge_->WriteMessage(
+                  base::DictValue().Set("type", "historyChanged"));
+            }
+          },
+          weak_factory_.GetWeakPtr());
+      if (command.kind == bridge::CommandKind::kHistoryDelete) {
+        // Every visit to each page, as the history page's "Remove" does.
+        history->DeleteURLs(command.urls);
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, std::move(done));
+      } else {
+        history->ExpireHistoryBetween(
+            // Null times leave that end open.
+            std::set<GURL>(), std::nullopt, TimeOf(command.from),
+            TimeOf(command.to),
+            /*user_initiated=*/true, std::move(done), &history_tasks_);
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+}  // namespace dashi

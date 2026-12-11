@@ -1,6 +1,6 @@
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1903,6 +1903,14 @@ source_set("core") {
+@@ -1903,6 +1903,16 @@ source_set("core") {
      sources += [
        "chrome_browser_main_extra_parts_linux.cc",
        "chrome_browser_main_extra_parts_linux.h",
@@ -10,12 +10,14 @@
 +      "dashi/chrome_browser_main_extra_parts_dashi.h",
 +      "dashi/dashi_bridge.cc",
 +      "dashi/dashi_bridge.h",
++      "dashi/dashi_library.cc",
++      "dashi/dashi_library.h",
 +      "dashi/dashi_shell_ui.cc",
 +      "dashi/dashi_shell_ui.h",
        "chrome_browser_main_linux.h",
        "fullscreen_linux.cc",
        "icon_loader_auralinux.cc",
-@@ -1911,6 +1919,7 @@ source_set("core") {
+@@ -1911,6 +1921,7 @@ source_set("core") {
      deps += [
        ":fullscreen",
        ":shell_integration_linux",

@@ -54,6 +54,9 @@ Offering to restore pages is now the shell's job.
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
 | `dismiss` | `id` | Chrome put request `id` away itself (the page went on, the tab closed); the shell stops showing it. |
+| `downloads` | `downloads`: the profile's downloads, newest first (at most 100) | On connecting, and when one starts, changes or goes, at most four times a second. |
+| `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
+| `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
 
 Each tab has these fields:
 
@@ -99,6 +102,10 @@ little for tens of tabs and can't drift.
 | `find` | `tab`, `text`, `forward` (default true), `caseSensitive` (default false) | Finds `text` in `tab` (`FindTabHelper::StartFinding`). The same text again goes to the next match, or the previous with `forward: false`. Empty text is refused. |
 | `stopFind` | `tab`, `activate` (default false) | Stops finding and clears the highlights, keeping the active match as the selection, or clicking it with `activate`. |
 | `answer` | `id`, and what the person chose (see "Popups and dialogs") | Answers request `id`. With nothing but `id` it is dismissed: a menu closes, a dialog is cancelled, a login is cancelled, a permission is left asking. |
+| `download` | `download` (its `id`), `action`: `open`, `show`, `cancel`, `pause`, `resume`, `retry`, `keep`, `discard` or `remove` | What Chrome's own download UI does (`DownloadCommands` on a `DownloadItemModel`); `remove` forgets it and keeps the file. |
+| `history` | `request`, `text`, `max` (1–500, default 100), `before` (ms) | Finds `text` in history (all of it when empty), newest first, before `before`; answered by `historyResults`. |
+| `historyDelete` | `urls` | Forgets every visit to each page. |
+| `historyClear` | `from`, `to` (ms since the epoch; 0 leaves that end open) | Forgets the visits between them, as Chrome's "Clear browsing data" does for history. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
 warning), so a newer shell works with an older build. That's why Chrome also
@@ -164,6 +171,34 @@ its top left. Requests for a tab that isn't shown wait until it is.
 
 When the bridge goes, Chrome dismisses every request it had out, so
 nothing waits on a shell that isn't there.
+
+## Downloads
+
+`chrome/browser/dashi/dashi_library.cc` watches the profile's downloads
+(`AllDownloadItemNotifier`) and sends them all as `downloads` on each change.
+Each has `id` (its GUID), `url`, `name`, `path`, `received`, `total` (0 when
+unknown), `speed` (bytes a second), `state` (`progress`, `complete`,
+`cancelled` or `interrupted`), `paused`, `canResume`, `danger` (empty,
+`warn` or `malicious`), `removed` (the file was moved or deleted) and
+`started` (ms since the epoch). Files land in the downloads folder Chrome
+picks (`~/Downloads`, or the desktop's XDG one), without asking.
+
+The shell's downloads panel (❖J, or "Downloads" in the command bar,
+`shell/Library.tsx`) lists them with open (the row), show in folder, pause
+or resume, cancel, retry and remove. A new download also shows as a card
+at the page's bottom right while it runs, and a few seconds after. A file
+Chrome warns about waits for Keep or Delete; a malicious one can only be
+deleted.
+
+## History
+
+The shell asks; Chrome answers from its `HistoryService`. Typed text finds
+each page once; the history view's list (empty text) has each page once a
+day, as Chrome's own history page does. The command bar asks as the person
+types and lists the pages that match after the open tabs, leaving out the
+open ones. ❖Y (or "History") opens the history view, a sheet to search
+history, open a page in a new tab, remove a page, and clear the last hour,
+the last day or all time.
 
 ## Session restore
 

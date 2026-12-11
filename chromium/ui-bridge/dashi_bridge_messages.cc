@@ -2,10 +2,12 @@
 
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/base64.h"
 #include "base/containers/fixed_flat_map.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/strings/utf_string_conversions.h"
@@ -99,6 +101,10 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"find", CommandKind::kFind},
           {"stopFind", CommandKind::kStopFind},
           {"answer", CommandKind::kAnswer},
+          {"download", CommandKind::kDownload},
+          {"history", CommandKind::kHistory},
+          {"historyDelete", CommandKind::kHistoryDelete},
+          {"historyClear", CommandKind::kHistoryClear},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -165,6 +171,57 @@ std::optional<Command> ParseCommand(std::string_view line) {
         return std::nullopt;
       }
       answer.decision = *decision;
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kDownload) {
+    static constexpr auto kActions = base::MakeFixedFlatSet<std::string_view>(
+        {"open", "show", "cancel", "pause", "resume", "retry", "keep",
+         "discard", "remove"});
+    const std::string* download = message->FindString("download");
+    const std::string* action = message->FindString("action");
+    if (!download || download->empty() || !action ||
+        !kActions.contains(*action)) {
+      return std::nullopt;
+    }
+    command.download = *download;
+    command.action = *action;
+    return command;
+  }
+  if (command.kind == CommandKind::kHistory) {
+    std::optional<int> request = message->FindInt("request");
+    if (!request) {
+      return std::nullopt;
+    }
+    command.request = *request;
+    if (const std::string* text = message->FindString("text")) {
+      command.text = base::UTF8ToUTF16(*text);
+    }
+    command.max = std::clamp(message->FindInt("max").value_or(100), 1, 500);
+    command.before = std::max(0.0, message->FindDouble("before").value_or(0));
+    return command;
+  }
+  if (command.kind == CommandKind::kHistoryDelete) {
+    const base::ListValue* urls = message->FindList("urls");
+    if (!urls) {
+      return std::nullopt;
+    }
+    for (const base::Value& url : *urls) {
+      GURL gurl(url.is_string() ? url.GetString() : std::string());
+      if (gurl.is_valid()) {
+        command.urls.push_back(std::move(gurl));
+      }
+    }
+    if (command.urls.empty()) {
+      return std::nullopt;
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kHistoryClear) {
+    command.from = std::max(0.0, message->FindDouble("from").value_or(0));
+    command.to = std::max(0.0, message->FindDouble("to").value_or(0));
+    if (command.to != 0 && command.to < command.from) {
+      return std::nullopt;
     }
     return command;
   }
