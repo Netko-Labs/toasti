@@ -12,7 +12,7 @@ import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint } from "./parts.tsx";
 
@@ -51,15 +51,15 @@ export function CommandBar({
           style={{
             width: 600,
             backgroundColor: theme.panel,
-            borderRadius: 14,
+            borderRadius: RADIUS.card,
             borderWidth: 1,
-            borderColor: theme.line,
-            shadow: "xl",
+            borderColor: theme.popLine,
+            shadow: SHADOW.pop,
             overflow: "hidden",
-            paddingBottom: 6,
+            paddingBottom: SPACE.xs,
           }}
         >
-          <GlassTint color={look.tint} radius={13} />
+          <GlassTint color={look.tint} radius={RADIUS.card - 1} />
           <Query
             query={command.query}
             selectAll={command.address}
@@ -77,8 +77,8 @@ export function CommandBar({
             return (
               <View key={item.id}>
                 {header ? (
-                  <View style={{ paddingLeft: 18, paddingTop: 10, paddingBottom: 4 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
+                  <View style={{ paddingLeft: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs }}>
+                    <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
                   </View>
                 ) : null}
                 <Row item={item} selected={index === selected} onPress={() => dispatch(item.action)} />
@@ -124,13 +124,13 @@ function Query({
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
       style={{
-        height: 56,
-        fontSize: 18,
+        height: 52,
+        fontSize: TYPE.reading,
         color: theme.ink,
         placeholderColor: theme.mute,
         backgroundColor: theme.inset,
-        paddingLeft: 18,
-        paddingRight: 18,
+        paddingLeft: SPACE.lg,
+        paddingRight: SPACE.lg,
         borderColor: theme.inset,
         focusBorderColor: theme.inset,
       }}
@@ -148,24 +148,27 @@ function Row({ item, selected, onPress }: { item: CommandItem; selected: boolean
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        height: 36,
-        paddingHorizontal: 18,
+        gap: SPACE.md,
+        height: HEIGHT.row,
+        marginLeft: SPACE.xs,
+        marginRight: SPACE.xs,
+        paddingHorizontal: SPACE.md,
+        borderRadius: RADIUS.control,
         backgroundColor: selected ? theme.accentWash : undefined,
         hoverBackgroundColor: selected ? undefined : theme.field,
       }}
     >
       {item.tab ? (
-        <Favicon color={item.tab.color} letter={item.tab.letter} />
+        <Favicon favicon={item.tab.favicon} />
       ) : (
         <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
       )}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: 14, color: theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? theme.activeInk : theme.ink }}>
           {item.label}
         </Text>
       </View>
-      {item.detail ? <Text style={{ fontSize: 12, color: theme.mute }}>{item.detail}</Text> : null}
+      {item.detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text> : null}
     </View>
   );
 }

@@ -90,7 +90,10 @@ without the owner's answer.
   sidebar's address or ❖L opens it on the address, all selected); the sidebar's glass is customized from the palette button
   in the Spaces row, and the theme, the glass and the sidebar's pinning are
   kept in a settings file (`docs/settings.md`); `--chrome` runs real pages in `chrome` through the
-  bridge (Linux);
+  bridge (Linux); the look is the redesign's (Toasti blue, warm Light,
+  graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
+  favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
+  the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
   `bun test` and `bun run typecheck` there check it.
 - `packages/browser/assets/icon/`: there. Toasti's app icon, from the logo
   canvas (https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z): Tostada over
