@@ -155,6 +155,11 @@ named by Toasti's ids from `list_tabs`. Element numbers come from
 page goes, and a stale number answers with the page around it, freshly
 numbered (`../dashiOS/docs/actions.md`, D272).
 
+A call missing a required argument, or with one the tool doesn't take, is
+refused before the tool runs, with the arguments the tool takes: a
+misnamed argument is never read as left out (`argumentProblem` in
+`src/agents/tools.ts`).
+
 Each group names the scope it needs (see "Scopes").
 
 ### Tabs, Spaces and windows (Read pages; changes: Act)
