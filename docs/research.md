@@ -168,6 +168,260 @@ and the owner's picks: https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj ("Toast
 - SigmaOS docs, workspaces: https://docs.sigmaos.com/tutorial/workspaces
 - Kagi help, Orion profiles: https://help.kagi.com/orion/features/profiles.html
 
+## M0 measurements (2026-12-11)
+
+Measured overnight by the alpha's QA run on the laptop, on the Dev build.
+
+The questions M0 asked of the alpha: how smooth the page is under scrolling,
+what each frame costs, and how much memory Toasti takes against Helium.
+Every figure here was measured on the alpha that is on `main` at the time of
+the QA run (merges up to PR #52).
+
+### The machine and the build
+
+- Laptop: AMD Ryzen AI 9 HX 370 (Radeon 890M iGPU; there is also an RTX
+  5070 Ti Mobile), 30 GB RAM, on AC power, platform profile `performance`.
+- Display: eDP-1 at 120 Hz, the owner's live Dashi session (embeds can't
+  be checked in the VM: `docs/research.md`, "The VM and embeds").
+- Toasti: Chrome 158.0.8127.107 on the `dashi` Ozone platform, the **Dev**
+  build (`chromium/src/out/Dev`: `is_debug=false`, a component build,
+  `dcheck_always_on`, no symbols; `chromium/args/dev.gn`), shell run by Bun
+  from the QA worktree. A component build with DCHECKs is slower and
+  bigger than a shipping one, so these figures are upper bounds.
+- Helium 0.21.3.1 (Chromium 157.0.8103.78), from `/opt/helium`.
+- `journalctl -k` showed no amdgpu faults during any of the runs.
+
+### Frame times while scrolling (120 Hz)
+
+How it was measured: the page scrolls itself with a `requestAnimationFrame`
+loop (`scrollBy(0, 6)` on each frame, for 6 s), so the input path is
+left out and the figures are the page → viz → dmabuf → Metal present path.
+Times are from the host's trace (`MIRIN_METAL_TRACE=1`): the wall-clock
+time of each `embed: frame N … painted` line, i.e. present to present as
+Metal paints the page's buffer. A frame is **late** when it comes more
+than 12.5 ms (1.5 vsyncs) after the previous one. Host render and frame
+times are the trace's `render … took X ms, frame Y ms`. CPU per frame is
+`/proc/<pid>/stat` utime+stime for each process over the run, divided by
+the frames painted.
+
+| Page | Frames painted | Rate | Interval p50 / p95 / p99 / max (ms) | Late (> 12.5 ms) |
+|---|---|---|---|---|
+| QA long page (600 lines of text, local) | 719 | 120.1/s | 8.3 / 9.0 / 9.7 / 13.5 | 1 (0.1 %) |
+| Wikipedia, "Bogotá" (other tabs idle) | 646 | 107.8/s | 8.4 / 16.5 / 19.9 / 35.6 | 68 (10.5 %) |
+| Wikipedia, "Bogotá", YouTube 4K60 playing in another tab | 2 runs | 93.6/s, 107.3/s | — | — |
+
+Host cost per frame (QA long page): render p50 0.05 ms; host frame p50 0.29
+ms, p95 0.58 ms. The Metal side is not where frames are lost.
+
+CPU time per painted frame (ms of CPU, all cores):
+
+| Process | QA long page | Wikipedia |
+|---|---|---|
+| Renderer (the page) | 2.44 | 11.99 |
+| GPU process (viz) | 1.45 | 1.91 |
+| mirin-metal-host | 0.80 | 1.06 |
+| Chrome's browser process | 0.33 | 0.41 |
+| Shell (Bun, React) | 0.07 | — (negligible) |
+| **Total** | **5.10** | **15.40** |
+
+Chrome's own frame stats (`dashi_window.cc`, every 2 s) agreed: about 210 to
+230 frames sent to the host per 2 s, 0 dropped by the platform, and commit
+to ack about 12 to 15 ms (two frames in flight).
+
+Reading: a light page holds 120 Hz with one late frame in 719. On Wikipedia
+the late frames come from the renderer (12 ms of its CPU per frame against a
+8.3 ms budget), not from the Ozone platform or Metal, whose share stays at
+about 2 to 3 ms per frame. That is a component build with DCHECKs; an official
+build should be measured before reading more into the Wikipedia figure.
+
+YouTube 4K60 (H.264/VP9 via MSE) played with 2 dropped video frames out of
+about 1165 (`getVideoPlaybackQuality()`).
+
+### Compositor scrolling (closer to a wheel or touchpad)
+
+The table above scrolls from the page's main thread. A wheel, touchpad or keyboard scroll in
+Chrome runs on the compositor thread instead, so it keeps going while the main thread is busy.
+The QA harness can't send wheel events into the embed, so this is the next closest thing: the
+page called `scrollBy({top: 1200, behavior: "smooth"})` every 500 ms for 6 s. That is an animation
+Chrome runs on the compositor thread, without the main thread. Frames are the host's painted
+frames, as above. Measured at 04:49 on the Chrome linked at 04:28.
+
+| Page | Painted frames | Rate | Interval p50 / p95 / p99 / max (ms) | Late (> 12.5 ms) |
+|---|---|---|---|---|
+| QA long page | 719 | 119.9/s | 8.3 / 9.1 / 9.8 / 20.8 | 1 (0.1 %) |
+| Wikipedia, "Bogotá", run 1 | 701 | 115.1/s | 8.3 / 9.5 / 17.0 / 17.1 | 31 (4.4 %) |
+| Wikipedia, "Bogotá", run 2 | 693 | 114.2/s | 8.3 / 16.0 / 16.9 / 17.8 | 36 (5.2 %) |
+
+On Wikipedia, half as many frames are late as with the main-thread scroll (4–5 % against 10.5 %),
+and no gap is longer than about two vsyncs (max 17.8 ms against 35.6 ms). The host's own cost
+stays small: render p50 0.08 ms, frame p50 0.42 ms.
+
+### GPU time per frame
+
+Measured at 04:47 on the Chrome linked at 04:28, from the kernel rather than the traces: amdgpu
+reports each process's busy time on the graphics engine in `/proc/<pid>/fdinfo/*`
+(`drm-engine-gfx`, in ns). The counters were read for the Metal host and for Chrome's GPU process
+before and after each 6 s scroll (`scroll.js`, as above), and the difference was divided by the
+page's `requestAnimationFrame` frames. The GPU process runs viz, which rasterizes and composites
+the page; the host draws the shell and the page's buffer.
+
+| Page | Frames in 6 s | Metal host GPU / frame | Chrome GPU process / frame | Both |
+|---|---|---|---|---|
+| QA long page (`long.html`, 600 paragraphs) | 719, 722 | 0.50 ms | 0.85 ms | 1.35 ms |
+| Wikipedia, "Bogotá" | 586, 661 | 0.55 ms | 1.10 ms | 1.65 ms |
+| Idle, nothing moving (6.3 s) | — | 0 ms | 8 ms in total | — |
+
+The GPU is far from the limit: at most about 1.7 ms of the 8.3 ms a 120 Hz frame has, so about
+20 %. Wikipedia's late frames (above) come from the CPU side (the renderer's own work in this
+DCHECK build), not the GPU. With nothing moving, neither process uses the GPU, so an idle
+Toasti costs no GPU time.
+
+### Not measured
+
+- **60 Hz**: switching the panel to 60 Hz changes the owner's live
+  compositor session, which the brief rules out (never run a compositor
+  change on the host session). The 120 Hz figures are the stricter case.
+  To do on the Deck or the Mac mini.
+- **GPU time per frame by GPU timestamps**: neither trace records them. It's measured above from
+  the kernel's per-process GPU busy time instead ("GPU time per frame").
+- Scrolling by real input (wheel or touchpad): the QA harness can't send wheel events into the
+  embed. Compositor scrolling above is the closest stand-in.
+
+### Memory against Helium
+
+How it was measured: each browser launched with a throwaway profile on the
+same three pages (Wikipedia "Bogotá", github.com, news.ycombinator.com),
+measured 30 to 50 s after launch with nothing else open, then closed by
+PID. RSS is summed over every process in the tree; because Chrome's
+processes share most of their pages, RSS counts the shared pages once per
+process, so PSS (`/proc/<pid>/smaps_rollup`) is the honest total.
+
+| Browser | Processes | RSS summed | PSS summed |
+|---|---|---|---|
+| Helium 0.21.3.1 | 14 | 1830 to 1854 MB (2056 MB at first) | 629 to 669 MB (882 MB at first) |
+| Toasti, Chrome of 03:00 (before engine2's #55 and #57) | 18 (16 Chrome + host + shell) | 3807 to 4073 MB | 1207 to 1246 MB |
+| **Toasti, Chrome of 03:42 (with #55 and #57)** | 14 to 15 | 3343 to 3537 MB | **928 to 933 MB** |
+| Helium 0.21.3.1, again at 05:01 | 14 | 1835 to 1853 MB (2141 MB once) | 656 to 676 MB (963 MB once) |
+| **Toasti, Chrome of 04:28 (with #62, #64, #66), at 04:59** | 14 | 3175 to 3211 MB | **1053 to 1088 MB** |
+
+On the Chrome built at 03:42, with engine2's fixes for findings 2 and 3
+(no Helium extension forced by the system policy, no Chrome new tab page
+behind Toasti's), Toasti takes about **1.45× Helium's PSS** (about 930 MB
+against about 650 MB): browser process 218 (150 private), the three pages'
+renderers 161, 134 and 83, GPU process 78, network service 61, three small
+renderers 48, 25 and 25, no extension processes. Before those fixes it was
+about 1.9× (about 1240 MB). Its parts then, PSS with private memory in
+brackets, in MB:
+
+| Toasti process | PSS (private) |
+|---|---|
+| Chrome's browser process | 279 (235) |
+| The three pages' renderers | 169 (122), 142 (93), 102 (60) |
+| Other renderers (Chrome's own NTP behind Toasti's, a spare) | 61 (22), 30 (12), 30 (12) |
+| Two extension renderers (one at least is Dashi's Helium extension, forced by `/etc/chromium/policies`: qa-findings, "For engine2" 2) | 41 (17), 41 (17) |
+| GPU process | 96 (66) |
+| Network service | 78 (52) |
+| Storage service | 15 (6) |
+| Zygotes | 37, 25, 5 (2, 0, 0) |
+| mirin-metal-host | 35 (31) |
+| Shell (Bun) | 28 to 29 |
+
+**On the Chrome of 04:28 it's about 1.6× Helium** (about 1070 MB against about 665 MB, measured
+within three minutes of each other). The renderers are about the same as at 03:42 (151, 142, 82,
+67 and 37 MB; GPU process 98, network service 72). The browser process grew from 218 MB PSS (150
+private) to 263 (217 private). A likely cause, not confirmed: #66 builds with
+`disable_fieldtrial_testing_config`, which also drops the testing config's memory experiments
+(PartitionAlloc and others) along with its AI ones. Comparing `chrome://version`'s variations, or
+a build with only that arg changed, would settle it.
+
+Most of the gap is the build, not the design: the Dev build is a
+**component build with DCHECKs** (hundreds of shared libraries, each with
+its own relocations and data in every process, and the DCHECK bookkeeping),
+against Helium's official, monolithic build. The browser process alone is
+235 MB private. Toasti's own parts, the host and the shell, are about 65 MB
+together. The two extension processes and Chrome's NTP behind Toasti's are gone with
+#55 and #57.
+Measure again on a non-component (`is_component_build=false`), official
+build before comparing with Helium for real.
+
+### Memory over time (leak check)
+
+A 12-minute soak on one Toasti (7 tabs, one of them YouTube): each minute a
+script opened a page, switched tabs and closed one (`soak.sh`), and the
+memory of the shell, the host and Chrome's tree was sampled.
+
+| Time | Shell RSS / PSS | Host RSS / PSS | Chrome processes | Chrome RSS / PSS | Chrome browser process RSS |
+|---|---|---|---|---|---|
+| 03:18:55 | 52 / 24 MB | 66 / 35 MB | 19 | 4924 / 1278 MB | 480 MB |
+| 03:20:01 | 63 / 35 MB | 66 / 35 MB | 22 | 5947 / 1466 MB | 519 MB |
+| 03:21:07 | 61 / 33 MB | 66 / 34 MB | 22 | 5956 / 1459 MB | 520 MB |
+| 03:22:13 | 60 / 32 MB | 66 / 34 MB | 22 | 5917 / 1387 MB | 518 MB |
+| 03:23:19 | 62 / 34 MB | 66 / 34 MB | 22 | 5920 / 1270 MB | 517 MB |
+| 03:24:25 | 65 / 37 MB | 66 / 35 MB | 22 | 5922 / 1470 MB | 515 MB |
+| 03:25:31 | 66 / 39 MB | 66 / 35 MB | 22 | 5924 / 1460 MB | 515 MB |
+| 03:26:36 | 67 / 39 MB | 66 / 35 MB | 22 | 5925 / 1260 MB | 514 MB |
+| 03:27:43 | 68 / 40 MB | 66 / 34 MB | 22 | 5918 / 1255 MB | 514 MB |
+| 03:28:49 | 62 / 34 MB | 66 / 35 MB | 22 | 5912 / 1453 MB | 513 MB |
+| 03:29:55 | 63 / 35 MB | 66 / 34 MB | 22 | 5911 / 1264 MB | 513 MB |
+| 03:31:01 | 64 / 34 MB | 66 / 24 MB | 22 | 5913 / 1259 MB | 514 MB |
+
+55 open, switch and close cycles in 12 minutes. **No leak found**: the
+shell stays between 60 and 68 MB RSS (its PSS rises to 40 MB, then drops back to 34 MB
+when the JavaScript heap is collected), the host is flat at 66 MB, and
+Chrome's total moves between about 1250 and 1470 MB PSS as tabs open and
+close, with its browser process slowly shrinking (520 → 513 MB RSS). The
+first sample is lower because the soak's tabs hadn't opened yet.
+
+### Memory while video plays (leak check, frame path)
+
+An 11-minute soak on the Chrome linked at 04:08: a 1080p60 H.264 clip (10 s, local, `loop`, muted)
+played in the shown tab, and once a minute the memory and the video's own counters
+(`getVideoPlaybackQuality`) were sampled. About 3,600 frames a minute went from Chrome to the
+Metal host as dmabufs, so this checks the frame path, which the tab soak above didn't.
+
+| Time | Shell RSS / PSS | Host RSS / PSS | Chrome RSS / PSS (17 procs) | Browser process RSS | Frames decoded / dropped |
+|---|---|---|---|---|---|
+| 04:16:31 | 60 / 34 MB | 66 / 33 MB | 4494 / 842 MB | 485 MB | 814 / 72 |
+| 04:18:32 | 61 / 34 MB | 66 / 33 MB | 4490 / 916 MB | 485 MB | 8056 / 696 |
+| 04:20:33 | 60 / 34 MB | 66 / 34 MB | 4491 / 1116 MB | 485 MB | 15298 / 1317 |
+| 04:22:34 | 61 / 34 MB | 66 / 33 MB | 4491 / 840 MB | 485 MB | 22539 / 1947 |
+| 04:23:35 | 61 / 33 MB | 66 / 34 MB | 4496 / 1118 MB | 484 MB | 26181 / 2244 |
+| 04:24:36 | 36 / 26 MB | 20 / 16 MB | 1555 / 660 MB | 207 MB | 29792 / 2595 |
+| 04:26:37 | 42 / 30 MB | 25 / 21 MB | 1637 / 773 MB | 228 MB | 37027 / 3216 |
+| 04:27:37 | 44 / 31 MB | 25 / 21 MB | 1638 / 774 MB | 229 MB | 40643 / 3522 |
+
+**No leak in the frame path**: the shell, the host and Chrome stay flat through 40,000 frames.
+Chrome's PSS moves between 840 and 1120 MB because the buffers are shared between processes.
+At 04:24 every process dropped at once: the system reclaimed memory (swap was full, 8 GB of 8,
+from the night's other builds), so that drop isn't Toasti's doing.
+
+**Dropped frames: about 8 %, steadily** (5 a second, not at the loop's seam). The video is
+decoded in software: the clip's renderer uses about 48 % of a core, and VA-API isn't used on the
+dashi platform (engine2, `qa-findings.md` 9). Chrome ran at nice 5 under the QA harness, and the
+machine was swapping, so a person's run should drop fewer. YouTube 4K60 dropped 2 frames in
+about 1165 earlier in the night.
+
+### Video decoding on the GPU (after engine2's #67, 06:12)
+
+The same 1080p60 H.264 file (`www/video.html`, muted, `loop`), shown tab, Chrome of 04:32 (with
+#67, `--render-node-override=/dev/dri/renderD128` on its GPU process), Chrome not reniced:
+
+| | Software decode (03:00, before #67) | VA-API (06:12) |
+| --- | --- | --- |
+| CPU | renderer about 48 % of a core | whole Chrome tree 41 % of a core |
+| Dropped frames | 8.7 % (3,522 of 40,643, nice 5, swap full) | 2.7 % (74 of 2,725) |
+| GPU video engine | none | 27 % busy (`drm-engine-enc`, 1,349 ms in 5 s) |
+| GPU GFX | | 6 % (314 ms in 5 s) |
+
+The two runs differ in more than the decoder (nice, swap, length), so the drop rates aren't a
+clean comparison. The CPU now goes to compositing, the renderer and the browser process, not decoding.
+
+### Method files
+
+The scripts (`mem.sh`, `treemem.sh`, `cpu.py`, `frames.py`, `scroll.js`,
+`soak.sh`, `vidsoak.sh`, `gpu.sh`) were QA scratch and aren't in the repo; each is described above
+in enough detail to be done again.
+
 ## Build machines
 
 | Machine | CPU | RAM | Use |
