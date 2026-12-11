@@ -12,7 +12,7 @@ import { commandItems } from "../src/state/commands.ts";
 import { draftFor } from "../src/state/spaces.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { ENGINES, shuffledEngines } from "../src/state/search.ts";
-import { type SettingsContext, searchSettings, settingsSections } from "../src/state/settings-page.ts";
+import { LICENCES, type SettingsContext, searchSettings, settingsSections } from "../src/state/settings-page.ts";
 import { stubState } from "../src/state/stub.ts";
 import { prepareStartup, sessionsFolder } from "../src/startup.ts";
 
@@ -188,5 +188,14 @@ describe("first run and the settings file", () => {
     expect(existsSync(sessionsFolder(profile))).toBe(true);
     prepareStartup(profile, false);
     expect(existsSync(sessionsFolder(profile))).toBe(false);
+  });
+});
+
+describe("the title font", () => {
+  test("Bricolage Grotesque ships with its licence, and About names it", () => {
+    const fonts = join(import.meta.dir, "../assets/fonts");
+    expect(existsSync(join(fonts, "BricolageGrotesque.ttf"))).toBe(true);
+    expect(Bun.file(join(fonts, "OFL.txt")).size).toBeGreaterThan(0);
+    expect(LICENCES.find((item) => item.name.startsWith("Bricolage Grotesque"))?.licence).toBe("SIL Open Font License 1.1");
   });
 });

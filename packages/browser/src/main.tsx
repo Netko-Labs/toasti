@@ -32,6 +32,7 @@ import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/se
 import type { ThemeSetting } from "./state/types.ts";
 
 const root = resolve(import.meta.dir, "../../..");
+const TITLE_FONT = resolve(import.meta.dir, "../assets/fonts/BricolageGrotesque.ttf");
 const host =
   process.env.MIRIN_METAL_HOST ?? resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host");
 if (!existsSync(host)) {
@@ -85,6 +86,12 @@ const transport = spawnNativeHost(host, {
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
+  // Titles (`fontFamily: "display"`) are set in Bricolage Grotesque, which
+  // ships with Toasti (OFL, assets/fonts/OFL.txt): the host registers the
+  // file as it starts. A host from before app fonts sets titles in the
+  // words' own display cut.
+  fonts: [TITLE_FONT],
+  displayFont: "Bricolage Grotesque",
 });
 let stopping = false;
 async function stop(code: number): Promise<void> {
