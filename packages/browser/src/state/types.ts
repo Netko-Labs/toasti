@@ -294,7 +294,8 @@ export type Action =
   /** Add a tab's page to the Favorites (shared by every Space), or take one away. */
   | { type: "favorite"; tab: string }
   | { type: "unfavorite"; pin: string }
-  | { type: "close"; tab: string }
+  /** `at`: when, for Cleaned up (now if left out). */
+  | { type: "close"; tab: string; at?: number }
   | { type: "cycle"; by: 1 | -1 }
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }

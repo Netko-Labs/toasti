@@ -109,6 +109,8 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
+  // ❖⇧T: the tab closed last, again.
+  if (key.key === "t" && key.shift) return state.cleaned[0] ? { type: "restoreCleaned", id: state.cleaned[0].id } : null;
   if (key.shift) return null;
   const tab = activeTab(state);
   // ❖1–❖8 this Space's tabs, ❖9 its last.

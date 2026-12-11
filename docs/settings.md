@@ -129,7 +129,11 @@ valid Space keeps the stub's (or, with Chrome, empty) Spaces.
 left unseen that long (12 hours, a day, a week), never a pinned tab, the
 shown tab or an agent's, and lists them under "Cleaned up" in the command
 bar ("Cleaned up tabs"), where Enter opens one again in its Space. It
-looks once a minute. A deleted Space's tabs go there too.
+looks once a minute. A deleted Space's tabs go there too, and so does a
+tab the person closes (❖W, its close button or menu), unless it's blank
+or one of Toasti's own pages. The new tab page shows the newest as
+"Recently closed", and ❖⇧T opens the one closed last again, in its Space
+(a fresh load: its back and forward aren't kept).
 
 **Keys.** ⌃1–⌃9 switch to your Spaces (Alt+1–9 off Dashi and macOS, where
 Ctrl+digits are the tabs'); ❖1–❖9 stay the tabs'. ⌃⇧N makes a Space (with
