@@ -93,8 +93,16 @@ describe("the zone round the lights", () => {
       height: DASHI.height + 2 * ZONE_MARGIN,
     };
     expect(zone("left", true)).toEqual({ ...expected, x: 0, y: 0, width: expected.width + expected.x, height: expected.height + expected.y });
-    // The same in the right sidebar's layer.
-    expect(zone("right", true)).toEqual(zone("left", true));
+    // Mirrored in the right sidebar's layer: round the lights at its top-right corner.
+    const layer = SIDEBAR_WIDTH + 2 * FLOAT_INSET;
+    const onLeft = zone("left", true);
+    const onRight = zone("right", true);
+    expect(onRight).toEqual({
+      x: layer - (onLeft?.x ?? 0) - (onLeft?.width ?? 0),
+      y: 0,
+      width: onLeft?.width ?? 0,
+      height: onLeft?.height ?? 0,
+    });
   });
 
   test("not placed, only where the lights are in the layer: the left side", () => {

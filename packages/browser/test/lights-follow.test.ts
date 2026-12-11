@@ -3,7 +3,16 @@
  * (`lights.ts`, `window-lights.ts`), and the sidebar sits on either side.
  */
 import { describe, expect, test } from "bun:test";
-import { FLOAT_INSET, LIGHTS_GAP, LIGHTS_LEFT, lightsOrigin, lightsReserve, ROW, sidebarFrame } from "../src/shell/lights.ts";
+import {
+  FLOAT_INSET,
+  LIGHTS_GAP,
+  LIGHTS_LEFT,
+  lightsAtEnd,
+  lightsOrigin,
+  lightsReserve,
+  ROW,
+  sidebarFrame,
+} from "../src/shell/lights.ts";
 import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
 import { lightsState } from "../src/shell/window-lights.ts";
 import { commandItems } from "../src/state/commands.ts";
@@ -24,24 +33,40 @@ describe("the lights follow the sidebar's first row", () => {
     expect(sidebarFrame(DASHI, false, true)).toEqual(sidebarFrame(DASHI, false));
   });
 
-  test("pinned on the right, they start that sidebar's first row", () => {
-    expect(at("right", false)).toEqual({ x: WIDTH - SIDEBAR_WIDTH, y: 0 });
+  test("pinned on the right, they end that sidebar's first row, in the window's top-right corner", () => {
+    expect(at("right", false)).toEqual({ x: WIDTH - DASHI.width, y: 0 });
+    // As far in from the right edge as they are from the left one on the left.
+    const left = at("left", false);
+    const right = at("right", false);
+    expect(WIDTH - ((right?.x ?? 0) + DASHI.width)).toBe(left?.x ?? -1);
+    expect(right?.y).toBe(left?.y ?? -1);
   });
 
   for (const side of ["left", "right"] as const) {
     test(`floating out on the ${side}, they sit in the pane as the pinned ones sit in the window`, () => {
       const origin = at(side, true);
-      const pane = side === "left" ? FLOAT_INSET : WIDTH - SIDEBAR_WIDTH - FLOAT_INSET;
+      const pane = side === "left" ? FLOAT_INSET : WIDTH - FLOAT_INSET - DASHI.width;
       expect(origin).toEqual({ x: pane, y: FLOAT_INSET });
       const frame = sidebarFrame(DASHI, true, true);
       expect(frame).toMatchObject({ top: FLOAT_INSET, left: FLOAT_INSET });
-      // Centred on the row of icons, the first light where the row's content starts.
+      // Centred on the row of icons.
       expect(frame.top + frame.padTop + ROW / 2).toBe((origin?.y ?? 0) + DASHI.height / 2);
-      expect((origin?.x ?? 0) + LIGHTS_LEFT).toBe(
-        (side === "left" ? 0 : WIDTH - SIDEBAR_WIDTH - 2 * FLOAT_INSET) + frame.left + frame.padX,
-      );
+      if (side === "left") {
+        // The first light where the row's content starts.
+        expect((origin?.x ?? 0) + LIGHTS_LEFT).toBe(frame.left + frame.padX);
+      } else {
+        // The last light where the row's content ends.
+        expect((origin?.x ?? 0) + DASHI.width - LIGHTS_LEFT).toBe(WIDTH - frame.left - frame.padX);
+      }
     });
   }
+
+  test("on the right where they're placed, the row ends with them, after the page buttons", () => {
+    expect(lightsAtEnd("right", true)).toBe(true);
+    expect(lightsAtEnd("left", true)).toBe(false);
+    // Not placed: today's row, the room at its start.
+    expect(lightsAtEnd("right", false)).toBe(false);
+  });
 
   test("no place before the window's width is known", () => {
     expect(lightsOrigin(DASHI, { side: "right", floating: false, windowWidth: 0, sidebarWidth: SIDEBAR_WIDTH })).toBeNull();
@@ -70,7 +95,7 @@ describe("when the lights show and where", () => {
   const fixed = { titleBar: "unified" as const, controls: DASHI };
 
   test("where they can be placed: at the row, once the sidebar has settled", () => {
-    expect(lightsState(input, movable, true)).toEqual({ hidden: false, origin: { x: WIDTH - SIDEBAR_WIDTH, y: 0 } });
+    expect(lightsState(input, movable, true)).toEqual({ hidden: false, origin: { x: WIDTH - DASHI.width, y: 0 } });
     expect(lightsState(input, movable, false).hidden).toBe(true);
     expect(lightsState({ ...input, mode: "hidden" }, movable, true).hidden).toBe(true);
     expect(lightsState({ ...input, filled: true }, movable, true).hidden).toBe(true);
