@@ -38,7 +38,10 @@ describe("the sidebar", () => {
     const open = reduce(stubState(), { type: "openCommand", newTab: false });
     const shown = actions(commandItems(reduce(open, { type: "query", text: "sidebar" }), "dashi"));
     expect(shown[0]).toMatchObject({ label: "Hide sidebar", detail: "❖S", action: { type: "toggleSidebar" } });
-    const hidden = reduce(reduce(open, { type: "toggleSidebar" }), { type: "query", text: "sidebar" });
+    // Picking it puts the bar away; opened again, it offers the other way.
+    const toggled = reduce(open, { type: "toggleSidebar" });
+    expect(toggled.command).toBeNull();
+    const hidden = reduce(reduce(toggled, { type: "openCommand", newTab: false }), { type: "query", text: "sidebar" });
     expect(actions(commandItems(hidden, "dashi"))[0]?.label).toBe("Show sidebar");
   });
 
