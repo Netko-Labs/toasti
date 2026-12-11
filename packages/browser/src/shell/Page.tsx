@@ -17,11 +17,24 @@ export function Page({ tab, pageSocket }: { tab: Tab | null; pageSocket?: string
   return (
     <View style={{ flex: 1 }}>
       <Embed socket={pageSocket} style={{ flex: 1, borderRadius: 10 }} />
+      {tab?.loading ? <LoadBar progress={tab.progress ?? 0} /> : null}
       {tab === null ? (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
           <NoTabs />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** How far the shown page has loaded: a thin line over the page's top edge, in the accent. */
+function LoadBar({ progress }: { progress: number }): React.ReactElement {
+  const theme = useTheme();
+  // Chrome starts a load at about 0.1; a sliver shows even before that.
+  const width = Math.max(0.04, Math.min(1, progress));
+  return (
+    <View style={{ position: "absolute", top: 0, left: 8, right: 8, height: 2 }}>
+      <View style={{ width: `${Math.round(width * 1000) / 10}%`, height: 2, borderRadius: 1, backgroundColor: theme.accent }} />
     </View>
   );
 }

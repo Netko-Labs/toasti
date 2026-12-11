@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
+
 #include "url/gurl.h"
 
 // The bridge protocol, version 1: what Chrome's browser layer and the Metal
@@ -33,9 +35,16 @@ struct Tab {
   bool can_go_back = false;
   bool can_go_forward = false;
   bool active = false;  // the window's active tab
+  // The page's favicon as a data: URL (a PNG at the page's device scale),
+  // or empty when it has none: the shell draws its globe.
+  std::string favicon;
+  // How far the page has loaded, 0 to 1; meaningful while `loading`.
+  double progress = 1.0;
 };
 
 std::string EncodeHello();
+// A PNG's bytes as the `data:` URL a tab's `favicon` carries; empty for none.
+std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.
 std::string EncodeTabs(const std::vector<Tab>& tabs);
 
