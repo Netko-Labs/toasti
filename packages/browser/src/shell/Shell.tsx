@@ -62,21 +62,32 @@ const EDGE = 12;
 /** How often Spaces that clean up look for idle tabs. */
 const SWEEP_MS = 60_000;
 
+/** The text a key types (or a paste), with no shortcut key held; null for anything else. */
+function printable(key: WindowKeyInfo): string | null {
+  if (key.ctrl || key.alt || key.meta) return null;
+  const typed = key.pasted ?? key.text ?? "";
+  return typed !== "" && !/[\u0000-\u001f\u007f]/.test(typed) ? typed : null;
+}
+
 /** What a key no field took does: an action, or nothing. */
 export function keyAction(state: BrowserState, platform: Platform, key: WindowKeyInfo): Action | null {
   // First run and the engine ask hold the window until answered (Escape puts the ask away).
   if (state.welcome) return null;
   if (state.askEngine) return key.key === "escape" ? { type: "cancelEngine" } : null;
   if (state.command) {
+    // Keys typed before the bar's field takes focus (it mounts a frame later) reach the window:
+    // they belong to the query, not dropped.
+    const typed = printable(key);
+    if (typed !== null && !state.command.address) return { type: "query", text: state.command.query + typed };
     const count = commandItems(state, platform).length;
     if (key.key === "escape") return { type: "closeCommand" };
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
   }
   // Typing on the new tab page goes to the command bar: it is the page's search box.
-  if (!state.command && !state.overlay && !state.find && blankTab(state) && !key.ctrl && !key.alt && !key.meta) {
-    const typed = key.pasted ?? key.text ?? "";
-    if (typed.trim() !== "" && !/[\u0000-\u001f\u007f]/.test(typed)) return { type: "openCommand", newTab: true, query: typed };
+  if (!state.command && !state.overlay && !state.find && blankTab(state)) {
+    const typed = printable(key);
+    if (typed !== null && typed.trim() !== "") return { type: "openCommand", newTab: true, query: typed };
   }
   if (key.key === "escape" && state.find) return { type: "closeFind" };
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };

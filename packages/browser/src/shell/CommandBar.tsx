@@ -7,7 +7,7 @@
  * typing replaces it and the arrows edit it, and Enter takes this tab there.
  */
 import { Text, TextInput, type TextSelection, View } from "@mirinjs/metal";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import { tileColor } from "../palette.ts";
 import type { Platform } from "../platform.ts";
@@ -119,6 +119,13 @@ function Query({
   const [selection, setSelection] = useState<TextSelection>(() =>
     selectAll ? { start: 0, end: query.length } : { start: query.length, end: query.length },
   );
+  // The query can grow from outside the field (keys typed before it took focus): the caret follows.
+  const reported = useRef(query);
+  useEffect(() => {
+    if (query === reported.current) return;
+    reported.current = query;
+    setSelection({ start: query.length, end: query.length });
+  }, [query]);
   return (
     <TextInput
       value={query}
@@ -126,7 +133,10 @@ function Query({
       selection={selection}
       onSelectionChange={setSelection}
       placeholder={placeholder}
-      onChangeText={onChange}
+      onChangeText={(text) => {
+        reported.current = text;
+        onChange(text);
+      }}
       onSubmitEditing={onSubmit}
       onKeyPress={fieldKeys}
       style={{
