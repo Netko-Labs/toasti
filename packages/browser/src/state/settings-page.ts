@@ -8,7 +8,7 @@ import { type Platform, ctrlShiftLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import { VERSION } from "../version.ts";
 import { ENGINES, type EngineId } from "./search.ts";
-import type { Action, BrowserState, CleanupAfter, ThemeSetting } from "./types.ts";
+import type { Action, BrowserState, CleanupAfter, ContrastSetting, ThemeSetting } from "./types.ts";
 
 export type SectionId = "appearance" | "search" | "spaces" | "startup" | "privacy" | "agents" | "about";
 
@@ -53,6 +53,8 @@ export interface AgentGrant {
 
 export interface SettingsContext {
   platform: Platform;
+  /** The desktop's high contrast (the portal's), or null when it doesn't say. */
+  desktopContrast?: boolean | null;
   /** What Chrome can do that Settings asks it to (the bridge's `hello` features); none without Chrome. */
   features: ReadonlySet<string>;
   /** The agents allowed in (null when agents aren't running: no Chrome). */
@@ -63,6 +65,12 @@ export interface SettingsContext {
   clearData?: (what: ClearWhat[], since: ClearSince) => void;
 }
 
+
+const CONTRASTS: { id: ContrastSetting; label: string }[] = [
+  { id: "system", label: "System" },
+  { id: "high", label: "On" },
+  { id: "standard", label: "Off" },
+];
 
 const THEMES: { id: ThemeSetting; label: string }[] = [
   { id: "system", label: "System" },
@@ -99,7 +107,13 @@ const ICONS: Record<SectionId, string> = {
 
 const section = (id: SectionId, name: string, groups: Group[]): Section => ({ id, name, icon: ICONS[id], groups });
 
-function appearance(state: BrowserState): Section {
+/** What the high contrast row says System is following. */
+function contrastNote(desktop: boolean | null | undefined): string {
+  const said = desktop === true ? "on" : desktop === false ? "off" : "not told";
+  return `In Dark: a yellow active row and white lines. System follows the desktop (${said}).`;
+}
+
+function appearance(state: BrowserState, context: SettingsContext): Section {
   return section("appearance", "Appearance", [
     {
       title: "Window",
@@ -109,6 +123,17 @@ function appearance(state: BrowserState): Section {
           name: "Theme",
           note: "System follows the desktop. Sites that support it are told Dark too.",
           control: { kind: "choice", options: THEMES, value: state.theme, pick: (id) => ({ type: "setTheme", theme: id as ThemeSetting }) },
+        },
+        {
+          id: "contrast",
+          name: "High contrast",
+          note: contrastNote(context.desktopContrast),
+          control: {
+            kind: "choice",
+            options: CONTRASTS,
+            value: state.prefs.contrast,
+            pick: (id) => ({ type: "setPrefs", prefs: { contrast: id as ContrastSetting } }),
+          },
         },
         {
           id: "classic",
@@ -285,7 +310,7 @@ function about(context: SettingsContext): Section {
 
 /** Every section Settings shows: those the alpha can back, and the ones Chrome or agents make possible. */
 export function settingsSections(state: BrowserState, context: SettingsContext): Section[] {
-  const sections = [appearance(state), search(state), spaces(state, context.platform), startup(state)];
+  const sections = [appearance(state, context), search(state), spaces(state, context.platform), startup(state)];
   if (context.features.has("clearData") && context.clearData) sections.push(privacy(context.clearData));
   if (context.agents !== null) sections.push(agents(context.agents));
   sections.push(about(context));

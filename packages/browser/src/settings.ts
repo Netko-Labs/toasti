@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
 import { parseSavedSpaces, type SavedSpaces } from "./state/saved.ts";
 import { type EngineId, isEngineId } from "./state/search.ts";
-import { type CleanupAfter, DEFAULT_PREFS, type Prefs, type ThemeSetting } from "./state/types.ts";
+import { type CleanupAfter, type ContrastSetting, DEFAULT_PREFS, type Prefs, type ThemeSetting } from "./state/types.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -29,6 +29,8 @@ export interface Settings {
   restore: boolean;
   /** How new Spaces clean up their tabs. */
   cleanup: CleanupAfter;
+  /** High contrast in Dark: the desktop's, or kept on or off. */
+  contrast: ContrastSetting;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   search: DEFAULT_PREFS.search,
   restore: DEFAULT_PREFS.restore,
   cleanup: DEFAULT_PREFS.cleanup,
+  contrast: DEFAULT_PREFS.contrast,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -47,9 +50,11 @@ export const prefsOf = (settings: Settings): Prefs => ({
   search: settings.search,
   restore: settings.restore,
   cleanup: settings.cleanup,
+  contrast: settings.contrast,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
+const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -92,6 +97,7 @@ export function parseSettings(text: string): Settings {
     search: isEngineId(read.get("search")) ? (read.get("search") as EngineId) : null,
     restore: typeof read.get("restore") === "boolean" ? (read.get("restore") as boolean) : DEFAULT_SETTINGS.restore,
     cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
+    contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
   };
 }
 

@@ -139,9 +139,14 @@ export interface Prefs {
   restore: boolean;
   /** How a new Space cleans up its tabs, until its sheet says otherwise. */
   cleanup: CleanupAfter;
+  /** High contrast in Dark: the desktop's (`system`), or kept on or off. */
+  contrast: ContrastSetting;
 }
 
-export const DEFAULT_PREFS: Prefs = { classic: false, search: null, restore: true, cleanup: "off" };
+/** High contrast: the desktop's (`system`, the portal's `contrast`), or one kept whatever it says. */
+export type ContrastSetting = "system" | "high" | "standard";
+
+export const DEFAULT_PREFS: Prefs = { classic: false, search: null, restore: true, cleanup: "off", contrast: "system" };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
 export type ThemeSetting = "system" | "light" | "dark";

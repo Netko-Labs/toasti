@@ -32,7 +32,8 @@ import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
+import { readDesktopContrast } from "../desktop-contrast.ts";
+import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
@@ -150,6 +151,12 @@ export function Shell({
   const appearance = useWindowAppearance();
   const glass = useWindowGlass();
   const dark = isDark(state.theme, appearance);
+  // The desktop's high contrast, asked of the portal once (`desktop-contrast.ts`).
+  const [desktopContrast, setDesktopContrast] = useState<boolean | null>(null);
+  useEffect(() => {
+    void readDesktopContrast().then(setDesktopContrast);
+  }, []);
+  const high = isHighContrast(state.prefs.contrast, desktopContrast);
   const { available, drawing, untinted, tone } = glass;
   const look = useMemo(
     () => glassLook(state.glass, dark, { available, drawing, untinted, tone }),
@@ -165,10 +172,10 @@ export function Shell({
     [state.glass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
-  const theme = useMemo(() => themeFor(dark, look), [dark, look]);
-  const floatTheme = useMemo(() => themeFor(dark, floatLook), [dark, floatLook]);
-  const raisedTheme = useMemo(() => themeFor(dark, raised), [dark, raised]);
-  const plain = themeFor(dark);
+  const theme = useMemo(() => themeFor(dark, look, high), [dark, look, high]);
+  const floatTheme = useMemo(() => themeFor(dark, floatLook, high), [dark, floatLook, high]);
+  const raisedTheme = useMemo(() => themeFor(dark, raised, high), [dark, raised, high]);
+  const plain = themeFor(dark, undefined, high);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -267,6 +274,7 @@ export function Shell({
   useEffect(() => agents?.onChange(() => setHeard((n) => n + 1)), [agents]);
   const settingsContext: SettingsContext = {
     platform,
+    desktopContrast,
     features: engine?.features() ?? new Set(),
     agents: agents
       ? agents.grants().map((grant) => ({
