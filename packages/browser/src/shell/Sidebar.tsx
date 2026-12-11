@@ -362,7 +362,7 @@ function Favorite({
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: playing.muted ? undefined : theme.cue,
-          hoverBackgroundColor: theme.fieldHover,
+          hoverBackgroundColor: playing.muted ? theme.fieldHover : theme.accentWash,
         }}
       >
         <Icon name={playing.muted ? "muted" : "sound"} size={13} color={playing.muted ? theme.mute : theme.accentInk} />

@@ -231,3 +231,9 @@ describe("the fills under light words on glass (glass-contrast)", () => {
     expect(contrast(theme.accentInk, theme.cue)).toBeGreaterThanOrEqual(7);
   });
 });
+
+test("a blue cue keeps 4.5:1 under the pointer: its hover is the accent's wash (playback-cues)", async () => {
+  const { themeFor } = await import("../src/theme.ts");
+  const theme = themeFor(true, glassLook(DEFAULT_GLASS, true, drawing), false);
+  expect(contrast(theme.accentInk, theme.accentWash)).toBeGreaterThanOrEqual(4.5);
+});
