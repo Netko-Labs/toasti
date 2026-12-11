@@ -214,6 +214,27 @@ export const TOOLS: ToolDefinition[] = [
 
 export const TOOL_SCOPES = new Map(TOOLS.map((tool) => [tool.name, tool.scope]));
 
+/**
+ * What's wrong with a call's arguments against the tool's schema, or null:
+ * a required one missing, or one the tool doesn't take. Checked before the
+ * tool runs, so a misnamed argument is refused rather than read as absent
+ * (fill_element with `value` for `text` used to clear the field).
+ */
+export function argumentProblem(name: string, args: Record<string, unknown>): string | null {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) return null;
+  const { properties, required = [], additionalProperties } = tool.inputSchema;
+  const takes = Object.keys(properties);
+  const missing = required.filter((key) => args[key] === undefined);
+  const unknown = additionalProperties === false ? Object.keys(args).filter((key) => !(key in properties)) : [];
+  if (missing.length === 0 && unknown.length === 0) return null;
+  const parts = [
+    missing.length ? `needs ${missing.join(", ")}` : null,
+    unknown.length ? `doesn't take ${unknown.join(", ")}` : null,
+  ].filter(Boolean);
+  return `${name} ${parts.join(" and ")}. It takes: ${takes.join(", ") || "nothing"}.`;
+}
+
 const text = (value: string, isError = false): ToolResult => ({ content: [{ type: "text", text: value }], ...(isError ? { isError } : {}) });
 
 const describeTab = (t: BrowserTab, agent: string, front: string | null): string => {
@@ -279,6 +300,8 @@ const host = (url: string): string => {
 
 /** Runs one tool. Arguments are checked against what the tool needs; a Refusal is the agent's to fix. */
 export async function callTool(h: ToolHost, agent: AgentContext, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const problem = argumentProblem(name, args);
+  if (problem) throw new Refusal(problem);
   const b = h.browser;
   const str = (key: string): string | undefined => (typeof args[key] === "string" ? (args[key] as string) : undefined);
   const num = (key: string): number | undefined => (typeof args[key] === "number" ? (args[key] as number) : undefined);
