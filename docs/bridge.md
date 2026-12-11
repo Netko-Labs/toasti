@@ -175,8 +175,10 @@ its top left. Requests for a tab that isn't shown wait until it is.
 - **Context menu.** The items follow what was clicked: a link (Open link
   in new tab, Copy link), an image (Open image in new tab, Save image,
   Copy image, Copy image address), an editable field (Cut, Copy, Paste,
-  Select all), a selection (Copy), else Back, Forward and Reload; Inspect
-  is always last. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
+  Select all), a selection (Copy), else Back, Forward, Reload, Select All
+  and View Page Source (a `view-source:` tab in front); Inspect is always
+  last. Print and Save Page As wait for a Metal print preview and file
+  chooser. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).

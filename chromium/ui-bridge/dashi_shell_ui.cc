@@ -10,6 +10,7 @@
 #include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
+#include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
@@ -45,6 +46,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
+#include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "net/base/auth.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
@@ -136,6 +138,11 @@ class ContextMenu : public ShellUi::Request {
       add("forward", "Forward", contents->GetController().CanGoForward());
       add("reload", "Reload");
       separator();
+      add("selectAll", "Select All");
+      if (CanViewSource()) {
+        add("viewSource", "View Page Source");
+      }
+      separator();
     }
     add("inspect", "Inspect");
     Show(base::DictValue()
@@ -158,7 +165,12 @@ class ContextMenu : public ShellUi::Request {
     return frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
   }
 
-  void OpenInNewTab(const GURL& url) {
+  bool CanViewSource() const {
+    return params_.page_url.is_valid() &&
+           !params_.page_url.SchemeIs(content::kViewSourceScheme);
+  }
+
+  void OpenInNewTab(const GURL& url, bool in_front = false) {
     content::WebContents* contents = Contents();
     tabs::TabInterface* tab =
         contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
@@ -167,7 +179,8 @@ class ContextMenu : public ShellUi::Request {
     }
     NavigateParams params(tab->GetBrowserWindowInterface(), url,
                           ui::PAGE_TRANSITION_LINK);
-    params.disposition = WindowOpenDisposition::kNewBackgroundTab;
+    params.disposition = in_front ? WindowOpenDisposition::kNewForegroundTab
+                                  : WindowOpenDisposition::kNewBackgroundTab;
     params.referrer = content::Referrer(params_.page_url,
                                         network::mojom::ReferrerPolicy::kDefault);
     params.source_contents = contents;
@@ -254,6 +267,12 @@ class ContextMenu : public ShellUi::Request {
       }
     } else if (choice == "reload") {
       contents->GetController().Reload(content::ReloadType::NORMAL, true);
+    } else if (choice == "viewSource") {
+      if (CanViewSource()) {
+        OpenInNewTab(GURL(base::StrCat({content::kViewSourceScheme, ":",
+                                        params_.page_url.spec()})),
+                     /*in_front=*/true);
+      }
     } else if (choice == "inspect") {
       DevToolsWindow::InspectElement(frame, params_.x, params_.y);
     }
