@@ -154,9 +154,9 @@ describe("search engines", () => {
 
 describe("first run and the settings file", () => {
   test("prefs are kept, and what's wrong of them is the default", () => {
-    const parsed = parseSettings('{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w"}');
-    expect(prefsOf(parsed)).toEqual({ classic: true, search: "ecosia", restore: false, cleanup: "1w" });
-    expect(prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
+    const parsed = parseSettings('{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high"}');
+    expect(prefsOf(parsed)).toEqual({ classic: true, search: "ecosia", restore: false, cleanup: "1w", contrast: "high" });
+    expect(prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
     const path = join(scratch(), "settings.json");
     writeSettings(parsed, path);
     expect(loadSettings(path)).toEqual(parsed);

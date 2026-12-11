@@ -26,6 +26,7 @@ last change, whole, through a temporary file renamed over it
   "search": "duckduckgo",
   "restore": true,
   "cleanup": "off",
+  "contrast": "system",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -61,6 +62,13 @@ last change, whole, through a temporary file renamed over it
   (`startup.ts`).
 - `cleanup`: how a new Space cleans up its tabs (`off`, `12h`, `1d`,
   `1w`) until its sheet says otherwise.
+- `contrast`: high contrast in Dark (`DARK_HIGH_CONTRAST` in `theme.ts`:
+  a yellow active row with black words, white lines): `system` follows
+  the desktop, `high` keeps it on, `standard` off. The desktop's is the
+  XDG portal's `org.freedesktop.appearance` `contrast`, asked once as the
+  shell starts (`desktop-contrast.ts`; mirin doesn't report it); with no
+  portal it counts as standard. Light has no high-contrast colours yet,
+  so it changes nothing there.
 
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
