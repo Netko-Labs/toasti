@@ -80,7 +80,6 @@ export interface EngineOptions {
   extraFlags?: string[];
 }
 
-/** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 /** Chrome features Toasti runs without (`--disable-features`). */
 export const DISABLED_FEATURES = [
   // No warm-up of Chrome's own search engine (Google) at start: the shell
@@ -97,6 +96,7 @@ export const DISABLED_FEATURES = [
   "HttpsFirstDialogUi",
 ];
 
+/** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
   const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
   return join(data, "toasti", "dev-profile");
