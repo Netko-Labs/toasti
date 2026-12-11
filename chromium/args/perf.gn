@@ -27,3 +27,9 @@ ozone_platform = "wayland"
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 use_external_popup_menu = true
+
+# No experiments: a build that isn't Chrome-branded applies
+# testing/variations/fieldtrial_testing_config.json, which turned on Gemini's
+# Contextual Tasks, voice typing and its 237 MB speech models (SODA), among
+# a thousand others (qa's N3). Toasti runs Chromium's defaults.
+disable_fieldtrial_testing_config = true

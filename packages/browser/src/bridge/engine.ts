@@ -158,8 +158,10 @@ export function startEngine(options: EngineOptions): Engine {
     // the shell hides (docs/bridge.md); the shell asks instead.
     "--hide-crash-restore-bubble",
     // No warm-up of Chrome's own search engine (Google) at start: the shell
-    // searches with the engine the person picked (qa's finding 3).
-    "--disable-features=Prewarm",
+    // searches with the engine the person picked (qa's finding 3). No Gemini
+    // (Glic, and its component extension, "Gemini in Chrome"): no AI in the
+    // browser (qa's N3).
+    "--disable-features=Prewarm,Glic,ApiGlicPrivate",
     // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
     "--remote-debugging-pipe",
     // chrome.log says what the page's window got: its sizes, and each
