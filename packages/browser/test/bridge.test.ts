@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chromeCommand } from "../src/bridge/chrome-command.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { type EngineTab, encodeCommand, LineReader, parseEngineLine } from "../src/bridge/protocol.ts";
-import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
+import { activeTab, currentSpace, nextInSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
 const tab = (id: number, url: string, active = false, title = ""): EngineTab => ({
@@ -124,6 +124,14 @@ describe("commands for Chrome", () => {
   test("tabs, pins, Spaces and the page's buttons", () => {
     const state = withTabs();
     expect(engineCommands(state, { type: "close", tab: "e2" })).toEqual([{ type: "close", tab: 2 }]);
+    // The shown tab: its Space's next is shown first, not the one Chrome would pick (maybe another Space's).
+    const shown = activeTab(state)?.id as string;
+    const after = nextInSpace(currentSpace(state), shown);
+    expect(after).not.toBeNull();
+    expect(engineCommands(state, { type: "close", tab: shown })).toEqual([
+      { type: "activate", tab: Number(after?.slice(1)) },
+      { type: "close", tab: Number(shown.slice(1)) },
+    ]);
     expect(engineCommands(state, { type: "cycle", by: 1 })).toEqual([{ type: "activate", tab: 2 }]);
     expect(engineCommands(state, { type: "openPin", pin: "tide" })).toEqual([{ type: "activate", tab: 2 }]);
     expect(engineCommands(state, { type: "openPin", pin: "broth" })).toEqual([

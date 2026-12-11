@@ -6,7 +6,7 @@
 import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { internalPage } from "../state/internal.ts";
-import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
+import { activeTab, blankTab, currentSpace, nextInSpace, reduce } from "../state/reduce.ts";
 import { idleTabs } from "../state/spaces.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -54,8 +54,14 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
   switch (action.type) {
     case "activate":
       return on("activate", action.tab);
-    case "close":
-      return on("close", action.tab);
+    case "close": {
+      // Closing the shown tab, Chrome would show the one beside it in its own strip, maybe another
+      // Space's or an agent's: the shell's next in this Space is shown first.
+      const space = currentSpace(state);
+      const closing = engineId(action.tab);
+      const next = closing !== null && closing === shownId && space.active === action.tab ? nextInSpace(space, action.tab) : null;
+      return [...on("activate", next), ...on("close", action.tab)];
+    }
     case "go":
     case "pickEngine": {
       const go = action.type === "go" ? action : state.askEngine && { ...state.askEngine, text: state.askEngine.query };

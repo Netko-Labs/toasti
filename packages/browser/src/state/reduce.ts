@@ -66,12 +66,17 @@ function dropTabFrom(state: BrowserState, id: string): BrowserState {
   const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === id));
   if (!owner) return state;
   return updateSpace(state, owner.id, (space) => {
-    const index = space.tabs.findIndex((tab) => tab.id === id);
     const tabs = space.tabs.filter((tab) => tab.id !== id);
     if (space.active !== id) return { ...space, tabs };
-    const next = tabs[Math.min(index, tabs.length - 1)];
-    return { ...space, tabs, active: next?.id ?? null };
+    return { ...space, tabs, active: nextInSpace(space, id) };
   });
+}
+
+/** The tab a Space shows once `id`, the one it shows, closes: the one after it, or before at the end. */
+export function nextInSpace(space: Space, id: string): string | null {
+  const index = space.tabs.findIndex((tab) => tab.id === id);
+  const tabs = space.tabs.filter((tab) => tab.id !== id);
+  return tabs[Math.min(index, tabs.length - 1)]?.id ?? null;
 }
 
 /** Overlays close once they've done their job. */
