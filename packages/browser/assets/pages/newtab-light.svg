@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+  <!-- The new tab page's ground (the experience canvas's NewTab): sky to page, over the top 62%. -->
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6F0FA"/><stop offset="0.62" stop-color="#FBF7F1"/><stop offset="1" stop-color="#FBF7F1"/></linearGradient></defs>
+  <rect width="1600" height="1000" fill="url(#g)"/>
+</svg>

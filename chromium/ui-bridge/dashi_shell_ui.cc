@@ -571,7 +571,7 @@ class PermissionPrompt : public permissions::PermissionPrompt,
     if (!delegate) {
       return;
     }
-    const permissions::PromptOptions options = std::monostate();
+    const PromptOptions options = std::monostate();
     if (decision == "allow") {
       delegate->Accept(options);
     } else if (decision == "allowOnce") {
