@@ -68,6 +68,8 @@ export class CdpBrowser {
   #sessions = new Map<string, Promise<Session>>();
   #bySession = new Map<string, Session>();
   #collecting = false;
+  /** Targets whose renderer crashed (`Target.targetCrashed`), until their page answers again. */
+  #crashed = new Set<string>();
   #listeners = new Set<() => void>();
   /** Fires when a tab comes, goes or changes. */
   onChange(listener: () => void): () => void {
@@ -105,7 +107,11 @@ export class CdpBrowser {
         this.#changed();
         return;
       }
+      case "Target.targetCrashed":
+        this.#crashed.add(String(p.targetId));
+        return;
       case "Target.targetDestroyed": {
+        this.#crashed.delete(String(p.targetId));
         const tab = this.#tabs.get(String(p.targetId));
         if (!tab) return;
         this.#tabs.delete(tab.targetId);
@@ -279,6 +285,26 @@ export class CdpBrowser {
   async send(tab: BrowserTab, method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
     const session = await this.#session(tab.targetId);
     return this.#client.send(method, params, session.id, timeoutMs);
+  }
+
+  /**
+   * Whether the tab's page can answer a trivial script: `ok`; `crashed`
+   * when it doesn't and Chrome said its renderer died (Chrome may say so
+   * late, as the tab loads again, so a page that answers is ok whatever was
+   * said); `hung` when it gets no answer within `timeoutMs` (a crash Chrome
+   * hasn't reported, or a busy page). Each call's own wait is 30 s.
+   */
+  async responsive(tab: BrowserTab, timeoutMs = 3000): Promise<"ok" | "crashed" | "hung"> {
+    // A page Chrome said crashed gets a short wait: it answers at once once it has loaded again.
+    const crashed = this.#crashed.has(tab.targetId);
+    try {
+      await this.send(tab, "Runtime.evaluate", { expression: "0", returnByValue: true }, crashed ? Math.min(500, timeoutMs) : timeoutMs);
+      this.#crashed.delete(tab.targetId);
+      return "ok";
+    } catch (error) {
+      if (this.#crashed.has(tab.targetId)) return "crashed";
+      return error instanceof CdpError && error.code === -1 ? "hung" : "ok";
+    }
   }
 
   /** One request to the page side, in Toasti's isolated world of the tab's main frame. */
