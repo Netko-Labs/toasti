@@ -163,7 +163,7 @@ export function NewTabPage({
                         >
                           <Favicon favicon={site.favicon} size={28} />
                         </View>
-                        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.ink }}>
+                        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.ink, textAlign: "center" }}>
                           {site.name}
                         </Text>
                       </View>

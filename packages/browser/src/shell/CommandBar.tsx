@@ -16,7 +16,7 @@ import { tileColor } from "../palette.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
@@ -36,6 +36,16 @@ export function commandFit(win: Size): { top: number; width: number; results: nu
   // The results take what is left under the field (and its line, and the bar's foot and border).
   const results = Math.max(HEIGHT.row, win.height - top - EDGE - FIELD - 1 - SPACE.xs - 2);
   return { top, width, results };
+}
+
+/**
+ * The selected row's fill. On a bar that takes dark words the theme's wash
+ * is the sidebar's white pill, which vanishes on the bar's white: there it
+ * is Toasti blue's wash, as the design review drew it. On a bar that takes
+ * light words the theme's wash shows.
+ */
+export function selectedWash(look: GlassLook, themeWash: string): string {
+  return look.ink.light ? themeWash : LIGHT.accentWash;
 }
 
 /**
@@ -116,7 +126,7 @@ export function CommandBar({
                       <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
                     </View>
                   ) : null}
-                  <Row item={item} selected={index === selected} high={high} onPress={() => dispatch(item.action)} />
+                  <Row item={item} selected={index === selected} high={high} wash={selectedWash(look, theme.accentWash)} onPress={() => dispatch(item.action)} />
                 </View>
               );
             })}
@@ -192,11 +202,14 @@ function Row({
   item,
   selected,
   high,
+  wash,
   onPress,
 }: {
   item: CommandItem;
   selected: boolean;
   high: boolean;
+  /** The selected row's fill (`selectedWash`). */
+  wash: string;
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
@@ -205,7 +218,7 @@ function Row({
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
-  const fill = selected ? (high ? HIGH_SELECTED.fill : theme.accentWash) : undefined;
+  const fill = selected ? (high ? HIGH_SELECTED.fill : wash) : undefined;
   return (
     <View
       ref={ref}
@@ -220,7 +233,8 @@ function Row({
         height: HEIGHT.row,
         marginLeft: SPACE.xs,
         marginRight: SPACE.xs,
-        paddingHorizontal: SPACE.md,
+        // The outline takes its 2 px from the padding, so the row's words don't move.
+        paddingHorizontal: selected && high ? SPACE.md - 2 : SPACE.md,
         borderRadius: RADIUS.control,
         backgroundColor: fill,
         borderWidth: selected && high ? 2 : 0,

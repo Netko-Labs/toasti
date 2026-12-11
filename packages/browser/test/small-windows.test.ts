@@ -5,11 +5,11 @@
  * their contrast.
  */
 import { describe, expect, test } from "bun:test";
-import { contrast } from "../src/glass.ts";
-import { commandFit, HIGH_SELECTED } from "../src/shell/CommandBar.tsx";
+import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
+import { commandFit, HIGH_SELECTED, selectedWash } from "../src/shell/CommandBar.tsx";
 import { newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
-import { DARK, HEIGHT } from "../src/theme.ts";
+import { DARK, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
 
 const SMALL = { width: 900, height: 480 };
 const ROOMY = { width: 1440, height: 900 };
@@ -82,5 +82,16 @@ describe("contrast", () => {
       expect(contrast(DARK.accentInk, ground)).toBeGreaterThanOrEqual(3);
       expect(contrast(DARK.accent, ground)).toBeLessThan(3);
     }
+  });
+});
+
+describe("the command bar's selected row", () => {
+  test("on a bar that takes dark words it is Toasti blue's wash, not the sidebar's white pill", () => {
+    const light = glassLook(DEFAULT_GLASS, false, { available: false, drawing: false, untinted: false, tone: null });
+    const theme = themeFor(false, light);
+    if (!light.ink.light) expect(selectedWash(light, theme.accentWash)).toBe(LIGHT.accentWash);
+    const dark = glassLook(DEFAULT_GLASS, true, { available: false, drawing: false, untinted: false, tone: null });
+    const darkTheme = themeFor(true, dark);
+    if (dark.ink.light) expect(selectedWash(dark, darkTheme.accentWash)).toBe(darkTheme.accentWash);
   });
 });
