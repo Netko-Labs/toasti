@@ -100,7 +100,8 @@ export class AgentHub {
         key: a.key,
         name: a.name,
         working: a.calls > 0,
-        step: a.stepText,
+        // A step names what a call is doing: none once the calls are done.
+        step: a.calls > 0 ? a.stepText : null,
         stopped: a.stopped,
         tookOver: a.tookOver,
         connected: a.connections > 0,
@@ -250,6 +251,8 @@ export class AgentHub {
     const refused = await this.#consent(agent, scope);
     if (refused) return { content: [{ type: "text", text: refused }], isError: true };
     agent.calls++;
+    // Each call names its own step; one that names none shows "Working", not the last call's.
+    agent.stepText = null;
     this.#changed();
     const started = performance.now();
     let result: ToolResult;
