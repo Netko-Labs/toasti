@@ -346,7 +346,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
   if (command.kind == bridge::CommandKind::kDownload ||
       command.kind == bridge::CommandKind::kHistory ||
       command.kind == bridge::CommandKind::kHistoryDelete ||
-      command.kind == bridge::CommandKind::kHistoryClear) {
+      command.kind == bridge::CommandKind::kHistoryClear ||
+      command.kind == bridge::CommandKind::kClearData) {
     if (library_) {
       library_->Handle(command);
     }

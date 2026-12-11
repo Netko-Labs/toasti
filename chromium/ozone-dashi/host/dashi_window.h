@@ -101,6 +101,8 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   float scale_ = 1.f;
   bool visible_ = false;
   bool active_ = false;
+  // The pointer's shape the host was told (or will be, once it connects).
+  embed::Cursor cursor_ = embed::Cursor::kDefault;
   PlatformWindowState state_ = PlatformWindowState::kNormal;
   // Mouse buttons held, as event flags.
   int buttons_ = 0;

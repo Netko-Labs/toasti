@@ -17,11 +17,14 @@ export function Page({
   engineGone = false,
   onRestart,
   own,
+  passKeys,
 }: {
   tab: Tab | null;
   /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
   own?: React.ReactNode;
   pageSocket?: string;
+  /** The shell's shortcuts, which skip the page while it has the keys (`pass-keys.ts`). */
+  passKeys?: readonly string[];
   /** Reloads the shown tab (its "page crashed" offers it). */
   onReload?: () => void;
   /** Chrome itself stopped: the page area says so and offers `onRestart`. */
@@ -33,7 +36,7 @@ export function Page({
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
-      <Embed socket={pageSocket} style={{ flex: 1, borderRadius: RADIUS.card }} />
+      <Embed socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}
       {engineGone ? (
         <Cover>

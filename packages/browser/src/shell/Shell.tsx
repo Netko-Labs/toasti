@@ -39,13 +39,14 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
-import { DownloadCard, LibraryLayer, useLibrary } from "./Library.tsx";
+import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { Page } from "./Page.tsx";
+import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
@@ -287,6 +288,15 @@ export function Shell({
   // Downloads and history (`Library.tsx`).
   const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
   const library = useLibrary(engine, state.command, panel, apply);
+  // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
+  useEffect(
+    () =>
+      engine?.onLibrary((message) => {
+        const action = message.type === "show" ? showAction(message.what, latest.current) : null;
+        if (action) dispatch(action);
+      }),
+    [engine, dispatch],
+  );
   const shownId = activeTab(state)?.id;
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
@@ -323,7 +333,10 @@ export function Shell({
   };
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
-  const motion = useHostProtocol()?.motion === true;
+  const host = useHostProtocol();
+  const motion = host?.motion === true;
+  // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
+  const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
@@ -357,6 +370,7 @@ export function Shell({
               onReload={reload}
               engineGone={engineGone}
               onRestart={restart}
+              passKeys={pagePassKeys}
             />
           </ThemeContext.Provider>
           {state.find ? (

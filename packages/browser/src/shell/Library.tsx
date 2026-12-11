@@ -10,9 +10,10 @@
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Download, DownloadAction, HistoryEntry } from "../bridge/protocol.ts";
+import type { Download, DownloadAction, HistoryEntry, ShowWhat } from "../bridge/protocol.ts";
 import type { GlassLook } from "../glass.ts";
-import type { Action, CommandState } from "../state/types.ts";
+import { activeTab } from "../state/reduce.ts";
+import type { Action, BrowserState, CommandState } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint, IconButton, SheetButton } from "./parts.tsx";
@@ -149,6 +150,35 @@ export function useLibrary(
     },
     clear: (from) => engine?.send({ type: "historyClear", from, to: 0 }),
   };
+}
+
+/**
+ * What the shell does for a Chrome command it takes (`show`): Chrome's
+ * Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L and Ctrl+T while the page has the keys.
+ * Settings and clearing browsing data are the internal pages' (null until
+ * they come).
+ */
+export function showAction(what: ShowWhat, state: BrowserState): Action | null {
+  switch (what) {
+    case "history":
+    case "downloads":
+      return { type: "openPanel", panel: what };
+    case "find":
+      return activeTab(state) ? { type: "openFind" } : null;
+    case "findNext":
+    case "findPrevious":
+      return state.find ? { type: "findStep", by: what === "findNext" ? 1 : -1 } : activeTab(state) ? { type: "openFind" } : null;
+    case "address":
+      return { type: "openCommand", newTab: false, address: true };
+    case "newTab":
+      return { type: "newTab" };
+    // Chrome's settings and its "Clear browsing data" are Toasti's Settings (Privacy clears).
+    case "settings":
+    case "clearBrowsingData":
+      return { type: "openPage", page: "settings" };
+    default:
+      return null;
+  }
 }
 
 /** 1.2 MB, 340 KB, 12 B. */

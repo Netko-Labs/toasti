@@ -15,14 +15,17 @@
 #include "base/values.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/browsing_data/chrome_browsing_data_remover_constants.h"
 #include "chrome/browser/download/download_commands.h"
 #include "chrome/browser/download/download_item_model.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "components/browsing_data/core/browsing_data_utils.h"
 #include "components/download/public/common/download_item.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/history/core/browser/history_types.h"
 #include "components/keyed_service/core/service_access_type.h"
+#include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/download_manager.h"
 
 namespace dashi {
@@ -56,6 +59,30 @@ double Ms(base::Time time) {
 base::Time TimeOf(double ms) {
   return ms <= 0 ? base::Time() : base::Time::FromMillisecondsSinceUnixEpoch(ms);
 }
+
+}  // namespace
+
+namespace {
+
+// Watches one removal and runs `done` when it ends, then goes. It isn't
+// the Library's: a removal still running as the profile goes leaves it.
+class RemovalDone : public content::BrowsingDataRemover::Observer {
+ public:
+  RemovalDone(content::BrowsingDataRemover* remover, base::OnceClosure done)
+      : remover_(remover), done_(std::move(done)) {
+    remover_->AddObserver(this);
+  }
+
+  void OnBrowsingDataRemoverDone(uint64_t failed_data_types) override {
+    remover_->RemoveObserver(this);
+    std::move(done_).Run();
+    delete this;
+  }
+
+ private:
+  raw_ptr<content::BrowsingDataRemover> remover_;
+  base::OnceClosure done_;
+};
 
 }  // namespace
 
@@ -234,8 +261,53 @@ void Library::QueryHistory(const bridge::Command& command) {
       &history_tasks_);
 }
 
+void Library::ClearData(const bridge::Command& command) {
+  // As Chrome's "Clear browsing data": its data types and time periods.
+  uint64_t mask = 0;
+  for (const std::string& what : command.clear) {
+    if (what == "history") {
+      mask |= chrome_browsing_data_remover::DATA_TYPE_HISTORY;
+    } else if (what == "cookies") {
+      mask |= chrome_browsing_data_remover::DATA_TYPE_SITE_DATA;
+    } else if (what == "cache") {
+      mask |= content::BrowsingDataRemover::DATA_TYPE_CACHE;
+    }
+  }
+  static constexpr auto kPeriods =
+      base::MakeFixedFlatMap<std::string_view, browsing_data::TimePeriod>({
+          {"hour", browsing_data::TimePeriod::LAST_HOUR},
+          {"day", browsing_data::TimePeriod::LAST_DAY},
+          {"week", browsing_data::TimePeriod::LAST_WEEK},
+          {"all", browsing_data::TimePeriod::ALL_TIME},
+      });
+  auto period = kPeriods.find(command.since);
+  if (!mask || period == kPeriods.end()) {
+    return;
+  }
+  content::BrowsingDataRemover* remover = profile_->GetBrowsingDataRemover();
+  const bool history =
+      (mask & chrome_browsing_data_remover::DATA_TYPE_HISTORY) != 0;
+  // Owns itself until the removal ends.
+  auto* done = new RemovalDone(
+      remover, base::BindOnce(
+                   [](base::WeakPtr<Library> self, bool history) {
+                     if (history && self && self->bridge_->connected()) {
+                       self->bridge_->WriteMessage(
+                           base::DictValue().Set("type", "historyChanged"));
+                     }
+                   },
+                   weak_factory_.GetWeakPtr(), history));
+  remover->RemoveAndReply(
+      browsing_data::CalculateBeginDeleteTime(period->second),
+      browsing_data::CalculateEndDeleteTime(period->second), mask,
+      content::BrowsingDataRemover::ORIGIN_TYPE_UNPROTECTED_WEB, done);
+}
+
 void Library::Handle(const bridge::Command& command) {
   switch (command.kind) {
+    case bridge::CommandKind::kClearData:
+      ClearData(command);
+      return;
     case bridge::CommandKind::kDownload:
       DoDownload(command.download, command.action);
       return;

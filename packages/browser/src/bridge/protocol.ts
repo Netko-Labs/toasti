@@ -81,7 +81,32 @@ export type LibraryMessage =
   /** The answer to `history` request `request`; `end`: there is nothing older. */
   | { type: "historyResults"; request: number; entries: HistoryEntry[]; end: boolean }
   /** History was deleted: lists of it are stale. */
-  | { type: "historyChanged" };
+  | { type: "historyChanged" }
+  /** A Chrome command the shell does itself (Ctrl+H with the page focused, …). */
+  | { type: "show"; what: ShowWhat };
+
+export type ShowWhat =
+  | "history"
+  | "downloads"
+  | "find"
+  | "findNext"
+  | "findPrevious"
+  | "address"
+  | "newTab"
+  | "settings"
+  | "clearBrowsingData";
+
+const SHOWN: readonly string[] = [
+  "history",
+  "downloads",
+  "find",
+  "findNext",
+  "findPrevious",
+  "address",
+  "newTab",
+  "settings",
+  "clearBrowsingData",
+];
 
 /** A context menu item, or a line between groups. */
 export type MenuItem = { id: string; label: string; enabled: boolean } | { separator: true };
@@ -338,6 +363,7 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return { type: "historyResults", request: value.request, entries, end: value.end === true };
   }
   if (value.type === "historyChanged") return { type: "historyChanged" };
+  if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
   return null;
 }
 

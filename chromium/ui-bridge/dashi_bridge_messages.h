@@ -77,6 +77,7 @@ enum class CommandKind {
   kHistory,      // find `text` in history: request `request`, `max`, `before`
   kHistoryDelete,  // forget `urls`
   kHistoryClear,   // forget the visits from `from` to `to`
+  kClearData,      // clear `clear` (history, cookies, cache) from `since` on
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -114,6 +115,10 @@ struct Command {
   double from = 0;    // kHistoryClear
   double to = 0;      // kHistoryClear
   std::vector<GURL> urls;  // kHistoryDelete
+  // kClearData: any of "history", "cookies" and "cache", and from when:
+  // "hour", "day", "week" or "all".
+  std::vector<std::string> clear;
+  std::string since;
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL
