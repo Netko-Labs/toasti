@@ -18,8 +18,9 @@
  *
  * Dashi reports the lights' area with its margins, `0,0,76,38`
  * (dashi-comp's `render/titlebar.rs`, `CONTROLS`): the lights are centred
- * in that strip, and the first (close, 12 px round, centred 20 px in)
- * starts 14 px in, so the last ends 14 px before the strip's right. Without controls (a standard title bar) the sidebar
+ * on that strip's height; across it they are 12 px round, centred 20 px
+ * apart from 20 px in, so the first starts 14 px in and the last ends
+ * 66 px in (10 px before the strip's right). Without controls (a standard title bar) the sidebar
  * keeps its own padding.
  */
 import type { Bounds } from "@mirinjs/metal";
@@ -31,11 +32,10 @@ const PAD_TOP = 12;
 const PAD_X = 10;
 /** The floating sidebar's inset from the window's edges. */
 export const FLOAT_INSET = 8;
-/**
- * The first light's left edge from the controls' area's left (Dashi: 20 px centre less its 6 px radius),
- * and the last light's right edge from its right: the lights are centred in the area.
- */
+/** The first light's left edge from the controls' area's left (Dashi: 20 px centre less its 6 px radius). */
 export const LIGHTS_LEFT = 14;
+/** From the first light's left edge to the last one's right (Dashi: three 12 px lights, centres 20 px apart). */
+export const LIGHTS_SPAN = 52;
 /** The least room above the row inside a floating sidebar. */
 const FLOAT_PAD_TOP = 2;
 /** Room between the lights and the row's first button. */
@@ -104,8 +104,9 @@ export const layerWidth = (sidebarWidth: number, floating: boolean): number =>
  * `windowWidth` wide, pinned or floating, centred on its first row: on
  * the left at the row's start, the first light where the row's content
  * starts; on the right at its end, the last light where the content ends
- * (the window's top-right corner, mirroring the left). Null while the
- * window's width isn't known.
+ * (the window's top-right corner, mirroring the left: the area itself is
+ * not symmetric, so it is placed by the lights). Null while the window's
+ * width isn't known.
  */
 export function lightsOrigin(
   controls: Bounds,
@@ -118,6 +119,6 @@ export function lightsOrigin(
   if (side === "left") return { x: Math.max(0, Math.round(layerX + frame.left + frame.padX - LIGHTS_LEFT)), y };
   // The layer's inset and padding are the same on its right (`layerWidth`).
   const contentEnd = layerX + layerWidth(sidebarWidth, floating) - frame.left - frame.padX;
-  const x = Math.round(contentEnd + LIGHTS_LEFT - controls.width);
+  const x = Math.round(contentEnd - LIGHTS_SPAN - LIGHTS_LEFT);
   return { x: Math.max(0, Math.min(windowWidth - controls.width, x)), y };
 }
