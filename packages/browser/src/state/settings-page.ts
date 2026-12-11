@@ -91,6 +91,7 @@ export const LICENCES: { name: string; licence: string }[] = [
   { name: "Chromium", licence: "BSD-3-Clause, with its third-party notices" },
   { name: "mirin and sumi (the window's drawing)", licence: "MIT, Apache-2.0" },
   { name: "Inter", licence: "SIL Open Font License 1.1" },
+  { name: "Bricolage Grotesque (titles)", licence: "SIL Open Font License 1.1" },
   { name: "Lucide icons", licence: "ISC" },
 ];
 
