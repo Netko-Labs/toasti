@@ -56,6 +56,22 @@ interface Session {
   collecting: boolean;
 }
 
+/** `pending`, or a CdpError for `method` once `timeoutMs` passes (no limit when it is undefined). */
+async function within<T>(pending: Promise<T>, timeoutMs: number | undefined, method: string): Promise<T> {
+  if (timeoutMs === undefined) return pending;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CdpError(method, -1, `no answer in ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([pending, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long an agent's first DevTools call waits for every tab's logs to start. */
+const COLLECT_WAIT_MS = 2000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class Refusal extends Error {}
@@ -68,6 +84,8 @@ export class CdpBrowser {
   #sessions = new Map<string, Promise<Session>>();
   #bySession = new Map<string, Session>();
   #collecting = false;
+  /** Targets whose renderer crashed (`Target.targetCrashed`), until their page answers again. */
+  #crashed = new Set<string>();
   #listeners = new Set<() => void>();
   /** Fires when a tab comes, goes or changes. */
   onChange(listener: () => void): () => void {
@@ -105,7 +123,11 @@ export class CdpBrowser {
         this.#changed();
         return;
       }
+      case "Target.targetCrashed":
+        this.#crashed.add(String(p.targetId));
+        return;
       case "Target.targetDestroyed": {
+        this.#crashed.delete(String(p.targetId));
         const tab = this.#tabs.get(String(p.targetId));
         if (!tab) return;
         this.#tabs.delete(tab.targetId);
@@ -232,9 +254,10 @@ export class CdpBrowser {
   /** The tabs showing a page to the person (their window's front tab). */
   async front(): Promise<BrowserTab | null> {
     for (const tab of this.list()) {
+      // A crashed page isn't the one shown working, and would hold up the rest.
+      if (this.#crashed.has(tab.targetId)) continue;
       try {
-        const s = await this.#session(tab.targetId);
-        const r = await this.#client.send("Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, s.id, 2000);
+        const r = await this.send(tab, "Runtime.evaluate", { expression: "document.visibilityState", returnByValue: true }, 2000);
         if (r.result?.value === "visible") return tab;
       } catch {}
     }
@@ -270,15 +293,42 @@ export class CdpBrowser {
   }
 
   /** From now on every tab keeps its console and network log (an agent with DevTools came). */
-  async collect(): Promise<void> {
+  async collect(waitMs = COLLECT_WAIT_MS): Promise<void> {
     if (this.#collecting) return;
     this.#collecting = true;
-    await Promise.all(this.list().map((tab) => this.#session(tab.targetId).then((s) => this.#collect(s)).catch(() => {})));
+    const all = Promise.all(this.list().map((tab) => this.#session(tab.targetId).then((s) => this.#collect(s)).catch(() => {})));
+    // A crashed or hung tab never answers: the call that started this doesn't wait for it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([all, new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+    clearTimeout(timer);
   }
 
   async send(tab: BrowserTab, method: string, params: Record<string, unknown> = {}, timeoutMs?: number) {
-    const session = await this.#session(tab.targetId);
-    return this.#client.send(method, params, session.id, timeoutMs);
+    // Attaching to a dead page waits on Page.enable: the call's one wait covers attaching and answering.
+    const started = performance.now();
+    const session = await within(this.#session(tab.targetId), timeoutMs, method);
+    const left = timeoutMs === undefined ? undefined : Math.max(1, timeoutMs - (performance.now() - started));
+    return this.#client.send(method, params, session.id, left);
+  }
+
+  /**
+   * Whether the tab's page can answer a trivial script: `ok`; `crashed`
+   * when it doesn't and Chrome said its renderer died (Chrome may say so
+   * late, as the tab loads again, so a page that answers is ok whatever was
+   * said); `hung` when it gets no answer within `timeoutMs` (a crash Chrome
+   * hasn't reported, or a busy page). Each call's own wait is 30 s.
+   */
+  async responsive(tab: BrowserTab, timeoutMs = 3000): Promise<"ok" | "crashed" | "hung"> {
+    // A page Chrome said crashed gets a short wait: it answers at once once it has loaded again.
+    const crashed = this.#crashed.has(tab.targetId);
+    try {
+      await this.send(tab, "Runtime.evaluate", { expression: "0", returnByValue: true }, crashed ? Math.min(500, timeoutMs) : timeoutMs);
+      this.#crashed.delete(tab.targetId);
+      return "ok";
+    } catch (error) {
+      if (this.#crashed.has(tab.targetId)) return "crashed";
+      return error instanceof CdpError && error.code === -1 ? "hung" : "ok";
+    }
   }
 
   /** One request to the page side, in Toasti's isolated world of the tab's main frame. */

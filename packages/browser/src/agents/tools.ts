@@ -295,6 +295,13 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
     agent.lastTab = t.id;
     return t;
   };
+  // A crashed or hung page answers nothing: say so at once, not after every call's own wait.
+  const live = async (t: BrowserTab): Promise<BrowserTab> => {
+    const state = await b.responsive(t);
+    if (state === "crashed") throw new Refusal(`${t.id}'s page crashed. Reload it with reload_tab, or go back with go_back.`);
+    if (state === "hung") throw new Refusal(`${t.id}'s page isn't answering (busy or crashed). Try reload_tab, or wait and try again.`);
+    return t;
+  };
   const after = async (t: BrowserTab, what: string, navigated: boolean, loaded = true): Promise<ToolResult> => {
     const now = await b.title(t);
     const load = navigated ? (loaded ? ` It loaded ${now.url} (${JSON.stringify(now.title)}).` : ` It is still loading ${now.url}.`) : "";
@@ -364,7 +371,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return after(t, `Reloaded ${t.id}`, true, loaded);
     }
     case "read_page": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       agent.step(`Reading ${host(t.url)}`);
       const mode = str("mode") === "main" ? "main" : "all";
       const reply = await b.page(t, { op: "read", mode });
@@ -384,13 +391,13 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return text(`${head}\n<page-text>\n${piece.text}\n</page-text>${tail.length ? `\n${tail.join(" ")}` : ""}`);
     }
     case "screenshot_tab": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const format = str("format") === "jpeg" ? "jpeg" : "png";
       const data = await b.screenshot(t, format, args.full_page === true);
       return { content: [{ type: "image", data, mimeType: `image/${format}` }] };
     }
     case "click_element": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const target = await element(t);
       const box = await b.page(t, { op: "box", doc: target.doc, ref: target.local });
       agent.step(`Clicking ${String(box.described).slice(0, 60)}`);
@@ -400,7 +407,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return after(t, `Clicked [${target.ref}] ${box.described}${covered}`, navigated, loaded);
     }
     case "fill_element": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const target = await element(t);
       const value = str("text") ?? "";
       await b.page(t, { op: "focus", doc: target.doc, ref: target.local, clear: true });
@@ -411,13 +418,13 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return text(`[${target.ref}] ${now.described}`);
     }
     case "select_option": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const target = await element(t);
       const reply = await b.page(t, { op: "select", doc: target.doc, ref: target.local, value: str("value") ?? "" });
       return text(`[${target.ref}] ${reply.described}`);
     }
     case "press": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const chords = parseKeys(str("keys") ?? "");
       if (!chords) throw new Refusal(`Keys I can't read: ${JSON.stringify(str("keys"))}. Write them as "❖A", "⇧Tab", "Return".`);
       agent.step(`Pressing ${str("keys")}`);
@@ -430,7 +437,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return done;
     }
     case "scroll_page": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const direction = (["up", "down", "top", "bottom"].includes(str("direction") ?? "") ? str("direction") : "down") as "up" | "down" | "top" | "bottom";
       if (args.ref !== undefined) {
         const target = await element(t);
@@ -441,7 +448,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       return text(`Scrolled ${direction}${reply.atEnd ? "; at the end of the page" : reply.atTop ? "; at the top of the page" : ""}.`);
     }
     case "wait_for": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const wanted = str("text") ?? str("text_gone");
       if (!wanted) throw new Refusal("wait_for needs text or text_gone.");
       const seconds = Math.max(0.5, Math.min(num("timeout") ?? 10, 60));
@@ -476,7 +483,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
       );
     }
     case "evaluate_script": {
-      const t = use(await which());
+      const t = await live(use(await which()));
       const fn = str("function");
       if (!fn) throw new Refusal("function is required.");
       agent.step(`Running a script on ${host(t.url)}`);
