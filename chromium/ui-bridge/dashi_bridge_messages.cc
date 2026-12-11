@@ -28,7 +28,11 @@ std::string Line(base::DictValue message) {
 }  // namespace
 
 std::string EncodeHello() {
-  return Line(base::DictValue().Set("type", "hello").Set("version", kVersion));
+  // The commands beyond version 1's that this Chrome takes.
+  return Line(base::DictValue()
+                  .Set("type", "hello")
+                  .Set("version", kVersion)
+                  .Set("features", base::ListValue().Append("clearData")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -105,6 +109,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"history", CommandKind::kHistory},
           {"historyDelete", CommandKind::kHistoryDelete},
           {"historyClear", CommandKind::kHistoryClear},
+          {"clearData", CommandKind::kClearData},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -223,6 +228,25 @@ std::optional<Command> ParseCommand(std::string_view line) {
     if (command.to != 0 && command.to < command.from) {
       return std::nullopt;
     }
+    return command;
+  }
+  if (command.kind == CommandKind::kClearData) {
+    static constexpr auto kWhat = base::MakeFixedFlatSet<std::string_view>(
+        {"history", "cookies", "cache"});
+    static constexpr auto kSince = base::MakeFixedFlatSet<std::string_view>(
+        {"hour", "day", "week", "all"});
+    const base::ListValue* what = message->FindList("what");
+    const std::string* since = message->FindString("since");
+    if (!what || what->empty() || !since || !kSince.contains(*since)) {
+      return std::nullopt;
+    }
+    for (const base::Value& item : *what) {
+      if (!item.is_string() || !kWhat.contains(item.GetString())) {
+        return std::nullopt;
+      }
+      command.clear.push_back(item.GetString());
+    }
+    command.since = *since;
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {

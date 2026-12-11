@@ -2,6 +2,7 @@
 
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -26,6 +27,9 @@ TEST(DashiBridgeMessages, Hello) {
   base::DictValue hello = Decode(EncodeHello());
   EXPECT_EQ(*hello.FindString("type"), "hello");
   EXPECT_EQ(*hello.FindInt("version"), kVersion);
+  const base::ListValue* features = hello.FindList("features");
+  ASSERT_TRUE(features);
+  EXPECT_TRUE(std::ranges::contains(*features, base::Value("clearData")));
 }
 
 TEST(DashiBridgeMessages, TabsCarryEveryField) {
@@ -198,6 +202,23 @@ TEST(DashiBridgeMessages, DownloadsAndHistory) {
   EXPECT_EQ(all->from, 0);
   EXPECT_EQ(all->to, 0);
   EXPECT_FALSE(ParseCommand(R"({"type":"historyClear","from":2000,"to":1000})"));
+}
+
+TEST(DashiBridgeMessages, ClearData) {
+  std::optional<Command> clear = ParseCommand(
+      R"({"type":"clearData","what":["history","cache"],"since":"hour"})");
+  ASSERT_TRUE(clear);
+  EXPECT_EQ(clear->kind, CommandKind::kClearData);
+  EXPECT_EQ(clear->clear, (std::vector<std::string>{"history", "cache"}));
+  EXPECT_EQ(clear->since, "hour");
+
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"clearData","what":[],"since":"all"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"clearData","what":["passwords"],"since":"all"})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"clearData","what":["cache"],"since":"year"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"clearData","what":["cache"]})"));
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {

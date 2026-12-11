@@ -145,7 +145,8 @@ describe("Chrome's commands the shell takes", () => {
     expect(showAction("findNext", state)).toEqual({ type: "openFind" });
     expect(showAction("findPrevious", reduce(state, { type: "openFind" }))).toEqual({ type: "findStep", by: -1 });
     expect(showAction("address", state)).toEqual({ type: "openCommand", newTab: false, address: true });
-    expect(showAction("newTab", state)).toEqual({ type: "openCommand", newTab: true });
-    expect(showAction("settings", state)).toBeNull();
+    expect(showAction("newTab", state)).toEqual({ type: "newTab" });
+    expect(showAction("settings", state)).toEqual({ type: "openPage", page: "settings" });
+    expect(showAction("clearBrowsingData", state)).toEqual({ type: "openPage", page: "settings" });
   });
 });

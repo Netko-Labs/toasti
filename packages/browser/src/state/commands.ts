@@ -146,7 +146,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
   if (command?.mode === "cleaned") return cleanedItems(state, query, now).slice(0, MOST);
   const items: CommandItem[] = [];
 
-  const url = toUrl(query);
+  const url = toUrl(query, state.prefs.search ?? undefined);
   if (url !== null) {
     const search = isSearch(query);
     items.push({
@@ -188,7 +188,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "New tab",
       detail: shortcutLabel(platform, "T"),
       icon: "plus",
-      action: { type: "openCommand", newTab: true },
+      action: { type: "newTab" },
     },
     ...(tab
       ? [
@@ -269,6 +269,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       detail: shortcutLabel(platform, "J"),
       icon: "download",
       action: { type: "openPanel", panel: "downloads" },
+    },
+    {
+      id: "settings",
+      group: "Actions",
+      label: "Settings",
+      detail: shortcutLabel(platform, ","),
+      icon: "palette",
+      action: { type: "openPage", page: "settings" },
     },
     {
       id: "sidebar",

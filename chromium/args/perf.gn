@@ -27,6 +27,3 @@ ozone_platform = "wayland"
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 use_external_popup_menu = true
-
-# <select> popups drawn by the Metal shell: as dev.gn.
-use_external_popup_menu = true

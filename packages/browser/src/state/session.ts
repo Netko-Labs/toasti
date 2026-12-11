@@ -10,6 +10,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { internalPage } from "./internal.ts";
 import type { EngineTab } from "../bridge/protocol.ts";
 import { tabId } from "./engine-tabs.ts";
 import type { BrowserState, Place } from "./types.ts";
@@ -89,8 +90,9 @@ export function snapshotSession(state: BrowserState): SavedSession {
   return {
     version: 1,
     space: state.space,
+    // The shell's own pages (new tab, Settings) aren't Chrome's to restore.
     tabs: state.spaces.flatMap((space) =>
-      space.tabs.map((tab) => ({
+      space.tabs.filter((tab) => internalPage(tab.url) === null).map((tab) => ({
         url: tab.url,
         space: space.id,
         ...(tab.pinned ? { pinned: true } : {}),

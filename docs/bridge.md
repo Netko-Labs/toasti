@@ -49,7 +49,7 @@ Offering to restore pages is now the shell's job.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1) | First, on connecting. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -99,6 +99,7 @@ little for tens of tabs and can't drift.
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
 | `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`), and kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
+| `clearData` | `what`: any of `"history"`, `"cookies"`, `"cache"`; `since`: `"hour"`, `"day"`, `"week"` or `"all"` | Clears that browsing data from `since` on (Settings › Privacy, which asks first): `content::BrowsingDataRemover` with `browsing_data::TimePeriod` (last hour, 24 hours, 7 days, all time), history as `chrome_browsing_data_remover::DATA_TYPE_HISTORY`, cookies as `DATA_TYPE_COOKIES` (and site data), cache as `DATA_TYPE_CACHE`. "Cookies" clears site data with them (storage, as Chrome's own dialog does), for web origins only (`ORIGIN_TYPE_UNPROTECTED_WEB`). Sent only to a Chrome whose `hello` lists `clearData` (`dashi_library.cc`, `Library::ClearData`); clearing history also sends `historyChanged` when done. |
 | `find` | `tab`, `text`, `forward` (default true), `caseSensitive` (default false) | Finds `text` in `tab` (`FindTabHelper::StartFinding`). The same text again goes to the next match, or the previous with `forward: false`. Empty text is refused. |
 | `stopFind` | `tab`, `activate` (default false) | Stops finding and clears the highlights, keeping the active match as the selection, or clicking it with `activate`. |
 | `answer` | `id`, and what the person chose (see "Popups and dialogs") | Answers request `id`. With nothing but `id` it is dismissed: a menu closes, a dialog is cancelled, a login is cancelled, a permission is left asking. |
@@ -205,10 +206,14 @@ the last day or all time.
 A press on the page gives it the keyboard, and mirin's embed sends it
 every key, modifier keys alone included. The shell's own shortcuts skip it:
 the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
-❖G, ❖⇧G, ❖J, ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M (and ❖S, ❖Y
-where ❖ is Super; where Ctrl is the shortcut key, the page keeps Ctrl+S and
-Ctrl+Y). Chrome's own shortcuts that reach it anyway (Ctrl+H on Dashi, say)
-come back as `show`. Text an input method commits types each character;
+❖G, ❖⇧G, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
+(and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
+keeps Ctrl+S and Ctrl+Y). The shell sends them only to a host whose
+protocol line says `embedKeys` (mirin #91); an older host gives the page
+every key. Chrome's own shortcuts that reach it anyway (Ctrl+H on Dashi,
+say) come back as `show`: history, downloads, find, the address, a new tab
+(Toasti's new tab page), and Settings or "Clear browsing data" (Toasti's
+Settings). Text an input method commits types each character;
 composition isn't shown yet. The page's cursor goes to the host as the
 embed protocol's `cursor` message (`ozone-dashi`, `DashiWindow::SetCursor`).
 

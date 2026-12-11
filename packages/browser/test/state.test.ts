@@ -71,7 +71,9 @@ describe("reduce", () => {
   });
 
   test("going somewhere navigates the tab, or opens a new one", () => {
-    let state = reduce(stubState(), { type: "go", text: "example.com", newTab: false });
+    // An engine picked (none is, until first run or the first search asks).
+    const picked = reduce(stubState(), { type: "setPrefs", prefs: { search: "duckduckgo" } });
+    let state = reduce(picked, { type: "go", text: "example.com", newTab: false });
     expect(currentSpace(state).tabs).toHaveLength(5);
     expect(activeTab(state)?.url).toBe("https://example.com");
     state = reduce(state, { type: "go", text: "dashi", newTab: true });

@@ -171,7 +171,11 @@ export function showAction(what: ShowWhat, state: BrowserState): Action | null {
     case "address":
       return { type: "openCommand", newTab: false, address: true };
     case "newTab":
-      return { type: "openCommand", newTab: true };
+      return { type: "newTab" };
+    // Chrome's settings and its "Clear browsing data" are Toasti's Settings (Privacy clears).
+    case "settings":
+    case "clearBrowsingData":
+      return { type: "openPage", page: "settings" };
     default:
       return null;
   }

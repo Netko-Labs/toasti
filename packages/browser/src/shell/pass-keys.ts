@@ -11,7 +11,7 @@ const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 export function passKeys(platform: Platform): string[] {
   const held = shortcutKey(platform);
-  const letters = held === "super" ? ["l", "t", "w", "s", "f", "g", "y", "j"] : ["l", "t", "w", "f", "g", "j"];
+  const letters = held === "super" ? ["l", "t", "w", "s", "f", "g", "y", "j", ","] : ["l", "t", "w", "f", "g", "j", ","];
   return [
     ...letters.map((key) => `${held}+${key}`),
     `${held}+shift+g`,

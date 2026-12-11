@@ -38,7 +38,7 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   Library& operator=(const Library&) = delete;
   ~Library() override;
 
-  // kDownload, kHistory, kHistoryDelete and kHistoryClear.
+  // kDownload, kHistory, kHistoryDelete, kHistoryClear and kClearData.
   void Handle(const bridge::Command& command);
 
   // download::AllDownloadItemNotifier::Observer:
@@ -58,6 +58,7 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   void ScheduleDownloads();
   void SendDownloads();
   void QueryHistory(const bridge::Command& command);
+  void ClearData(const bridge::Command& command);
 
   raw_ptr<DashiBridge> bridge_;
   raw_ptr<Profile> profile_;

@@ -22,14 +22,19 @@ import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, type Platform, spaceKey } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
-import { activeTab, reduce } from "../state/reduce.ts";
-import { DEFAULT_SETTINGS, type Settings } from "../settings.ts";
+import { internalPage } from "../state/internal.ts";
+import type { SettingsContext } from "../state/settings-page.ts";
+import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
+import { chromiumVersion } from "../chromium-version.ts";
+import { activeTab, blankTab, reduce } from "../state/reduce.ts";
+import { DEFAULT_SETTINGS, prefsOf, type Settings } from "../settings.ts";
 import { tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { isDark, SPACE, ThemeContext, themeFor } from "../theme.ts";
+import { readDesktopContrast } from "../desktop-contrast.ts";
+import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
@@ -37,12 +42,17 @@ import { FindBar } from "./FindBar.tsx";
 import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
+import { NewTabPage } from "./NewTabPage.tsx";
+import { SettingsPage } from "./SettingsPage.tsx";
+import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { GUTTER, HIDE_MS, sidebarLayout, useHeld } from "./slide.ts";
+/** The pinned Chromium, for Settings › About. */
+const CHROMIUM = chromiumVersion();
 /** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
 const RESTORE_MS = 5000;
 /** How far in from the window's left edge the pointer brings out a hidden sidebar. */
@@ -52,11 +62,19 @@ const SWEEP_MS = 60_000;
 
 /** What a key no field took does: an action, or nothing. */
 export function keyAction(state: BrowserState, platform: Platform, key: WindowKeyInfo): Action | null {
+  // First run and the engine ask hold the window until answered (Escape puts the ask away).
+  if (state.welcome) return null;
+  if (state.askEngine) return key.key === "escape" ? { type: "cancelEngine" } : null;
   if (state.command) {
     const count = commandItems(state, platform).length;
     if (key.key === "escape") return { type: "closeCommand" };
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
+  }
+  // Typing on the new tab page goes to the command bar: it is the page's search box.
+  if (!state.command && !state.overlay && !state.find && blankTab(state) && !key.ctrl && !key.alt && !key.meta) {
+    const typed = key.pasted ?? key.text ?? "";
+    if (typed.trim() !== "" && !/[\u0000-\u001f\u007f]/.test(typed)) return { type: "openCommand", newTab: true, query: typed };
   }
   if (key.key === "escape" && state.find) return { type: "closeFind" };
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
@@ -84,13 +102,16 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     case "l":
       return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false, address: true };
     case "t":
-      return { type: "openCommand", newTab: true };
+      return { type: "newTab" };
     case "w":
       return tab ? { type: "close", tab: tab.id } : null;
     case "s":
       return { type: "toggleSidebar" };
+    case ",":
+      return { type: "openPage", page: "settings" };
     case "f":
-      return tab ? { type: "openFind" } : null;
+      // Toasti's own pages aren't Chrome's: there is nothing in them to find.
+      return tab && internalPage(tab.url) === null ? { type: "openFind" } : null;
     // ❖Y history, ❖J downloads: again puts them away.
     case "y":
     case "j": {
@@ -111,7 +132,10 @@ export function Shell({
   session = EMPTY_SESSION,
   onSession,
   agents,
+  firstRun = false,
 }: {
+  /** No settings file at start: first run's welcome shows over the window. */
+  firstRun?: boolean;
   platform: Platform;
   engine?: Engine;
   /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
@@ -128,11 +152,21 @@ export function Shell({
   onSession?: (session: SavedSession) => void;
 }): React.ReactElement {
   const [state, apply] = useReducer(reduce, undefined, () =>
-    withSaved(stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar), settings.spaces),
+    ({
+      ...withSaved(stubState(engine !== undefined, keptTheme ?? settings.theme, settings.glass, settings.sidebar), settings.spaces),
+      prefs: prefsOf(settings),
+      welcome: firstRun,
+    }),
   );
   const appearance = useWindowAppearance();
   const glass = useWindowGlass();
   const dark = isDark(state.theme, appearance);
+  // The desktop's high contrast, asked of the portal once (`desktop-contrast.ts`).
+  const [desktopContrast, setDesktopContrast] = useState<boolean | null>(null);
+  useEffect(() => {
+    void readDesktopContrast().then(setDesktopContrast);
+  }, []);
+  const high = isHighContrast(state.prefs.contrast, desktopContrast);
   const { available, drawing, untinted, tone } = glass;
   const look = useMemo(
     () => glassLook(state.glass, dark, { available, drawing, untinted, tone }),
@@ -148,10 +182,10 @@ export function Shell({
     [state.glass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
-  const theme = useMemo(() => themeFor(dark, look), [dark, look]);
-  const floatTheme = useMemo(() => themeFor(dark, floatLook), [dark, floatLook]);
-  const raisedTheme = useMemo(() => themeFor(dark, raised), [dark, raised]);
-  const plain = themeFor(dark);
+  const theme = useMemo(() => themeFor(dark, look, high), [dark, look, high]);
+  const floatTheme = useMemo(() => themeFor(dark, floatLook, high), [dark, floatLook, high]);
+  const raisedTheme = useMemo(() => themeFor(dark, raised, high), [dark, raised, high]);
+  const plain = themeFor(dark, undefined, high);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -171,14 +205,17 @@ export function Shell({
     [spaces, space, pins, cleaned, withChrome],
   );
   useEffect(() => {
+    // First run keeps nothing until it is over: quitting in the middle shows it again.
+    if (state.welcome) return;
     onSettings?.({
       theme: themePicked.current || keptTheme === undefined ? state.theme : settings.theme,
       glass: state.glass,
       sidebar: savedSidebar,
       // The stub's demo Spaces and Favorites are never kept: a stub run leaves the file's as they were.
       spaces: engine ? savedSpaces : settings.spaces,
+      ...state.prefs,
     });
-  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme, savedSpaces, engine, settings.spaces]);
+  }, [onSettings, state.theme, state.glass, savedSidebar, keptTheme, settings.theme, savedSpaces, engine, settings.spaces, state.prefs, state.welcome]);
   const latest = useRef(state);
   latest.current = state;
   // Every action moves the shell's state; with Chrome as the engine it also
@@ -273,6 +310,27 @@ export function Shell({
     setEngineGone(false);
   }, [engine]);
   const reload = useCallback(() => dispatch({ type: "reload" }), [dispatch]);
+  // Settings reads what Chrome can do (its hello) and the agents allowed in; both change while it's up.
+  const [, setHeard] = useState(0);
+  useEffect(() => engine?.onHello(() => setHeard((n) => n + 1)), [engine]);
+  useEffect(() => agents?.onChange(() => setHeard((n) => n + 1)), [agents]);
+  const settingsContext: SettingsContext = {
+    platform,
+    desktopContrast,
+    features: engine?.features() ?? new Set(),
+    agents: agents
+      ? agents.grants().map((grant) => ({
+          key: identityKey(grant.identity),
+          name: grant.identity.client,
+          program: grant.identity.program,
+          scopes: grant.scopes.map((scope) => SCOPE_NAMES[scope]),
+          since: grant.since,
+          revoke: () => agents.revoke(grant.identity),
+        }))
+      : null,
+    chromium: CHROMIUM,
+    ...(engine ? { clearData: (what, since) => engine.send({ type: "clearData", what, since }) } : {}),
+  };
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const host = useHostProtocol();
@@ -307,6 +365,7 @@ export function Shell({
           <ThemeContext.Provider value={plain}>
             <Page
               tab={activeTab(state)}
+              own={ownPage(state, dispatch, platform, settingsContext)}
               pageSocket={engine?.pageSocket}
               onReload={reload}
               engineGone={engineGone}
@@ -382,10 +441,28 @@ export function Shell({
           />
           <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
         </ThemeContext.Provider>
-        <ThemeContext.Provider value={plain}>{agents ? <AgentsLayer hub={agents} /> : null}</ThemeContext.Provider>
+        <ThemeContext.Provider value={plain}>
+          <EngineAsk state={state} dispatch={dispatch} />
+          <FirstRun state={state} dispatch={dispatch} platform={platform} />
+          {agents ? <AgentsLayer hub={agents} /> : null}
+        </ThemeContext.Provider>
       </View>
     </ThemeContext.Provider>
   );
+}
+
+/** The shown tab's page when it is one of Toasti's own (`toasti:newtab`), or nothing. */
+function ownPage(
+  state: BrowserState,
+  dispatch: (action: Action) => void,
+  platform: Platform,
+  context: SettingsContext,
+): React.ReactElement | undefined {
+  const tab = activeTab(state);
+  const page = tab ? internalPage(tab.url) : null;
+  if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
+  if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
+  return undefined;
 }
 
 /**
