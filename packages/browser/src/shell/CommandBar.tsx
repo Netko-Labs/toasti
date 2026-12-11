@@ -2,8 +2,12 @@
  * The command bar (the plan's "Command bar" mockup): one Metal surface over
  * the page, never an HTML popup. Typing filters; Up and Down move, Enter
  * runs, Escape or a press outside closes (the shell's window keys).
+ * Opened on the address (the sidebar's address, ❖L) it is where the page's
+ * address is edited: it starts with the tab's whole address selected, so
+ * typing replaces it and the arrows edit it, and Enter takes this tab there.
  */
-import { Text, TextInput, View } from "@mirinjs/metal";
+import { Text, TextInput, type TextSelection, View } from "@mirinjs/metal";
+import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
@@ -56,25 +60,14 @@ export function CommandBar({
           }}
         >
           <GlassTint color={look.tint} radius={13} />
-          <TextInput
-            value={command.query}
-            autoFocus
-            placeholder={command.newTab ? "Open a new tab: search or type an address" : "Search tabs, go somewhere, or do something"}
-            onChangeText={(text) => dispatch({ type: "query", text })}
-            onSubmitEditing={() => {
+          <Query
+            query={command.query}
+            selectAll={command.address}
+            placeholder={placeholder(command)}
+            onChange={(text) => dispatch({ type: "query", text })}
+            onSubmit={() => {
               const item = items[selected];
               if (item) dispatch(item.action);
-            }}
-            style={{
-              height: 56,
-              fontSize: 18,
-              color: theme.ink,
-              placeholderColor: theme.mute,
-              backgroundColor: theme.inset,
-              paddingLeft: 18,
-              paddingRight: 18,
-              borderColor: theme.inset,
-              focusBorderColor: theme.inset,
             }}
           />
           <View style={{ height: 1, backgroundColor: theme.line }} />
@@ -95,6 +88,53 @@ export function CommandBar({
         </View>
       </View>
     </View>
+  );
+}
+
+function placeholder(command: { newTab: boolean; address: boolean }): string {
+  if (command.address) return "Edit this page's address, or search";
+  return command.newTab ? "Open a new tab: search or type an address" : "Search tabs, go somewhere, or do something";
+}
+
+/** The query's field: mounted with the bar, so an address opened in it starts all selected. */
+function Query({
+  query,
+  selectAll,
+  placeholder,
+  onChange,
+  onSubmit,
+}: {
+  query: string;
+  selectAll: boolean;
+  placeholder: string;
+  onChange: (text: string) => void;
+  onSubmit: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const [selection, setSelection] = useState<TextSelection>(() =>
+    selectAll ? { start: 0, end: query.length } : { start: query.length, end: query.length },
+  );
+  return (
+    <TextInput
+      value={query}
+      autoFocus
+      selection={selection}
+      onSelectionChange={setSelection}
+      placeholder={placeholder}
+      onChangeText={onChange}
+      onSubmitEditing={onSubmit}
+      style={{
+        height: 56,
+        fontSize: 18,
+        color: theme.ink,
+        placeholderColor: theme.mute,
+        backgroundColor: theme.inset,
+        paddingLeft: 18,
+        paddingRight: 18,
+        borderColor: theme.inset,
+        focusBorderColor: theme.inset,
+      }}
+    />
   );
 }
 

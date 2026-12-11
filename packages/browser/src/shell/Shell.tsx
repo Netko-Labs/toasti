@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
-import { glassLook } from "../glass.ts";
+import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { activeTab, reduce } from "../state/reduce.ts";
@@ -43,14 +43,14 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "down") return { type: "select", by: 1, count };
     if (key.key === "up") return { type: "select", by: -1, count };
   }
-  if (key.key === "escape" && state.editingAddress) return { type: "editAddress", editing: false };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
+  if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   if (!holdsShortcutKey(platform, key) || key.shift) return null;
   const tab = activeTab(state);
   switch (key.key) {
     case "l":
-      return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false };
+      return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false, address: true };
     case "t":
       return { type: "openCommand", newTab: true };
     case "w":
@@ -89,12 +89,18 @@ export function Shell({
     () => glassLook(state.glass, dark, { available, drawing, untinted, tone }),
     [state.glass, dark, available, drawing, untinted, tone],
   );
+  // What floats over the page inside the window can't be blurred: an opaque frost (`floatingLook`).
+  const floatLook = useMemo(
+    () => floatingLook(state.glass, dark, { available, drawing, untinted, tone }),
+    [state.glass, dark, available, drawing, untinted, tone],
+  );
   const raised = useMemo(
-    () => glassLook(state.glass, dark, { available, drawing, untinted, tone }, true),
+    () => floatingLook(state.glass, dark, { available, drawing, untinted, tone }, true),
     [state.glass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
   const theme = useMemo(() => themeFor(dark, look), [dark, look]);
+  const floatTheme = useMemo(() => themeFor(dark, floatLook), [dark, floatLook]);
   const raisedTheme = useMemo(() => themeFor(dark, raised), [dark, raised]);
   const plain = themeFor(dark);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
@@ -159,11 +165,16 @@ export function Shell({
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />
         {/* The sidebar's layer, always there, sliding in and out of the window's left edge.
-            Floating, the pointer leaving it and its inset puts it away. */}
+            Floating, the pointer leaving it and its inset puts it away, unless something opened
+            from it is up (`settlePeek`); coming back onto it holds it out again. */}
         <View
           dragRegion
           onHoverChange={
-            floating ? (hovered) => hovered || dispatch({ type: "peekSidebar", open: false }) : undefined
+            floating
+              ? (hovered) => {
+                  if (!hovered || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: hovered });
+                }
+              : undefined
           }
           style={{
             position: "absolute",
@@ -175,7 +186,15 @@ export function Shell({
           }}
         >
           {side.drawn ? (
-            <Sidebar state={state} dispatch={dispatch} platform={platform} look={look} floating={floating} />
+            <ThemeContext.Provider value={floating ? floatTheme : theme}>
+              <Sidebar
+                state={state}
+                dispatch={dispatch}
+                platform={platform}
+                look={floating ? floatLook : look}
+                floating={floating}
+              />
+            </ThemeContext.Provider>
           ) : null}
         </View>
         <ThemeContext.Provider value={raisedTheme}>

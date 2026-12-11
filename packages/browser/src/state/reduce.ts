@@ -37,9 +37,24 @@ function openInNewTab(state: BrowserState, url: string, title?: string): Browser
 }
 
 /** Overlays close once they've done their job. */
-const settled = (state: BrowserState): BrowserState => ({ ...state, command: null, editingAddress: false });
+const settled = (state: BrowserState): BrowserState => ({ ...state, command: null });
+
+/**
+ * A floating sidebar goes back once nothing holds it out: the pointer is
+ * off it and nothing opened from it is up (the command bar, the glass
+ * panel). Typing in those is not the pointer leaving, so it stays while one
+ * types (mirin's hover hears only the pointer).
+ */
+export function settlePeek(state: BrowserState): BrowserState {
+  if (state.sidebar !== "peek" || state.sidebarHovered || state.command !== null || state.customize) return state;
+  return { ...state, sidebar: "hidden" };
+}
 
 export function reduce(state: BrowserState, action: Action): BrowserState {
+  return settlePeek(step(state, action));
+}
+
+function step(state: BrowserState, action: Action): BrowserState {
   switch (action.type) {
     case "activate": {
       const owner = state.spaces.find((space) => space.tabs.some((tab) => tab.id === action.tab));
@@ -95,8 +110,15 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     }
     case "switchSpace":
       return state.spaces.some((space) => space.id === action.space) ? settled({ ...state, space: action.space }) : state;
-    case "openCommand":
-      return { ...state, editingAddress: false, customize: false, command: { query: "", selected: 0, newTab: action.newTab } };
+    case "openCommand": {
+      // On the address, the query starts as the tab's whole address (the field selects it all).
+      const tab = action.address && !action.newTab ? activeTab(state) : null;
+      return {
+        ...state,
+        customize: false,
+        command: { query: tab?.url ?? "", selected: 0, newTab: action.newTab, address: tab !== null },
+      };
+    }
     case "closeCommand":
       return { ...state, command: null };
     case "query":
@@ -106,8 +128,6 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
       const selected = (state.command.selected + action.by + action.count) % action.count;
       return { ...state, command: { ...state.command, selected } };
     }
-    case "editAddress":
-      return { ...state, editingAddress: action.editing, command: action.editing ? null : state.command };
     case "back":
     case "forward":
     case "reload":
@@ -116,11 +136,13 @@ export function reduce(state: BrowserState, action: Action): BrowserState {
     case "engineTabs":
       return applyEngineTabs(state, action.tabs);
     case "toggleSidebar":
-      return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned" };
+      return { ...state, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":
-      // Only a hidden sidebar floats out, and only a floating one goes back.
-      if (action.open) return state.sidebar === "hidden" ? { ...state, sidebar: "peek" } : state;
-      return state.sidebar === "peek" ? { ...state, sidebar: "hidden" } : state;
+      // Only a hidden sidebar floats out; leaving it puts it back unless something holds it (`settlePeek`).
+      if (action.open) {
+        return state.sidebar === "pinned" ? state : { ...state, sidebar: "peek", sidebarHovered: true };
+      }
+      return state.sidebar === "peek" ? { ...state, sidebarHovered: false } : state;
     case "setTheme":
       return settled({ ...state, theme: action.theme });
     case "setGlass": {

@@ -40,6 +40,12 @@ export interface CommandState {
   selected: number;
   /** Opened for a new tab: going somewhere opens one instead of navigating. */
   newTab: boolean;
+  /**
+   * Opened on the address (the sidebar's address, ❖L): the query starts as
+   * the current tab's address, all selected, and going somewhere navigates
+   * that tab.
+   */
+  address: boolean;
 }
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -49,6 +55,9 @@ export type ThemeSetting = "system" | "light" | "dark";
  * Where the sidebar is: beside the page (`pinned`), out of the way
  * (`hidden`: the page takes the window), or floating over the page while
  * the pointer is on it (`peek`, from the window's left edge while hidden).
+ * A floating sidebar stays while the pointer is on it or something opened
+ * from it is up (the command bar, the glass panel), and goes once neither
+ * holds it (`reduce.ts`, `settlePeek`), or on Escape.
  */
 export type SidebarMode = "pinned" | "hidden" | "peek";
 
@@ -58,12 +67,12 @@ export interface BrowserState {
   pins: Pin[];
   /** The command bar, when open. */
   command: CommandState | null;
-  /** The address field takes typing instead of showing the address. */
-  editingAddress: boolean;
   nextId: number;
   /** Chrome owns the tabs: the shell asks it, and shows what it reports. */
   engine: boolean;
   sidebar: SidebarMode;
+  /** The pointer is on the floating sidebar (its layer's hover). */
+  sidebarHovered: boolean;
   theme: ThemeSetting;
   /** The sidebar's glass, as the person sets it (`glass.ts`). */
   glass: GlassSettings;
@@ -78,16 +87,15 @@ export type Action =
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
-  | { type: "openCommand"; newTab: boolean }
+  | { type: "openCommand"; newTab: boolean; address?: boolean }
   | { type: "closeCommand" }
   | { type: "query"; text: string }
   | { type: "select"; by: number; count: number }
-  | { type: "editAddress"; editing: boolean }
   | { type: "back" | "forward" | "reload" | "stop" }
   | { type: "engineTabs"; tabs: EngineTab[] }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
-  /** The pointer reached the window's left edge (`open`), or left the floating sidebar. */
+  /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */
   | { type: "peekSidebar"; open: boolean }
   | { type: "setTheme"; theme: ThemeSetting }
   /** Change some of the glass; a new tint takes its own default opacity. */
