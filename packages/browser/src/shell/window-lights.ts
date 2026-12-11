@@ -15,9 +15,19 @@ import { lightsOrigin } from "./lights.ts";
 /** A little past the slide's own length, for the host's last frame. */
 const SETTLE_MARGIN_MS = 40;
 
-/** False for `ms` after `key` changes (from the render it changes in), then true. */
+/**
+ * False for `ms` after `key` changes (from the render it changes in), then
+ * true. A key that comes back before then waits again: the sidebar turned
+ * round mid-slide is still moving.
+ */
 export function useSettled(key: string, ms: number): boolean {
-  const [settled, setSettled] = useState(key);
+  const [settled, setSettled] = useState<string | null>(key);
+  const [seen, setSeen] = useState(key);
+  if (seen !== key) {
+    // Every change unsettles, even back to the key that last settled.
+    setSeen(key);
+    setSettled(null);
+  }
   useEffect(() => {
     if (ms <= 0) {
       setSettled(key);
