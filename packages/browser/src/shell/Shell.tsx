@@ -443,7 +443,8 @@ export function Shell({
       })
     : null;
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
-  const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled);
+  // The pill waits for the sidebar to have slid away (`side.drawn`), so it never shows under it.
+  const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled, !side.drawn);
   const windowKey = (key: WindowKeyInfo): void => {
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
