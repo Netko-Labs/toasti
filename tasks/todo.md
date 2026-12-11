@@ -10,6 +10,24 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 - [x] Pick the Chromium stable to pin, and the ungoogled-chromium tag that matches it (`chromium/VERSION`: 158.0.8127.107, ungoogled 158.0.8127.107-1)
 - [ ] Builder: free disk on the laptop (about 100 GB per checkout plus output), or set up a build box
 
+## Alpha (since 2026-12-11)
+
+The owner: "let try to get first alpha version feature complete before 8 am,
+unblock your self, document key decisions". Alpha = M1 + M2 on Linux
+(`docs/decisions.md`, 2026-12-11). Three agents overnight, briefs in
+`tasks/alpha/` (untracked): engine (Chromium and the bridge), look (the
+redesign, favicons, Spaces) and mcp (`toasti mcp`, the launcher).
+
+- [ ] Favicons, new windows as tabs, crash recovery, session restore
+- [ ] Find, context menus, `<select>`, JS dialogs, auth, permission prompts
+- [ ] Downloads, history
+- [ ] Shell keys with the page focused, modifier keys, IME, cursors
+- [ ] H.264 and AAC
+- [ ] The redesign in the shell (Toasti blue, graphite Dark, the scale)
+- [ ] Spaces M2 (the owner's picks), tab drag
+- [ ] `toasti mcp`, the `toasti` launcher
+- [ ] The owner drives it
+
 ## M0 spike (gate: pass or fail decides decision 1)
 
 - [ ] `scripts/`: fetch depot_tools, sync the pinned Chromium, apply ungoogled-chromium's patches, build `content_shell` and `ozone_unittests` with the dev args in `docs/research.md` ("Faster development builds")
