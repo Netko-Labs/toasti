@@ -133,6 +133,29 @@ describe("the new tab page", () => {
     expect(typed.command?.query).toBe("k");
   });
 
+  test("keys typed before the bar's field takes focus go to the query, not lost", () => {
+    const opened = reduce(reduce(reduce(stubState(), { type: "newTab" }), { type: "closeCommand" }), {
+      type: "openCommand",
+      newTab: true,
+      query: "k",
+    });
+    const next = keyAction(opened, "dashi", key("i", "i"));
+    expect(next).toEqual({ type: "query", text: "ki" });
+    const typed = reduce(opened, next!);
+    expect(typed.command?.query).toBe("ki");
+    expect(keyAction(typed, "dashi", key("space", " "))).toEqual({ type: "query", text: "ki " });
+    // ❖T's empty bar too; Escape still closes, and shortcuts aren't typed.
+    const fresh = reduce(stubState(), { type: "newTab" });
+    expect(keyAction(fresh, "dashi", key("w", "w"))).toEqual({ type: "query", text: "w" });
+    expect(keyAction(fresh, "dashi", key("escape"))).toEqual({ type: "closeCommand" });
+    expect(keyAction(fresh, "dashi", { ...key("w", "w"), meta: true })).not.toMatchObject({ type: "query" });
+    // On the address (all selected), the field's own typing replaces it: the window leaves it alone.
+    const tab = stubState();
+    const address = reduce(tab, { type: "openCommand", newTab: false, address: true });
+    expect(address.command?.address).toBe(true);
+    expect(keyAction(address, "dashi", key("x", "x"))).toBeNull();
+  });
+
   test("the grid: Favorites first, then the sites seen last, one tile per site", () => {
     const base = stubState();
     const seen: BrowserState = {
