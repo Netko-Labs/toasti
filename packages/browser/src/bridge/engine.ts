@@ -96,6 +96,15 @@ export const DISABLED_FEATURES = [
   "HttpsFirstDialogUi",
 ];
 
+/**
+ * Blink features Toasti runs without (`--disable-blink-features`). The DevTools pipe agents use
+ * (`--remote-debugging-pipe`) also turns on `AutomationControlled`, so every page, the person's
+ * too, saw `navigator.webdriver` true and took Toasti for a bot (Reddit's "Prove your humanity",
+ * and sign-ins that refuse automated browsers). The pipe stays; pages see a browser as Chrome's
+ * own would be.
+ */
+export const DISABLED_BLINK_FEATURES = ["AutomationControlled"];
+
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
   const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
@@ -174,6 +183,7 @@ export function startEngine(options: EngineOptions): Engine {
     // the shell hides (docs/bridge.md); the shell asks instead.
     "--hide-crash-restore-bubble",
     `--disable-features=${DISABLED_FEATURES.join(",")}`,
+    `--disable-blink-features=${DISABLED_BLINK_FEATURES.join(",")}`,
     // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
     "--remote-debugging-pipe",
     // chrome.log says what the page's window got: its sizes, and each
