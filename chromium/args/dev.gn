@@ -21,8 +21,9 @@ ozone_platform_wayland = true
 ozone_platform_headless = true
 ozone_platform = "wayland"
 
-# Codecs stay off until the owner decides (docs/decisions.md). PDF and
-# printing can't be turned off without breaking //chrome's test graph;
-# building only content_shell skips them anyway.
-proprietary_codecs = false
-ffmpeg_branding = "Chromium"
+# H.264 and AAC, as Chrome, Edge and Vivaldi ship them (docs/decisions.md,
+# 2026-12-10, "Codecs"). PDF and printing can't be turned off without
+# breaking //chrome's test graph; building only content_shell skips them
+# anyway.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
