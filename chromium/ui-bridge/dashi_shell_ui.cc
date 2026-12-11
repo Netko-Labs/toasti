@@ -20,6 +20,7 @@
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/login/login_handler.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -742,6 +743,14 @@ void ShellUi::Show(std::string_view what) {
   Send(base::DictValue().Set("type", "show").Set("what", what));
 }
 
+void ShellUi::ShowExclusiveAccess(std::string_view kind,
+                                  std::string_view origin) {
+  Send(base::DictValue()
+           .Set("type", "exclusiveAccess")
+           .Set("kind", kind)
+           .Set("origin", origin));
+}
+
 void ShellUi::Send(base::DictValue message) {
   bridge_->WriteMessage(std::move(message));
 }
@@ -840,6 +849,39 @@ bool ShellTakesCommand(int id) {
     return false;
   }
   ui->Show(shown->second);
+  return true;
+}
+
+bool ShowExclusiveAccessInShell(const ExclusiveAccessBubbleParams& params) {
+  if (!ShellDrawsDialogs()) {
+    return false;
+  }
+  // A download's notice alone keeps what the shell shows.
+  if (params.has_download &&
+      params.type == EXCLUSIVE_ACCESS_BUBBLE_TYPE_NONE) {
+    return true;
+  }
+  static constexpr auto kKinds =
+      base::MakeFixedFlatMap<ExclusiveAccessBubbleType, std::string_view>({
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_NONE, "none"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_FULLSCREEN_EXIT_INSTRUCTION,
+           "fullscreen"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_FULLSCREEN_POINTERLOCK_EXIT_INSTRUCTION,
+           "fullscreenPointerLock"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_POINTERLOCK_EXIT_INSTRUCTION,
+           "pointerLock"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_KEYBOARD_LOCK_EXIT_INSTRUCTION,
+           "keyboardLock"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_BROWSER_FULLSCREEN_EXIT_INSTRUCTION,
+           "browserFullscreen"},
+          {EXCLUSIVE_ACCESS_BUBBLE_TYPE_EXTENSION_FULLSCREEN_EXIT_INSTRUCTION,
+           "browserFullscreen"},
+      });
+  auto kind = kKinds.find(params.type);
+  if (ShellUi* ui = ShellUi::Get(); ui && kind != kKinds.end()) {
+    ui->ShowExclusiveAccess(
+        kind->second, params.origin.opaque() ? "" : params.origin.Serialize());
+  }
   return true;
 }
 

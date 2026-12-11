@@ -16,6 +16,7 @@ import {
   type Dismiss,
   type EngineCommand,
   type EngineTab,
+  type ExclusiveAccess,
   encodeCommand,
   type FindResult,
   type LibraryMessage,
@@ -38,6 +39,12 @@ export interface Engine {
   onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
   onFindResult(listener: (result: FindResult) => void): () => void;
+  /**
+   * Calls `listener` each time what has the window to itself changes
+   * (fullscreen, a locked pointer), and with "none" when Chrome stops;
+   * returns the way to stop.
+   */
+  onExclusiveAccess(listener: (access: ExclusiveAccess) => void): () => void;
   /** Calls `listener` with each downloads or history message; returns the way to stop. */
   onLibrary(listener: (message: LibraryMessage) => void): () => void;
   /**
@@ -91,6 +98,7 @@ export function startEngine(options: EngineOptions): Engine {
   const trace = process.env.TOASTI_TRACE === "1";
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
   const helloListeners = new Set<() => void>();
+  const exclusiveListeners = new Set<(access: ExclusiveAccess) => void>();
   let features: ReadonlySet<string> = new Set();
   const findListeners: ((result: FindResult) => void)[] = [];
   const libraryListeners: ((message: LibraryMessage) => void)[] = [];
@@ -117,7 +125,8 @@ export function startEngine(options: EngineOptions): Engine {
           else if (message?.type === "hello") {
             features = new Set(message.features);
             for (const listener of helloListeners) listener();
-          } else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
+          } else if (message?.type === "exclusiveAccess") for (const listener of exclusiveListeners) listener(message);
+          else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
           else if (
             message?.type === "downloads" ||
             message?.type === "historyResults" ||
@@ -183,6 +192,7 @@ export function startEngine(options: EngineOptions): Engine {
       running = false;
       if (stopped) return;
       peer = null;
+      for (const listener of exclusiveListeners) listener({ type: "exclusiveAccess", kind: "none", origin: "" });
       for (const listener of exitListeners) listener(code);
     });
   }
@@ -214,6 +224,10 @@ export function startEngine(options: EngineOptions): Engine {
         const index = requestListeners.indexOf(listener);
         if (index !== -1) requestListeners.splice(index, 1);
       };
+    },
+    onExclusiveAccess(listener) {
+      exclusiveListeners.add(listener);
+      return () => exclusiveListeners.delete(listener);
     },
     onLibrary(listener) {
       libraryListeners.push(listener);

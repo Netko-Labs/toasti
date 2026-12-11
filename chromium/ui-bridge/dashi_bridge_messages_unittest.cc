@@ -91,6 +91,12 @@ TEST(DashiBridgeMessages, ParsesCommands) {
   ASSERT_TRUE(back);
   EXPECT_EQ(back->kind, CommandKind::kBack);
 
+  std::optional<Command> leave =
+      ParseCommand(R"({"type":"exitFullscreen","tab":4})");
+  ASSERT_TRUE(leave);
+  EXPECT_EQ(leave->kind, CommandKind::kExitFullscreen);
+  EXPECT_EQ(*leave->tab, 4);
+
   std::optional<Command> scheme =
       ParseCommand(R"({"type":"colorScheme","scheme":"dark"})");
   ASSERT_TRUE(scheme);
@@ -247,6 +253,7 @@ TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand("not json"));
   EXPECT_FALSE(ParseCommand(R"({"type":"teleport","tab":1})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"back"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"exitFullscreen"})"));
   EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:alert(1)"})j"));
   EXPECT_FALSE(ParseCommand(R"({"type":"colorScheme","scheme":"blue"})"));
 }
