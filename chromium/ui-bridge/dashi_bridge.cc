@@ -35,6 +35,7 @@
 #include "components/find_in_page/find_notification_details.h"
 #include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_widget_host_view.h"
@@ -260,6 +261,8 @@ void DashiBridge::SendTabs() {
       tab.crashed = CrashReason(contents);
       // Chrome resets its progress once a load is done.
       tab.progress = tab.loading ? contents->GetLoadProgress() : 1.0;
+      // The page's target, as CDP names it: kept for the tab's life.
+      tab.target = content::DevToolsAgentHost::GetOrCreateFor(contents)->GetId();
       seen[contents] = std::move(watchers_[contents]);
       tabs.push_back(std::move(tab));
     }
@@ -383,7 +386,9 @@ void DashiBridge::Handle(const bridge::Command& command) {
         return;
       }
       NavigateParams params(browser, command.url, transition);
-      params.disposition = WindowOpenDisposition::kNewForegroundTab;
+      params.disposition = command.background
+                               ? WindowOpenDisposition::kNewBackgroundTab
+                               : WindowOpenDisposition::kNewForegroundTab;
       Navigate(&params);
       return;
     }

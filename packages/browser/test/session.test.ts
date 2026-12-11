@@ -16,6 +16,7 @@ const tab = (id: number, url: string, active = false): EngineTab => ({
   favicon: "",
   progress: 1,
   crashed: "",
+  target: "",
 });
 
 describe("the session", () => {

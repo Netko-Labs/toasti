@@ -15,7 +15,7 @@ import type { PageNode } from "../src/agents/page/node.ts";
 import { prettyName } from "../src/agents/server.ts";
 import { findLines, part, TOOL_SCOPES, TOOLS, webAddress } from "../src/agents/tools.ts";
 import { SocketWriter } from "../src/agents/writer.ts";
-import { AgentTabMatcher, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
+import { AgentTabPairer, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -427,17 +427,17 @@ describe("an agent's Space", () => {
     expect(after.spaces.length).toBe(base().spaces.length);
   });
 
-  test("opens and new background tabs pair in either order, within the window; the first report is nobody's", () => {
-    const m = new AgentTabMatcher(3000);
-    expect(m.tabs([{ id: "e1", active: true }], 0)).toEqual([]);
+  test("an agent's open pairs with Chrome's tab by its DevTools target, either heard first", () => {
+    const p = new AgentTabPairer();
+    expect(p.tabs([{ id: "e1", target: "T1" }])).toEqual([]);
     // The tab first, then the agent's open.
-    expect(m.tabs([{ id: "e1", active: true }, { id: "e2", active: false }], 10)).toEqual([]);
-    expect(m.opened("Claude Code", 20)).toEqual([{ tab: "e2", agent: "Claude Code" }]);
-    // The open first, then the tab.
-    expect(m.opened("Codex", 30)).toEqual([]);
-    expect(m.tabs([{ id: "e1", active: true }, { id: "e2", active: false }, { id: "e3", active: false }], 40)).toEqual([{ tab: "e3", agent: "Codex" }]);
-    // A tab the person opened in front isn't an agent's, and stale opens are dropped.
-    m.opened("Late", 50);
-    expect(m.tabs([{ id: "e1", active: true }, { id: "e4", active: false }], 9000)).toEqual([]);
+    expect(p.tabs([{ id: "e1", target: "T1" }, { id: "e2", target: "T2" }])).toEqual([]);
+    expect(p.opened("T2", "Claude Code")).toEqual([{ tab: "e2", agent: "Claude Code" }]);
+    // The open first, then the tab; a tab the person opened meanwhile isn't the agent's.
+    expect(p.opened("T4", "Codex")).toEqual([]);
+    expect(p.tabs([{ id: "e1", target: "T1" }, { id: "e2", target: "T2" }, { id: "e3", target: "T3" }])).toEqual([]);
+    expect(p.tabs([{ id: "e1", target: "T1" }, { id: "e3", target: "T3" }, { id: "e4", target: "T4" }])).toEqual([{ tab: "e4", agent: "Codex" }]);
+    // Paired once only; a tab without a target (an older Chrome) is nobody's.
+    expect(p.tabs([{ id: "e4", target: "T4" }, { id: "e5", target: "" }])).toEqual([]);
   });
 });

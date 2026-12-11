@@ -74,7 +74,8 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("active", tab.active)
                     .Set("favicon", tab.favicon)
                     .Set("progress", tab.progress)
-                    .Set("crashed", tab.crashed));
+                    .Set("crashed", tab.crashed)
+                    .Set("target", tab.target));
   }
   return Line(
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
@@ -277,6 +278,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.url = GURL(*url);
+    command.background = message->FindBool("background").value_or(false);
     // The shell turns typed text into an address; a script isn't one.
     if (!command.url.is_valid() ||
         command.url.SchemeIs(url::kJavaScriptScheme)) {

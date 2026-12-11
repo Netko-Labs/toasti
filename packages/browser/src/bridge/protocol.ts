@@ -23,6 +23,8 @@ export interface EngineTab {
   progress: number;
   /** Why the page's renderer is gone, or empty while it runs. */
   crashed: CrashReason;
+  /** Its page's DevTools target id (CDP's `targetId`), or empty from a Chrome before it. */
+  target: string;
 }
 
 export type CrashReason = "" | "crashed" | "oom" | "killed";
@@ -191,7 +193,8 @@ export type ClearWhat = "history" | "cookies" | "cache";
 export type ClearSince = "hour" | "day" | "week" | "all";
 
 export type EngineCommand =
-  | { type: "go"; url: string; tab?: number }
+  /** `url` in `tab`, or in a new tab: shown, or behind the shown one with `background`. */
+  | { type: "go"; url: string; tab?: number; background?: boolean }
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
   | { type: "colorScheme"; scheme: "light" | "dark" }
@@ -229,7 +232,8 @@ function parseTab(value: unknown): EngineTab | null {
   const favicon = typeof value.favicon === "string" && value.favicon.startsWith("data:image/") ? value.favicon : "";
   const progress = typeof value.progress === "number" ? Math.min(1, Math.max(0, value.progress)) : loading ? 0 : 1;
   const crashed = (CRASH_REASONS.includes(value.crashed as string) ? value.crashed : "") as CrashReason;
-  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed };
+  const target = typeof value.target === "string" ? value.target : "";
+  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed, target };
 }
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");

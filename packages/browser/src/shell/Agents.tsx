@@ -10,7 +10,7 @@ import { type RefObject, useEffect, useState } from "react";
 import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "../agents/consent.ts";
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
 import type { Engine } from "../bridge/engine.ts";
-import { AgentTabMatcher } from "../state/agent-spaces.ts";
+import { AgentTabPairer } from "../state/agent-spaces.ts";
 import { tabId } from "../state/engine-tabs.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
@@ -44,12 +44,12 @@ export function useAgentSpaces(
     if (!hub || !engine) return;
     hub.spaces = () =>
       latest.current.spaces.map((space) => ({ id: space.id, name: space.name, tabs: space.tabs.length, shown: space.id === latest.current.space }));
-    const matcher = new AgentTabMatcher();
+    const pairer = new AgentTabPairer();
     const place = (pairs: { tab: string; agent: string }[]) => {
       for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
     };
-    const offTabs = engine.onTabs((tabs) => place(matcher.tabs(tabs.map((t) => ({ id: tabId(t.id), active: t.active })))));
-    const offOpen = hub.onAgentTab((_tab, agent) => place(matcher.opened(agent)));
+    const offTabs = engine.onTabs((tabs) => place(pairer.tabs(tabs.map((t) => ({ id: tabId(t.id), target: t.target })))));
+    const offOpen = hub.onAgentTab((tab, agent) => place(pairer.opened(tab.targetId, agent)));
     return () => {
       offTabs();
       offOpen();

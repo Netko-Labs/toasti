@@ -16,6 +16,7 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
   favicon: "",
   progress: 1,
   crashed: "",
+  target: "",
 });
 
 describe("protocol", () => {
@@ -50,12 +51,19 @@ describe("protocol", () => {
       managed: true,
     });
     expect(parseEngineLine('{"type":"downloadFolder","path":"Downloads"}')).toBeNull();
+    // The page's DevTools target: kept as given; an older Chrome sends none.
+    const targeted = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(10, "https://f.test/"), target: "9A3F0C2E" }] }));
+    expect(targeted?.type === "tabs" && targeted.tabs[0]?.target).toBe("9A3F0C2E");
+    const { target: _t, ...untargeted } = tab(11, "https://g.test/");
+    const noTarget = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [untargeted] }));
+    expect(noTarget?.type === "tabs" && noTarget.tabs[0]?.target).toBe("");
     expect(parseEngineLine("not json")).toBeNull();
     expect(parseEngineLine('{"type":"later"}')).toBeNull();
   });
 
   test("writes one line per command, and splits a stream into lines", () => {
     expect(encodeCommand({ type: "back", tab: 3 })).toBe('{"type":"back","tab":3}\n');
+    expect(encodeCommand({ type: "go", url: "https://a.test/", background: true })).toBe('{"type":"go","url":"https://a.test/","background":true}\n');
     const reader = new LineReader();
     expect(reader.push('{"a":1}\n{"b"')).toEqual(['{"a":1}']);
     expect(reader.push(":2}\n\n")).toEqual(['{"b":2}']);
