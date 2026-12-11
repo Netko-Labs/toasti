@@ -37,7 +37,20 @@ export function holdsShortcutKey(
   event: { ctrl: boolean; meta: boolean; alt: boolean },
 ): boolean {
   if (event.alt) return false;
+  // Dashi's compositor hands an app outside Dashi's own kit each ❖ chord as the Ctrl chord
+  // (its keymap's `super+*` → `ctrl+key`): there ❖L reaches Toasti as Ctrl+L.
+  if (platform === "dashi") return event.meta !== event.ctrl;
   return shortcutKey(platform) === "super" ? event.meta && !event.ctrl : event.ctrl && !event.meta;
+}
+
+/**
+ * Whether a key event holds the key Spaces are switched with (`spaceKey`).
+ * Never on Dashi: its ⌃1–⌃9 are Dashi's own desktops and never reach an app,
+ * and a Ctrl+digit that does is ❖ and the digit (the tabs').
+ */
+export function holdsSpaceKey(platform: Platform, event: { ctrl: boolean; meta: boolean; alt: boolean }): boolean {
+  if (platform === "dashi") return false;
+  return spaceKey(platform) === "ctrl" ? event.ctrl && !event.alt : event.alt && !event.ctrl;
 }
 
 /**

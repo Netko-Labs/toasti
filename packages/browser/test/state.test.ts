@@ -130,7 +130,10 @@ describe("keys", () => {
   test("shortcuts take the platform's key", () => {
     const state = stubState();
     expect(keyAction(state, "dashi", key("l", { meta: true }))).toEqual({ type: "openCommand", newTab: false, address: true });
-    expect(keyAction(state, "dashi", key("l", { ctrl: true }))).toBeNull();
+    // Dashi's compositor hands ❖L to an app outside its kit as Ctrl+L: the same shortcut.
+    expect(keyAction(state, "dashi", key("l", { ctrl: true }))).toEqual({ type: "openCommand", newTab: false, address: true });
+    expect(keyAction(state, "dashi", key("l", { ctrl: true, meta: true }))).toBeNull();
+    expect(keyAction(state, "mac", key("l", { ctrl: true }))).toBeNull();
     expect(keyAction(state, "windows", key("w", { ctrl: true }))).toEqual({ type: "close", tab: "stock" });
     expect(keyAction(state, "mac", key("tab", { ctrl: true, shift: true }))).toEqual({ type: "cycle", by: -1 });
   });
