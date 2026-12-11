@@ -470,17 +470,40 @@ export class CdpBrowser {
    * the background never draws (5 s, then a time out).
    */
   async click(tab: BrowserTab, x: number, y: number): Promise<void> {
+    await this.#drawn(tab);
     const at = { x, y };
     await this.send(tab, "Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
     await this.send(tab, "Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
   }
 
   async insertText(tab: BrowserTab, text: string): Promise<void> {
+    await this.#drawn(tab);
     await this.send(tab, "Input.insertText", { text });
   }
 
   async key(tab: BrowserTab, event: Record<string, unknown>): Promise<void> {
+    if (event.type !== "keyUp" && event.type !== "char") await this.#drawn(tab);
     await this.send(tab, "Input.dispatchKeyEvent", event);
+  }
+
+  /**
+   * Makes the tab draw a frame before input. A tab opened in the background
+   * and never shown (an agent's, in its own Space) has drawn nothing, and
+   * Chrome drops input to it: the click was "done" and nothing happened.
+   * A one-pixel copy (with the screenshot's invisible highlight as its damage)
+   * makes it draw; after that, input lands even while it stays hidden.
+   */
+  async #drawn(tab: BrowserTab): Promise<void> {
+    await this.send(tab, "DOM.enable").catch(() => {});
+    await this.send(tab, "Overlay.enable").catch(() => {});
+    await this.send(tab, "Overlay.highlightRect", { x: 0, y: 0, width: 1, height: 1, color: { r: 0, g: 0, b: 0, a: 0 } }).catch(() => {});
+    try {
+      await this.send(tab, "Page.captureScreenshot", { format: "jpeg", quality: 1, clip: { x: 0, y: 0, width: 1, height: 1, scale: 1 } }, 1_500);
+    } catch {
+      // A tab that can't draw still gets the input: no worse than before.
+    } finally {
+      await this.send(tab, "Overlay.hideHighlight").catch(() => {});
+    }
   }
 
   async screenshot(tab: BrowserTab, format: "png" | "jpeg", fullPage: boolean): Promise<string> {
