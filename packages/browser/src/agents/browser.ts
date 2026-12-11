@@ -205,6 +205,18 @@ export class CdpBrowser {
     }
   }
 
+  /** Titles and addresses as Chrome has them now (a title change isn't always an event). */
+  async refresh(): Promise<void> {
+    const { targetInfos } = await this.#client.send("Target.getTargets");
+    for (const info of targetInfos as { targetId: string; title: string; url: string }[]) {
+      const tab = this.#tabs.get(info.targetId);
+      if (tab) {
+        tab.title = info.title;
+        tab.url = info.url;
+      }
+    }
+  }
+
   list(): BrowserTab[] {
     return [...this.#tabs.values()].sort((a, b) => a.since - b.since);
   }
@@ -422,6 +434,20 @@ export class CdpBrowser {
   }
 
   async screenshot(tab: BrowserTab, format: "png" | "jpeg", fullPage: boolean): Promise<string> {
+    // A still page may draw no new frame for the copy (seen with a tab in
+    // the background beside it): a transparent highlight is damage nobody
+    // sees, and the frame it draws is the one copied.
+    await this.send(tab, "DOM.enable").catch(() => {});
+    await this.send(tab, "Overlay.enable").catch(() => {});
+    await this.send(tab, "Overlay.highlightRect", { x: 0, y: 0, width: 1, height: 1, color: { r: 0, g: 0, b: 0, a: 0 } }).catch(() => {});
+    try {
+      return await this.#capture(tab, format, fullPage);
+    } finally {
+      await this.send(tab, "Overlay.hideHighlight").catch(() => {});
+    }
+  }
+
+  async #capture(tab: BrowserTab, format: "png" | "jpeg", fullPage: boolean): Promise<string> {
     const { data } = await this.send(
       tab,
       "Page.captureScreenshot",

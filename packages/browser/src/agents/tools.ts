@@ -310,6 +310,7 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
 
   switch (name) {
     case "list_tabs": {
+      await b.refresh();
       const front = (await b.front())?.id ?? null;
       const tabs = b.list();
       return text(tabs.length ? tabs.map((t) => describeTab(t, agent.key, front)).join("\n") : "No tabs.");

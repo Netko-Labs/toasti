@@ -208,7 +208,7 @@ export class AgentHub {
     const scope = TOOL_SCOPES.get(name);
     if (!scope) return { content: [{ type: "text", text: `No tool ${JSON.stringify(name)}.` }], isError: true };
     if (agent.stopped) return { content: [{ type: "text", text: "Stopped by the person. Wait until they resume you in Toasti." }], isError: true };
-    const browser = this.browser;
+    const browser = this.browser ?? (await this.#browserSoon(15_000));
     if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
     const refused = await this.#consent(agent, scope);
     if (refused) return { content: [{ type: "text", text: refused }], isError: true };
@@ -237,6 +237,13 @@ export class AgentHub {
     });
     this.#changed();
     return result;
+  }
+
+  /** Chrome, once it is up (it starts with the window, and again after a crash); null if it isn't in time. */
+  async #browserSoon(ms: number): Promise<CdpBrowser | null> {
+    const until = Date.now() + ms;
+    while (!this.browser && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 100));
+    return this.browser;
   }
 
   connected(identity: Identity, client: ClientInfo, delta: 1 | -1): void {
