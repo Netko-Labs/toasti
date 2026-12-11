@@ -218,8 +218,15 @@ protocol line says `embedKeys` (mirin #91); an older host gives the page
 every key. Chrome's own shortcuts that reach it anyway (Ctrl+H on Dashi,
 say) come back as `show`: history, downloads, find, the address, a new tab
 (Toasti's new tab page), and Settings or "Clear browsing data" (Toasti's
-Settings). Text an input method commits types each character;
-composition isn't shown yet. The page's cursor goes to the host as the
+Settings). Text an input method commits types each character. A composition
+(a dead key, a compose sequence, an IME's pre-edit) shows in the page,
+underlined, as Chrome draws it on Wayland: Chrome's input method for the
+`dashi` platform (`ozone-dashi/host/dashi_input_method.cc`) tells the host
+when the focused field takes text and where its caret is (the embed
+protocol's `textInput`), and while it does the host's input method composes
+through the embed (`compose`, `commit`; mirin #92), which Chrome hands to
+the field (`SetCompositionText`, `InsertText`). A password field takes no
+input method. The page's cursor goes to the host as the
 embed protocol's `cursor` message (`ozone-dashi`, `DashiWindow::SetCursor`).
 
 ## Session restore
