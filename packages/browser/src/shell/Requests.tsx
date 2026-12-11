@@ -50,7 +50,7 @@ export function Requests({
 
 /** Presses outside a popup put it away. */
 function Outside({ onPress }: { onPress: () => void }): React.ReactElement {
-  return <View accessibilityLabel="Close" onPress={onPress} style={fill} />;
+  return <View accessibilityLabel="Close" occlude onPress={onPress} style={fill} />;
 }
 
 function Popup({ left, top, width, children }: { left: number; top: number; width: number; children: React.ReactNode }) {
@@ -58,6 +58,7 @@ function Popup({ left, top, width, children }: { left: number; top: number; widt
   return (
     <View
       accessibilityRole="menu"
+      occlude
       style={{
         position: "absolute",
         left,
@@ -211,7 +212,7 @@ function Button({
 function Sheet({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ ...fill, alignItems: "center", paddingTop: 72, backgroundColor: theme.scrim, borderRadius: RADIUS.card }}>
+    <View occlude style={{ ...fill, alignItems: "center", paddingTop: 72, backgroundColor: theme.scrim, borderRadius: RADIUS.card }}>
       <View
         accessibilityRole="dialog"
         accessibilityLabel={title}
@@ -398,6 +399,7 @@ function QuietChip({
   const theme = useTheme();
   return (
     <View
+      occlude
       style={{
         position: "absolute",
         right: SPACE.md,
