@@ -41,6 +41,12 @@ either (`isEngineNewTab`). The shell also turns off `Prewarm`, Chrome's
 warm-up of `google.com/search/warmup.html` at start: it searches with the
 engine the person picked.
 
+Printing is off (the `PrintingEnabled` pref, set at profile start unless a
+policy sets it) until Metal draws a print sheet. Chrome's print preview is
+WebUI the shell can't show: `window.print()` blocked the page behind it,
+and every CDP call to the tab timed out. Now `window.print()` returns at
+once, and Ctrl+P and the Print command are disabled.
+
 The shell starts Chrome with core dumps off (`ulimit -c 0`, then exec:
 `bridge/chrome-command.ts`). With systemd-coredump, a crashed renderer took
 8–20 s to dump its core, and Chrome didn't hear of the crash until it was
@@ -177,8 +183,8 @@ its top left. Requests for a tab that isn't shown wait until it is.
   Copy image, Copy image address), an editable field (Cut, Copy, Paste,
   Select all), a selection (Copy), else Back, Forward, Reload, Select All
   and View Page Source (a `view-source:` tab in front); Inspect is always
-  last. Print and Save Page As wait for a Metal print preview and file
-  chooser. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
+  last. Print (off for now, see above) and Save Page As wait for a Metal
+  print sheet and file chooser. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
