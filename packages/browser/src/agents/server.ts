@@ -100,7 +100,8 @@ export class AgentHub {
         key: a.key,
         name: a.name,
         working: a.calls > 0,
-        step: a.stepText,
+        // A step names what a call is doing: none once the calls are done.
+        step: a.calls > 0 ? a.stepText : null,
         stopped: a.stopped,
         tookOver: a.tookOver,
         connected: a.connections > 0,
@@ -249,6 +250,9 @@ export class AgentHub {
     if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
     const refused = await this.#consent(agent, scope);
     if (refused) return { content: [{ type: "text", text: refused }], isError: true };
+    // Each call names its own step; one that names none shows "Working", not the last call's
+    // (unless another call is still running: its step stays).
+    if (agent.calls === 0) agent.stepText = null;
     agent.calls++;
     this.#changed();
     const started = performance.now();
