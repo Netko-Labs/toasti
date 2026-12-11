@@ -3,8 +3,10 @@
  * for a tab playing that isn't the one in front, in any Space. Pressed, it opens into a card:
  * the artwork, the title and site, play or pause, previous and next when the page offers them,
  * mute, and the way to the tab. With several playing, the latest is in front and a count lists
- * the others. With the sidebar hidden, a pill shows for 6 s over the page when playback starts or
- * changes. Picture in picture is drawn but off: a PiP window isn't shown under the shell yet.
+ * the others, two at a time before they scroll; the card folds back to its row before the tabs
+ * keep less than three rows. With the sidebar hidden, a pill shows for 6 s over the page when
+ * playback starts or changes, once the sidebar has slid away. Picture in picture isn't offered
+ * until a PiP window shows under the shell (the design picks of 2026-12-11).
  * The model is `state/now-playing.ts`; Chrome's side is the bridge's `media` (docs/bridge.md).
  */
 import { Image, Text, View } from "@mirinjs/metal";
@@ -48,8 +50,17 @@ export interface NowPlayingModel {
 
 export const NowPlayingContext = createContext<NowPlayingModel>({ sources: [], control: null, pill: null });
 
-/** The widget's model from Chrome's media sessions and the shell's tabs; `hidden`: the sidebar is. */
-export function useNowPlaying(engine: Engine | undefined, state: BrowserState, hidden: boolean): NowPlayingModel {
+/**
+ * The widget's model from Chrome's media sessions and the shell's tabs. `hidden`: the sidebar is
+ * (a peek cancels the pill); `gone`: it has slid off the window too. A pill for a change while it
+ * still slides away waits for that, and its 6 s start then (`pill-after-slide`).
+ */
+export function useNowPlaying(
+  engine: Engine | undefined,
+  state: BrowserState,
+  hidden: boolean,
+  gone = hidden,
+): NowPlayingModel {
   // The stub's playing tabs say what Chrome's sessions would.
   const [media, setMedia] = useState<MediaByTab>(() => (engine ? new Map<string, TabMedia>() : stubMedia()));
   // The stub's video starts a moment after the shell does.
@@ -98,19 +109,18 @@ export function useNowPlaying(engine: Engine | undefined, state: BrowserState, h
   const lastKey = useRef<string | null>(null);
   const [pillTab, setPillTab] = useState<string | null>(null);
   useEffect(() => {
+    // The sidebar out (pinned, or a peek) puts the pill away.
+    if (!hidden) setPillTab(null);
     if (key === lastKey.current) return;
     lastKey.current = key;
-    if (key === null || !hidden) {
-      setPillTab(null);
-      return;
-    }
-    setPillTab(key.split("\n")[0] ?? null);
+    setPillTab(key === null || !hidden ? null : (key.split("\n")[0] ?? null));
   }, [key, hidden]);
+  const showing = hidden && gone && pillTab !== null;
   useEffect(() => {
-    if (pillTab === null) return;
+    if (!showing) return;
     const timer = setTimeout(() => setPillTab(null), PILL_MS);
     return () => clearTimeout(timer);
-  }, [pillTab]);
+  }, [showing, pillTab]);
   const canControl = engine?.features().has("media") === true;
   const control = useMemo(() => {
     if (!engine) {
@@ -129,17 +139,43 @@ export function useNowPlaying(engine: Engine | undefined, state: BrowserState, h
         }
       : null;
   }, [engine, canControl]);
-  const pill = hidden && pillTab !== null ? (list.find((s) => s.tab.id === pillTab) ?? null) : null;
+  const pill = showing ? (list.find((s) => s.tab.id === pillTab) ?? null) : null;
   return { sources: list, control, pill };
 }
 
+/** The tabs keep at least three rows: the card folds back to its row before they would keep less. */
+export const TABS_FLOOR = 3 * HEIGHT.row + 2 * SPACE.xs;
+/** The others playing, listed: two rows, then they scroll (`bounded-list`). */
+export const OTHERS_MAX = 2 * HEIGHT.row + SPACE.xs;
+
+/**
+ * Whether the opened card fits: the tabs' room (`tabsHeight`, as laid out, the card drawn or not:
+ * `drawn`) less what the card takes over its row (`extra`) keeps `TABS_FLOOR`. Unknown room: it fits.
+ */
+export function cardFits(tabsHeight: number | null, extra: number, drawn: boolean): boolean {
+  if (tabsHeight === null) return true;
+  return tabsHeight + (drawn ? extra : 0) - extra >= TABS_FLOOR;
+}
+
 /** The widget at the sidebar's foot: a row that opens into a card, and the others, counted. */
-export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.ReactElement | null {
+export function SidebarNowPlaying({
+  dispatch,
+  tabsHeight = null,
+}: {
+  dispatch: Dispatch;
+  /** The tabs' room as laid out, to fold the card before they keep less than three rows. */
+  tabsHeight?: number | null;
+}): React.ReactElement | null {
   const theme = useTheme();
   const { sources, control } = useContext(NowPlayingContext);
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState(false);
+  // What the card takes over its row, once laid out (a guess until then), and whether it was drawn.
+  const [extra, setExtra] = useState(80);
+  const drawn = useRef(false);
   const front = sources[0];
+  const card = open && cardFits(tabsHeight, extra, drawn.current);
+  drawn.current = front !== undefined && card;
   if (!front) return null;
   const others = sources.slice(1);
   return (
@@ -177,13 +213,20 @@ export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.R
           </View>
         ) : null}
       </View>
-      {open ? (
-        <Card source={front} control={control} dispatch={dispatch} onFold={() => setOpen(false)} />
+      {card ? (
+        <Card
+          source={front}
+          control={control}
+          dispatch={dispatch}
+          onFold={() => setOpen(false)}
+          onHeight={(height) => setExtra((was) => (Math.abs(was - (height - HEIGHT.row)) < 1 ? was : height - HEIGHT.row))}
+        />
       ) : (
         <Row source={front} control={control} dispatch={dispatch} onPress={() => setOpen(true)} label={`${titleOf(front)}: open the player`} />
       )}
-      {listing
-        ? others.map((source) => (
+      {listing ? (
+        <View accessibilityLabel="Others playing" style={{ gap: SPACE.xs, maxHeight: OTHERS_MAX, overflow: "scroll" }}>
+          {others.map((source) => (
             <Row
               key={source.tab.id}
               source={source}
@@ -192,8 +235,9 @@ export function SidebarNowPlaying({ dispatch }: { dispatch: Dispatch }): React.R
               onPress={() => dispatch({ type: "activate", tab: source.tab.id })}
               label={`${titleOf(source)}, ${stateLabel(source)}: go to the tab`}
             />
-          ))
-        : null}
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -255,19 +299,21 @@ function Card({
   control,
   dispatch,
   onFold,
+  onHeight,
 }: {
   source: Source;
   control: NowPlayingModel["control"];
   dispatch: Dispatch;
   onFold: () => void;
+  onHeight: (height: number) => void;
 }): React.ReactElement {
   const theme = useTheme();
   const { toggle, previous, next } = controlsOf(source);
   const title = titleOf(source);
-  const video = source.media?.video === true;
   return (
     <View
       accessibilityLabel={`Playing: ${title}`}
+      onLayout={(bounds) => onHeight(bounds.height)}
       style={{
         padding: SPACE.sm,
         gap: SPACE.sm,
@@ -279,12 +325,15 @@ function Card({
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
         <Artwork source={source} size={40} />
+        {/* Two lines of title and one of where it plays; the Space is in the heading above (`two-line-title`). */}
         <View style={{ flex: 1, gap: 2 }}>
-          <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.activeInk }}>
-            {title}
-          </Text>
+          <View style={{ maxHeight: 2 * TITLE_LINE, overflow: "hidden" }}>
+            <Text style={{ fontSize: TYPE.row, lineHeight: TITLE_LINE, fontWeight: "semibold", color: theme.activeInk }}>
+              {title}
+            </Text>
+          </View>
           <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
-            {`${subtitleOf(source)} · ${source.space.name}`}
+            {subtitleOf(source)}
           </Text>
         </View>
         <Tile icon="chevronDown" label="Fold the player" onPress={onFold} plain />
@@ -303,13 +352,9 @@ function Card({
         ) : null}
         {next && control ? <Tile icon="next" label="Next" onPress={() => control(source.tab.id, "nextTrack")} /> : null}
         <View style={{ flex: 1 }} />
-        {video ? <Tile icon="pip" label="Picture in picture, later: it doesn't show under Toasti yet" enabled={false} /> : null}
         <MuteTile source={source} dispatch={dispatch} />
         <Tile icon="goTo" label={`Go to ${title}`} onPress={() => dispatch({ type: "activate", tab: source.tab.id })} />
       </View>
-      {video ? (
-        <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>Picture in picture: later</Text>
-      ) : null}
     </View>
   );
 }
@@ -350,7 +395,8 @@ export function NowPlayingPill({
       <GlassTint color={look.tint} radius={RADIUS.card - 1} />
       <Artwork source={source} size={28} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
+        {/* The title in the row's type, the status in the caption's (`pill-type`). */}
+        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>
           {title}
         </Text>
         <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
@@ -362,6 +408,9 @@ export function NowPlayingPill({
     </View>
   );
 }
+
+/** A line of the card's title. */
+const TITLE_LINE = 17;
 
 /** The track's artwork, or the tab's favicon on a squircle. */
 function Artwork({ source, size }: { source: Source; size: number }): React.ReactElement {

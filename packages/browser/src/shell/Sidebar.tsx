@@ -57,6 +57,8 @@ export function Sidebar({
   // Where rows and pills were painted, for dropping a dragged tab (`drag.ts`).
   const geometry = useMemo(newGeometry, []);
   const swipe = useRef<Swipe>(NO_SWIPE);
+  // The tabs' room as laid out: now playing folds its card before they keep less than three rows.
+  const [tabsHeight, setTabsHeight] = useState<number | null>(null);
   const controls = chrome.titleBar === "unified" ? chrome.controls : null;
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
   const frame = sidebarFrame(controls, floating, chrome.movable === true);
@@ -106,12 +108,15 @@ export function Sidebar({
       />
       <Address state={state} dispatch={dispatch} width={inner} />
       {state.pins.length > 0 ? <Pins state={state} dispatch={dispatch} width={inner} /> : null}
-      <View style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}>
+      <View
+        onLayout={(bounds) => setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height))}
+        style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}
+      >
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
       </View>
       {/* New tab stays in one place, under the tabs and over playback (`newtab-row`). */}
       <NewTab dispatch={dispatch} platform={platform} />
-      <SidebarNowPlaying dispatch={dispatch} />
+      <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
       <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
     </View>
   );
