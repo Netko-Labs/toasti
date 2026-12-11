@@ -18,14 +18,19 @@ unblock your self, document key decisions". Alpha = M1 + M2 on Linux
 `tasks/alpha/` (untracked): engine (Chromium and the bridge), look (the
 redesign, favicons, Spaces) and mcp (`toasti mcp`, the launcher).
 
-- [ ] Favicons, new windows as tabs, crash recovery, session restore
-- [ ] Find, context menus, `<select>`, JS dialogs, auth, permission prompts
-- [ ] Downloads, history
-- [ ] Shell keys with the page focused, modifier keys, IME, cursors
-- [ ] H.264 and AAC
-- [ ] The redesign in the shell (Toasti blue, graphite Dark, the scale)
-- [ ] Spaces M2 (the owner's picks), tab drag
-- [ ] `toasti mcp`, the `toasti` launcher
+- [x] Favicons, new windows as tabs, crash recovery, session restore
+- [x] Find, context menus, `<select>`, JS dialogs, auth, permission prompts
+- [x] Downloads, history
+- [x] Shell keys with the page focused, modifier keys, IME, cursors
+- [x] H.264 and AAC
+- [x] The redesign in the shell (Toasti blue, graphite Dark, the scale)
+- [x] Spaces M2 (the owner's picks), tab drag
+- [x] `toasti mcp`, the `toasti` launcher
+- [x] Internal pages: new tab, Settings, first run, high contrast, Bricolage titles
+- [x] QA overnight: `tasks/alpha/qa-report.md` (untracked); M0's figures in `docs/research.md`
+- [ ] IME: compose and dead keys show; full text-input-v3 IME still to check
+- [ ] Printing (a Metal print sheet), screen sharing, Picture-in-Picture, geolocation (a Dashi GeoClue agent)
+- [ ] mirin #93 (keys after a redraw), once panels take the keyboard
 - [ ] The owner drives it
 
 ## M0 spike (gate: pass or fail decides decision 1)

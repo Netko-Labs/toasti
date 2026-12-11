@@ -33,11 +33,33 @@ record, with dates and reasons.
 | 2026-12-11 | **Spaces** (the owner's picks on https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj; research in `research.md`, "Spaces") | All Spaces share one cookie jar in M2 (a Space with its own logins, a Chrome profile behind it, comes later). Favorites are shared, pinned tabs belong to one Space. Cleaning up idle tabs is off by default and set per Space. ⌃1–⌃9 switch Spaces (Alt+1–9 off Dashi), ❖1–❖9 stay for tabs; ⌃⇧N makes a Space (❖⇧N is Chrome's private window). A Space shows in one window at a time. A Space's icon is a letter or a line icon. Agent Spaces sit after a divider, one pill each, folded into one past two |
 | 2026-12-11 | **Decision 1: the `dashi` Ozone platform**, taken for the alpha | The owner: "unblock your self". `chrome` runs on it in the Metal window at 120 fps with no drops and no GPU faults; the fallback (Ozone Wayland inside dashi-comp) would be Dashi only. M0's remaining measurements (latency, CPU/GPU, memory against Helium, scale, resize) are still recorded, and can reopen it |
 | 2026-12-11 | **Alpha = M1 + M2 on Linux**, worked on overnight | The owner: "let try to get first alpha version feature complete before 8 am, unblock your self, document key decisions". Real pages through Chrome's browser layer in the Metal shell, the redesigned look, Spaces, favicons, history, downloads, find, session restore, the command bar, Metal menus, popups and dialogs, crash recovery, keys and IME with the page focused, and `toasti mcp` for dev use. Not in it: macOS and Windows, M3 and later, packaging, ungoogled-chromium's patches, and the Perf rebuild (the owner's call; the alpha runs on `out/Dev`) |
+| 2026-12-11 | **The alpha's engine choices** (#62, #64, #66, #67, made overnight under "unblock your self") | Printing is off until Metal draws a print sheet: Chrome's print preview is a page the shell can't show, and it froze the page. Page fullscreen fills the Toasti window (the shell hides its sidebar and shows the Esc hint), not the screen, until mirin can make its window fullscreen. No Google AI in the build: `disable_fieldtrial_testing_config`, four AI components dropped from the component updater, Gemini off; the updater stays on for CRLSets, Widevine and the security lists (ungoogled-chromium's patches still to come). Video decodes on the host's GPU through VA-API. Toasti's Chrome ignores the system Chromium policy that Dashi sets for Helium |
+| 2026-12-11 | **The alpha's shell choices from QA** (#74–#81) | ❖⇧T reopens a closed tab; F7 (caret browsing) is dropped; Document Picture-in-Picture is off until Metal draws it; an agent closing the last tab leaves the new tab page instead of quitting; an agent's "front tab" is the page the shell shows; sheets and menus take the keyboard when they appear. mirin #93 (the page losing keys after each shell redraw) waits as a draft until every panel takes the keyboard itself |
 
 ## Open
 
 Decisions 1–11 are decided (above); decision 1 for the alpha, with M0's
 measurements still to record.
+
+Waiting on the owner after the alpha night (2026-12-11), with the lead's
+recommendation:
+
+- **Spaces' number keys on Dashi.** Dashi keeps ⌃1–⌃9 (its desktops) and ❖,
+  so Spaces by number and Settings by key don't reach Toasti there.
+  Recommended: on Dashi, ⌃⌥1–⌃⌥9 for Spaces and Settings from the command
+  bar, keeping ⌃1–⌃9 elsewhere.
+- **Typed `chrome://` addresses** open Chrome's own pages. Recommended:
+  `chrome://settings`, `history`, `downloads` and `newtab` go to Toasti's
+  own; diagnostics (`chrome://gpu`, `media-internals`) stay for now.
+- **Tab inside side panels** (Downloads, History), which mirin #93 needs.
+  Recommended: Tab stays inside a panel while it has the keyboard; Escape
+  gives it back to the page.
+- **mirin merges.** Agents merged mirin PRs with `gh` after approval, though
+  code-whiskers says a person merges there. Keep that, or merge mirin
+  yourself?
+- **The profile from the night.** `~/.local/share/toasti/dev-profile` holds
+  the agents' runs (tabs, 278 MB of AI components, Helium's extension). Move
+  it aside for a true first run.
 
 Also waiting on the owner, not blocking M0:
 
