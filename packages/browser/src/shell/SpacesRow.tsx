@@ -4,14 +4,17 @@
  * the one you are in with its name, the others named while the pointer is
  * on them; a press switches, a long press or a right click opens the full
  * list (`SpaceOverlays.tsx`). After a divider, the agents' Spaces, each a
- * shiso pill, folded into one past two. A tab dragged onto a pill moves
+ * shiso pill, folded into one past two; while an agent works, its pill's
+ * dot wears a soft ring (the canvas's working dot: no sound, no banner;
+ * `WorkingSpaces` in `Agents.tsx`). A tab dragged onto a pill moves
  * there (`drag.ts`). The palette button at the end opens the sidebar's glass.
  */
 import { Text, View } from "@mirinjs/metal";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { dotColor } from "../palette.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { IconButton, surfaceIsDark } from "./parts.tsx";
 
@@ -33,6 +36,7 @@ export function SpacesRow({
 }): React.ReactElement {
   const theme = useTheme();
   const [hovered, setHovered] = useState<string | null>(null);
+  const working = useContext(WorkingSpaces);
   const yours = state.spaces.filter((space) => !space.agent);
   const agents = state.spaces.filter((space) => space.agent);
   const folded = agents.length > AGENT_PILLS;
@@ -57,7 +61,12 @@ export function SpacesRow({
         ))}
         {agents.length > 0 ? <View style={{ width: 1, height: 16, backgroundColor: theme.line, marginLeft: 2, marginRight: 2 }} /> : null}
         {folded ? (
-          <AgentsPill count={agents.length} on={agents.some((space) => space.id === state.space)} dispatch={dispatch} />
+          <AgentsPill
+            count={agents.length}
+            on={agents.some((space) => space.id === state.space)}
+            working={agents.some((space) => working.has(space.id))}
+            dispatch={dispatch}
+          />
         ) : (
           agents.map((space) => (
             <Pill
@@ -66,6 +75,7 @@ export function SpacesRow({
               on={space.id === state.space}
               named={space.id === state.space || hovered === space.id}
               target={false}
+              working={working.has(space.id)}
               dispatch={dispatch}
               geometry={geometry}
               onHover={hover(space.id)}
@@ -88,6 +98,7 @@ function Pill({
   on,
   named,
   target,
+  working = false,
   dispatch,
   geometry,
   onHover,
@@ -97,6 +108,8 @@ function Pill({
   named: boolean;
   /** A dragged tab is over it. */
   target: boolean;
+  /** Its agent is at work: the working dot. */
+  working?: boolean;
   dispatch: Dispatch;
   geometry: Geometry;
   onHover: (hovered: boolean) => void;
@@ -116,7 +129,7 @@ function Pill({
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={space.agent ? `Agent Space ${space.name}` : `Space ${space.name}`}
+      accessibilityLabel={space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`}
       accessibilityState={{ selected: on }}
       onLayout={(bounds) => geometry.spaces.set(space.id, bounds)}
       onHoverChange={onHover}
@@ -151,7 +164,7 @@ function Pill({
         shadow: on && !dark ? SHADOW.lift : undefined,
       }}
     >
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />
+      <Dot color={dot} working={working} />
       {named ? (
         <Text
           numberOfLines={1}
@@ -169,13 +182,13 @@ function Pill({
 }
 
 /** Three agents or more: one pill that opens the list. */
-function AgentsPill({ count, on, dispatch }: { count: number; on: boolean; dispatch: Dispatch }): React.ReactElement {
+function AgentsPill({ count, on, working, dispatch }: { count: number; on: boolean; working: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   const dark = surfaceIsDark(theme);
   return (
     <View
       accessibilityRole="button"
-      accessibilityLabel={`${count} agent Spaces`}
+      accessibilityLabel={`${count} agent Spaces${working ? ", one working" : ""}`}
       onPress={() => dispatch({ type: "openSpaces" })}
       style={{
         flexDirection: "row",
@@ -188,8 +201,18 @@ function AgentsPill({ count, on, dispatch }: { count: number; on: boolean; dispa
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
       }}
     >
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dark ? theme.agentInk : theme.agent }} />
+      <Dot color={dark ? theme.agentInk : theme.agent} working={working} />
       <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.agentInk }}>{`${count} agents`}</Text>
+    </View>
+  );
+}
+
+/** A Space's 8 px dot; working, with the canvas's 3 px ring of the agent colour at 22% around it. */
+function Dot({ color, working }: { color: string; working: boolean }): React.ReactElement {
+  return (
+    <View style={{ width: 8, height: 8 }}>
+      {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#6E56CF38" }} /> : null}
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
     </View>
   );
 }

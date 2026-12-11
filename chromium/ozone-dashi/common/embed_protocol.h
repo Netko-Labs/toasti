@@ -73,6 +73,19 @@ enum class Cursor : uint32_t {
 };
 std::vector<uint8_t> EncodeCursor(Cursor cursor);
 
+// Whether what has the keyboard takes text, and where its caret is, in
+// logical pixels from the window's top left. While it does, the host gives
+// the page its input method: compositions come as `Compose`, text as
+// `Commit`.
+struct TextInput {
+  bool enabled = false;
+  float x = 0;
+  float y = 0;
+  float width = 0;
+  float height = 0;
+};
+std::vector<uint8_t> EncodeTextInput(const TextInput& text_input);
+
 // What the host sends.
 struct Configure {
   uint32_t width = 0;   // device pixels
@@ -135,6 +148,22 @@ struct Key {
   std::string key;
 };
 
+// The bytes a compose or commit message gives its text.
+inline constexpr size_t kTextBytes = 48;
+
+// An input method's composition (a dead key, a compose sequence, an IME's
+// pre-edit) to show at the caret, not yet typed; `cursor` is where in it the
+// caret is, in UTF-16 code units. Empty text ends it without typing it.
+struct Compose {
+  uint32_t cursor = 0;
+  std::string text;
+};
+
+// Text an input method typed, in the composition's place if one is shown.
+struct Commit {
+  std::string text;
+};
+
 // The most modifiers one message carries.
 inline constexpr size_t kModifiersPerMessage = 6;
 
@@ -153,7 +182,9 @@ using HostMessage = std::variant<Configure,
                                  Focus,
                                  Presented,
                                  Key,
-                                 Modifiers>;
+                                 Modifiers,
+                                 Compose,
+                                 Commit>;
 
 // One packet from the host; nullopt for a malformed or unknown one.
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet);

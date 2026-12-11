@@ -1,16 +1,19 @@
 /**
  * Agents in the window (docs/agents.md; the canvas's "An agent connects"
  * and "An agent's Space"): the sheet that asks the person the first time an
- * agent connects, or when it needs a scope it lacks, and the bar that says
- * what an agent is doing, with Stop. Both are Metal, over the page. Every
- * agent wears the one agent colour, told apart by its name and letter.
+ * agent connects, or when it needs a scope it lacks, the bar that says
+ * what an agent is doing, with Take over, Stop and its activity log (the
+ * canvas's "Activity log", as a sheet), and the working dot on its Space's
+ * pill (`SpacesRow.tsx`). All Metal, over the page. Every agent wears the
+ * one agent colour, told apart by its name and letter.
  */
-import { Text, View } from "@mirinjs/metal";
-import { type RefObject, useEffect, useState } from "react";
+import { ScrollView, Text, View } from "@mirinjs/metal";
+import { createContext, type RefObject, useEffect, useMemo, useState } from "react";
+import { type ActivityTone, activityRow } from "../agents/activity.ts";
 import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "../agents/consent.ts";
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
 import type { Engine } from "../bridge/engine.ts";
-import { AgentTabPairer } from "../state/agent-spaces.ts";
+import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
 import { tabId } from "../state/engine-tabs.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
@@ -22,6 +25,8 @@ const BLUE = "#2566AD";
 const STOP = "#B23A44";
 /** How long the bar stays after an agent's last call. */
 const BAR_LINGER_MS = 8000;
+/** How long the working dot stays after a call: an agent thinks between calls, and the dot shouldn't blink with each. */
+const WORKING_LINGER_MS = 5000;
 
 const SCOPE_NOTES: Record<Scope, string> = {
   read: "Tabs, page text, screenshots",
@@ -58,10 +63,34 @@ export function useAgentSpaces(
   }, [hub, engine, apply, latest]);
 }
 
-function useAgents(hub: AgentHub): AgentsSnapshot {
-  const [snapshot, setSnapshot] = useState(() => hub.snapshot());
-  useEffect(() => hub.onChange(() => setSnapshot(hub.snapshot())), [hub]);
+const NO_AGENTS: AgentsSnapshot = { asks: [], agents: [] };
+
+function useAgents(hub: AgentHub | undefined): AgentsSnapshot {
+  const [snapshot, setSnapshot] = useState(() => hub?.snapshot() ?? NO_AGENTS);
+  useEffect(() => {
+    if (!hub) return;
+    setSnapshot(hub.snapshot());
+    return hub.onChange(() => setSnapshot(hub.snapshot()));
+  }, [hub]);
   return snapshot;
+}
+
+/** The agents' Spaces whose agent is at work: their pills wear the working dot (`SpacesRow.tsx`). */
+export const WorkingSpaces = createContext<ReadonlySet<string>>(new Set());
+
+/** An agent is at work while a call runs and a little after, unless it was stopped. */
+export const isWorking = (agent: AgentView, now: number): boolean =>
+  !agent.stopped && (agent.working || now - agent.lastActive < WORKING_LINGER_MS);
+
+/** The Space ids for `WorkingSpaces`. */
+export function useWorkingSpaces(hub: AgentHub | undefined): ReadonlySet<string> {
+  const snapshot = useAgents(hub);
+  const now = useNow(snapshot.agents.some((agent) => isWorking(agent, Date.now())));
+  const ids = snapshot.agents.filter((agent) => isWorking(agent, now)).map((agent) => agentSpaceId(agent.name));
+  const key = ids.join("\n");
+  // The same set while the same agents work, so the row doesn't redraw for nothing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the ids' text.
+  return useMemo(() => new Set(ids), [key]);
 }
 
 /** A clock that ticks while something waits on it (the bar's linger). */
@@ -75,22 +104,35 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function AgentsLayer({ hub }: { hub: AgentHub }): React.ReactElement | null {
+export function AgentsLayer({ hub, dispatch }: { hub: AgentHub; dispatch: (action: Action) => void }): React.ReactElement | null {
   const snapshot = useAgents(hub);
+  const [logOf, setLogOf] = useState<string | null>(null);
   const shown = snapshot.agents.filter((a) => a.working || a.stopped || Date.now() - a.lastActive < BAR_LINGER_MS);
   const now = useNow(shown.length > 0);
   const bars = snapshot.agents.filter((a) => a.working || a.stopped || now - a.lastActive < BAR_LINGER_MS);
   const ask = snapshot.asks[0];
-  if (!ask && bars.length === 0) return null;
+  const logged = snapshot.agents.find((a) => a.key === logOf);
+  if (!ask && bars.length === 0 && !logged) return null;
   return (
     <>
       {bars.length > 0 ? (
         <View style={{ position: "absolute", top: 16, left: 0, right: 0, alignItems: "center", gap: 8 }}>
           {bars.map((agent) => (
-            <AgentBar key={agent.key} agent={agent} onStop={() => hub.stop(agent.key)} onResume={() => hub.resume(agent.key)} />
+            <AgentBar
+              key={agent.key}
+              agent={agent}
+              onStop={() => hub.stop(agent.key)}
+              onResume={() => hub.resume(agent.key)}
+              onTakeOver={() => {
+                hub.takeOver(agent.key);
+                dispatch({ type: "takeOverAgentSpace", agent: agent.name });
+              }}
+              onActivity={() => setLogOf(agent.key)}
+            />
           ))}
         </View>
       ) : null}
+      {logged && !ask ? <ActivitySheet hub={hub} agent={logged} onClose={() => setLogOf(null)} /> : null}
       {ask ? <ConsentSheet key={ask.id} ask={ask} onAnswer={(answer, scopes) => hub.answer(ask.id, answer, scopes)} /> : null}
     </>
   );
@@ -128,9 +170,25 @@ function Button({ label, onPress, fill, ink }: { label: string; onPress: () => v
   );
 }
 
-function AgentBar({ agent, onStop, onResume }: { agent: AgentView; onStop: () => void; onResume: () => void }): React.ReactElement {
+function AgentBar({
+  agent,
+  onStop,
+  onResume,
+  onTakeOver,
+  onActivity,
+}: {
+  agent: AgentView;
+  onStop: () => void;
+  onResume: () => void;
+  onTakeOver: () => void;
+  onActivity: () => void;
+}): React.ReactElement {
   const theme = useTheme();
-  const status = agent.stopped ? "Stopped: its calls wait for you" : (agent.step ?? (agent.working ? "Working" : "Done"));
+  const status = agent.tookOver
+    ? "You took over: its tabs are yours"
+    : agent.stopped
+      ? "Stopped: its calls wait for you"
+      : (agent.step ?? (agent.working ? "Working" : "Done"));
   return (
     <View
       accessibilityRole="status"
@@ -158,7 +216,102 @@ function AgentBar({ agent, onStop, onResume }: { agent: AgentView; onStop: () =>
           {status}
         </Text>
       </View>
+      <Button label="Activity" onPress={onActivity} />
+      {agent.stopped ? null : <Button label="Take over" onPress={onTakeOver} />}
       {agent.stopped ? <Button label="Resume" onPress={onResume} /> : <Button label="Stop" onPress={onStop} fill={STOP} ink="#FFFFFF" />}
+    </View>
+  );
+}
+
+/** A result's ink, at ≥4.5:1 on the panel in Light and Dark (the canvas's OK, Asked once, Refused). */
+function toneInk(tone: ActivityTone, dark: boolean, mute: string): string {
+  switch (tone) {
+    case "ok":
+      return dark ? "#8CC4F2" : BLUE;
+    case "asked":
+      return dark ? "#E8C07A" : "#8A5A0E";
+    case "refused":
+      return dark ? "#F2A0A7" : STOP;
+    case "none":
+      return mute;
+  }
+}
+
+/** The agent's activity log (docs/agents.md, "Activity log"), newest first, from the agent bar. */
+function ActivitySheet({ hub, agent, onClose }: { hub: AgentHub; agent: AgentView; onClose: () => void }): React.ReactElement {
+  const theme = useTheme();
+  const [records, setRecords] = useState(() => hub.activity(agent.key));
+  useEffect(() => {
+    setRecords(hub.activity(agent.key));
+    return hub.onChange(() => setRecords(hub.activity(agent.key)));
+  }, [hub, agent.key]);
+  const title = `${agent.name}’s activity`;
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+      <View accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.scrim }} />
+      <View
+        accessibilityRole="dialog"
+        accessibilityLabel={title}
+        style={{
+          width: 640,
+          height: 460,
+          padding: 20,
+          gap: 12,
+          borderRadius: 16,
+          backgroundColor: theme.panel,
+          borderWidth: 1,
+          borderColor: theme.line,
+          shadow: "xl",
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Letter name={agent.name} size={32} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 16, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>{title}</Text>
+            <Text style={{ fontSize: 12, color: theme.mute }}>Every call and answer, newest first. Kept on this computer only.</Text>
+          </View>
+        </View>
+        <View style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+          <ScrollView style={{ flex: 1 }}>
+            {records.length === 0 ? (
+              <View style={{ padding: 16 }}>
+                <Text style={{ fontSize: 13, color: theme.mute }}>Nothing yet.</Text>
+              </View>
+            ) : (
+              records.map((record, index) => {
+                const row = activityRow(record);
+                return (
+                  <View
+                    // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id, and the list is redrawn whole.
+                    key={index}
+                    accessibilityLabel={`${row.time} ${row.what} ${row.detail} ${row.result}`}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 12, height: 32, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: theme.line }}
+                  >
+                    <View style={{ width: 60 }}>
+                      <Text style={{ fontSize: 12, color: theme.mute }}>{row.time}</Text>
+                    </View>
+                    <View style={{ width: 150 }}>
+                      <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: "monospace", color: theme.ink }}>
+                        {row.what}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={{ fontSize: 12, color: theme.ink }}>
+                        {row.detail}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: "semibold", color: toneInk(row.tone, theme.dark, theme.mute) }}>{row.result}</Text>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+        </View>
+        <View style={{ flexDirection: "row" }}>
+          <View style={{ flex: 1 }} />
+          <Button label="Done" onPress={onClose} />
+        </View>
+      </View>
     </View>
   );
 }

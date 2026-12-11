@@ -19,6 +19,7 @@ enum Kind : uint32_t {
   kFrame = 2,
   kRetire = 3,
   kCursor = 4,
+  kTextInput = 5,
   kConfigure = 16,
   kRelease = 17,
   kPointer = 18,
@@ -27,6 +28,8 @@ enum Kind : uint32_t {
   kPresented = 21,
   kKey = 22,
   kModifiers = 23,
+  kCompose = 24,
+  kCommit = 25,
 };
 
 class Writer {
@@ -127,6 +130,16 @@ std::vector<uint8_t> EncodeCursor(Cursor cursor) {
   return Writer(kCursor).U32(static_cast<uint32_t>(cursor)).Take();
 }
 
+std::vector<uint8_t> EncodeTextInput(const TextInput& text_input) {
+  return Writer(kTextInput)
+      .U32(text_input.enabled ? 1 : 0)
+      .F32(text_input.x)
+      .F32(text_input.y)
+      .F32(text_input.width)
+      .F32(text_input.height)
+      .Take();
+}
+
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
   Reader reader(packet);
   auto kind = reader.U32();
@@ -221,6 +234,21 @@ std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
       message = std::move(modifiers);
       break;
     }
+    case kCompose: {
+      auto cursor = reader.U32();
+      auto text = reader.PaddedString(kTextBytes);
+      if (cursor && text) {
+        message = Compose{*cursor, std::move(*text)};
+      }
+      break;
+    }
+    case kCommit: {
+      auto text = reader.PaddedString(kTextBytes);
+      if (text && !text->empty()) {
+        message = Commit{std::move(*text)};
+      }
+      break;
+    }
     default:
       return std::nullopt;
   }
@@ -278,6 +306,21 @@ std::vector<uint8_t> EncodeHostMessageForTest(const HostMessage& message) {
         writer.U64(modifier);
       }
       return writer.Take();
+    }
+    std::vector<uint8_t> operator()(const Compose& m) {
+      std::vector<uint8_t> out = Writer(kCompose).U32(m.cursor).Take();
+      Pad(out, m.text);
+      return out;
+    }
+    std::vector<uint8_t> operator()(const Commit& m) {
+      std::vector<uint8_t> out = Writer(kCommit).Take();
+      Pad(out, m.text);
+      return out;
+    }
+    static void Pad(std::vector<uint8_t>& out, const std::string& text) {
+      std::string value = text.substr(0, kTextBytes);
+      out.insert(out.end(), value.begin(), value.end());
+      out.resize(out.size() + kTextBytes - value.size(), 0);
     }
     std::vector<uint8_t> operator()(const Presented& m) {
       return Writer(kPresented)

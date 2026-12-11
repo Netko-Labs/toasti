@@ -21,6 +21,7 @@
 namespace ui {
 
 class DashiBufferManagerHost;
+class DashiInputMethod;
 class DashiWindowManager;
 class FrameSender;
 struct DashiBuffer;
@@ -78,6 +79,12 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
                       const gfx::ImageSkia& app_icon) override;
   void SizeConstraintsChanged() override;
 
+  // The window's input method (it tells the window itself), and what it
+  // says the focused field takes: sent to the host, and again on
+  // reconnecting.
+  void SetInputMethod(DashiInputMethod* input_method);
+  void SetTextInput(const embed::TextInput& text_input);
+
   // EmbedLink::Delegate:
   void OnHostConnected() override;
   void OnHostDisconnected() override;
@@ -103,6 +110,8 @@ class DashiWindow : public PlatformWindow, public EmbedLink::Delegate {
   bool active_ = false;
   // The pointer's shape the host was told (or will be, once it connects).
   embed::Cursor cursor_ = embed::Cursor::kDefault;
+  raw_ptr<DashiInputMethod> input_method_ = nullptr;
+  embed::TextInput text_input_;
   PlatformWindowState state_ = PlatformWindowState::kNormal;
   // Mouse buttons held, as event flags.
   int buttons_ = 0;

@@ -14,7 +14,7 @@
 #include "components/viz/common/resources/shared_image_format.h"
 #include "mojo/public/cpp/bindings/binder_map.h"
 #include "ui/base/cursor/cursor_factory.h"
-#include "ui/base/ime/input_method_minimal.h"
+#include "ui/ozone/platform/dashi/host/dashi_input_method.h"
 #include "ui/display/types/native_display_delegate.h"
 #include "ui/events/ozone/layout/keyboard_layout_engine_manager.h"
 #include "ui/events/ozone/layout/stub/stub_keyboard_layout_engine.h"
@@ -120,7 +120,8 @@ class OzonePlatformDashi : public OzonePlatform {
   std::unique_ptr<InputMethod> CreateInputMethod(
       ImeKeyEventDispatcher* ime_key_event_dispatcher,
       gfx::AcceleratedWidget widget) override {
-    return std::make_unique<InputMethodMinimal>(ime_key_event_dispatcher);
+    return std::make_unique<DashiInputMethod>(
+        ime_key_event_dispatcher, window_manager_->GetWindow(widget));
   }
   bool IsWindowCompositingSupported() const override { return true; }
   PlatformGLEGLUtility* GetPlatformGLEGLUtility() override {
