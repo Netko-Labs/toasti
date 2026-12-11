@@ -63,7 +63,7 @@ export interface Space {
   /** The tab shown; null when the Space has none. */
   active: string | null;
   cleanup: CleanupAfter;
-  /** An agent's Space: after the divider, unnumbered, in shiso. */
+  /** An agent's Space: after the divider, unnumbered, in shiso (`agent-spaces.ts`). */
   agent?: boolean;
 }
 
@@ -230,6 +230,8 @@ export type Action =
    * were last seen (`state/session.ts`).
    */
   | { type: "engineTabs"; tabs: EngineTab[]; homes?: Record<string, string | Place>; at?: number }
+  /** A tab an agent opened goes to the agent's own Space (`agent-spaces.ts`). */
+  | { type: "agentTab"; tab: string; agent: string }
   /** Hide the sidebar, or pin it back (from hidden or floating). */
   | { type: "toggleSidebar" }
   /** The pointer reached the window's left edge or came onto the floating sidebar (`open`), or left it; Escape puts it away. */

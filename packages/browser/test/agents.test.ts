@@ -1,0 +1,443 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CdpClient, CdpFramer, encodeCdp } from "../src/agents/cdp.ts";
+import { Asker, Grants, parseGrants } from "../src/agents/consent.ts";
+import { keyEvents, parseChord, parseKeys } from "../src/agents/keys.ts";
+import { initializeResult, McpSession, PROTOCOL_VERSIONS, toolList } from "../src/agents/mcp.ts";
+import { agentsSocketPath } from "../src/agents/paths.ts";
+import { Proxy } from "../src/agents/proxy.ts";
+import { RefMap } from "../src/agents/refs.ts";
+import { marker } from "../src/agents/page/refs.ts";
+import { readFrame } from "../src/agents/page/read.ts";
+import type { PageNode } from "../src/agents/page/node.ts";
+import { prettyName } from "../src/agents/server.ts";
+import { findLines, part, TOOL_SCOPES, TOOLS, webAddress } from "../src/agents/tools.ts";
+import { SocketWriter } from "../src/agents/writer.ts";
+import { AgentTabMatcher, agentSpaceId, dropEmptyAgentSpaces, placeAgentTab } from "../src/state/agent-spaces.ts";
+import { stubState } from "../src/state/stub.ts";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+describe("the CDP pipe's framing", () => {
+  test("messages end at each NUL, across and within chunks", () => {
+    const framer = new CdpFramer();
+    expect(framer.push(bytes('{"id":1}\0{"id"'))).toEqual(['{"id":1}']);
+    expect(framer.push(bytes(":2,"))).toEqual([]);
+    expect(framer.push(bytes('"result":{}}\0{"method":"a"}\0'))).toEqual(['{"id":2,"result":{}}', '{"method":"a"}']);
+  });
+
+  test("a multi-byte character split between chunks survives", () => {
+    const framer = new CdpFramer();
+    const whole = bytes('{"t":"é—✓"}\0');
+    expect(framer.push(whole.slice(0, 7))).toEqual([]);
+    expect(framer.push(whole.slice(7))).toEqual(['{"t":"é—✓"}']);
+  });
+
+  test("a message is its JSON and a NUL", () => {
+    const out = encodeCdp({ id: 3, method: "Target.getTargets", sessionId: "S" });
+    expect(out.at(-1)).toBe(0);
+    expect(JSON.parse(new TextDecoder().decode(out.slice(0, -1)))).toEqual({ id: 3, method: "Target.getTargets", sessionId: "S" });
+  });
+
+  test("answers match their commands; errors reject; events reach listeners with their session", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const client = new CdpClient((b) => sent.push(JSON.parse(new TextDecoder().decode(b.slice(0, -1)))));
+    const events: unknown[] = [];
+    client.on((event) => events.push(event));
+    const one = client.send("Page.navigate", { url: "https://example.com" }, "S1");
+    const two = client.send("Bad.method");
+    expect(sent).toEqual([
+      { id: 1, method: "Page.navigate", params: { url: "https://example.com" }, sessionId: "S1" },
+      { id: 2, method: "Bad.method", params: {} },
+    ]);
+    client.receive('{"id":2,"error":{"code":-32601,"message":"not found"}}');
+    client.receive('{"id":1,"result":{"frameId":"F"}}');
+    client.receive('{"method":"Page.loadEventFired","params":{"timestamp":1},"sessionId":"S1"}');
+    expect(await one).toEqual({ frameId: "F" });
+    await expect(two).rejects.toThrow("Bad.method: not found");
+    expect(events).toEqual([{ method: "Page.loadEventFired", params: { timestamp: 1 }, sessionId: "S1" }]);
+  });
+
+  test("closing fails what waits, and later commands", async () => {
+    const client = new CdpClient(() => {});
+    const waiting = client.send("Target.getTargets");
+    client.close();
+    await expect(waiting).rejects.toThrow("Chrome closed the DevTools pipe");
+    await expect(client.send("Target.getTargets")).rejects.toThrow();
+  });
+});
+
+describe("the MCP tools", () => {
+  test("every tool has a unique name, a description, an object schema and a scope", () => {
+    const names = TOOLS.map((tool) => tool.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const tool of TOOLS) {
+      expect(tool.name).toMatch(/^[a-z_]+$/);
+      expect(tool.description.length).toBeGreaterThan(20);
+      expect(tool.inputSchema.type).toBe("object");
+      for (const required of tool.inputSchema.required ?? []) expect(tool.inputSchema.properties).toHaveProperty(required);
+      expect(["read", "act", "devtools", "inspect"]).toContain(tool.scope);
+    }
+  });
+
+  test("the alpha's tools, with the names docs/agents.md gives them", () => {
+    expect([...TOOL_SCOPES.keys()].sort()).toEqual(
+      [
+        "list_tabs",
+        "list_browser_spaces",
+        "new_tab",
+        "open_url",
+        "switch_tab",
+        "close_tab",
+        "go_back",
+        "go_forward",
+        "reload_tab",
+        "read_page",
+        "screenshot_tab",
+        "click_element",
+        "fill_element",
+        "select_option",
+        "press",
+        "scroll_page",
+        "wait_for",
+        "list_console_messages",
+        "list_network_requests",
+        "evaluate_script",
+      ].sort(),
+    );
+    // Scripts in pages are Inspect deeply (decision 9); logs are DevTools.
+    expect(TOOL_SCOPES.get("evaluate_script")).toBe("inspect");
+    expect(TOOL_SCOPES.get("list_network_requests")).toBe("devtools");
+    expect(TOOL_SCOPES.get("click_element")).toBe("act");
+    expect(TOOL_SCOPES.get("read_page")).toBe("read");
+  });
+
+  test("tools/list gives what MCP clients read: name, description, inputSchema", () => {
+    for (const tool of toolList()) expect(Object.keys(tool).sort()).toEqual(["description", "inputSchema", "name"]);
+  });
+
+  test("initialize answers the client's revision when Toasti speaks it, else the newest", () => {
+    expect(initializeResult("2025-06-18").protocolVersion).toBe("2025-06-18");
+    expect(initializeResult("1999-01-01").protocolVersion).toBe(PROTOCOL_VERSIONS[0] as string);
+    expect(initializeResult(undefined).capabilities).toEqual({ tools: {} });
+  });
+
+  test("a session answers requests, ignores notifications and refuses unknown methods", async () => {
+    const out: Record<string, unknown>[] = [];
+    let client = "";
+    const session = new McpSession(
+      {
+        initialize: (info) => {
+          client = info.name;
+        },
+        callTool: async (name, args) => ({ content: [{ type: "text", text: `${name} ${JSON.stringify(args)}` }] }),
+      },
+      (line) => out.push(JSON.parse(line)),
+    );
+    await session.receive('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"claude-code"}}}');
+    await session.receive('{"jsonrpc":"2.0","method":"notifications/initialized"}');
+    await session.receive('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tabs","arguments":{"a":1}}}');
+    await session.receive('{"jsonrpc":"2.0","id":3,"method":"nope"}');
+    await session.receive("not json");
+    expect(client).toBe("claude-code");
+    expect(out.map((m) => m.id)).toEqual([1, 2, 3, null]);
+    expect((out[1]?.result as { content: { text: string }[] }).content[0]?.text).toBe('list_tabs {"a":1}');
+    expect((out[2]?.error as { code: number }).code).toBe(-32601);
+    expect((out[3]?.error as { code: number }).code).toBe(-32700);
+    // A batch with a bad entry still answers the good one.
+    out.length = 0;
+    await session.receive('[null, 7, {"jsonrpc":"2.0","id":4,"method":"ping"}]');
+    expect(out.map((m) => m.id)).toEqual([null, null, 4]);
+    expect((out[0]?.error as { code: number }).code).toBe(-32600);
+  });
+
+  test("only http(s) addresses open; a bare host is taken as https", () => {
+    expect(webAddress("https://example.com/a")).toBe("https://example.com/a");
+    expect(webAddress("example.com")).toBe("https://example.com");
+    expect(webAddress("localhost:5173")).toBe(null);
+    expect(webAddress("http://localhost:5173/")).toBe("http://localhost:5173/");
+    expect(webAddress("javascript:alert(1)")).toBe(null);
+    expect(webAddress("file:///etc/passwd")).toBe(null);
+  });
+
+  test("find keeps the lines around a match; long text comes in parts cut at lines", () => {
+    const text = ["a", "b", "c", "needle", "d", "e", "f", "g", "h", "needle 2"].join("\n");
+    expect(findLines(text, "NEEDLE", 1)).toBe(["c", "needle", "d", "…", "h", "needle 2"].join("\n"));
+    const first = part("one\ntwo\nthree\n", 0, 9);
+    expect(first).toEqual({ text: "one\ntwo\n", next: 8 });
+    expect(part("one\ntwo\nthree\n", 8, 9)).toEqual({ text: "three\n", next: null });
+  });
+
+  test("client names read as names", () => {
+    expect(prettyName("claude-code")).toBe("Claude Code");
+    expect(prettyName("codex_cli")).toBe("Codex Cli");
+  });
+});
+
+/** A made-up page for the reader, as dashiOS's tests do. */
+function el(tag: string, attrs: Record<string, string> = {}, children: PageNode[] = [], extra: Partial<PageNode> = {}): PageNode {
+  return {
+    tag,
+    text: () => "",
+    attr: (name) => attrs[name] ?? null,
+    children: () => children,
+    shown: () => true,
+    block: () => ["div", "p", "h1", "form", "body"].includes(tag),
+    value: () => attrs.value ?? "",
+    hasValue: () => (attrs.value ?? "").length > 0,
+    checked: () => false,
+    options: () => [],
+    labelText: () => attrs["aria-label"] ?? null,
+    href: () => attrs.href ?? null,
+    disabled: () => false,
+    wasPassword: () => attrs.type === "password",
+    dashiFilled: () => false,
+    labelsField: () => false,
+    ...extra,
+  };
+}
+const txt = (text: string): PageNode => ({ ...el("#text"), text: () => text });
+
+describe("read_page's numbering", () => {
+  const page = el("body", {}, [
+    el("h1", {}, [txt("Sign in")]),
+    el("input", { type: "email", "aria-label": "Email", value: "a@example.com" }),
+    el("input", { type: "password", "aria-label": "Password", value: "hunter2" }),
+    el("button", {}, [txt("Continue")]),
+  ]);
+
+  test("the page side marks its own numbers; the tab gives them its own, the same each read", () => {
+    const local = new Map<PageNode, number>();
+    const refOf = (node: PageNode) => {
+      if (!local.has(node)) local.set(node, local.size + 10);
+      return local.get(node) as number;
+    };
+    const { text } = readFrame(page, refOf);
+    expect(text).toContain(`[${marker(10)}] textbox "Email"`);
+    const refs = new RefMap();
+    const shown = refs.number("docA", text);
+    expect(shown).toBe(['# Sign in', '[1] textbox "Email" value="a@example.com"', '[2] password field "Password" (filled: yes)', '[3] button "Continue"'].join("\n"));
+    expect(shown).not.toContain("hunter2");
+    // Read again: the same numbers.
+    expect(refs.number("docA", readFrame(page, refOf).text)).toBe(shown);
+    expect(refs.target(3)).toEqual({ doc: "docA", local: 12 });
+  });
+
+  test("a new document's elements get new numbers; old ones still name their own document", () => {
+    const refs = new RefMap();
+    refs.number("docA", `[${marker(1)}] button "A"`);
+    const next = refs.number("docB", `[${marker(1)}] button "B"`);
+    expect(next).toBe('[2] button "B"');
+    expect(refs.target(1)).toEqual({ doc: "docA", local: 1 });
+    expect(refs.target(2)).toEqual({ doc: "docB", local: 1 });
+    expect(refs.target(9)).toBe(null);
+  });
+});
+
+describe("consent", () => {
+  const claude = { client: "claude-code", program: "/usr/bin/claude" };
+
+  test("Allow is kept in the file; Only this session isn't; Don't allow lasts the session", () => {
+    const dir = mkdtempSync(join(tmpdir(), "toasti-grants-"));
+    const path = join(dir, "agents.json");
+    const grants = new Grants(path);
+    expect(grants.lookup(claude)).toBe(null);
+    grants.answer(claude, "allow");
+    grants.answer({ client: "codex", program: "/usr/bin/codex" }, "session");
+    grants.answer({ client: "evil", program: null }, "deny");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    const again = new Grants(path);
+    expect(again.lookup(claude)).toMatchObject({ scopes: ["read", "act", "devtools"], kept: "always" });
+    expect(again.lookup({ client: "codex", program: "/usr/bin/codex" })).toBe(null);
+    expect(again.lookup({ client: "evil", program: null })).toBe(null);
+    expect(grants.lookup({ client: "evil", program: null })).toBe("denied");
+  });
+
+  test("another program with the same client name asks again", () => {
+    const grants = new Grants(null);
+    grants.answer(claude, "allow");
+    expect(grants.lookup({ client: "claude-code", program: "/tmp/not-claude" })).toBe(null);
+  });
+
+  test("a scope allowed later is kept with the grant; revoke forgets it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "toasti-grants-"));
+    const path = join(dir, "agents.json");
+    const grants = new Grants(path);
+    grants.answer(claude, "allow", ["read", "act"]);
+    grants.addScope(claude, "inspect");
+    expect(parseGrants(readFileSync(path, "utf8"))[0]?.scopes).toEqual(["read", "act", "inspect"]);
+    grants.revoke(claude);
+    expect(new Grants(path).lookup(claude)).toBe(null);
+  });
+
+  test("a file that is wrong keeps nothing it can't read", () => {
+    expect(parseGrants("{")).toEqual([]);
+    expect(parseGrants('{"agents":[{"client":"a","program":null,"scopes":["read","root"]},{"client":3}]}')).toEqual([
+      { identity: { client: "a", program: null }, scopes: ["read"], kept: "always", since: new Date(0).toISOString() },
+    ]);
+  });
+
+  test("the same question waiting is asked once; nobody answering times out, keeping nothing", async () => {
+    const asker = new Asker(30);
+    const seen: number[] = [];
+    asker.onChange((asks) => seen.push(asks.length));
+    const one = asker.ask(claude, "Claude Code", null);
+    const two = asker.ask(claude, "Claude Code", null);
+    expect(asker.pending()).toHaveLength(1);
+    const id = asker.pending()[0]?.id as number;
+    asker.answer(id, "session", ["read"]);
+    expect(await one).toEqual({ answer: "session", scopes: ["read"] });
+    expect(await two).toEqual({ answer: "session", scopes: ["read"] });
+    expect(await asker.ask(claude, "Claude Code", "inspect")).toEqual({ answer: "timeout" });
+    expect(asker.pending()).toHaveLength(0);
+    expect(seen).toEqual([1, 0, 1, 0]);
+  });
+});
+
+describe("press", () => {
+  test("Dashi's notation and words name the same chords", () => {
+    expect(parseChord("❖A")).toEqual({ mods: ["super"], key: "a" });
+    expect(parseChord("Ctrl+Shift+T")).toEqual({ mods: ["ctrl", "shift"], key: "t" });
+    expect(parseChord("⇧Tab")).toEqual({ mods: ["shift"], key: "Tab" });
+    expect(parseChord("Enter")).toEqual({ mods: [], key: "Return" });
+    expect(parseChord("+")).toEqual({ mods: [], key: "+" });
+    expect(parseKeys("Tab Tab Return")).toHaveLength(3);
+    expect(parseKeys("Hyper+Q")).toBe(null);
+  });
+
+  test("❖ is Ctrl off macOS and Meta on it; Enter carries its \\r so forms submit", () => {
+    const [down] = keyEvents({ mods: ["super"], key: "a" }, false);
+    expect(down).toMatchObject({ type: "rawKeyDown", key: "a", modifiers: 2 });
+    expect(keyEvents({ mods: ["super"], key: "a" }, true)[0]).toMatchObject({ modifiers: 4 });
+    expect(keyEvents({ mods: [], key: "Return" })[0]).toMatchObject({ type: "keyDown", key: "Enter", text: "\r" });
+    expect(keyEvents({ mods: ["shift"], key: "x" })[0]).toMatchObject({ key: "X", text: "X", modifiers: 8 });
+    expect(keyEvents({ mods: [], key: "Tab" })[1]).toMatchObject({ type: "keyUp", key: "Tab" });
+  });
+});
+
+describe("toasti mcp", () => {
+  test("the socket is per user, never on the network", () => {
+    expect(agentsSocketPath({ XDG_RUNTIME_DIR: "/run/user/1000" }, "linux")).toBe("/run/user/1000/toasti/agents.sock");
+    expect(agentsSocketPath({ TOASTI_AGENTS_SOCKET: "/tmp/x.sock", XDG_RUNTIME_DIR: "/run/user/1000" }, "linux")).toBe("/tmp/x.sock");
+    expect(agentsSocketPath({ TMPDIR: "/var/folders/x" }, "darwin")).toBe("/var/folders/x/toasti/agents.sock");
+  });
+
+  function fakeIo(up: { value: boolean }) {
+    const out: Record<string, unknown>[] = [];
+    const toToasti: string[] = [];
+    let peer: { data: (t: string) => void; close: () => void } | null = null;
+    const proxy = new Proxy({
+      out: (line) => out.push(JSON.parse(line)),
+      path: "/run/user/1000/toasti/agents.sock",
+      hello: { pid: 10, ppid: 9 },
+      connect: async (_path, onData, onClose) => {
+        if (!up.value) return null;
+        peer = { data: onData, close: onClose };
+        return { write: (text) => toToasti.push(text), end: () => {} };
+      },
+    });
+    return { proxy, out, toToasti, toasti: () => peer };
+  }
+
+  test("without Toasti it answers itself, and says Toasti isn't running", async () => {
+    const up = { value: false };
+    const { proxy, out } = fakeIo(up);
+    expect(await proxy.connect()).toBe(false);
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"claude-code"}}}');
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":2,"method":"tools/list"}');
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_tabs"}}');
+    expect((out[0]?.result as { serverInfo: { name: string } }).serverInfo.name).toBe("toasti");
+    expect((out[1]?.result as { tools: unknown[] }).tools).toHaveLength(TOOLS.length);
+    const call = out[2]?.result as { isError: boolean; content: { text: string }[] };
+    expect(call.isError).toBe(true);
+    expect(call.content[0]?.text).toContain("Toasti isn't running");
+  });
+
+  test("Toasti starting later is joined on the next call: hello, the agent's initialize replayed, then the call", async () => {
+    const up = { value: false };
+    const { proxy, out, toToasti, toasti } = fakeIo(up);
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"claude-code"}}}');
+    up.value = true;
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tabs"}}');
+    expect(JSON.parse(toToasti[0] as string)).toEqual({ toasti: "hello", pid: 10, ppid: 9 });
+    expect(JSON.parse(toToasti[1] as string)).toMatchObject({ id: "toasti-mcp-replay", method: "initialize" });
+    expect(JSON.parse(toToasti[2] as string)).toMatchObject({ method: "notifications/initialized" });
+    expect(JSON.parse(toToasti[3] as string)).toMatchObject({ id: 2, method: "tools/call" });
+    // Toasti's answer to the replay stays with the proxy; the call's goes to the agent.
+    toasti()?.data('{"jsonrpc":"2.0","id":"toasti-mcp-replay","result":{}}\n{"jsonrpc":"2.0","id":2,"result":{"content":[]}}\n');
+    expect(out.map((m) => m.id)).toEqual([1, 2]);
+  });
+
+  test("Toasti quitting mid-call answers the calls that wait", async () => {
+    const { proxy, out, toasti } = fakeIo({ value: true });
+    await proxy.connect();
+    await proxy.fromAgent('{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read_page"}}');
+    toasti()?.close();
+    expect(out[0]).toMatchObject({ id: 7, result: { isError: true } });
+    expect(proxy.connected).toBe(false);
+  });
+
+  test("a socket that takes part of a big answer gets the rest on drain", () => {
+    const written: number[] = [];
+    let room = 4;
+    const writer = new SocketWriter({
+      write: (data) => {
+        const n = Math.min(room, data.length);
+        written.push(n);
+        room -= n;
+        return n;
+      },
+    });
+    writer.write("0123456789");
+    expect(written).toEqual([4]);
+    room = 100;
+    writer.drain();
+    expect(written).toEqual([4, 6]);
+  });
+});
+
+describe("an agent's Space", () => {
+  const tab = (id: string) => ({ id, title: id, url: `https://${id}.example/` });
+  const base = () => {
+    const state = stubState(true);
+    const home = { ...(state.spaces[0] as (typeof state.spaces)[number]), tabs: [tab("e1"), tab("e2")], active: "e1" };
+    return { ...state, spaces: [home, ...state.spaces.slice(1)], space: home.id };
+  };
+
+  test("an agent's tab goes to its Space, made on first use; the person stays where they are", () => {
+    const state = placeAgentTab(base(), "e2", "Claude Code");
+    const agent = state.spaces.find((s) => s.id === agentSpaceId("Claude Code"));
+    expect(agent).toMatchObject({ id: "agent:Claude Code", name: "Claude Code", active: "e2", agent: true });
+    expect(agent?.tabs.map((t) => t.id)).toEqual(["e2"]);
+    expect(state.spaces[0]?.tabs.map((t) => t.id)).toEqual(["e1"]);
+    expect(state.space).toBe(base().space);
+    // A second tab joins the same Space.
+    const two = placeAgentTab({ ...state, spaces: state.spaces.map((s, i) => (i === 0 ? { ...s, tabs: [...s.tabs, tab("e3")] } : s)) }, "e3", "Claude Code");
+    expect(two.spaces.filter((s) => s.agent).length).toBe(1);
+    expect(two.spaces.find((s) => s.agent)?.tabs.map((t) => t.id)).toEqual(["e2", "e3"]);
+  });
+
+  test("an agent's Space goes with its last tab; the person's empty Spaces stay", () => {
+    const state = placeAgentTab(base(), "e2", "Claude Code");
+    const emptied = { ...state, spaces: state.spaces.map((s) => (s.agent ? { ...s, tabs: [], active: null } : s)) };
+    const after = dropEmptyAgentSpaces(emptied);
+    expect(after.spaces.some((s) => s.agent)).toBe(false);
+    expect(after.spaces.length).toBe(base().spaces.length);
+  });
+
+  test("opens and new background tabs pair in either order, within the window; the first report is nobody's", () => {
+    const m = new AgentTabMatcher(3000);
+    expect(m.tabs([{ id: "e1", active: true }], 0)).toEqual([]);
+    // The tab first, then the agent's open.
+    expect(m.tabs([{ id: "e1", active: true }, { id: "e2", active: false }], 10)).toEqual([]);
+    expect(m.opened("Claude Code", 20)).toEqual([{ tab: "e2", agent: "Claude Code" }]);
+    // The open first, then the tab.
+    expect(m.opened("Codex", 30)).toEqual([]);
+    expect(m.tabs([{ id: "e1", active: true }, { id: "e2", active: false }, { id: "e3", active: false }], 40)).toEqual([{ tab: "e3", agent: "Codex" }]);
+    // A tab the person opened in front isn't an agent's, and stale opens are dropped.
+    m.opened("Late", 50);
+    expect(m.tabs([{ id: "e1", active: true }, { id: "e4", active: false }], 9000)).toEqual([]);
+  });
+});

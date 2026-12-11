@@ -99,6 +99,20 @@ without the owner's answer.
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
   `bun test` and `bun run typecheck` there check it.
+- `bin/toasti`: there. The launcher for the alpha, run from the repo:
+  `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
+  on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Dev`, the
+  main checkout's from a worktree), `bin/toasti --stub` on stub data,
+  `bin/toasti --version`, and `bin/toasti mcp` the MCP server for agents
+  (Claude Code: `claude mcp add toasti -- <repo>/bin/toasti mcp`).
+  `packages/browser/assets/toasti.desktop` is its desktop entry, not
+  installed by anything.
+- `packages/browser/src/agents/`: there. `toasti mcp` (`docs/agents.md`):
+  the host drives Chrome over CDP on `--remote-debugging-pipe` (fds 3 and
+  4, no port), serves MCP on a 0600 socket in the run folder
+  (`$XDG_RUNTIME_DIR/toasti/agents.sock`) that `toasti mcp` pipes stdio
+  into, and asks the person in Metal (`shell/Agents.tsx`) before an
+  agent's first call. `page/` is Dashi's page reader, copied.
 - `packages/browser/assets/icon/`: there. Toasti's app icon, from the logo
   canvas (https://claude.ai/artifact/1rt5j5ywj71ygdYht9mH7z): Tostada over
   the search box is the default, Planet and 8-bit are optional, each as

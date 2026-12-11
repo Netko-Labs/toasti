@@ -7,10 +7,86 @@ owner's words (2026-12-09): "the browser should expose an mcp so agents like
 dashi and other can manipulated and also access to some chrome dev tools, to
 super power the dev and control experience".
 
-This is the design. Nothing here is built yet. The plan page
-(`docs/plan.html`, "Agents and DevTools") shows it with a sketch, and the
-canvas's "Agents and DevTools" page draws the screens. Open questions are
-numbered at the end and in `docs/decisions.md`.
+This is the design; the alpha builds the part for dev use (M2's), and
+"Using it now (alpha)" below says what runs and what doesn't yet. The plan
+page (`docs/plan.html`, "Agents and DevTools") shows it with a sketch, and
+the canvas's "Agents and DevTools" page draws the screens. Open questions
+are numbered at the end and in `docs/decisions.md`.
+
+## Using it now (alpha)
+
+Start Toasti from the repo, then add it to Claude Code once:
+
+```sh
+bin/toasti                                   # the browser, on real pages
+claude mcp add toasti -- "$PWD/bin/toasti" mcp
+```
+
+Any MCP client works the same way (`{"command": "<repo>/bin/toasti",
+"args": ["mcp"]}`). `toasti mcp` is a stdio server that joins the running
+Toasti on `$XDG_RUNTIME_DIR/toasti/agents.sock` (`TOASTI_AGENTS_SOCKET`
+names another). If Toasti isn't running, it still answers: its tools say
+"Toasti isn't running" until it is, and it joins Toasti on the next call
+without the agent restarting. It doesn't start Toasti itself yet.
+
+The first call asks the person in Toasti's window: the agent's name and
+program, its scopes (switches), and Allow (kept in `agents.json` beside
+the settings file), Only this session, or Don't allow (for the session).
+Nobody answering for 2 minutes answers "not allowed yet" and keeps nothing.
+`evaluate_script` needs Inspect deeply, which starts off and asks once on
+its own sheet. While an agent works, a bar over the page names it and what
+it is doing, with Stop (its calls then answer "stopped by the person"
+until Resume). Every call is logged as a JSON line in
+`$XDG_STATE_HOME/toasti/agent-activity.jsonl` (time, agent, program,
+tool, tab, site, result, ms).
+
+The alpha's tools: `list_tabs`, `list_browser_spaces`, `new_tab`,
+`open_url`, `switch_tab`, `close_tab`, `go_back`, `go_forward`,
+`reload_tab`, `read_page` (modes `all`, `main`, `find`; cursors),
+`screenshot_tab`, `click_element`, `fill_element`, `select_option`,
+`press`, `scroll_page`, `wait_for` (text, text gone), `list_console_messages`,
+`list_network_requests` and `evaluate_script`. An agent's tabs open in the
+background and land in its own Space, named after it, which goes with its
+last tab.
+
+How it is built, as designed below, with these choices for the alpha:
+
+- **CDP pipe.** The engine starts Chrome with `--remote-debugging-pipe`
+  (`bridge/engine.ts`, `onCdp` gives each Chrome's pipe, after a crash
+  too); `agents/cdp.ts` frames it (NUL-delimited JSON) and
+  `agents/browser.ts` holds a flattened session per tab, attached on first
+  use. Console and network logs start when an agent with DevTools first
+  calls, from then on for every tab.
+- **The reader** is Dashi's (`agents/page/`, copied from dashiOS's
+  extension at 7c9592af, MIT), run in an isolated world named `toasti`;
+  numbers stay good for the document's life, and a number from a document
+  that has gone is refused. Only the main frame is read (no iframes yet).
+- **Input** is trusted CDP input: clicks are a press and a release at the
+  element's centre (no move first: a move waits for an animation frame a
+  hidden tab never draws), fills select the field and insert text, keys go
+  as key events (❖ is Ctrl off macOS).
+- **MCP** is a small JSON-RPC server of our own (`agents/mcp.ts`:
+  `initialize`, `ping`, `tools/list`, `tools/call`), not the SDK; the
+  proxy and the server share it.
+- **Identity**: `toasti mcp` sends one line before MCP's, its pid and its
+  parent's; the host checks the parent in `/proc` and reads its executable.
+  A same-user program could lie: the grant is consent, not a sandbox.
+- **An agent's tab and its Space.** Chrome's tab ids and CDP's target ids
+  aren't linked yet, so the shell pairs an agent's open with the next new
+  background tab Chrome reports, either first, within 3 s
+  (`state/agent-spaces.ts`). The bridge's `tabs` carrying each tab's
+  `target` would make it exact.
+- **Screenshots** of a still page could wait forever for a frame while a
+  background tab exists; a transparent 1 px highlight (Overlay) makes the
+  frame that is copied. Background tabs capture too.
+
+Not yet: the pill in the sidebar and the bar's Take over, the working dot
+on the agent's Space, Settings › Agents (revoke is by editing
+`agents.json`), `hover_element`, `drag_element`, `attach_file`,
+`answer_dialog`, `get_network_request`, `inspect_element`, `emulate`,
+traces, storage, the redactor (no vault yet), what always asks (paying,
+sending), resources, and starting Toasti from `toasti mcp`. Dashi's route
+(`dashi-browser.sock`) is M3.
 
 No AI is built into Toasti. It gives agents tools, and the owner sees and
 stops them.
