@@ -10,7 +10,21 @@ import { Favicon } from "./parts.tsx";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
-export function Page({ tab, pageSocket }: { tab: Tab | null; pageSocket?: string }): React.ReactElement {
+export function Page({
+  tab,
+  pageSocket,
+  onReload,
+  engineGone = false,
+  onRestart,
+}: {
+  tab: Tab | null;
+  pageSocket?: string;
+  /** Reloads the shown tab (its "page crashed" offers it). */
+  onReload?: () => void;
+  /** Chrome itself stopped: the page area says so and offers `onRestart`. */
+  engineGone?: boolean;
+  onRestart?: () => void;
+}): React.ReactElement {
   if (pageSocket === undefined) return tab === null ? <NoTabs /> : <StubPage tab={tab} />;
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
@@ -18,11 +32,90 @@ export function Page({ tab, pageSocket }: { tab: Tab | null; pageSocket?: string
     <View style={{ flex: 1 }}>
       <Embed socket={pageSocket} style={{ flex: 1, borderRadius: 10 }} />
       {tab?.loading ? <LoadBar progress={tab.progress ?? 0} /> : null}
-      {tab === null ? (
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+      {engineGone ? (
+        <Cover>
+          <Stopped
+            title="Toasti's engine stopped"
+            body="Chrome quit unexpectedly. Restart it to bring your tabs back."
+            action="Restart"
+            onPress={onRestart}
+          />
+        </Cover>
+      ) : tab?.crashed ? (
+        <Cover>
+          <Stopped
+            title={tab.crashed === "oom" ? "This page ran out of memory" : "This page crashed"}
+            body={`${showHost(tab.url)} stopped working. Reloading usually brings it back.`}
+            action="Reload"
+            onPress={onReload}
+          />
+        </Cover>
+      ) : tab === null ? (
+        <Cover>
           <NoTabs />
-        </View>
+        </Cover>
       ) : null}
+    </View>
+  );
+}
+
+function showHost(url: string): string {
+  try {
+    return new URL(url).host || "The page";
+  } catch {
+    return "The page";
+  }
+}
+
+/** Covers the page (Chrome's own frames stay under it). */
+function Cover({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>{children}</View>;
+}
+
+/** A page that stopped (its renderer, or Chrome): what happened, and the one thing to do. */
+function Stopped({
+  title,
+  body,
+  action,
+  onPress,
+}: {
+  title: string;
+  body: string;
+  action: string;
+  onPress?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderRadius: 10,
+        backgroundColor: theme.panel,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        padding: 24,
+      }}
+    >
+      <Text style={{ fontSize: 17, color: theme.ink, fontWeight: "semibold" }}>{title}</Text>
+      <View style={{ maxWidth: 380 }}>
+        <Text style={{ fontSize: 13, color: theme.mute, textAlign: "center" }}>{body}</Text>
+      </View>
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={action}
+        onPress={onPress}
+        style={{
+          marginTop: 10,
+          paddingVertical: 7,
+          paddingHorizontal: 16,
+          borderRadius: 8,
+          backgroundColor: theme.accentWash,
+          hoverBackgroundColor: theme.field,
+        }}
+      >
+        <Text style={{ fontSize: 13, fontWeight: "semibold", color: theme.accentInk }}>{action}</Text>
+      </View>
     </View>
   );
 }

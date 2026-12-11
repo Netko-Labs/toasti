@@ -15,7 +15,7 @@ import {
   View,
   type WindowKeyInfo,
 } from "@mirinjs/metal";
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { floatingLook, glassLook } from "../glass.ts";
@@ -134,6 +134,14 @@ export function Shell({
     [engine],
   );
   useEffect(() => engine?.onTabs((tabs) => apply({ type: "engineTabs", tabs })), [engine]);
+  // Chrome crashing leaves the window up, saying so over the page (`Page`).
+  const [engineGone, setEngineGone] = useState(false);
+  useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
+  const restart = useCallback(() => {
+    engine?.restart();
+    setEngineGone(false);
+  }, [engine]);
+  const reload = useCallback(() => dispatch({ type: "reload" }), [dispatch]);
   const pinned = state.sidebar === "pinned";
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const motion = useHostProtocol()?.motion === true;
@@ -160,7 +168,13 @@ export function Shell({
             and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
         <View style={{ flex: 1, padding: GUTTER, paddingLeft: side.pageLeft }}>
           <ThemeContext.Provider value={plain}>
-            <Page tab={activeTab(state)} pageSocket={engine?.pageSocket} />
+            <Page
+              tab={activeTab(state)}
+              pageSocket={engine?.pageSocket}
+              onReload={reload}
+              engineGone={engineGone}
+              onRestart={restart}
+            />
           </ThemeContext.Provider>
         </View>
         <Gutter pinned={pinned} dispatch={dispatch} />

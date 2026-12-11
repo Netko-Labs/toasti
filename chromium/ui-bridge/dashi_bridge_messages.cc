@@ -48,7 +48,8 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("forward", tab.can_go_forward)
                     .Set("active", tab.active)
                     .Set("favicon", tab.favicon)
-                    .Set("progress", tab.progress));
+                    .Set("progress", tab.progress)
+                    .Set("crashed", tab.crashed));
   }
   return Line(
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));

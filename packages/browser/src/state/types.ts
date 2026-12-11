@@ -15,6 +15,8 @@ export interface Tab {
   favicon?: string;
   /** How far the page has loaded, 0 to 1, while `loading`. */
   progress?: number;
+  /** Why the page's renderer is gone ("crashed", "oom", "killed"); empty or missing while it runs. */
+  crashed?: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
 }

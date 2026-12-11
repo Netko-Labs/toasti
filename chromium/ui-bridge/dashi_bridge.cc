@@ -14,6 +14,7 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/posix/eintr_wrapper.h"
+#include "base/process/kill.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
@@ -64,6 +65,22 @@ base::ScopedFD ConnectTo(const base::FilePath& path) {
   return fd;
 }
 
+// Why a tab's renderer is gone, for the shell's "page crashed"; empty while
+// it runs. A tab discarded to save memory isn't crashed: it reloads when shown.
+std::string CrashReason(content::WebContents* contents) {
+  if (!contents->IsCrashed()) {
+    return std::string();
+  }
+  switch (contents->GetCrashedStatus()) {
+    case base::TERMINATION_STATUS_OOM:
+      return "oom";
+    case base::TERMINATION_STATUS_PROCESS_WAS_KILLED:
+      return "killed";
+    default:
+      return "crashed";
+  }
+}
+
 }  // namespace
 
 // What the bridge keeps per tab: its favicon, encoded once per image, and a
@@ -103,6 +120,10 @@ class DashiBridge::TabWatcher : public content::WebContentsObserver {
 
   // content::WebContentsObserver:
   void LoadProgressChanged(double progress) override { bridge_->ScheduleTabs(); }
+  void PrimaryMainFrameRenderProcessGone(
+      base::TerminationStatus status) override {
+    bridge_->ScheduleTabs();
+  }
 
  private:
   raw_ptr<DashiBridge> bridge_;
@@ -185,6 +206,7 @@ void DashiBridge::SendTabs() {
       tab.can_go_forward = contents->GetController().CanGoForward();
       tab.active = i == model->active_index();
       tab.favicon = WatcherFor(contents).Favicon();
+      tab.crashed = CrashReason(contents);
       // Chrome resets its progress once a load is done.
       tab.progress = tab.loading ? contents->GetLoadProgress() : 1.0;
       seen[contents] = std::move(watchers_[contents]);
