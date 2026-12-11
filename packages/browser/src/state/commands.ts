@@ -10,7 +10,7 @@ import { activeTab, currentSpace } from "./reduce.ts";
 import { rowOrder } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
-export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "Actions" | "Move to";
+export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "History" | "Actions" | "Move to";
 
 export interface CommandItem {
   id: string;
@@ -23,6 +23,8 @@ export interface CommandItem {
   space?: Space;
   icon?:
     | "search"
+    | "clock"
+    | "download"
     | "globe"
     | "plus"
     | "close"
@@ -113,6 +115,30 @@ function cleanedItems(state: BrowserState, query: string, now: number): CommandI
     });
 }
 
+/** History's pages for the command bar: those that match and aren't open in a tab. */
+function historyItems(state: BrowserState, query: string): CommandItem[] {
+  const open = new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.url)));
+  const newTab = state.command?.newTab ?? false;
+  return (state.command?.history ?? [])
+    .filter((hit) => !open.has(hit.url) && matches(query, hit.title, hit.url))
+    .map((hit) => ({
+      id: `history:${hit.url}`,
+      group: "History" as const,
+      label: hit.title || hit.url,
+      detail: hostOf(hit.url),
+      icon: "clock" as const,
+      action: { type: "go", text: hit.url, newTab } as Action,
+    }));
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
 export function commandItems(state: BrowserState, platform: Platform, now = Date.now()): CommandItem[] {
   const command = state.command;
   const query = command?.query.trim() ?? "";
@@ -151,6 +177,8 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     }
   }
   if (query !== "") items.push(...cleanedItems(state, query, now).slice(0, 3));
+  // Then history, after the open tabs: pages not open now that match (Chrome's answer, `historyHits`).
+  if (query !== "") items.push(...historyItems(state, query).slice(0, 4));
 
   const tab = activeTab(state);
   const actions: CommandItem[] = [
@@ -226,6 +254,22 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
           },
         ]
       : []),
+    {
+      id: "history",
+      group: "Actions",
+      label: "History",
+      detail: shortcutLabel(platform, "Y"),
+      icon: "clock",
+      action: { type: "openPanel", panel: "history" },
+    },
+    {
+      id: "downloads",
+      group: "Actions",
+      label: "Downloads",
+      detail: shortcutLabel(platform, "J"),
+      icon: "download",
+      action: { type: "openPanel", panel: "downloads" },
+    },
     {
       id: "sidebar",
       group: "Actions",

@@ -154,6 +154,50 @@ TEST(DashiBridgeMessages, Find) {
   EXPECT_EQ(*result.FindBool("final"), true);
 }
 
+TEST(DashiBridgeMessages, DownloadsAndHistory) {
+  std::optional<Command> download =
+      ParseCommand(R"({"type":"download","download":"g-1","action":"retry"})");
+  ASSERT_TRUE(download);
+  EXPECT_EQ(download->kind, CommandKind::kDownload);
+  EXPECT_EQ(download->download, "g-1");
+  EXPECT_EQ(download->action, "retry");
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"download","download":"g-1","action":"rm"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"download","action":"open"})"));
+
+  std::optional<Command> history = ParseCommand(
+      R"({"type":"history","request":7,"text":"cats","max":9000,"before":1.5e12})");
+  ASSERT_TRUE(history);
+  EXPECT_EQ(history->kind, CommandKind::kHistory);
+  EXPECT_EQ(history->request, 7);
+  EXPECT_EQ(history->text, u"cats");
+  EXPECT_EQ(history->max, 500);
+  EXPECT_EQ(history->before, 1.5e12);
+  std::optional<Command> recent = ParseCommand(R"({"type":"history","request":1})");
+  ASSERT_TRUE(recent);
+  EXPECT_EQ(recent->max, 100);
+  EXPECT_TRUE(recent->text.empty());
+  EXPECT_FALSE(ParseCommand(R"({"type":"history","text":"x"})"));
+
+  std::optional<Command> forget = ParseCommand(
+      R"({"type":"historyDelete","urls":["https://a.test/","nope",3]})");
+  ASSERT_TRUE(forget);
+  ASSERT_EQ(forget->urls.size(), 1u);
+  EXPECT_EQ(forget->urls[0], GURL("https://a.test/"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"historyDelete","urls":["nope"]})"));
+
+  std::optional<Command> clear =
+      ParseCommand(R"({"type":"historyClear","from":1000,"to":2000})");
+  ASSERT_TRUE(clear);
+  EXPECT_EQ(clear->from, 1000);
+  EXPECT_EQ(clear->to, 2000);
+  std::optional<Command> all = ParseCommand(R"({"type":"historyClear"})");
+  ASSERT_TRUE(all);
+  EXPECT_EQ(all->from, 0);
+  EXPECT_EQ(all->to, 0);
+  EXPECT_FALSE(ParseCommand(R"({"type":"historyClear","from":2000,"to":1000})"));
+}
+
 TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand("not json"));
   EXPECT_FALSE(ParseCommand(R"({"type":"teleport","tab":1})"));

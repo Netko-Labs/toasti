@@ -115,6 +115,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
+    case "openPanel":
+      return { ...state, command: null, customize: false, overlay: { kind: action.panel } };
+    case "historyHits":
+      return state.command && state.command.query.trim() === action.query
+        ? { ...state, command: { ...state.command, history: action.hits } }
+        : state;
     case "newSpace":
       return { ...state, command: null, customize: false, overlay: { kind: "sheet", draft: draftFor(state, null, action.tabs ?? []) } };
     case "editSpace":

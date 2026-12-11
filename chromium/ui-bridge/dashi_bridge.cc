@@ -2,6 +2,7 @@
 
 #include "chrome/browser/dashi/dashi_bridge.h"
 
+#include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
 
 #include <sys/socket.h>
@@ -23,6 +24,7 @@
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
@@ -148,11 +150,15 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
                                      base::Unretained(this)));
   Write(bridge::EncodeHello());
   ui_ = std::make_unique<ShellUi>(this);
+  if (Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded()) {
+    library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
+  }
   tracker_.Init();
   ScheduleTabs();
 }
 
 DashiBridge::~DashiBridge() {
+  library_.reset();
   ui_.reset();
 }
 
@@ -334,6 +340,15 @@ void DashiBridge::Handle(const bridge::Command& command) {
   if (command.kind == bridge::CommandKind::kAnswer) {
     if (ui_) {
       ui_->OnAnswer(command.answer);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kDownload ||
+      command.kind == bridge::CommandKind::kHistory ||
+      command.kind == bridge::CommandKind::kHistoryDelete ||
+      command.kind == bridge::CommandKind::kHistoryClear) {
+    if (library_) {
+      library_->Handle(command);
     }
     return;
   }

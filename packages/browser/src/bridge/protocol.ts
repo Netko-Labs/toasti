@@ -37,6 +37,49 @@ export interface FindResult {
   final: boolean;
 }
 
+/** A download, as Chrome keeps it (docs/bridge.md, "Downloads"). */
+export interface Download {
+  /** Its GUID: what `download` commands name. */
+  id: string;
+  url: string;
+  /** The file's name, as the person sees it. */
+  name: string;
+  /** Where it is (or will be), in the downloads folder. */
+  path: string;
+  received: number;
+  /** 0 when the size isn't known. */
+  total: number;
+  /** Bytes a second, while it runs. */
+  speed: number;
+  state: "progress" | "complete" | "cancelled" | "interrupted";
+  paused: boolean;
+  canResume: boolean;
+  /** Chrome thinks it may harm the computer (`warn`), or knows it does. */
+  danger: "" | "warn" | "malicious";
+  /** The file was moved or deleted since. */
+  removed: boolean;
+  /** When it started, in ms since the epoch. */
+  started: number;
+}
+
+export type DownloadAction = "open" | "show" | "cancel" | "pause" | "resume" | "retry" | "keep" | "discard" | "remove";
+
+/** A page in history: its last visit (that day, for the history view). */
+export interface HistoryEntry {
+  url: string;
+  title: string;
+  /** In ms since the epoch. */
+  time: number;
+}
+
+/** Downloads and history, from Chrome. */
+export type LibraryMessage =
+  | { type: "downloads"; downloads: Download[] }
+  /** The answer to `history` request `request`; `end`: there is nothing older. */
+  | { type: "historyResults"; request: number; entries: HistoryEntry[]; end: boolean }
+  /** History was deleted: lists of it are stale. */
+  | { type: "historyChanged" };
+
 /** A context menu item, or a line between groups. */
 export type MenuItem = { id: string; label: string; enabled: boolean } | { separator: true };
 
@@ -93,6 +136,7 @@ export type EngineMessage =
   | { type: "hello"; version: number }
   | { type: "tabs"; tabs: EngineTab[] }
   | FindResult
+  | LibraryMessage
   | ShellRequest
   | Dismiss;
 
@@ -124,7 +168,14 @@ export type EngineCommand =
   /** Stop finding in `tab`; `activate` clicks the active match (a link). */
   | { type: "stopFind"; tab: number; activate?: boolean }
   /** The person's answer to something Chrome asked the shell to show. */
-  | ({ type: "answer" } & Answer);
+  | ({ type: "answer" } & Answer)
+  | { type: "download"; download: string; action: DownloadAction }
+  /** Pages in history matching `text` (all, when empty), newest first, visited before `before`. */
+  | { type: "history"; request: number; text: string; max?: number; before?: number }
+  /** Forget every visit to these pages. */
+  | { type: "historyDelete"; urls: string[] }
+  /** Forget the visits between `from` and `to` (ms since the epoch; 0 leaves that end open). */
+  | { type: "historyClear"; from: number; to: number };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -234,10 +285,48 @@ export function parseEngineLine(line: string): EngineMessage | null {
     if (typeof tab !== "number" || typeof matches !== "number" || typeof active !== "number") return null;
     return { type: "findResult", tab, matches, active, final: final === true };
   }
+  const library = parseLibrary(value);
+  if (library) return library;
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
     const tabs = value.tabs.map(parseTab);
     return tabs.every((tab) => tab !== null) ? { type: "tabs", tabs: tabs as EngineTab[] } : null;
   }
+  return null;
+}
+
+const DOWNLOAD_STATES: readonly string[] = ["progress", "complete", "cancelled", "interrupted"];
+
+function parseDownload(value: unknown): Download | null {
+  if (!isRecord(value) || typeof value.id !== "string" || value.id === "") return null;
+  return {
+    id: value.id,
+    url: str(value.url),
+    name: str(value.name),
+    path: str(value.path),
+    received: Math.max(0, num(value.received)),
+    total: Math.max(0, num(value.total)),
+    speed: Math.max(0, num(value.speed)),
+    state: (DOWNLOAD_STATES.includes(value.state as string) ? value.state : "interrupted") as Download["state"],
+    paused: value.paused === true,
+    canResume: value.canResume === true,
+    danger: value.danger === "warn" || value.danger === "malicious" ? value.danger : "",
+    removed: value.removed === true,
+    started: num(value.started),
+  };
+}
+
+function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
+  if (value.type === "downloads" && Array.isArray(value.downloads)) {
+    return { type: "downloads", downloads: value.downloads.map(parseDownload).filter((d) => d !== null) };
+  }
+  if (value.type === "historyResults" && typeof value.request === "number" && Array.isArray(value.entries)) {
+    const entries = value.entries
+      .filter(isRecord)
+      .filter((entry) => typeof entry.url === "string" && entry.url !== "")
+      .map((entry) => ({ url: str(entry.url), title: str(entry.title), time: num(entry.time) }));
+    return { type: "historyResults", request: value.request, entries, end: value.end === true };
+  }
+  if (value.type === "historyChanged") return { type: "historyChanged" };
   return null;
 }
 

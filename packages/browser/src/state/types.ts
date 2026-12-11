@@ -99,7 +99,10 @@ export type Overlay =
   | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
-  | { kind: "confirmDelete"; space: string };
+  | { kind: "confirmDelete"; space: string }
+  /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
+  | { kind: "history" }
+  | { kind: "downloads" };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {
@@ -125,6 +128,15 @@ export interface CommandState {
    * (`cleaned`).
    */
   mode: "go" | "move" | "cleaned";
+  /** Pages from history matching the query, as Chrome answered (`historyHits`). */
+  history?: HistoryHit[];
+}
+
+/** A page from history, as the command bar lists it. */
+export interface HistoryHit {
+  url: string;
+  title: string;
+  time: number;
 }
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -213,6 +225,9 @@ export type Action =
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
+  | { type: "openPanel"; panel: "history" | "downloads" }
+  /** History's answer for the command bar's `query`. */
+  | { type: "historyHits"; query: string; hits: HistoryHit[] }
   /** Open the sheet for a new Space (with these tabs), or to edit one. */
   | { type: "newSpace"; tabs?: string[] }
   | { type: "editSpace"; space: string }

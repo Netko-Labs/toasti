@@ -34,6 +34,7 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
+import { DownloadCard, LibraryLayer, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { Page } from "./Page.tsx";
@@ -89,6 +90,12 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return { type: "toggleSidebar" };
     case "f":
       return tab ? { type: "openFind" } : null;
+    // ❖Y history, ❖J downloads: again puts them away.
+    case "y":
+    case "j": {
+      const panel = key.key === "y" ? "history" : "downloads";
+      return state.overlay?.kind === panel ? { type: "closeOverlay" } : { type: "openPanel", panel };
+    }
     default:
       return null;
   }
@@ -240,6 +247,9 @@ export function Shell({
     },
     [engine],
   );
+  // Downloads and history (`Library.tsx`).
+  const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
+  const library = useLibrary(engine, state.command, panel, apply);
   const shownId = activeTab(state)?.id;
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
@@ -297,6 +307,13 @@ export function Shell({
               </ThemeContext.Provider>
             </View>
           ) : null}
+          {library.card ? (
+            <View style={{ position: "absolute", right: GUTTER + SPACE.md, bottom: GUTTER + SPACE.md }}>
+              <ThemeContext.Provider value={raisedTheme}>
+                <DownloadCard library={library} dispatch={dispatch} look={raised} />
+              </ThemeContext.Provider>
+            </View>
+          ) : null}
           {shownRequests.length > 0 ? (
             <View style={{ position: "absolute", left: side.pageLeft, top: GUTTER, right: GUTTER, bottom: GUTTER }}>
               <ThemeContext.Provider value={raisedTheme}>
@@ -342,6 +359,13 @@ export function Shell({
         <ThemeContext.Provider value={raisedTheme}>
           {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
           <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
+          <LibraryLayer
+            panel={panel}
+            library={library}
+            dispatch={dispatch}
+            look={raised}
+            newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
+          />
           <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
         </ThemeContext.Provider>
         <ThemeContext.Provider value={plain}>{agents ? <AgentsLayer hub={agents} /> : null}</ThemeContext.Provider>

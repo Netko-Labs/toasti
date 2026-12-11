@@ -73,6 +73,10 @@ enum class CommandKind {
   kFind,         // find `text` in `tab`, `forward` or back from the active match
   kStopFind,     // stop finding in `tab`; `activate` clicks the active match
   kAnswer,       // the person's answer to a menu, popup, dialog or prompt `id`
+  kDownload,     // `action` on download `download`
+  kHistory,      // find `text` in history: request `request`, `max`, `before`
+  kHistoryDelete,  // forget `urls`
+  kHistoryClear,   // forget the visits from `from` to `to`
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -99,6 +103,17 @@ struct Command {
   bool case_sensitive = false;  // kFind only
   bool activate = false;       // kStopFind only
   Answer answer;               // kAnswer only
+  // kDownload: the download's GUID, and open, show, cancel, pause, resume,
+  // retry, keep, discard or remove.
+  std::string download;
+  std::string action;
+  int32_t request = 0;  // kHistory: echoed in its answer
+  int max = 100;        // kHistory: at most this many, 1 to 500
+  // Times in ms since the Unix epoch; 0 leaves that end open.
+  double before = 0;  // kHistory: only visits before it (the next page)
+  double from = 0;    // kHistoryClear
+  double to = 0;      // kHistoryClear
+  std::vector<GURL> urls;  // kHistoryDelete
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL

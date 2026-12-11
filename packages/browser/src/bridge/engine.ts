@@ -17,6 +17,7 @@ import {
   type EngineTab,
   encodeCommand,
   type FindResult,
+  type LibraryMessage,
   LineReader,
   parseEngineLine,
   type ShellRequest,
@@ -32,6 +33,8 @@ export interface Engine {
   onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
   onFindResult(listener: (result: FindResult) => void): () => void;
+  /** Calls `listener` with each downloads or history message; returns the way to stop. */
+  onLibrary(listener: (message: LibraryMessage) => void): () => void;
   /**
    * Calls `listener` each time Chrome stops on its own (not by `stop`),
    * with its exit code; returns the way to stop listening.
@@ -82,6 +85,7 @@ export function startEngine(options: EngineOptions): Engine {
   const trace = process.env.TOASTI_TRACE === "1";
   const listeners: ((tabs: EngineTab[]) => void)[] = [];
   const findListeners: ((result: FindResult) => void)[] = [];
+  const libraryListeners: ((message: LibraryMessage) => void)[] = [];
   const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
@@ -103,6 +107,8 @@ export function startEngine(options: EngineOptions): Engine {
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
+          else if (message?.type === "downloads" || message?.type === "historyResults" || message?.type === "historyChanged")
+            for (const listener of libraryListeners) listener(message);
           else if (message && message.type !== "hello") for (const listener of requestListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
@@ -182,6 +188,13 @@ export function startEngine(options: EngineOptions): Engine {
       return () => {
         const index = requestListeners.indexOf(listener);
         if (index !== -1) requestListeners.splice(index, 1);
+      };
+    },
+    onLibrary(listener) {
+      libraryListeners.push(listener);
+      return () => {
+        const index = libraryListeners.indexOf(listener);
+        if (index !== -1) libraryListeners.splice(index, 1);
       };
     },
     onFindResult(listener) {

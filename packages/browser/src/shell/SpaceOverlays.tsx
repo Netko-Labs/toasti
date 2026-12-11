@@ -41,7 +41,7 @@ export function SpaceOverlays({
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
+      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete" || overlay.kind === "history"} dispatch={dispatch} />
       <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />
     </View>
   );
@@ -91,6 +91,9 @@ function Content({
       return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} />;
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
+    default:
+      // History and downloads: `Library.tsx`, over this layer's scrim.
+      return null;
   }
 }
 
