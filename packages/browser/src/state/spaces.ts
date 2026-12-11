@@ -230,13 +230,24 @@ function reopenable(url: string): boolean {
  * page's "Recently closed", the command bar and ❖⇧T can open it again.
  */
 export function rememberClosed(state: BrowserState, id: string, at: number): BrowserState {
+  const entry = closedEntry(state, id, at);
+  return entry ? keepClosed(state, entry) : state;
+}
+
+/** What Cleaned up would keep of tab `id` closed now, or null for a blank tab, one of Toasti's own, or none. */
+export function closedEntry(state: BrowserState, id: string, at: number): CleanedTab | null {
   const owner = ownerOf(state, id);
   const tab = owner?.tabs.find((t) => t.id === id);
-  if (!owner || !tab || !reopenable(tab.url)) return state;
+  return owner && tab && reopenable(tab.url) ? cleanedFrom(tab, owner.id, at) : null;
+}
+
+/** `entry` at the top of Cleaned up. */
+export function keepClosed(state: BrowserState, entry: CleanedTab): BrowserState {
   // Closed again before Chrome reported it gone (a second ❖W): it's remembered already.
   const last = state.cleaned[0];
-  if (last && last.id.startsWith(`c${tab.id}-`) && last.url === tab.url) return state;
-  return { ...state, cleaned: [cleanedFrom(tab, owner.id, at), ...state.cleaned].slice(0, CLEANED_KEPT) };
+  const from = entry.id.slice(0, entry.id.lastIndexOf("-") + 1);
+  if (last && last.id.startsWith(from) && last.url === entry.url) return state;
+  return { ...state, cleaned: [entry, ...state.cleaned].slice(0, CLEANED_KEPT) };
 }
 
 export function sweep(state: BrowserState, now: number): BrowserState {

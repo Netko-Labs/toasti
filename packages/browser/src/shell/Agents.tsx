@@ -14,6 +14,7 @@ import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
+import { closedEntry } from "../state/spaces.ts";
 import { engineId, tabId } from "../state/engine-tabs.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
@@ -58,6 +59,11 @@ export function useAgentSpaces(
       if (!tab || engineId(tab.id) === null) return null;
       return targets.get(tab.id) || undefined;
     };
+    hub.closing = (target) => {
+      const tab = [...targets].find(([, t]) => t === target)?.[0];
+      const entry = tab ? closedEntry(latest.current, tab, Date.now()) : null;
+      return entry ? () => apply({ type: "rememberClosed", entry }) : undefined;
+    };
     const pairer = new AgentTabPairer();
     const place = (pairs: { tab: string; agent: string }[]) => {
       for (const pair of pairs) apply({ type: "agentTab", tab: pair.tab, agent: pair.agent });
@@ -72,6 +78,7 @@ export function useAgentSpaces(
       offOpen();
       hub.spaces = undefined;
       hub.shown = undefined;
+      hub.closing = undefined;
     };
   }, [hub, engine, apply, latest]);
 }

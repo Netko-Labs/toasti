@@ -5,6 +5,7 @@ import { passKeys } from "../src/shell/pass-keys.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
+import { closedEntry } from "../src/state/spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 
 const tab = (id: number, url: string, active = false): EngineTab => ({
@@ -77,5 +78,19 @@ describe("a closed tab", () => {
   test("❖⇧T skips the page", () => {
     expect(passKeys("linux")).toContain("ctrl+shift+t");
     expect(passKeys("dashi")).toEqual(expect.arrayContaining(["super+shift+t", "ctrl+shift+t"]));
+  });
+});
+
+describe("a person's tab an agent closed", () => {
+  test("goes to Recently closed without closing the person's command bar", () => {
+    const two = reduce(stubState(true), {
+      type: "engineTabs",
+      tabs: [tab(1, "https://a.example/"), tab(2, "https://b.example/", true)],
+    });
+    const typing = reduce(two, { type: "openCommand", newTab: false });
+    const entry = closedEntry(typing, "e2", 7)!;
+    const remembered = reduce(typing, { type: "rememberClosed", entry });
+    expect(remembered.cleaned[0]).toMatchObject({ url: "https://b.example/", at: 7 });
+    expect(remembered.command).not.toBeNull();
   });
 });
