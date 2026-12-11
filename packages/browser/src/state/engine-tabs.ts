@@ -38,6 +38,7 @@ export function fromEngine(tab: EngineTab): Tab {
     loading: tab.loading,
     favicon: tab.favicon,
     progress: tab.progress,
+    crashed: tab.crashed,
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };

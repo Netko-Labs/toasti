@@ -40,6 +40,9 @@ struct Tab {
   std::string favicon;
   // How far the page has loaded, 0 to 1; meaningful while `loading`.
   double progress = 1.0;
+  // Why the page's renderer is gone ("crashed", "oom", "killed"), or empty
+  // while it runs. The shell shows its own "page crashed" over the page.
+  std::string crashed;
 };
 
 std::string EncodeHello();

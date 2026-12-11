@@ -39,6 +39,7 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   tab.active = true;
   tab.favicon = "data:image/png;base64,AAAA";
   tab.progress = 0.5;
+  tab.crashed = "oom";
   base::DictValue tabs = Decode(EncodeTabs({tab}));
   EXPECT_EQ(*tabs.FindString("type"), "tabs");
   const base::ListValue* list = tabs.FindList("tabs");
@@ -55,6 +56,7 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   EXPECT_EQ(*first.FindBool("active"), true);
   EXPECT_EQ(*first.FindString("favicon"), "data:image/png;base64,AAAA");
   EXPECT_DOUBLE_EQ(*first.FindDouble("progress"), 0.5);
+  EXPECT_EQ(*first.FindString("crashed"), "oom");
 }
 
 TEST(DashiBridgeMessages, FaviconDataUrl) {

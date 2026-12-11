@@ -15,6 +15,7 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
   active,
   favicon: "",
   progress: 1,
+  crashed: "",
 });
 
 describe("protocol", () => {
@@ -34,6 +35,10 @@ describe("protocol", () => {
     expect(older?.type === "tabs" && older.tabs[0]).toMatchObject({ favicon: "", progress: 1 });
     const sneaky = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(7, "https://c.test/"), favicon: "https://x/" }] }));
     expect(sneaky?.type === "tabs" && sneaky.tabs[0]?.favicon).toBe("");
+    const oom = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(8, "https://d.test/"), crashed: "oom" }] }));
+    expect(oom?.type === "tabs" && oom.tabs[0]?.crashed).toBe("oom");
+    const odd = parseEngineLine(JSON.stringify({ type: "tabs", tabs: [{ ...tab(9, "https://e.test/"), crashed: "boom" }] }));
+    expect(odd?.type === "tabs" && odd.tabs[0]?.crashed).toBe("");
     expect(parseEngineLine("not json")).toBeNull();
     expect(parseEngineLine('{"type":"later"}')).toBeNull();
   });

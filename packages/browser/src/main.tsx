@@ -79,9 +79,11 @@ function stop(code: number): void {
   process.exit(code);
 }
 transport.onClose(() => stop(0));
-engine?.exited.then((code) => {
+// Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
+// shell says so over the page and offers to restart it (Shell.tsx).
+engine?.onExit((code) => {
   console.error(`toasti: Chrome exited (${code})`);
-  stop(code === 0 ? 0 : 1);
+  if (code === 0) stop(0);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop(0));
 

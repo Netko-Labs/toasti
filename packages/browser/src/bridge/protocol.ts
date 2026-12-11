@@ -21,7 +21,12 @@ export interface EngineTab {
   favicon: string;
   /** How far the page has loaded, 0 to 1; meaningful while `loading`. */
   progress: number;
+  /** Why the page's renderer is gone, or empty while it runs. */
+  crashed: CrashReason;
 }
+
+export type CrashReason = "" | "crashed" | "oom" | "killed";
+const CRASH_REASONS: readonly string[] = ["", "crashed", "oom", "killed"];
 
 export type EngineMessage = { type: "hello"; version: number } | { type: "tabs"; tabs: EngineTab[] };
 
@@ -44,7 +49,8 @@ function parseTab(value: unknown): EngineTab | null {
   // A Chrome from before favicons and progress sends neither.
   const favicon = typeof value.favicon === "string" && value.favicon.startsWith("data:image/") ? value.favicon : "";
   const progress = typeof value.progress === "number" ? Math.min(1, Math.max(0, value.progress)) : loading ? 0 : 1;
-  return { id, window, title, url, loading, back, forward, active, favicon, progress };
+  const crashed = (CRASH_REASONS.includes(value.crashed as string) ? value.crashed : "") as CrashReason;
+  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed };
 }
 
 /** One line from Chrome; null for a malformed or unknown one. */

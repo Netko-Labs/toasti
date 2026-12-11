@@ -69,7 +69,14 @@ Each tab has these fields:
   `GetLoadProgress`), meaningful while `loading`. Chrome sends the tabs
   again as it changes, coalesced like any change.
 
-A shell takes `favicon` and `progress` as optional: a Chrome from before
+- `crashed`: why the page's renderer is gone: `"crashed"`, `"oom"` (out of
+  memory) or `"killed"`; empty while it runs. Chrome sends the tabs again
+  when a renderer goes (`PrimaryMainFrameRenderProcessGone`). The shell
+  covers the page with its own "This page crashed" (or "ran out of
+  memory") and a Reload button, which sends `reload`; Chrome's sad tab
+  stays under it, unseen.
+
+A shell takes `favicon`, `progress` and `crashed` as optional: a Chrome from before
 them sends neither (no favicon, and progress 0 while loading, else 1).
 
 The message always lists every tab, not just the changes. That costs
@@ -93,6 +100,17 @@ xdg-desktop-portal's `color-scheme` before Chrome starts).
 
 The shell turns typed text into a URL itself (`state/address.ts`), so Chrome
 only ever receives URLs.
+
+## When Chrome stops
+
+Chrome quitting cleanly (exit code 0, e.g. Ctrl+Shift+Q) closes the shell.
+Any other exit (a crash, a signal) leaves the window up: the page area
+says "Toasti's engine stopped" and offers Restart, which starts Chrome
+again on the same sockets with `--restore-last-session` (`Engine.restart`).
+The page's embed reconnects by itself (mirin's embed reconnects whenever
+its producer goes away), and the new Chrome connects to the bridge again.
+Tab ids are `SessionID`s, new in every Chrome process, so the shell's
+tabs are replaced by the restored ones.
 
 ## One window
 
