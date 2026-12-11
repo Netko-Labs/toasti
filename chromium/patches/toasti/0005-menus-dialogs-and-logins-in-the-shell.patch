@@ -25,16 +25,14 @@
                message_text, default_prompt_text, std::move(dialog_callback),
 --- a/chrome/browser/ui/views/login_handler_views.cc
 +++ b/chrome/browser/ui/views/login_handler_views.cc
-@@ -9,7 +9,8 @@
+@@ -8,6 +8,7 @@
+ #include "base/strings/utf_string_conversions.h"
  #include "chrome/browser/ui/blocked_content/popunder_preventer.h"
  #include "chrome/browser/ui/dialogs/browser_dialogs.h"
++#include "chrome/browser/dashi/dashi_shell_ui.h"
  #include "chrome/browser/ui/login/login_handler.h"
--#include "chrome/browser/ui/views/login_view.h"
-+
-+#include "chrome/browser/dashi/dashi_shell_ui.h"#include "chrome/browser/ui/views/login_view.h"
+ #include "chrome/browser/ui/views/login_view.h"
  #include "components/constrained_window/constrained_window_views.h"
- #include "components/password_manager/core/browser/password_manager.h"
- #include "components/strings/grit/components_strings.h"
 @@ -231,6 +232,12 @@ std::unique_ptr<LoginHandler> LoginHandler::Create(
      const net::AuthChallengeInfo& auth_info,
      content::WebContents* web_contents,
