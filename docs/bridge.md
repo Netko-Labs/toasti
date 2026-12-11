@@ -85,6 +85,7 @@ done: the tab stayed loading instead of showing "This page crashed".
 | `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
 | `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
 | `downloadFolder` | `path`, `managed` | Where downloads are saved (`DownloadPrefs::DownloadPath`), and whether a policy sets it. On connecting, and whenever `download.default_directory` changes. |
+| `exclusiveAccess` | `kind`: `fullscreen`, `fullscreenPointerLock`, `pointerLock`, `keyboardLock`, `browserFullscreen` or `none`; `origin` (empty for the browser's fullscreen or an opaque origin) | What has the window to itself, in place of Chrome's "Press Esc to exit full screen" bubble (see "Fullscreen"). `none` when it ends. |
 | `show` | `what`: `history`, `downloads`, `find`, `findNext`, `findPrevious`, `address`, `newTab`, `settings` or `clearBrowsingData` | A Chrome command for something the shell draws (Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L, Ctrl+T while the page has the keys, or a menu): Chrome does nothing more (`ShellTakesCommand`, patch `0006`), so its WebUI pages and Views bars stay unused. |
 
 Each tab has these fields:
@@ -129,6 +130,7 @@ little for tens of tabs and can't drift.
 | `go` | `url`, and `tab` or `background` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). `javascript:` URLs are refused. |
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
+| `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
 | `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
 | `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`), and kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
@@ -263,6 +265,23 @@ through the embed (`compose`, `commit`; mirin #92), which Chrome hands to
 the field (`SetCompositionText`, `InsertText`). A password field takes no
 input method. The page's cursor goes to the host as the
 embed protocol's `cursor` message (`ozone-dashi`, `DashiWindow::SetCursor`).
+
+## Fullscreen
+
+A page's fullscreen (`requestFullscreen`, a video's button) gives the page
+the whole Metal window: the shell drops its sidebar, gutters and window
+controls, and the page's window grows to fill it. Esc in the page leaves, as
+in Chrome, and so does Escape when the shell has the keys (`exitFullscreen`).
+For four seconds the shell shows the page's host and how to leave over the
+page's top edge (`shell/Fullscreen.tsx`), drawn by Metal.
+
+Chrome's own bubble for that is a Views popup the shell never presents, and
+its presentation watchdog then ended fullscreen 1.5 s after it began
+(`ExclusiveAccessBubbleViews::ArmPresentationWatchdog`): pages saw nothing
+happen. Patch `0008` hands the bubble's updates to the bridge instead
+(`dashi::ShowExclusiveAccessInShell`), which sends `exclusiveAccess`.
+The Metal window itself doesn't go fullscreen: Metal has no call for that
+yet.
 
 ## Session restore
 

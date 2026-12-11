@@ -83,6 +83,7 @@ enum class CommandKind {
   kHistoryClear,   // forget the visits from `from` to `to`
   kClearData,      // clear `clear` (history, cookies, cache) from `since` on
   kDownloadFolder,  // save downloads in `folder` from now on
+  kExitFullscreen,  // leave fullscreen and locks in `tab`'s window, as Esc does
 };
 
 // The person's answer to something Chrome asked the shell to show (a

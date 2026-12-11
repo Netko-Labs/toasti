@@ -164,8 +164,39 @@ export interface Dismiss {
   id: number;
 }
 
+/**
+ * What has the window to itself, which the shell says how to leave (Chrome's
+ * own bubble for it is a popup the shell never shows): a page's fullscreen,
+ * with the pointer or keyboard locked or not, the pointer locked alone, or
+ * the browser's fullscreen (F11); "none" when nothing has.
+ */
+export type ExclusiveKind =
+  | "none"
+  | "fullscreen"
+  | "fullscreenPointerLock"
+  | "pointerLock"
+  | "keyboardLock"
+  | "browserFullscreen";
+
+export interface ExclusiveAccess {
+  type: "exclusiveAccess";
+  kind: ExclusiveKind;
+  /** The page's origin (`https://example.com`); empty for the browser's fullscreen or an opaque one. */
+  origin: string;
+}
+
+const EXCLUSIVE_KINDS: readonly string[] = [
+  "none",
+  "fullscreen",
+  "fullscreenPointerLock",
+  "pointerLock",
+  "keyboardLock",
+  "browserFullscreen",
+];
+
 export type EngineMessage =
   | { type: "hello"; version: number; features: EngineFeature[] }
+  | ExclusiveAccess
   | { type: "tabs"; tabs: EngineTab[] }
   | FindResult
   | LibraryMessage
@@ -196,6 +227,8 @@ export type EngineCommand =
   /** `url` in `tab`, or in a new tab: shown, or behind the shown one with `background`. */
   | { type: "go"; url: string; tab?: number; background?: boolean }
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
+  /** Leave fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does. */
+  | { type: "exitFullscreen"; tab: number }
   /** The scheme pages are told they prefer; a Chrome from before drops it. */
   | { type: "colorScheme"; scheme: "light" | "dark" }
   /** Quit as the person would, keeping the session for next time. */
@@ -324,6 +357,9 @@ export function parseEngineLine(line: string): EngineMessage | null {
   const request = parseRequest(value);
   if (request) return request;
   if (value.type === "dismiss" && typeof value.id === "number") return { type: "dismiss", id: value.id };
+  if (value.type === "exclusiveAccess" && EXCLUSIVE_KINDS.includes(value.kind as string)) {
+    return { type: "exclusiveAccess", kind: value.kind as ExclusiveKind, origin: str(value.origin) };
+  }
   if (value.type === "findResult") {
     const { tab, matches, active, final } = value;
     if (typeof tab !== "number" || typeof matches !== "number" || typeof active !== "number") return null;
