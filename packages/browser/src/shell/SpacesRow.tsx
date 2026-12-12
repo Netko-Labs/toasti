@@ -90,6 +90,7 @@ export function SpacesRow({
             style={{
               width: SPACE_TILE,
               height: SPACE_TILE,
+              flexShrink: 0,
               borderRadius: RADIUS.pill,
               alignItems: "center",
               justifyContent: "center",
@@ -179,6 +180,7 @@ function Pill({
       style={{
         width: 14,
         height: 14,
+        flexShrink: 0,
         borderRadius: squircle(14),
         alignItems: "center",
         justifyContent: "center",
@@ -302,9 +304,9 @@ function AgentsPill({ count, on, working, dispatch }: { count: number; on: boole
 /** A Space's 8 px dot; working, with the canvas's 3 px ring of the agent colour at 22% around it. */
 function Dot({ color, working }: { color: string; working: boolean }): React.ReactElement {
   return (
-    <View style={{ width: 8, height: 8 }}>
+    <View style={{ width: 8, height: 8, flexShrink: 0 }}>
       {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#6E56CF38" }} /> : null}
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: color }} />
     </View>
   );
 }

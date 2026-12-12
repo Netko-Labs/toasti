@@ -104,6 +104,7 @@ function SmallButton({ label, icon, enabled, onPress }: { label: string; icon: "
       style={{
         width: 30,
         height: 30,
+        flexShrink: 0,
         borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",

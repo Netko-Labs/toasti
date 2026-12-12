@@ -390,6 +390,7 @@ function SpacesList({
           style={{
             width: HEIGHT.small,
             height: HEIGHT.small,
+            flexShrink: 0,
             marginRight: SPACE.xs,
             borderRadius: RADIUS.control,
             alignItems: "center",

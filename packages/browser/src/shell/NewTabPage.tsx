@@ -154,6 +154,7 @@ export function NewTabPage({
                           style={{
                             width: 60,
                             height: 60,
+                            flexShrink: 0,
                             borderRadius: 17,
                             backgroundColor: look.raised,
                             shadow: look.tile,
@@ -290,7 +291,7 @@ function Fresh({
       <Grid width={width} columns={columns} count={SITES}>
         {() => (
           <View style={{ alignItems: "center" }}>
-            <View style={{ width: 60, height: 60, borderRadius: 17, borderWidth: 1.5, borderColor: dash }} />
+            <View style={{ width: 60, height: 60, flexShrink: 0, borderRadius: 17, borderWidth: 1.5, borderColor: dash }} />
           </View>
         )}
       </Grid>

@@ -122,6 +122,7 @@ export function SettingsPage({
                 style={{
                   width: 24,
                   height: 24,
+                  flexShrink: 0,
                   borderRadius: 7,
                   alignItems: "center",
                   justifyContent: "center",
@@ -242,6 +243,7 @@ function Dot({ on, look }: { on: boolean; look: Look }): React.ReactElement {
       style={{
         width: 16,
         height: 16,
+        flexShrink: 0,
         borderRadius: 8,
         borderWidth: on ? 5 : 1.5,
         borderColor: on ? theme.accent : look.off,

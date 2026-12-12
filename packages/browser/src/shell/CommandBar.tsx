@@ -249,7 +249,7 @@ function Row({
         </Text>
       </View>
       {item.tab && item.space ? (
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.space.agent ? theme.agent : tileColor(item.space.color) }} />
+        <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agent : tileColor(item.space.color) }} />
       ) : null}
       {item.detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text> : null}
     </View>

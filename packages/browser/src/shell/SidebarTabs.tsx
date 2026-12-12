@@ -234,6 +234,7 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
       style={{
         width: HEIGHT.small,
         height: HEIGHT.small,
+        flexShrink: 0,
         borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",
@@ -244,6 +245,7 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
         style={{
           width: 20,
           height: 20,
+          flexShrink: 0,
           borderRadius: squircle(20),
           alignItems: "center",
           justifyContent: "center",
