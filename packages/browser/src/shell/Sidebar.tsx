@@ -363,6 +363,7 @@ function Favorite({
         style={{
           width: HEIGHT.small,
           height: HEIGHT.small,
+          flexShrink: 0,
           borderRadius: squircle(HEIGHT.small),
           alignItems: "center",
           justifyContent: "center",

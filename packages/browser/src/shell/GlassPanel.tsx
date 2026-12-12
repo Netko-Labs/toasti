@@ -137,7 +137,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
         paddingLeft: on ? 18 : 2,
       }}
     >
-      <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: "#FFFFFF", shadow: SHADOW.lift }} />
+      <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: "#FFFFFF", shadow: SHADOW.lift }} />
     </View>
   );
 }
@@ -167,6 +167,7 @@ function Swatch({
       style={{
         width: SWATCH + 6,
         height: SWATCH + 6,
+        flexShrink: 0,
         borderRadius: (SWATCH + 6) / 2,
         borderWidth: 2,
         borderColor: on ? theme.accentInk : "#00000000",
@@ -178,6 +179,7 @@ function Swatch({
         style={{
           width: SWATCH - 2,
           height: SWATCH - 2,
+          flexShrink: 0,
           borderRadius: (SWATCH - 2) / 2,
           borderWidth: 1,
           borderColor: theme.line,
@@ -236,6 +238,7 @@ function Opacity({ value, onChange }: { value: number; onChange: (value: number)
               marginLeft: -8,
               width: 16,
               height: 16,
+              flexShrink: 0,
               borderRadius: 8,
               backgroundColor: "#FFFFFF",
               borderWidth: 1,

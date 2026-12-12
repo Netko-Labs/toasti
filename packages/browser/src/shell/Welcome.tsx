@@ -148,8 +148,8 @@ function EngineList({
               hoverBackgroundColor: on ? undefined : theme.fieldHover,
             }}
           >
-            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
-            <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
+            <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
+            <View style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
               <Text style={{ fontSize: TYPE.row, fontWeight: "bold", color: theme.ink }}>{engine.name[0] ?? ""}</Text>
             </View>
             <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{engine.name}</Text>

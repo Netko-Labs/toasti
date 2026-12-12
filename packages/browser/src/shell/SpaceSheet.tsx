@@ -217,6 +217,7 @@ function Choice({
       style={{
         width: CHOICE + 6,
         height: CHOICE + 6,
+        flexShrink: 0,
         borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",
@@ -242,6 +243,7 @@ function Swatch({ label, color, on, onPress }: { label: string; color: string; o
       style={{
         width: CHOICE,
         height: CHOICE,
+        flexShrink: 0,
         borderRadius: CHOICE / 2,
         borderWidth: 2,
         borderColor: on ? theme.focus : "#00000000",

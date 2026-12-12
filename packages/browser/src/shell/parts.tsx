@@ -121,6 +121,7 @@ export function IconButton({
       style={{
         width: size,
         height: size,
+        flexShrink: 0,
         borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",

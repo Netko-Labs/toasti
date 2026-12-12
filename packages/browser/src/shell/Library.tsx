@@ -466,6 +466,7 @@ function FileTile({ d }: { d: Download }): React.ReactElement {
       style={{
         width: 32,
         height: 32,
+        flexShrink: 0,
         borderRadius: squircle(32),
         alignItems: "center",
         justifyContent: "center",
