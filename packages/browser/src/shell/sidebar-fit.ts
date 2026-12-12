@@ -56,14 +56,17 @@ export const FAVORITE_SLOTS = 4;
  * Which Favorites the row shows in `width` px and which go behind its `+N`:
  * four slots; past four, three and the `+N`. A playing Favorite takes a wider
  * tile (its speaker a target of its own), and another Favorite goes behind
- * `+N` when the row can't hold them all. The order is kept.
+ * `+N` when the row can't hold them all. Keep the active tile visible even when it normally lives behind +N.
  */
 export function favoriteSlots<T extends { id: string }>(
   pins: readonly T[],
   playing: ReadonlySet<string>,
   width: number,
+  active?: string,
 ): { shown: T[]; overflow: T[] } {
   const shown = pins.length <= FAVORITE_SLOTS ? [...pins] : pins.slice(0, FAVORITE_SLOTS - 1);
+  const current = pins.find((pin) => pin.id === active);
+  if (current && !shown.includes(current)) shown[shown.length - 1] = current;
   const need = (list: T[]): number => {
     const opener = list.length < pins.length ? 1 : 0;
     const tiles = list.reduce((sum, pin) => sum + (playing.has(pin.id) ? PLAYING_FAVORITE_MIN : FAVORITE_MIN), 0);
@@ -72,12 +75,13 @@ export function favoriteSlots<T extends { id: string }>(
   while (shown.length > 1 && need(shown) > width) {
     let at = -1;
     for (let i = shown.length - 1; i >= 0; i--) {
-      if (!playing.has((shown[i] as T).id)) {
+      if (shown[i] !== current && !playing.has((shown[i] as T).id)) {
         at = i;
         break;
       }
     }
-    shown.splice(at < 0 ? shown.length - 1 : at, 1);
+    if (at < 0) at = shown.at(-1) === current ? shown.length - 2 : shown.length - 1;
+    shown.splice(at, 1);
   }
   const kept = new Set(shown.map((pin) => pin.id));
   return { shown, overflow: pins.filter((pin) => !kept.has(pin.id)) };

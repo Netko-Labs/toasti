@@ -127,6 +127,17 @@ export function pinTab(state: BrowserState, id: string, pinned: boolean): Browse
   );
 }
 
+/** The tile owns one exact match in this Space. Separate copies stay reachable as rows. */
+export function favoriteTab(space: Space, pin: Pin): Tab | undefined {
+  return space.tabs.find((tab) => tab.url === pin.url);
+}
+
+/** A Favorite replaces its tab's row, without changing session order or folder membership. */
+export function sidebarTabs(space: Space, pins: readonly Pin[]): Tab[] {
+  const tiled = new Set(pins.map((pin) => favoriteTab(space, pin)?.id));
+  return space.tabs.filter((tab) => !tiled.has(tab.id));
+}
+
 /** A tab that plays a Favorite's site, in any Space, for the speaker on its tile; none when nothing there plays. */
 export function favoritePlaying(state: BrowserState, pin: Pin): Tab | undefined {
   const site = hostOf(pin.url);
@@ -253,12 +264,13 @@ export function deleteFolder(state: BrowserState, id: string): BrowserState {
 export function selectTab(state: BrowserState, id: string, how: "toggle" | "range"): BrowserState {
   const owner = ownerOf(state, id);
   if (!owner) return state;
-  const mine = state.selected.filter((tab) => owner.tabs.some((t) => t.id === tab));
+  const ids = sidebarTabs(owner, state.pins).map((tab) => tab.id);
+  if (!ids.includes(id)) return state;
+  const mine = state.selected.filter((tab) => ids.includes(tab));
   if (how === "toggle") {
     return { ...state, selected: mine.includes(id) ? mine.filter((tab) => tab !== id) : [...mine, id] };
   }
-  const anchor = mine.at(-1) ?? owner.active ?? id;
-  const ids = owner.tabs.map((tab) => tab.id);
+  const anchor = mine.at(-1) ?? (owner.active && ids.includes(owner.active) ? owner.active : id);
   const [from, to] = [ids.indexOf(anchor), ids.indexOf(id)].sort((a, b) => a - b) as [number, number];
   const range = ids.slice(Math.max(0, from), to + 1);
   return { ...state, selected: [...mine.filter((tab) => !range.includes(tab)), ...range] };

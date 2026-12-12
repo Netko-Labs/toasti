@@ -9,6 +9,7 @@ import {
   deleteFolder,
   deleteSpace,
   draftFor,
+  favoriteTab,
   dropTab,
   leaveFolder,
   moveTabs,
@@ -158,8 +159,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return { ...state, command: null, customize: false, overlay: { kind: "spaces" } };
     case "openTabMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "tabMenu", tab: action.tab, x: action.x, y: action.y, moving: false } };
-    case "openPinMenu":
+    case "openPinMenu": {
+      const pin = state.pins.find((p) => p.id === action.pin);
+      const tab = pin && favoriteTab(currentSpace(state), pin);
+      if (tab) return step({ ...state, selected: [] }, { ...action, type: "openTabMenu", tab: tab.id });
       return { ...state, command: null, customize: false, overlay: { kind: "pinMenu", pin: action.pin, x: action.x, y: action.y } };
+    }
     case "openFolderMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "folderMenu", folder: action.folder, x: action.x, y: action.y } };
     case "startRename": {
@@ -314,7 +319,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return state;
-      const open = currentSpace(state).tabs.find((tab) => tab.url === pin.url);
+      const open = favoriteTab(currentSpace(state), pin);
       if (open) return reduce(state, { type: "activate", tab: open.id });
       // Opened from the new tab page, the site takes its place (in Chrome's new tab page, it loads there).
       const blank = blankTab(state);
