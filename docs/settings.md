@@ -110,6 +110,12 @@ The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
 
+An open Favorite appears once in the sidebar, as its tile. Right-click the
+tile to manage or close the tab. Closing keeps the Favorite. Removing the
+Favorite puts the open tab back in its original section. Only the first
+tab at the exact saved address uses the tile in each Space. Other copies
+and different pages on that site keep their rows.
+
 A pinned tab keeps the page it was pinned on as its own. Its menu (right
 click) renames it ("Rename…": an empty name gives it the page's title
 back), and once it has gone to another page, "Back to the pinned page"

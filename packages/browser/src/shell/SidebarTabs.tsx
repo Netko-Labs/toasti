@@ -12,7 +12,7 @@ import { Text, View } from "@mirinjs/metal";
 import { useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
-import { tabLabel } from "../state/spaces.ts";
+import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
@@ -33,8 +33,9 @@ export function SpaceTabs({
   geometry: Geometry;
 }): React.ReactElement {
   const space = currentSpace(state);
-  const pinned = space.tabs.filter((tab) => tab.pinned);
-  const today = space.tabs.filter((tab) => !tab.pinned && tab.folder === undefined);
+  const rows = sidebarTabs(space, state.pins);
+  const pinned = rows.filter((tab) => tab.pinned);
+  const today = rows.filter((tab) => !tab.pinned && tab.folder === undefined);
   const drag = state.drag;
   // The line where the dragged tab would land: before the tab at that place (counted without it).
   const rest = drag ? space.tabs.filter((tab) => tab.id !== drag.tab) : [];
@@ -60,7 +61,7 @@ export function SpaceTabs({
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
           <FolderRow folder={folder} count={space.tabs.filter((tab) => tab.folder === folder.id).length} dispatch={dispatch} />
-          {folder.open ? space.tabs.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
+          {folder.open ? rows.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
         </View>
       ))}
       {today.length > 0 ? <Heading text="Today" /> : null}

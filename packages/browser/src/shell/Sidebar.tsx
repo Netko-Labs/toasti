@@ -20,8 +20,8 @@ import { useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
-import { activeTab } from "../state/reduce.ts";
-import { favoritePlaying } from "../state/spaces.ts";
+import { activeTab, currentSpace } from "../state/reduce.ts";
+import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
@@ -231,14 +231,22 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
 function Pins({ state, dispatch, width }: { state: BrowserState; dispatch: Dispatch; width: number }): React.ReactElement {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  const playing = new Map(state.pins.map((pin) => [pin.id, favoritePlaying(state, pin)] as const));
+  const space = currentSpace(state);
+  const openTabs = new Map(state.pins.map((pin) => [pin.id, favoriteTab(space, pin)] as const));
+  const active = state.pins.find((pin) => openTabs.get(pin.id)?.id === space.active);
+  // Keep the hidden row's mute control available, even after the tab goes quiet.
+  const playing = new Map(state.pins.map((pin) => {
+    const tab = openTabs.get(pin.id);
+    return [pin.id, tab?.audible || tab?.muted ? tab : favoritePlaying(state, pin)] as const;
+  }));
   const { shown, overflow } = favoriteSlots(
     state.pins,
     new Set(state.pins.filter((pin) => playing.get(pin.id)).map((pin) => pin.id)),
     width,
+    active?.id,
   );
   const tile = (pin: Pin, grid: boolean) => (
-    <Favorite key={pin.id} pin={pin} playing={playing.get(pin.id) ?? null} grid={grid} dispatch={dispatch} />
+    <Favorite key={pin.id} pin={pin} active={pin === active} playing={playing.get(pin.id) ?? null} grid={grid} dispatch={dispatch} />
   );
   const shownOpen = open && overflow.length > 0;
   return (
@@ -291,11 +299,13 @@ function Pins({ state, dispatch, width }: { state: BrowserState; dispatch: Dispa
 /** One Favorite: its favicon opens it; playing, a speaker beside it mutes the tab that plays it. */
 function Favorite({
   pin,
+  active,
   playing,
   grid,
   dispatch,
 }: {
   pin: Pin;
+  active: boolean;
   playing: Tab | null;
   /** In the overflow grid: its cell's width, not a share of the row. */
   grid: boolean;
@@ -305,19 +315,25 @@ function Favorite({
   const open = () => dispatch({ type: "openPin", pin: pin.id });
   const menu = (event: { x: number; y: number }) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y });
   const size: ViewStyle = grid ? {} : playing ? { flex: 1.6, minWidth: PLAYING_FAVORITE_MIN } : { flex: 1, minWidth: HEIGHT.row };
+  const surface: ViewStyle = {
+    backgroundColor: active ? theme.accentWash : theme.field,
+    borderWidth: active ? 1.5 : 0,
+    borderColor: theme.focus,
+  };
   if (!playing) {
     return (
       <View
         accessibilityRole="button"
         accessibilityLabel={pin.title}
+        accessibilityState={{ selected: active }}
         onPress={open}
         onContextMenu={menu}
         style={{
           ...size,
           height: HEIGHT.row,
           borderRadius: RADIUS.control,
-          backgroundColor: theme.field,
-          hoverBackgroundColor: theme.fieldHover,
+          ...surface,
+          hoverBackgroundColor: active ? undefined : theme.fieldHover,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -337,12 +353,13 @@ function Favorite({
         height: HEIGHT.row,
         paddingHorizontal: 2,
         borderRadius: RADIUS.control,
-        backgroundColor: theme.field,
+        ...surface,
       }}
     >
       <View
         accessibilityRole="button"
         accessibilityLabel={pin.title}
+        accessibilityState={{ selected: active }}
         onPress={open}
         style={{
           flex: 1,
