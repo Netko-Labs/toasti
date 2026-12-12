@@ -75,10 +75,38 @@ if [[ $# -gt 0 && "$1" != -* ]]; then
   url=("$1")
   shift
 fi
+# The shell's and the Metal host's output go to a log on disk, never to
+# wherever toasti's own output points: /tmp is memory, and a host stuck on an
+# error once wrote 3.2 GB there (2026-12-11). The log keeps TOASTI_LOG_MAX
+# bytes (32 MiB); the run before is kept beside it (toasti.log.1). On a
+# terminal the lines show there too, as capped.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/toasti"
+mkdir -p "$state"
+log="$state/toasti.log"
+[[ -f "$log" ]] && mv -f "$log" "$log.1"
+: >"$log"
+max=${TOASTI_LOG_MAX:-33554432}
+tty=0
+[[ -t 2 ]] && tty=1
+echo "toasti: its log is $log" >&2
+# awk keeps reading past the cap, so the shell is never stopped by a full pipe.
+capped() {
+  LC_ALL=C awk -v max="$max" -v file="$log" -v tty="$tty" '
+    function say(line) {
+      print line >>file
+      fflush(file)
+      if (tty) { print line >"/dev/stderr"; fflush("/dev/stderr") }
+    }
+    {
+      bytes += length($0) + 1
+      if (bytes <= max) say($0)
+      else if (!full) { full = 1; say("toasti: the log reached " max " bytes; the rest of this run is not kept") }
+    }'
+}
 # Not exec: the shell (Bun) is a child, so its end is logged, with its exit
 # code or the signal that ended it. A window that vanished says why: Chrome's
 # and the Metal host's ends are logged by the shell (main.tsx, engine.ts).
-CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome "${url[@]}" "$@" &
+CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome "${url[@]}" "$@" > >(capped) 2>&1 &
 shell=$!
 # The person's Ctrl+C or a stop reaches the shell, which quits Chrome as a person would.
 trap 'kill -TERM "$shell" 2>/dev/null' TERM INT HUP
@@ -94,8 +122,10 @@ done
 # exits only 0 or 1 (main.tsx, fatal.ts), so a status above 128 is a signal;
 # the raw status is printed too.
 if ((code > 128)); then
-  echo "toasti: the shell (Bun $shell) ended with signal SIG$(kill -l $((code - 128)) 2>/dev/null || echo $((code - 128))) (status $code)" >&2
+  ended="toasti: the shell (Bun $shell) ended with signal SIG$(kill -l $((code - 128)) 2>/dev/null || echo $((code - 128))) (status $code)"
 else
-  echo "toasti: the shell (Bun $shell) ended with exit code $code" >&2
+  ended="toasti: the shell (Bun $shell) ended with exit code $code"
 fi
+echo "$ended" >&2
+echo "$ended" >>"$log"
 exit "$code"
