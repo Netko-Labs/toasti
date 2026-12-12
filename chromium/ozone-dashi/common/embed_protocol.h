@@ -16,7 +16,7 @@
 // docs/metal.md, "Embedded surfaces (Linux)"; the host's side is
 // crates/mirin-metal/src/embed/protocol.rs. A SOCK_SEQPACKET socket, one
 // message per packet, little-endian, a u32 kind first and the fields after it
-// in order, no padding. A frame's dmabuf rides along as SCM_RIGHTS.
+// in order, no padding. A frame's fd rides along as SCM_RIGHTS.
 namespace ui::embed {
 
 inline constexpr uint32_t kVersion = 1;
@@ -27,6 +27,9 @@ inline constexpr size_t kMaxMessage = 64;
 // DRM fourccs the host draws.
 inline constexpr uint32_t kArgb8888 = 0x34325241;  // 'AR24'
 inline constexpr uint32_t kAbgr8888 = 0x34324241;  // 'AB24'
+
+// Embed-only format: tightly packed premultiplied BGRA in shared memory.
+inline constexpr uint32_t kShmBgra = 0x314d4853;  // 'SHM1'
 
 // Modifier bits.
 inline constexpr uint32_t kShift = 1;

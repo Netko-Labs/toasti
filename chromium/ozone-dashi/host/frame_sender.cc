@@ -77,6 +77,13 @@ void FrameSender::OnHostDisconnected() {
 void FrameSender::Retire(uint32_t buffer_id) {
   if (sent_.erase(buffer_id)) {
     link_->Send(embed::EncodeRetire(buffer_id));
+    // The GPU channel can be replaced without disconnecting Metal. Once
+    // all its buffers are gone, no release from it should hold up the first
+    // frame of the replacement (which can reuse the same ids).
+    if (sent_.empty()) {
+      AckAll(/*presented=*/false);
+      committed_.clear();
+    }
   }
 }
 

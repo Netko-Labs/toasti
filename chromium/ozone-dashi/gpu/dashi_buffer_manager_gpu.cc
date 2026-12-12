@@ -135,7 +135,7 @@ void DashiBufferManagerGpu::MaybeCreateGbmDevice() {
                            ? gbm_create_device(render_node_fd_.get())
                            : nullptr;
   if (!device) {
-    LOG(ERROR) << "dashi: no GBM device; pages can't be shown";
+    LOG(ERROR) << "dashi: no GBM device for hardware compositing";
     gbm_failed_ = true;
     return;
   }
@@ -212,13 +212,13 @@ uint32_t DashiBufferManagerGpu::AllocateBufferId() {
   return next_buffer_id_;
 }
 
-void DashiBufferManagerGpu::CreateDmabufBuffer(base::ScopedFD fd,
-                                               gfx::Size size,
-                                               uint32_t stride,
-                                               uint32_t offset,
-                                               uint64_t modifier,
-                                               uint32_t fourcc,
-                                               uint32_t buffer_id) {
+void DashiBufferManagerGpu::CreateBuffer(base::ScopedFD fd,
+                                         gfx::Size size,
+                                         uint32_t stride,
+                                         uint32_t offset,
+                                         uint64_t modifier,
+                                         uint32_t fourcc,
+                                         uint32_t buffer_id) {
   RunOnGpuThread(base::BindOnce(
       [](DashiBufferManagerGpu* self, base::ScopedFD fd, gfx::Size size,
          uint32_t stride, uint32_t offset, uint64_t modifier, uint32_t fourcc,
@@ -227,7 +227,7 @@ void DashiBufferManagerGpu::CreateDmabufBuffer(base::ScopedFD fd,
             [](DashiBufferManagerGpu* self, base::ScopedFD fd, gfx::Size size,
                uint32_t stride, uint32_t offset, uint64_t modifier,
                uint32_t fourcc, uint32_t buffer_id) {
-              self->remote_host_->CreateDmabufBuffer(
+              self->remote_host_->CreateBuffer(
                   mojo::PlatformHandle(std::move(fd)), size, stride, offset,
                   modifier, fourcc, buffer_id);
             },

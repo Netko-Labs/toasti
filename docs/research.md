@@ -502,6 +502,12 @@ docs.
 
 ## The VM and embeds
 
+Update, 2026-12-12. The limitation below applies to GPU buffer import.
+With the SHM1-capable mirin host and `bin/toasti -- --disable-gpu`, the
+Dashi VM displayed a live Chromium page at 1.75× and accepted clicks and
+typing via Dashi MCP. Its Metal renderer still used the VM's graphics stack.
+See [software compositing](bridge.md#software-compositing).
+
 Checked 2026-12-07 with the stand-in producer (`tools/embed-producer`) and
 mirin-metal-host in the Dashi VM (Venus, on the laptop's AMD 890M).
 

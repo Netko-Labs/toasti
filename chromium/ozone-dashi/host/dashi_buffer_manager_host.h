@@ -49,13 +49,13 @@ class DashiBufferManagerHost : public ozone::mojom::DashiBufferManagerHost {
   void AddModifiers(uint32_t fourcc, base::span<const uint64_t> modifiers);
 
   // ozone::mojom::DashiBufferManagerHost:
-  void CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,
-                          const gfx::Size& size,
-                          uint32_t stride,
-                          uint32_t offset,
-                          uint64_t modifier,
-                          uint32_t fourcc,
-                          uint32_t buffer_id) override;
+  void CreateBuffer(mojo::PlatformHandle buffer_fd,
+                    const gfx::Size& size,
+                    uint32_t stride,
+                    uint32_t offset,
+                    uint64_t modifier,
+                    uint32_t fourcc,
+                    uint32_t buffer_id) override;
   void DestroyBuffer(uint32_t buffer_id) override;
   void CommitFrame(gfx::AcceleratedWidget widget,
                    uint32_t frame_id,

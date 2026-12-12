@@ -101,22 +101,23 @@ void DashiBufferManagerHost::OnFrameTaken(
   gpu_->OnPresentation(widget, frame_id, feedback);
 }
 
-void DashiBufferManagerHost::CreateDmabufBuffer(mojo::PlatformHandle dmabuf_fd,
-                                                const gfx::Size& size,
-                                                uint32_t stride,
-                                                uint32_t offset,
-                                                uint64_t modifier,
-                                                uint32_t fourcc,
-                                                uint32_t buffer_id) {
+void DashiBufferManagerHost::CreateBuffer(mojo::PlatformHandle buffer_fd,
+                                          const gfx::Size& size,
+                                          uint32_t stride,
+                                          uint32_t offset,
+                                          uint64_t modifier,
+                                          uint32_t fourcc,
+                                          uint32_t buffer_id) {
   DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
-  base::ScopedFD fd = dmabuf_fd.TakeFD();
+  base::ScopedFD fd = buffer_fd.TakeFD();
   if (!fd.is_valid() || size.IsEmpty() || buffer_id == 0 ||
       buffers_.contains(buffer_id) || modifier == DRM_FORMAT_MOD_INVALID ||
       static_cast<uint64_t>(stride) < static_cast<uint64_t>(size.width()) * 4) {
     receiver_.ReportBadMessage("dashi: a buffer that can't be shown");
     return;
   }
-  if (fourcc != embed::kArgb8888 && fourcc != embed::kAbgr8888) {
+  if (fourcc != embed::kArgb8888 && fourcc != embed::kAbgr8888 &&
+      fourcc != embed::kShmBgra) {
     // Formats the host doesn't draw (video planes, say) stay in the GPU
     // process; viz never presents them on the primary plane.
     VLOG(1) << "dashi: buffer " << buffer_id << " has format " << fourcc

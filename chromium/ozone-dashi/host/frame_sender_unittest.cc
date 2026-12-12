@@ -194,6 +194,26 @@ TEST_F(FrameSenderTest, DisconnectAcksEverythingUnpresented) {
   EXPECT_EQ(acks_, (std::vector<Ack>{{1, true}, {2, false}}));
 }
 
+TEST_F(FrameSenderTest, SoftwareAfterGpuResetDoesNotWaitForOldRelease) {
+  ConnectHost();
+  sender_->Commit(1, MakeBuffer(1));
+  sender_->Commit(2, MakeBuffer(2));
+  sender_->Retire(1);
+  sender_->Retire(2);
+  EXPECT_EQ(acks_, (std::vector<Ack>{{1, true}, {2, false}}));
+
+  auto software = MakeBuffer(1);
+  software.fourcc = embed::kShmBgra;
+  sender_->Commit(3, software);
+  EXPECT_EQ(acks_, (std::vector<Ack>{{1, true}, {2, false}, {3, true}}));
+  for (int i = 0; i < 4; ++i) {
+    ASSERT_TRUE(host_.Read());
+  }
+  auto frame = host_.Read();
+  ASSERT_TRUE(frame);
+  EXPECT_TRUE(frame->second);
+}
+
 TEST_F(FrameSenderTest, RetireOnlyForSentBuffers) {
   ConnectHost();
   sender_->Retire(9);

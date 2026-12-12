@@ -10,7 +10,7 @@
 
 namespace ui {
 
-// A buffer viz draws into: one plane of a dmabuf, as the GPU process
+// A buffer viz draws into: one plane of a dmabuf or shared memory, as the GPU process
 // registered it.
 struct DashiBuffer {
   uint32_t id = 0;
