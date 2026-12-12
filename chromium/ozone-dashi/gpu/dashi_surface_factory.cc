@@ -17,7 +17,9 @@
 #include "ui/ozone/common/gl_ozone_egl.h"
 #include "ui/ozone/common/native_pixmap_egl_binding.h"
 #include "ui/ozone/platform/dashi/gpu/dashi_buffer_manager_gpu.h"
+#include "ui/ozone/platform/dashi/gpu/dashi_canvas.h"
 #include "ui/ozone/platform/dashi/gpu/gbm_pixmap_dashi.h"
+#include "ui/ozone/public/surface_ozone_canvas.h"
 #include "ui/ozone/platform/dashi/gpu/gbm_surfaceless_dashi.h"
 #include "ui/ozone/public/native_pixmap_usage_utils.h"
 
@@ -109,6 +111,11 @@ DashiSurfaceFactory::DashiSurfaceFactory(DashiBufferManagerGpu* buffer_manager)
       egl_(std::make_unique<GLOzoneEGLDashi>(buffer_manager)) {}
 
 DashiSurfaceFactory::~DashiSurfaceFactory() = default;
+
+std::unique_ptr<SurfaceOzoneCanvas> DashiSurfaceFactory::CreateCanvasForWidget(
+    gfx::AcceleratedWidget widget) {
+  return CreateDashiCanvas(widget, buffer_manager_);
+}
 
 bool DashiSurfaceFactory::SupportsNativePixmaps() const {
   return buffer_manager_->GetGbmDevice() &&

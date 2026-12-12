@@ -155,7 +155,7 @@ bool GbmPixmapDashi::RegisterBuffer() {
     PLOG(ERROR) << "dashi: dup";
     return false;
   }
-  buffer_manager_->CreateDmabufBuffer(
+  buffer_manager_->CreateBuffer(
       std::move(fd), gbm_bo_->GetSize(), gbm_bo_->GetPlaneStride(0),
       gbm_bo_->GetPlaneOffset(0), gbm_bo_->GetFormatModifier(),
       gbm_bo_->GetFormat(), buffer_id_);

@@ -12,14 +12,15 @@ import "ui/gfx/mojom/swap_result.mojom";
 // the Metal host over the embed protocol (mirin's docs/metal.md, "Embedded
 // surfaces (Linux)").
 interface DashiBufferManagerHost {
-  // A single-plane dmabuf, known by `buffer_id` until DestroyBuffer.
-  CreateDmabufBuffer(handle<platform> dmabuf_fd,
-                     gfx.mojom.Size size,
-                     uint32 stride,
-                     uint32 offset,
-                     uint64 modifier,
-                     uint32 fourcc,
-                     uint32 buffer_id);
+  // A single-plane dmabuf or read-only SHM1 region. The id lasts until
+  // DestroyBuffer.
+  CreateBuffer(handle<platform> buffer_fd,
+               gfx.mojom.Size size,
+               uint32 stride,
+               uint32 offset,
+               uint64 modifier,
+               uint32 fourcc,
+               uint32 buffer_id);
 
   DestroyBuffer(uint32 buffer_id);
 

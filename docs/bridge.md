@@ -414,6 +414,15 @@ Space leaves Chrome's front tab as it was (under the empty Space's panel):
 it keeps playing too, and Chrome's reports of it no longer take the person
 back to its Space.
 
+## Memory Saver
+
+Toasti sets Chromium's browser-wide Memory Saver default to enabled in
+`PostProfileInit`, only for the initial regular profile with the bridge.
+A managed setting or an explicit user value wins. The default balanced
+mode in Chromium 158 checks for discard after four hours in the background,
+excluding time asleep. Chromium decides which tabs are eligible and reloads
+a discarded tab on activation. This is separate from muting restored tabs.
+
 ## When Chrome stops
 
 Chrome quitting cleanly (exit code 0, e.g. Ctrl+Shift+Q) closes the shell.
@@ -425,15 +434,26 @@ its producer goes away), and the new Chrome connects to the bridge again.
 Tab ids are `SessionID`s, new in every Chrome process, so the shell's
 tabs are replaced by the restored ones.
 
-A crashed GPU process is started again, however often: the dashi platform
-turns Chrome's GPU crash limit off (`--disable-gpu-process-crash-limit`,
-added in `InitializeUI`). Past that limit Chrome would fall back to
-software compositing, which needs an output the platform doesn't have
-(`CreateSoftwareOutputDeviceForPlatform`'s `surface_ozone` check), and once
-no mode was left it ended itself ("GPU process isn't usable. Goodbye.",
-exit 134). One case still ends Chrome: a GPU process that fails to *start*
-falls back regardless of the limit, and the software one then crashes on
-that check each time.
+### Software compositing
+
+The default stays GBM and dmabufs. Without a readable and writable render
+node the dashi platform requests software compositing. Chromium can also
+fall back after GPU failures. To request it explicitly run
+`bin/toasti -- --disable-gpu`. A virtual device that opens successfully
+but cannot share its GPU buffers with Metal may need this switch.
+
+Software viz uses the same embed socket, input, resize and acknowledgement
+path. `DashiCanvas` alternates two read-only-to-the-host shared buffers,
+copying forward unchanged pixels before viz repaints the damaged area.
+The embed fourcc `SHM1` identifies tightly packed premultiplied BGRA bytes.
+This needs a mirin Metal host that understands `SHM1`. The host still needs
+a renderer of its own. Disabling GPU compositing in Chromium does not
+disable the desktop's GPU.
+
+Run `tools/check-software-embed` against a built Dev chrome or set
+`CHROMIUM_OUT` to a different output directory. It acts as the host for
+a local page, checks alternating colors, preserved background pixels, fd
+reuse and resize, both forced and with a missing render node.
 
 ## One window
 

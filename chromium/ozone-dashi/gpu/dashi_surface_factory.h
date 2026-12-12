@@ -15,8 +15,7 @@ namespace ui {
 class DashiBufferManagerGpu;
 
 // GL through ANGLE on a GBM display, drawing into GBM buffers that the
-// Metal host shows. No software path: without a GPU there's nothing the
-// host could import.
+// Metal host shows. Software viz draws into shared memory instead.
 class DashiSurfaceFactory : public SurfaceFactoryOzone {
  public:
   explicit DashiSurfaceFactory(DashiBufferManagerGpu* buffer_manager);
@@ -27,6 +26,8 @@ class DashiSurfaceFactory : public SurfaceFactoryOzone {
   bool SupportsNativePixmaps() const;
 
   // SurfaceFactoryOzone:
+  std::unique_ptr<SurfaceOzoneCanvas> CreateCanvasForWidget(
+      gfx::AcceleratedWidget widget) override;
   std::vector<gl::GLImplementationParts> GetAllowedGLImplementations() override;
   GLOzone* GetGLOzone(const gl::GLImplementationParts& implementation) override;
   scoped_refptr<gfx::NativePixmap> CreateNativePixmap(

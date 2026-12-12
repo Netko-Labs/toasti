@@ -81,13 +81,13 @@ class DashiBufferManagerGpu : public ozone::mojom::DashiBufferManagerGpu {
   std::vector<uint64_t> GetModifiers(uint32_t fourcc);
 
   // Any thread.
-  void CreateDmabufBuffer(base::ScopedFD fd,
-                          gfx::Size size,
-                          uint32_t stride,
-                          uint32_t offset,
-                          uint64_t modifier,
-                          uint32_t fourcc,
-                          uint32_t buffer_id);
+  void CreateBuffer(base::ScopedFD fd,
+                    gfx::Size size,
+                    uint32_t stride,
+                    uint32_t offset,
+                    uint64_t modifier,
+                    uint32_t fourcc,
+                    uint32_t buffer_id);
   void DestroyBuffer(uint32_t buffer_id);
   void CommitFrame(gfx::AcceleratedWidget widget,
                    uint32_t frame_id,

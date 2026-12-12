@@ -15,6 +15,8 @@ source_set("dashi") {
     "dashi_switches.h",
     "gpu/dashi_buffer_manager_gpu.cc",
     "gpu/dashi_buffer_manager_gpu.h",
+    "gpu/dashi_canvas.cc",
+    "gpu/dashi_canvas.h",
     "gpu/dashi_gl_egl_utility.cc",
     "gpu/dashi_gl_egl_utility.h",
     "gpu/dashi_surface_factory.cc",

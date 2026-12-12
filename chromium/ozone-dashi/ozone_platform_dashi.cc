@@ -9,6 +9,7 @@
 #include "base/command_line.h"
 #include "base/environment.h"
 #include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/task/single_thread_task_runner.h"
 #include "components/viz/common/resources/shared_image_format.h"
@@ -177,14 +178,12 @@ class OzonePlatformDashi : public OzonePlatform {
       base::CommandLine::ForCurrentProcess()->AppendSwitchPath(
           switches::kRenderNodeOverride, RenderNodePath());
     }
-    // A GPU process that crashes is started again in the same mode, however
-    // often. Past its crash limit Chrome would fall back to software
-    // compositing, which needs an output this platform doesn't have
-    // (OutputSurfaceProviderImpl's `surface_ozone` check), and once no mode
-    // is left it ends the browser ("GPU process isn't usable. Goodbye.").
-    // content's switches::kDisableGpuProcessCrashLimit; ozone can't use them.
-    base::CommandLine::ForCurrentProcess()->AppendSwitch(
-        "disable-gpu-process-crash-limit");
+    // Leave Chromium's GPU crash limit intact. Viz can switch to the
+    // software canvas after a failure, or start there without a render node.
+    if (!base::PathIsReadable(RenderNodePath()) ||
+        !base::PathIsWritable(RenderNodePath())) {
+      base::CommandLine::ForCurrentProcess()->AppendSwitch("disable-gpu");
+    }
 
     window_manager_ = std::make_unique<DashiWindowManager>();
     buffer_manager_host_ =

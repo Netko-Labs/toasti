@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Smoke-test a built Linux chrome with no display, GPU, or running Metal host.
+
+Run from the repo. CHROMIUM_OUT selects the build (default chromium/src/out/Dev).
+The test stands in for the host on a private socket. Chromium keeps its sandbox.
+"""
+
+import fcntl
+import os
+from pathlib import Path
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+
+CHROME = Path(os.environ.get("CHROMIUM_OUT", "chromium/src/out/Dev")) / "chrome"
+FRAME = struct.Struct("<IQIIIIIQQ")
+PAGE = """<!doctype html>
+<body style="background:#123456;margin:0"><div style="width:100px;height:100px"></div>
+<script>
+let i = 0;
+setInterval(() => document.querySelector('div').style.background = ++i % 2 ? 'red' : 'blue', 80);
+</script>"""
+
+
+def check_frames(peer, buffers):
+    previous = None
+    for width, height in [(640, 480), (820, 580)]:
+        peer.sendall(struct.pack("<IIIf", 16, width, height, 1.0))
+        seen, colors = set(), set()
+        count = 0
+        deadline = time.monotonic() + 12
+        while count < 6 or len(colors) < 2:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"{width}x{height}: {count} frames, colors {colors}")
+            peer.settimeout(remaining)
+            msg, ancillary, _, _ = peer.recvmsg(64, socket.CMSG_SPACE(4))
+            kind, = struct.unpack_from("<I", msg)
+            if kind == 3:
+                os.close(buffers.pop(struct.unpack_from("<Q", msg, 4)[0]))
+            if kind != 2:
+                continue
+            _, key, w, h, fmt, stride, offset, modifier, seq = FRAME.unpack(msg)
+            if ancillary:
+                level, control, data = ancillary[0]
+                assert (level, control) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)
+                assert key not in buffers
+                buffers[key], = struct.unpack("i", data)
+            fd = buffers[key]
+            assert fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY
+            assert (fmt, stride, offset, modifier) == (0x314D4853, w * 4, 0, 0)
+            assert os.fstat(fd).st_size == h * stride
+            assert previous != key
+            if (w, h) == (width, height):
+                pixel = os.pread(fd, 4, stride * 50 + 50 * 4)
+                if pixel in (bytes.fromhex("0000ffff"), bytes.fromhex("ff0000ff")):
+                    # The small blinking rectangle leaves the background undamaged.
+                    assert os.pread(fd, 4, stride * 240 + 320 * 4) == bytes.fromhex("563412ff")
+                    count += 1
+                    colors.add(pixel)
+                    seen.add(key)
+            peer.sendall(struct.pack("<IQQI", 21, seq, time.monotonic_ns(), 16666666))
+            if previous is not None:
+                peer.sendall(struct.pack("<IQ", 17, previous))
+            previous = key
+        assert len(seen) == 2, seen
+        print(f"{width}x{height}: {count} frames on two reused read-only buffers")
+
+
+def run(root, flag):
+    page = root / "test.html"
+    page.write_text(PAGE)
+    path = str(root / "page.sock")
+    buffers = {}
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as bridge:
+        bridge.bind(str(root / "bridge.sock"))
+        bridge.listen()
+        process = subprocess.Popen([
+            CHROME, "--ozone-platform=dashi", f"--dashi-embed-socket={path}",
+            f"--dashi-bridge-socket={root}/bridge.sock", f"--user-data-dir={root}/profile",
+            "--disable-background-networking", "--disable-component-update",
+            "--no-first-run", "--no-default-browser-check", "--password-store=basic",
+            flag, page.as_uri(),
+        ])
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as peer:
+                deadline = time.monotonic() + 12
+                while True:
+                    try:
+                        peer.connect(path)
+                        break
+                    except (ConnectionRefusedError, FileNotFoundError):
+                        if process.poll() is not None or time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.05)
+                check_frames(peer, buffers)
+        finally:
+            for fd in buffers.values():
+                os.close(fd)
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+if __name__ == "__main__":
+    for option in ("--disable-gpu", "--dashi-render-node=/dev/dri/toasti-missing"):
+        print(option)
+        with tempfile.TemporaryDirectory(prefix="toasti-") as folder:
+            run(Path(folder), option)
