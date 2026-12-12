@@ -117,7 +117,9 @@ without the owner's answer.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
   `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
   on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Dev`, the
-  main checkout's from a worktree), `bin/toasti --stub` on stub data,
+  main checkout's from a worktree; the shell's and the Metal host's output
+  go to `~/.local/state/toasti/toasti.log`, at most 32 MiB a run, never to
+  `/tmp`), `bin/toasti --stub` on stub data,
   `bin/toasti --version`, and `bin/toasti mcp` the MCP server for agents
   (Claude Code: `claude mcp add toasti -- <repo>/bin/toasti mcp`).
   `packages/browser/assets/toasti.desktop` is its desktop entry, not
