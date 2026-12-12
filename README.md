@@ -7,7 +7,9 @@ Chromium build, based on ungoogled-chromium, presented into a window that
 the page is native Metal UI. It reaches the OS through Dashi's own channels:
 agents, the vault, actions, files and notifications.
 
-**Status:** planning. No code yet.
+**Status:** Linux alpha, run from source.
+
+- [Landing page](site/index.html) and [brand guide](site/identity.html). Open either file directly in a browser. The interactive preview uses sample tabs and demonstrates a proposed design.
 
 - Plan with mockups: [`docs/plan.html`](docs/plan.html) (open it in a browser;
   also published as an Artifact, linked in `CLAUDE.md`)
