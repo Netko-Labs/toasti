@@ -90,8 +90,11 @@ while :; do
   # A trapped signal interrupts `wait` (code > 128) while the shell still runs.
   kill -0 "$shell" 2>/dev/null || break
 done
+# Bash reports a child a signal ended as 128 + the signal. The shell itself
+# exits only 0 or 1 (main.tsx, fatal.ts), so a status above 128 is a signal;
+# the raw status is printed too.
 if ((code > 128)); then
-  echo "toasti: the shell (Bun $shell) ended with signal SIG$(kill -l $((code - 128)) 2>/dev/null || echo $((code - 128)))" >&2
+  echo "toasti: the shell (Bun $shell) ended with signal SIG$(kill -l $((code - 128)) 2>/dev/null || echo $((code - 128))) (status $code)" >&2
 else
   echo "toasti: the shell (Bun $shell) ended with exit code $code" >&2
 fi
