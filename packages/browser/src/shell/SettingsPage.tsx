@@ -244,8 +244,7 @@ function Dot({ on, look }: { on: boolean; look: Look }): React.ReactElement {
         height: 16,
         borderRadius: 8,
         borderWidth: on ? 5 : 1.5,
-        // The accent's ink, not its fill: the fill is too quiet on graphite (2.5:1).
-        borderColor: on ? theme.accentInk : look.off,
+        borderColor: on ? theme.accent : look.off,
       }}
     />
   );
