@@ -98,6 +98,30 @@ done: the tab stayed loading instead of showing "This page crashed".
 - **The shell's side:** `packages/browser/src/bridge/`. The shell starts
   Chrome with `bun src/main.tsx --chrome [url]`.
 
+## Widevine on Linux
+
+The Dev and Perf builds enable Chromium's Widevine integration on Linux
+x64 and arm64. Toasti ships no content decryption module (CDM).
+[Google requires a separate agreement for Widevine use](https://developers.google.com/widevine/drm/overview).
+Enabling the integration lets Chromium's component updater check with
+Google for the CDM. Whether Google offers a compatible module to this
+build still needs testing.
+
+On Linux, the updater checks the library and manifest and records the
+chosen install directory in `WidevineCdm/latest-component-updated-widevine-cdm`
+under the user data directory. Chromium reads that hint at startup.
+After installation, fully quit Toasti and run the following from the repo
+with the rebuilt engine (set `CHROMIUM_OUT` for Perf).
+
+```sh
+bin/toasti "file://$PWD/tools/check-widevine.html"
+```
+
+The local page tests Widevine access and `createMediaKeys()` separately
+for MP4 and WebM. It can distinguish a rejected configuration from a CDM
+that fails to initialize. It requests no media license. Check playback and
+resolution separately with each streaming service.
+
 ## Version 1
 
 - **Transport.** A Unix `SOCK_STREAM` socket. The shell listens on it, at

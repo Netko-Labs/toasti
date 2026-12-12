@@ -28,6 +28,11 @@ ozone_platform = "wayland"
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 
+# Linux Widevine via Chromium's component updater. The proprietary CDM
+# stays out of the build (docs/bridge.md, "Widevine on Linux").
+enable_widevine = true
+bundle_widevine_cdm = false
+
 # <select> popups are drawn by the Metal shell, as on macOS and Android:
 # Blink hands them to the browser (ShowPopupMenu) instead of opening a
 # popup window of its own, and the bridge sends them to the shell
