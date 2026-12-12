@@ -27,6 +27,7 @@ import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
+import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
@@ -110,11 +111,15 @@ async function stop(code: number): Promise<void> {
     process.exit(code);
   }
 }
+// The Metal host ending closes the window: the log says how it ended (a host that
+// stopped on an error said why on its stderr, just before, from mirin's logger).
+transport.onExit((exit) => {
+  if (!stopping) console.error(`toasti: the Metal host ended with ${describeExit(exit)}; the window is gone, so Toasti quits`);
+});
 transport.onClose(() => void stop(0));
 // Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
 // shell says so over the page and offers to restart it (Shell.tsx).
 engine?.onExit((code) => {
-  console.error(`toasti: Chrome exited (${code})`);
   if (code === 0) void stop(0);
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));

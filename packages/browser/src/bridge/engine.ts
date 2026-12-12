@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Socket, Subprocess } from "bun";
 import { chromeCommand } from "./chrome-command.ts";
+import { describeExit } from "../exits.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
 import {
   type Dismiss,
@@ -219,6 +220,8 @@ export function startEngine(options: EngineOptions): Engine {
     running = true;
     console.error(`toasti: Chrome ${child.pid}; its log is ${logPath}`);
     child.exited.then((code) => {
+      // Every exit is logged, a quit's too: a Chrome that died says how (a signal is a crash).
+      console.error(`toasti: Chrome ${child.pid} ended with ${describeExit({ code: child.exitCode, signal: child.signalCode === null ? null : String(child.signalCode) })}`);
       if (chrome !== child) return;
       running = false;
       if (stopped) return;

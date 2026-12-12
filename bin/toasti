@@ -75,4 +75,27 @@ if [[ $# -gt 0 && "$1" != -* ]]; then
   url=("$1")
   shift
 fi
-CHROMIUM_OUT="$out" exec "$bun" "$browser/src/main.tsx" --chrome "${url[@]}" "$@"
+# Not exec: the shell (Bun) is a child, so its end is logged, with its exit
+# code or the signal that ended it. A window that vanished says why: Chrome's
+# and the Metal host's ends are logged by the shell (main.tsx, engine.ts).
+CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome "${url[@]}" "$@" &
+shell=$!
+# The person's Ctrl+C or a stop reaches the shell, which quits Chrome as a person would.
+trap 'kill -TERM "$shell" 2>/dev/null' TERM INT HUP
+while :; do
+  set +e
+  wait "$shell"
+  code=$?
+  set -e
+  # A trapped signal interrupts `wait` (code > 128) while the shell still runs.
+  kill -0 "$shell" 2>/dev/null || break
+done
+# Bash reports a child a signal ended as 128 + the signal. The shell itself
+# exits only 0 or 1 (main.tsx, fatal.ts), so a status above 128 is a signal;
+# the raw status is printed too.
+if ((code > 128)); then
+  echo "toasti: the shell (Bun $shell) ended with signal SIG$(kill -l $((code - 128)) 2>/dev/null || echo $((code - 128))) (status $code)" >&2
+else
+  echo "toasti: the shell (Bun $shell) ended with exit code $code" >&2
+fi
+exit "$code"
