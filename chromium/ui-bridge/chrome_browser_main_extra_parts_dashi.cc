@@ -4,11 +4,13 @@
 
 #include "base/command_line.h"
 #include "base/files/file_path.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/restored_tabs.h"
 #include "chrome/browser/prefs/session_startup_pref.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/pref_names.h"
+#include "components/performance_manager/public/user_tuning/prefs.h"
 #include "components/prefs/pref_service.h"
 
 namespace dashi {
@@ -25,6 +27,15 @@ void ChromeBrowserMainExtraPartsDashi::PostProfileInit(
   if (!base::CommandLine::ForCurrentProcess()->HasSwitch(kDashiBridgeSocket) ||
       profile->IsOffTheRecord()) {
     return;
+  }
+  // Memory Saver is browser-wide. Change only the registered default, so
+  // policy and an explicit choice in Local State still win. Chromium owns
+  // eligibility (media, edits, capture, exceptions) and the balanced timer.
+  if (is_initial_profile) {
+    namespace tuning = performance_manager::user_tuning::prefs;
+    g_browser_process->local_state()->SetDefaultPrefValue(
+        tuning::kMemorySaverModeState,
+        base::Value(static_cast<int>(tuning::MemorySaverModeState::kEnabled)));
   }
   // Tabs the restore brings back stay silent until the person uses them;
   // made now, it sees them inserted, before any loads.
