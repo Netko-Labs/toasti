@@ -73,11 +73,12 @@ class DashiCanvas final : public SurfaceOzoneCanvas, public DashiSurfaceGpu {
       back_ = std::make_unique<Buffer>(id, std::move(memory.mapping),
                                        std::move(surface));
     }
-    // Viz only repaints damage. Seed the released buffer with the entire
-    // previous frame, which may still be on screen and must stay read-only.
+    // Viz only repaints damage. Both surfaces wrap distinct mappings with
+    // the same tight stride and size, so copy the pixels directly without
+    // asking Skia to read back the previous frame.
     if (front_ && front_->surface->imageInfo() == info) {
-      CHECK(front_->surface->readPixels(info, back_->mapping.memory(), stride,
-                                        0, 0));
+      back_->mapping.GetMemoryAsSpan<uint8_t>().copy_from_nonoverlapping(
+          front_->mapping.GetMemoryAsSpan<uint8_t>());
     }
     return back_->surface->getCanvas();
   }
