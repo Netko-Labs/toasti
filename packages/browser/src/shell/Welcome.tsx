@@ -144,12 +144,11 @@ function EngineList({
               borderRadius: RADIUS.control,
               backgroundColor: on ? theme.panel : undefined,
               borderWidth: on ? 1.5 : 0,
-              // The accent's ink, not its fill: the fill is too quiet on graphite (2.5:1).
-              borderColor: theme.accentInk,
+              borderColor: theme.accent,
               hoverBackgroundColor: on ? undefined : theme.fieldHover,
             }}
           >
-            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accentInk : theme.mute }} />
+            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
             <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
               <Text style={{ fontSize: TYPE.row, fontWeight: "bold", color: theme.ink }}>{engine.name[0] ?? ""}</Text>
             </View>
@@ -302,7 +301,7 @@ export function FirstRun({
                           borderRadius: RADIUS.card,
                           backgroundColor: theme.field,
                           borderWidth: on ? 2 : 0,
-                          borderColor: theme.accentInk,
+                          borderColor: theme.accent,
                           hoverBackgroundColor: on ? undefined : theme.fieldHover,
                         }}
                       >

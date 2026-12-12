@@ -1,15 +1,14 @@
 /**
  * The design review's small-window fixes (tasks/alpha/design-fixes-c.md):
  * the first run, the command bar and the new tab page fit a short or
- * narrow window, and the high-contrast selection and Dark radios keep
- * their contrast.
+ * narrow window, and its selected command reads in high contrast.
  */
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
 import { newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
-import { DARK, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
+import { DARK, DARK_HIGH_CONTRAST, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
 
 const SMALL = { width: 900, height: 480 };
 const ROOMY = { width: 1440, height: 900 };
@@ -72,23 +71,15 @@ describe("the new tab page", () => {
 });
 
 describe("contrast", () => {
-  test("high contrast's selected command: light words on graphite, a yellow outline", () => {
+  test("high contrast's selected command is the theme's active row: yellow, black words", () => {
     const raised = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, untinted: false, tone: null });
     for (const theme of [themeFor(true, undefined, true), themeFor(true, raised, true)]) {
       const chosen = selectedLook(theme, theme.accentWash);
-      expect(chosen.ring).toBe("#FFD95E");
+      expect(chosen).toEqual({ fill: DARK_HIGH_CONTRAST.active ?? "", ink: "#000000" });
       expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(12);
-      expect(contrast(chosen.ring ?? "", chosen.fill)).toBeGreaterThanOrEqual(3);
     }
-    // Without high contrast: the wash, no outline.
-    expect(selectedLook(themeFor(true), "#123456")).toEqual({ fill: "#123456", ink: DARK.activeInk, ring: undefined });
-  });
-
-  test("Dark radios ring in the accent's ink: 3:1 or better on the panel and the field", () => {
-    for (const ground of [DARK.panel, DARK.field, "#2C2C2E", "#3A3A3C"]) {
-      expect(contrast(DARK.accentInk, ground)).toBeGreaterThanOrEqual(3);
-      expect(contrast(DARK.accent, ground)).toBeLessThan(3);
-    }
+    // Without high contrast: the wash, with the active row's ink.
+    expect(selectedLook(themeFor(true), "#123456")).toEqual({ fill: "#123456", ink: DARK.activeInk });
   });
 });
 

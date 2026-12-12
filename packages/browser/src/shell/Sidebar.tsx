@@ -366,8 +366,8 @@ function Favorite({
           borderRadius: squircle(HEIGHT.small),
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: playing.muted ? undefined : theme.cue,
-          hoverBackgroundColor: playing.muted ? theme.fieldHover : theme.accentWash,
+          backgroundColor: playing.muted ? undefined : theme.accentWash,
+          hoverBackgroundColor: theme.fieldHover,
         }}
       >
         <Icon name={playing.muted ? "muted" : "sound"} size={13} color={playing.muted ? theme.mute : theme.accentInk} />

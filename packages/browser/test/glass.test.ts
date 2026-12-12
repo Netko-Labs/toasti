@@ -212,28 +212,3 @@ describe("what floats over the page inside the window", () => {
     });
   }
 });
-
-describe("the fills under light words on glass (glass-contrast)", () => {
-  // The glass can come out far lighter than the ink was read for: 67-lights-follow's Dark sidebar measured #6E6C6D.
-  const look = glassLook(DEFAULT_GLASS, true, drawing);
-  test("are solid graphite, capped, so words on them keep their contrast whatever the backdrop", async () => {
-    const { GLASS_FILL_CAP, themeFor } = await import("../src/theme.ts");
-    const theme = themeFor(true, look, false);
-    expect(look.ink.light).toBe(true);
-    for (const fill of [theme.field, theme.fieldHover, theme.active, theme.accentWash, theme.cue]) {
-      expect(fill).toMatch(/^#[0-9A-F]{6}$/);
-      expect(contrast(fill, "#000000")).toBeLessThanOrEqual(contrast(GLASS_FILL_CAP, "#000000"));
-      expect(contrast(theme.ink, fill)).toBeGreaterThanOrEqual(BODY_CONTRAST);
-      expect(contrast(theme.mute, fill)).toBeGreaterThanOrEqual(MUTE_CONTRAST);
-    }
-    expect(contrast(theme.activeInk, theme.active)).toBeGreaterThanOrEqual(6.5);
-    // The accent's ink on its cue ground: "2 more", the speakers.
-    expect(contrast(theme.accentInk, theme.cue)).toBeGreaterThanOrEqual(7);
-  });
-});
-
-test("a blue cue keeps 4.5:1 under the pointer: its hover is the accent's wash (playback-cues)", async () => {
-  const { themeFor } = await import("../src/theme.ts");
-  const theme = themeFor(true, glassLook(DEFAULT_GLASS, true, drawing), false);
-  expect(contrast(theme.accentInk, theme.accentWash)).toBeGreaterThanOrEqual(4.5);
-});

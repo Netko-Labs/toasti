@@ -46,13 +46,8 @@ export interface Theme {
   page: string;
   /** The active tab and Space, on the sidebar. */
   active: string;
-  /** Ink on the active row. */
+  /** Ink on the active row (black on high contrast's yellow). */
   activeInk: string;
-  /**
-   * The selection's 2 px inner outline: high contrast's yellow, so selection
-   * is never black words on colour; none otherwise.
-   */
-  activeRing: string | undefined;
   /** A field on a raised thing (the command bar's): none on glass. */
   inset: string;
   ink: string;
@@ -71,13 +66,6 @@ export interface Theme {
   accentInk: string;
   /** The accent's wash under a selected row. */
   accentWash: string;
-  /**
-   * The ground under a small accent-ink cue (the speaker on a playing tab,
-   * a Favorite or a Space; "2 more" over now playing): on glass it is solid
-   * (graphite under light words), so the cue keeps its contrast whatever
-   * the backdrop does.
-   */
-  cue: string;
   /** Butter: highlights, a finished download; art only in Dark. */
   butter: string;
   /** Shiso, the agents' colour: a fill (white on it) and its ink. */
@@ -101,7 +89,6 @@ export const LIGHT: Theme = {
   page: "#FBF7F1",
   active: "#FFFFFF",
   activeInk: "#2A1E17",
-  activeRing: undefined,
   inset: "#FFFFFF",
   ink: "#2A1E17",
   ink2: "#4A3D34",
@@ -112,7 +99,6 @@ export const LIGHT: Theme = {
   accent: "#2566AD",
   accentInk: "#2566AD",
   accentWash: "#2566AD1F",
-  cue: "#2566AD1F",
   butter: "#FFD95E",
   agent: "#6E56CF",
   agentInk: "#6E56CF",
@@ -132,7 +118,6 @@ export const DARK: Theme = {
   page: "#1E1E20",
   active: "#1E1E20",
   activeInk: "#F5F5F7",
-  activeRing: undefined,
   inset: "#1E1E20",
   ink: "#F5F5F7",
   ink2: "#D1D1D6",
@@ -143,7 +128,6 @@ export const DARK: Theme = {
   accent: "#2E6BAA",
   accentInk: "#8CC4F2",
   accentWash: "#8CC4F22E",
-  cue: "#8CC4F22E",
   butter: "#FFD95E",
   agent: "#6E56CF",
   agentInk: "#A898F0",
@@ -157,16 +141,13 @@ export const DARK: Theme = {
 export const GRAPHITE = ["#161617", "#1E1E20", "#242426", "#2C2C2E", "#3A3A3C"] as const;
 
 /**
- * High contrast in Dark (decided extra; the design picks of 2026-12-11,
- * `hc-selection`): the active row and the cards on graphite with light
- * words, the selection marked by a 2 px yellow inner outline (never black
- * words on colour), white lines (Settings › Appearance, or the desktop's
+ * High contrast in Dark (decided extra): a yellow active row with black
+ * words on it, white lines (Settings › Appearance, or the desktop's
  * `contrast`: `isHighContrast`, `themeFor`).
  */
 export const DARK_HIGH_CONTRAST: Partial<Theme> = {
-  active: "#2C2C2E",
-  activeInk: "#F5F5F7",
-  activeRing: "#FFD95E",
+  active: "#FFE066",
+  activeInk: "#000000",
   line: "#FFFFFF",
   popLine: "#FFFFFF",
   mute: "#E6E6E6",
@@ -180,31 +161,20 @@ export const SHADOW = {
 } as const;
 
 /**
- * The brightest fill under light words on glass (the design picks of
- * 2026-12-11, `glass-contrast`): the compositor's glass can come out far
- * lighter than the ink was chosen for (a bright wallpaper under a graphite
- * frost reads #6E6C6D), and a white wash on it took the selected tab to
- * 3.46:1. So the fills under light words are solid graphite, never washes,
- * capped here: #F5F5F7 keeps 6.7:1 on it whatever is behind the window.
- */
-export const GLASS_FILL_CAP = "#565658";
-
-/**
  * What changes on the sidebar's glass (`glass.ts`), by the ink its surface
- * takes rather than by the theme: light words get solid graphite fills (up
- * to `GLASS_FILL_CAP`), dark words white pills, as the glass mockup draws them.
+ * takes rather than by the theme: light words get light fills, dark words
+ * white pills, as the glass mockup draws them.
  */
 const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
   light: {
-    field: "#4A4A4C",
-    fieldHover: "#505052",
-    active: GLASS_FILL_CAP,
+    field: "#FFFFFF14",
+    fieldHover: "#FFFFFF1F",
+    active: "#FFFFFF26",
     activeInk: "#F5F5F7",
     inset: "#00000000",
     line: "#FFFFFF1A",
     popLine: "#FFFFFF2B",
-    accentWash: "#3E4D5E",
-    cue: "#2C2C2E",
+    accentWash: "#FFFFFF26",
     accentInk: "#8CC4F2",
     agentInk: "#A898F0",
     focus: "#8CC4F2",
@@ -219,7 +189,6 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
     line: "#2A1E171A",
     popLine: "#2A1E1724",
     accentWash: "#FFFFFFE6",
-    cue: "#FFFFFFE6",
     accentInk: "#2566AD",
     agentInk: "#6E56CF",
     focus: "#2566AD",
@@ -246,7 +215,7 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false): Theme {
     mute: look.ink.mute,
     // On glass that takes light words, all of it; on glass that takes dark
     // words, only the yellow row: white lines and light grey would vanish.
-    ...(look.ink.light ? contrast : pick(contrast, ["activeRing"])),
+    ...(look.ink.light ? contrast : pick(contrast, ["active", "activeInk"])),
   };
 }
 
