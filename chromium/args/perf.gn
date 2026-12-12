@@ -28,6 +28,11 @@ proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 use_external_popup_menu = true
 
+# Linux Widevine via Chromium's component updater. The proprietary CDM
+# stays out of the build (docs/bridge.md, "Widevine on Linux").
+enable_widevine = true
+bundle_widevine_cdm = false
+
 # No experiments: a build that isn't Chrome-branded applies
 # testing/variations/fieldtrial_testing_config.json, which turned on Gemini's
 # Contextual Tasks, voice typing and its 237 MB speech models (SODA), among

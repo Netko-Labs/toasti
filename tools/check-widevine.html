@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Widevine check · Toasti</title>
+<style>
+  :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif }
+  body { max-width: 36rem; margin: 10vh auto; padding: 0 1.5rem }
+  h1 { color: light-dark(#2566ad, #94c6ff); letter-spacing: -.03em }
+  dt { font-weight: 600; margin-top: 1.5rem }
+  dd { margin: .25rem 0 0 }
+</style>
+<h1>Widevine check</h1>
+<p>This page asks the browser to initialize Widevine for each format.
+It never requests a media license or plays a video.</p>
+<dl aria-live="polite">
+  <dt>MP4 · H.264 and AAC</dt>
+  <dd id="mp4">Checking…</dd>
+  <dt>WebM · VP9 and Opus</dt>
+  <dd id="webm">Checking…</dd>
+</dl>
+<p>On Linux, fully quit and reopen Toasti after the Widevine component installs.
+A successful check still leaves playback and resolution up to the streaming service.</p>
+<script type="module">
+  async function check(id, initDataType, video, audio) {
+    const result = document.getElementById(id);
+    if (!navigator.requestMediaKeySystemAccess) {
+      result.textContent = "Encrypted Media Extensions unavailable in this page.";
+      return;
+    }
+
+    let access;
+    try {
+      access = await navigator.requestMediaKeySystemAccess("com.widevine.alpha", [{
+        initDataTypes: [initDataType],
+        videoCapabilities: [{contentType: video}],
+        audioCapabilities: [{contentType: audio}],
+        sessionTypes: ["temporary"],
+        persistentState: "not-allowed",
+        distinctiveIdentifier: "not-allowed",
+      }]);
+      await access.createMediaKeys();
+      result.textContent = "Widevine initialized.";
+    } catch (error) {
+      const reason = access ? "Widevine failed to initialize" : "Widevine access unavailable for this format";
+      result.textContent = reason + " (" + error.name + ").";
+    }
+  }
+
+  await check("mp4", "cenc", 'video/mp4; codecs="avc1.42E01E"', 'audio/mp4; codecs="mp4a.40.2"');
+  await check("webm", "webm", 'video/webm; codecs="vp9"', 'audio/webm; codecs="opus"');
+</script>
+</html>
