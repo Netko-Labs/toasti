@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Toasti — A cozier way to browse</title>
+    <meta
+      name="description"
+      content="Meet Toasti, a Chromium browser with vertical tabs, separate Spaces and a little dog made of toast. Try the interactive design preview."
+    />
+    <link rel="icon" href="assets/sit.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="demo.js"></script>
+  </head>
+  <body id="top">
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="up" viewBox="0 0 24 24"><path d="M5 19 19 5H7m12 0v12" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" /></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></symbol>
+      <symbol id="panel" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="3" />
+        <path d="M9 4v16" />
+      </symbol>
+      <symbol id="magnifier" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="7" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="house" viewBox="0 0 24 24">
+        <path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" />
+      </symbol>
+      <symbol id="case" viewBox="0 0 24 24">
+        <rect x="2" y="7" width="20" height="14" rx="3" />
+        <path d="M8 7V4q0-1 1-1h6q1 0 1 1v3M2 12q10 5 20 0m-10 1v3" />
+      </symbol>
+      <symbol id="compass" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="m16 8-2.5 5.5L8 16l2.5-5.5z" />
+      </symbol>
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+      </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" />
+      </symbol>
+      <symbol id="mountain" viewBox="0 0 24 24">
+        <path d="m2 20 9-16 5 9 2-3 5 10zM7 11l3 1 2-2 3 1" />
+      </symbol>
+      <symbol id="note" viewBox="0 0 24 24">
+        <rect x="5" y="2" width="15" height="20" rx="3" />
+        <path d="M3 7h4m-4 5h4m-4 5h4m4-10h5m-5 4h4" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14a9 9 0 0 1-11-11 9.1 9.1 0 1 0 11 11Z" /></symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" />
+      </symbol>
+      <symbol id="tune" viewBox="0 0 24 24">
+        <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+        <circle cx="8.5" cy="7" r="2.5" />
+        <circle cx="15.5" cy="17" r="2.5" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" /></symbol>
+    </svg>
+    <main>
+      <section class="bay" aria-labelledby="headline">
+        <header>
+          <a class="brand" href="#top"><img src="assets/sit.svg" alt="" />Toasti</a>
+          <nav><a href="#features">Features</a><a href="#looks">Appearance</a><a href="#faq">FAQ</a></nav>
+          <button class="alpha" id="availability">
+            <i></i>Linux alpha <svg><use href="#up" /></svg>
+          </button>
+        </header>
+        <div class="intro">
+          <h1 id="headline">
+            A
+            <em
+              >cozier<svg viewBox="0 0 238 18" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M2 15Q95 -7 230 6Q239 7 235 11Q95 6 4 18Z" /></svg
+            ></em>
+            way to browse.
+          </h1>
+          <p>
+            Meet Toasti, a Chromium browser with vertical tabs,<br />
+            colorful Spaces, and more room for the web.
+          </p>
+          <button class="primary" id="try">
+            Try the demo <svg><use href="#up" /></svg>
+          </button>
+        </div>
+        <div id="dock">
+          <section id="browser" data-tone="sky" aria-label="Interactive Toasti design preview">
+            <aside>
+              <div class="row">
+                <button id="hide" aria-label="Close sidebar">
+                  <svg><use href="#close" /></svg></button
+                ><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+                <button id="workspace" aria-expanded="false" aria-controls="spaces"></button>
+              </div>
+              <div id="spaces" class="popup" hidden></div>
+              <div id="pinned"></div>
+              <button id="new">
+                <svg><use href="#plus" /></svg>New tab
+              </button>
+              <div id="tabs"></div>
+              <div id="switcher" aria-label="Switch Space" role="group"></div>
+            </aside>
+            <section id="page" aria-label="Sample tab">
+              <div class="toolbar">
+                <button id="sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+                  <svg><use href="#panel" /></svg>
+                </button>
+                <span id="address"></span>
+                <button id="mode" aria-label="Dark appearance"></button>
+                <button
+                  id="customize"
+                  aria-label="Customize appearance"
+                  aria-expanded="false"
+                  aria-controls="palette"
+                >
+                  <svg><use href="#tune" /></svg>
+                </button>
+                <button id="zoom" aria-label="Expand preview">
+                  <svg><use href="#expand" /></svg>
+                </button>
+              </div>
+              <div id="palette" class="popup" hidden></div>
+              <div id="home">
+                <img src="assets/peek.svg" alt="Tostada, a border collie made of toast" />
+                <div class="search">
+                  <svg><use href="#magnifier" /></svg>
+                  <input
+                    type="search"
+                    id="query"
+                    placeholder="Search tabs or enter a URL"
+                    aria-label="Search demo tabs or enter a URL"
+                    aria-controls="results"
+                    autocomplete="off"
+                  />
+                  <kbd>/</kbd>
+                  <div id="results" hidden></div>
+                </div>
+              </div>
+              <article id="sample" hidden></article>
+            </section>
+          </section>
+        </div>
+      </section>
+      <section id="looks" class="strip" aria-label="Preview colors">
+        <b>Try a color</b>
+        <div id="swatches"></div>
+      </section>
+      <section class="content" id="features">
+        <h2>Room to think.</h2>
+        <div class="tour">
+          <button data-action="space">
+            <svg><use href="#case" /></svg
+            ><strong
+              >Switch Spaces <svg><use href="#up" /></svg></strong
+            >Keep your work tabs together. Switch back to Personal and pick up exactly where you left off.
+          </button>
+          <button data-action="read">
+            <svg><use href="#panel" /></svg
+            ><strong
+              >Hide the sidebar <svg><use href="#up" /></svg></strong
+            >Give a long read the whole window. Bring your tabs back with one click.
+          </button>
+          <button data-action="search">
+            <svg><use href="#magnifier" /></svg
+            ><strong
+              >Find a tab <svg><use href="#up" /></svg></strong
+            >Type part of a title to jump to an open tab, even one in another Space.
+          </button>
+        </div>
+      </section>
+      <section id="faq" class="content">
+        <h2>Good to know.</h2>
+        <details>
+          <summary>Can I download Toasti?</summary>
+          <p>
+            The Linux alpha runs from source in a private repository. There’s no public installer yet. The
+            <button class="link" data-action="start">interactive preview</button> lets you try the proposed
+            design on any device.
+          </p>
+        </details>
+        <details>
+          <summary>Is this the actual browser?</summary>
+          <p>
+            This page demonstrates a design in progress with sample tabs. Your searches stay on this page. If
+            you choose to open a web address, it opens in your current browser.
+          </p>
+        </details>
+        <details>
+          <summary>What’s under the hood?</summary>
+          <p>
+            Chromium renders websites. Toasti draws the sidebar, menus and other controls using mirin Metal.
+            Toasti’s own code is MIT licensed. Chromium and other dependencies keep their own licenses.
+          </p>
+        </details>
+        <details>
+          <summary>Do I need Dashi to use it?</summary>
+          <p>
+            The first alpha targets Linux. Toasti is designed to work across desktops, with macOS and Windows
+            planned.
+          </p>
+        </details>
+        <details>
+          <summary>Who’s that little dog?</summary>
+          <p>
+            That’s Tostada, a border collie made of toast. You’ll find her peeking over the search box. Prefer
+            a quieter new tab? Choose Classic in the browser.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top"><img src="assets/sit.svg" alt="" />Toasti</a
+      ><a href="identity.html">Brand guide</a><a href="#top">Back to top ↑</a>
+    </footer>
+    <dialog id="alpha" aria-label="Linux alpha availability">
+      <button class="dismiss" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <img width="88" src="assets/sit.svg" alt="" />
+      <h2>Early days on Linux.</h2>
+      <p>
+        Toasti is in private alpha. There’s no public download yet, but you can try the new design here with
+        sample tabs.
+      </p>
+      <button class="primary" data-action="start">
+        Try the demo <svg><use href="#up" /></svg>
+      </button>
+    </dialog>
+    <dialog id="demo" aria-label="Toasti design demo">
+      <div class="demohead">
+        <b>Toasti</b> Interactive preview<button class="dismiss" aria-label="Close demo">
+          Close <svg><use href="#close" /></svg>
+        </button>
+      </div>
+    </dialog>
+  </body>
+</html>
