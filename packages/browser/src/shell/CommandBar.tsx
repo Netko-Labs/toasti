@@ -49,16 +49,12 @@ export function selectedWash(look: GlassLook, themeWash: string): string {
 }
 
 /**
- * High contrast's selected row (design review, hc-selection): graphite with
- * light words and the theme's 2 px yellow outline inside it (`activeRing`,
- * set only in high contrast), never black words on yellow or on a wash.
- * Its fill and words are high contrast's own, whichever ink the bar's
- * glass takes.
+ * The selected row's fill and words: the wash with the active row's ink, or
+ * in high contrast the theme's own active row (yellow, black words), as the
+ * sidebar draws it; the active ink is black there, which a wash can't carry.
  */
-export function selectedLook(theme: Theme, wash: string): { fill: string; ink: string; ring: string | undefined } {
-  return theme.activeRing
-    ? { fill: DARK_HIGH_CONTRAST.active ?? theme.active, ink: DARK_HIGH_CONTRAST.activeInk ?? theme.activeInk, ring: theme.activeRing }
-    : { fill: wash, ink: theme.activeInk, ring: undefined };
+export function selectedLook(theme: Theme, wash: string): { fill: string; ink: string } {
+  return theme.active === DARK_HIGH_CONTRAST.active ? { fill: theme.active, ink: theme.activeInk } : { fill: wash, ink: theme.activeInk };
 }
 
 export function CommandBar({
@@ -220,7 +216,6 @@ function Row({
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
   const chosen = selectedLook(theme, wash);
-  const ring = selected ? chosen.ring : undefined;
   return (
     <View
       ref={ref}
@@ -235,12 +230,9 @@ function Row({
         height: HEIGHT.row,
         marginLeft: SPACE.xs,
         marginRight: SPACE.xs,
-        // The outline takes its 2 px from the padding, so the row's words don't move.
-        paddingHorizontal: ring ? SPACE.md - 2 : SPACE.md,
+        paddingHorizontal: SPACE.md,
         borderRadius: RADIUS.control,
         backgroundColor: selected ? chosen.fill : undefined,
-        borderWidth: ring ? 2 : 0,
-        borderColor: ring,
         hoverBackgroundColor: selected ? undefined : theme.field,
       }}
     >
