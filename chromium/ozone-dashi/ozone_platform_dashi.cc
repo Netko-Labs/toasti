@@ -30,6 +30,7 @@
 #include "ui/ozone/platform/dashi/gpu/dashi_surface_factory.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_connector.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
+#include "ui/ozone/platform/dashi/host/dashi_input_devices.h"
 #include "ui/ozone/platform/dashi/host/dashi_screen.h"
 #include "ui/ozone/platform/dashi/host/dashi_window.h"
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
@@ -193,6 +194,7 @@ class OzonePlatformDashi : public OzonePlatform {
     if (!PlatformEventSource::GetInstance()) {
       platform_event_source_ = std::make_unique<DashiPlatformEventSource>();
     }
+    AnnounceDashiInputDevices();
     // Keys come in M1, with their own message; until then, a US layout.
     keyboard_layout_engine_ = std::make_unique<StubKeyboardLayoutEngine>();
     KeyboardLayoutEngineManager::SetKeyboardLayoutEngine(
