@@ -1,8 +1,8 @@
 # Chromium Perf on macOS
 
 The pinned `chrome` target powers the Metal shell on macOS. You can also
-launch it by itself to measure Chromium. The integrated app adds frame
-encoding, transport, decoding and Metal presentation to those timings.
+launch it by itself to measure Chromium. The integrated app adds GPU
+capture, texture sharing and Metal presentation to those timings.
 
 ## Build
 
@@ -58,7 +58,9 @@ chromium/src/out/Perf/Chromium.app/Contents/MacOS/Chromium \
 ```
 
 The Mac build applies Toasti's standalone component updater patch
-(`0009`). The Linux bridge, Dashi Ozone platform, VA-API and patches that
+(`0009`) and the patches under `chromium/patches/mac`. The build copies
+`chromium/mac` into Chromium's DevTools implementation. The standalone
+launcher leaves texture sharing off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
 route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
 for local tests and has no distribution signature or notarization.
@@ -111,16 +113,28 @@ a second build. This is a local preview without notarization.
 ## Page transport and glass
 
 The shell starts headless Chromium with its sandbox and GPU enabled. A
-private DevTools pipe carries tab commands, input and the active page's
-JPEG stream. There is no debugging port. Mirin sends physical dimensions
-and scale over a private Unix socket. Toasti forwards compressed bytes
-and keeps at most one frame in flight and one pending. When a stream
-starts or resizes, Toasti checks the first JPEG's aspect ratio against
-the viewport. It acknowledges stale frames without displaying them and
-retries up to twice if a static page sends no replacement. Mirin decodes
-off the UI thread and paints the result inside the existing Metal embed.
-Large displays are capped at 16 megapixels. This path incurs encode and
-decode costs. Direct IOSurface sharing remains future work.
+private DevTools pipe carries tab commands and input. There is no debugging
+port. Mirin sends the viewport and scale over a private Unix socket. Each
+active stream gets a fresh random 128-bit token and the Chromium PID.
+Mirin registers a Mach receiver and confirms readiness before Toasti calls
+`Page.startScreencast` with `toasti-iosurface:<token>`. Chromium accepts
+this private format only from a trusted session with `--toasti-iosurface`,
+`--headless`, `--remote-debugging-pipe` and GPU compositing enabled.
+
+Viz uses a GPU blit to capture the page into a pooled IOSurface. Chromium
+sends its Mach right directly to Mirin. No pixels pass through Bun and
+the shared path skips CPU readback, JPEG and base64. Mirin checks the
+sender, size and pixel layout, then samples the surface in Metal with
+the embed's clipping, corners and opacity. Chromium retains the capture
+until the last Metal read completes or the receiver exits. Each dimension
+is capped at 8192 pixels and a frame at 16,777,216 pixels.
+
+On resize or tab change, the old receiver retires. A persistent letterbox
+or a missing first frame triggers up to two viewport retries. If sharing
+is unavailable, Toasti falls back to JPEG. Set `TOASTI_MAC_TRANSPORT=jpeg`
+to force this path. It keeps one frame in flight and one pending, discards
+stale aspect ratios and decodes off the UI thread. Set `MIRIN_METAL_TRACE=1`
+to distinguish `embed: IOSurface` from `embed: decoded` in the host log.
 
 The preview supports navigation, tab switching, page input, JS dialogs
 and the shell's light and dark themes. It does not implement the Linux
@@ -155,5 +169,7 @@ pointer and keyboard input through Mirin, exercise Command-L in the
 shell, and check page titles, resizing, navigation, tabs and glass. They
 also check that pinning the sidebar and dismissing the glass panel leave
 the input underneath unfocused.
-Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
+Add `TOASTI_TEST_IOSURFACE=1` to require sustained GPU frames without
+JPEG fallback. Run again with `TOASTI_MAC_TRANSPORT=jpeg` in its place to
+check compatibility. Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
 with Reduce Transparency off to require those two capabilities.

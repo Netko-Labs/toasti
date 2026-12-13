@@ -42,13 +42,15 @@ export function startMacEngine(options: EngineOptions): Engine {
   let queued: EngineCommand[] = [];
   const surface = macSurface(pageSocket, (next) => {
     size = next;
-    if (ready) pages?.resize(next);
+    pages?.resize(next);
   }, (method, params) => pages?.input(method, params));
 
+  const gpu = process.env.TOASTI_MAC_TRANSPORT !== "jpeg";
   function launch() {
     const child = Bun.spawn(chromeCommand(options.chrome, [
       "--headless", "--enable-gpu", "--use-angle=metal", "--force-device-scale-factor=2",
       "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+      ...(gpu ? ["--toasti-iosurface"] : []),
       "--remote-debugging-pipe", "--user-data-dir=" + profile, "--disable-features=" + DISABLED_FEATURES.join(","),
       ...(options.extraFlags ?? []), "about:blank",
     ]), { stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"] });
@@ -57,17 +59,18 @@ export function startMacEngine(options: EngineOptions): Engine {
       child.kill();
       throw new Error("Chromium did not inherit the page pipe");
     }
+    surface.producer(gpu ? child.pid : 0);
     const cdp = connectPipe({ write, read });
     const current = new MacPages(cdp, surface, (snapshot) => {
       latest = snapshot;
       tabs.emit(snapshot);
     }, requests.emit, options.dark === true);
     pages = current;
+    if (size) current.resize(size);
     const previous = latest.find((tab) => tab.active)?.url;
     current.start(previous ?? options.url).then(() => {
       if (stopping || pages !== current) return;
       ready = true;
-      current.resize(size);
       hello.emit();
       for (const command of queued.splice(0)) current.command(command);
     }).catch((error) => {

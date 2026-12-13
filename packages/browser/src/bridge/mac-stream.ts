@@ -36,10 +36,13 @@ export class MacStream {
   #stopped = false;
   #attempt = 0;
   #waitingForSize = true;
+  #gpu = true;
+  #cast = 0;
+  #firstSize?: () => void;
 
   constructor(
     private readonly cdp: Pick<CdpClient, "send">,
-    private readonly surface: Pick<MacSurface, "clear" | "discard" | "frame">,
+    private readonly surface: Pick<MacSurface, "clear" | "discard" | "frame" | "share">,
     private readonly enqueue: Enqueue,
     private readonly report: (error: unknown) => void,
   ) {}
@@ -49,11 +52,24 @@ export class MacStream {
     this.#waitingForSize = true;
     clearTimeout(this.#resize);
     clearTimeout(this.#retry);
+    if (this.#firstSize) {
+      if (size) this.#firstSize();
+      return;
+    }
+    if (!this.#active) return;
     this.#resize = setTimeout(() => this.enqueue(() => this.#start()), 32);
   }
 
   async activate(session: string) {
     this.surface.clear();
+    // Set the real viewport before the initial navigation. A headless
+    // target otherwise starts at its bootstrap size and can stop producing
+    // correctly sized surfaces until the next navigation or resize.
+    if (!this.#viewport && !this.#stopped) {
+      await new Promise<void>((resolve) => { this.#firstSize = resolve; });
+      this.#firstSize = undefined;
+    }
+    if (this.#stopped) return;
     this.#active = session;
     await this.cdp.send("Page.bringToFront", {}, session);
     await this.#start();
@@ -68,6 +84,7 @@ export class MacStream {
   }
 
   async #start(attempt = 0) {
+    const cast = ++this.#cast;
     clearTimeout(this.#retry);
     this.#retry = undefined;
     this.#attempt = attempt;
@@ -87,9 +104,35 @@ export class MacStream {
     this.#casting = session;
     // Limit both dimensions and total pixels on large external displays.
     const ratio = Math.min(scale, 8192 / width, 8192 / height, Math.sqrt((16 * 1024 * 1024) / width / height));
-    await this.cdp.send("Page.startScreencast", {
-      format: "jpeg", quality: 92, maxWidth: Math.floor(width * ratio), maxHeight: Math.floor(height * ratio),
-    }, session);
+    const maxWidth = Math.max(1, Math.floor(width * ratio));
+    const maxHeight = Math.max(1, Math.floor(height * ratio));
+    if (this.#gpu) {
+      const token = await this.surface.share(maxWidth, maxHeight, (retry) => this.enqueue(async () => {
+        if (cast !== this.#cast || session !== this.#active || this.#stopped) return;
+        if (retry && attempt < 2) {
+          await this.#start(attempt + 1);
+          return;
+        }
+        this.#gpu = false;
+        this.surface.clear();
+        console.error("toasti: IOSurface unavailable, switching to JPEG");
+        await this.#start();
+      }));
+      if (session !== this.#active || this.#stopped || !this.#viewport) return;
+      if (token) {
+        try {
+          await this.cdp.send("Page.startScreencast", {
+            format: "toasti-iosurface:" + token, maxWidth, maxHeight,
+          }, session);
+          return;
+        } catch (error) {
+          this.#gpu = false;
+          this.surface.clear();
+          this.report(error);
+        }
+      }
+    }
+    await this.cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth, maxHeight }, session);
   }
 
   frame(session: string, params: Record<string, unknown>) {
@@ -117,6 +160,7 @@ export class MacStream {
 
   dispose() {
     this.#stopped = true;
+    this.#firstSize?.();
     clearTimeout(this.#resize);
     clearTimeout(this.#retry);
     this.surface.clear();

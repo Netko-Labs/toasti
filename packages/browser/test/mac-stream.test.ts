@@ -9,6 +9,64 @@ function header(width: number, height: number) {
   return bytes.toString("base64");
 }
 
+test("an older Chromium falls back once and keeps JPEG on the next tab", async () => {
+  const formats: unknown[] = [];
+  const errors: unknown[] = [];
+  const token = "fa".repeat(16);
+  const stream = new MacStream(
+    { async send(method, params) {
+      if (method !== "Page.startScreencast") return;
+      formats.push(params?.format);
+      if (params?.format !== "jpeg") throw new Error("Invalid image format");
+    } },
+    { clear() {}, discard() {}, async share() { return token; }, frame() {} },
+    () => {},
+    (error) => errors.push(error),
+  );
+  try {
+    const activated = stream.activate("first");
+    stream.resize({ width: 1022, height: 804, scale: 2 });
+    await activated;
+    await stream.activate("second");
+    expect(formats).toEqual(["toasti-iosurface:" + token, "jpeg", "jpeg"]);
+    expect(errors).toHaveLength(1);
+  } finally {
+    stream.dispose();
+  }
+});
+
+test("a stale viewport gets two retries and a retired stream cannot restart capture", async () => {
+  const formats: unknown[] = [];
+  const retries: ((retry: boolean) => void)[] = [];
+  const operations: (() => Promise<void>)[] = [];
+  const stream = new MacStream(
+    { async send(method, params) {
+      if (method === "Page.startScreencast") formats.push(params?.format);
+    } },
+    { clear() {}, discard() {}, frame() {},
+      async share(width, height, fail) {
+        expect([width, height]).toEqual([2044, 1608]);
+        retries.push(fail);
+        return "ab".repeat(16);
+      },
+    },
+    (operation) => operations.push(operation),
+    (error) => { throw error; },
+  );
+  try {
+    stream.resize({ width: 1022, height: 804, scale: 2 });
+    await stream.activate("page");
+    for (const index of [0, 0, 1, 2]) {
+      retries[index](true);
+      await operations.shift()!();
+    }
+    const native = "toasti-iosurface:" + "ab".repeat(16);
+    expect(formats).toEqual([native, native, native, "jpeg"]);
+  } finally {
+    stream.dispose();
+  }
+});
+
 test("a new screencast acknowledges a stale JPEG without stretching it across the page", async () => {
   const painted: string[] = [];
   const acks: unknown[] = [];
@@ -16,7 +74,7 @@ test("a new screencast acknowledges a stale JPEG without stretching it across th
     { async send(method, params) {
       if (method === "Page.screencastFrameAck") acks.push(params?.sessionId);
     } },
-    { clear() {}, discard() {}, frame(data, ack) { painted.push(data); ack(); } },
+    { clear() {}, discard() {}, async share() { return undefined; }, frame(data, ack) { painted.push(data); ack(); } },
     () => {},
     (error) => { throw error; },
   );

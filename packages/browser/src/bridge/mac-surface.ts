@@ -1,6 +1,7 @@
-/** The Mac host decodes the compressed page stream in Rust. Bun only
- * forwards the bytes. One frame may be in flight and one waiting to go. */
+/** Mac embed control and input. Shared frames travel directly to Metal.
+ * The JPEG fallback bounds its queue to one in flight and one waiting. */
 import type { Socket } from "bun";
+import { MacShare } from "./mac-share.ts";
 import { MacInput, type Dispatch, type Viewport } from "./mac-input.ts";
 
 const MAX_PACKET = 16 * 1024 * 1024;
@@ -19,7 +20,16 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
   let inFlight = false;
   let visible = false;
   let clear = false;
+  let request: Buffer | null = null;
+  const gpu = new MacShare((packet) => {
+    request = packet;
+    if (packet) pump();
+  });
   const input = new MacInput(resize, send, (painted) => {
+    if (gpu.presented(painted)) {
+      visible = true;
+      return;
+    }
     if (painted !== sequence || !inFlight) return;
     visible = true;
     inFlight = false;
@@ -31,6 +41,10 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
     if (!writing && clear) {
       writing = Buffer.from([4, 0, 0, 0, 7, 0, 0, 0]);
       clear = false;
+    }
+    if (!writing && request) {
+      writing = request;
+      request = null;
     }
     if (!writing && !inFlight && pending) {
       const { data, ack } = pending;
@@ -49,7 +63,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
       const sent = peer.write(writing);
       if (sent < 0) return peer.terminate();
       writing = sent === writing.length ? null : writing.subarray(sent);
-      if (!writing && (clear || (pending && !inFlight))) pump();
+      if (!writing && (clear || request || (pending && !inFlight))) pump();
     }
   }
 
@@ -76,7 +90,9 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
           const length = incoming.readUInt32LE(0);
           if (length < 4 || length > 64) return socket.terminate();
           if (incoming.length < 4 + length) return;
-          if (!input.receive(incoming.subarray(4, 4 + length))) return socket.terminate();
+          const packet = incoming.subarray(4, 4 + length);
+          const ok = packet.readUInt32LE(0) === 32 ? gpu.status(packet) : input.receive(packet);
+          if (!ok) return socket.terminate();
           incoming = incoming.subarray(4 + length);
         }
       },
@@ -87,6 +103,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
         peer = null;
         visible = false;
         writing = null;
+        gpu.disconnected();
         discard();
         resize(null);
       },
@@ -94,6 +111,9 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
   });
 
   return {
+    producer: (pid: number) => gpu.producer(pid),
+    share: (width: number, height: number, fail: (retry: boolean) => void) =>
+      peer ? gpu.start(width, height, fail) : Promise.resolve(undefined),
     frame(data: string, ack: () => void) {
       if (!peer || data.length > Math.ceil(MAX_PACKET / 3) * 4) return ack();
       discard();
@@ -103,6 +123,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
     discard,
     visible: () => visible,
     clear() {
+      gpu.clear();
       discard();
       inFlight = false;
       visible = false;
@@ -110,6 +131,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
       pump();
     },
     close() {
+      gpu.clear();
       discard();
       server.stop(true);
     },

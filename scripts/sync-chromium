@@ -13,8 +13,10 @@ series="$root/chromium/patches/toasti"
 case "$(uname -s)" in
   Darwin)
     # The Views hooks call symbols only built on Linux. Keep Chrome's native
-    # Mac window for Perf, and only apply the standalone updater change.
-    patches=("$series/0009-no-ai-components.patch")
+    # Mac window for Perf. The private surface transport is opt-in.
+    mkdir -p "$src/content/browser/devtools"
+    rsync -rlp --checksum "$root/chromium/mac/" "$src/content/browser/devtools/"
+    patches=("$series/0009-no-ai-components.patch" "$root"/chromium/patches/mac/*.patch)
     ;;
   Linux)
     "$root/scripts/sync-ozone"
