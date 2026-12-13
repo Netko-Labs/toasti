@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Make a local, ad hoc signed copy. Keep the compiler's output untouched.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=/dev/null
+source "$root/chromium/VERSION"
+cd "$root/chromium"
+name="Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)"
+mkdir -p out
+for output in "out/$name" "out/$name.zip"; do
+  [[ ! -e "$output" && ! -L "$output" ]] || {
+    echo "Already exists: $output" >&2; exit 1; }
+done
+stage=$(mktemp -d "$PWD/out/.package.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+folder="$stage/$name"
+app="$folder/Chromium.app"
+mkdir "$folder"
+ditto src/out/Perf/Chromium.app "$app"
+
+# A distribution identity is required for Chromium's team-bound signing
+# configuration. For local builds seal the native code from the inside out.
+framework="$app/Contents/Frameworks/Chromium Framework.framework"
+version="$framework/Versions/$CHROMIUM_VERSION"
+for part in "$version"/Libraries/*.dylib "$version"/Helpers/*.app \
+    "$version"/Helpers/{app_mode_loader,chrome_crashpad_handler,web_app_shortcut_copier} \
+    "$framework" "$app"; do
+  codesign --force --sign - --timestamp=none "$part"
+done
+codesign --verify --deep --strict "$app"
+"$root/scripts/check-mac-perf" "$app"
+
+cat > "$folder/Open Toasti Perf.command" <<'LAUNCHER'
+#!/bin/bash
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+exec "$here/Chromium.app/Contents/MacOS/Chromium" \
+  --user-data-dir="$HOME/Library/Application Support/Toasti Perf" \
+  --no-first-run --no-default-browser-check
+LAUNCHER
+chmod +x "$folder/Open Toasti Perf.command"
+cp "$root/LICENSE" "$folder/Toasti-LICENSE"
+cp src/LICENSE "$folder/Chromium-LICENSE"
+ditto -c -k --keepParent "$folder" "$stage/$name.zip"
+mv "$folder" "$stage/$name.zip" out/
+echo "Local Chromium build: $PWD/out/$name.zip"

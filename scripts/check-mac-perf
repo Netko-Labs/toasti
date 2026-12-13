@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Check the local Perf build without touching an existing Chromium profile.
+# An optional app path checks a packaged copy against this checkout.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$root/chromium/VERSION"
 export PATH="$root/chromium/depot_tools:$PATH"
 export DEPOT_TOOLS_UPDATE=0
+app=${1:-"$root/chromium/src/out/Perf/Chromium.app"}
+if [[ "$app" != /* ]]; then app="$PWD/$app"; fi
 cd "$root/chromium/src"
-app="$PWD/out/Perf/Chromium.app"
 binary="$app/Contents/MacOS/Chromium"
 [[ -x "$binary" ]] || { echo "No executable at $binary" >&2; exit 1; }
 arch=$(uname -m)

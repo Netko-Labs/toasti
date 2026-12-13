@@ -35,6 +35,19 @@ The check verifies the executable's architecture, version and optimization
 flags, then runs JavaScript on a local page in a temporary profile.
 `scripts/test/chromium-build` exercises script selection offline with fixtures.
 
+## Package a local copy
+
+Run `scripts/package-mac-perf` to create a versioned folder and a ZIP in
+`chromium/out/`. It signs the nested helpers, libraries, framework and app
+ad hoc, verifies the signatures and checks a local page before archiving.
+It leaves the original build in place and refuses to overwrite a package.
+Run `scripts/check-mac-perf /path/to/Chromium.app` to check a copy after
+extracting it.
+
+Use **Open Toasti Perf.command** in the extracted folder to launch with
+its own profile. Leave the launcher next to `Chromium.app`. Opening the app
+directly uses Chromium's standard profile.
+
 ## Run the engine
 
 Use a separate profile to keep benchmark state away from regular browsing.
