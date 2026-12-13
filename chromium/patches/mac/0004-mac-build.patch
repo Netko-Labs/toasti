@@ -1,0 +1,16 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1803,6 +1803,13 @@
+       "browser_process_platform_part_mac.mm",
+       "chrome_browser_application_mac.mm",
+       "chrome_browser_main_mac.mm",
++      "toasti/browser_mac.h",
++      "toasti/browser_mac.mm",
++      "toasti/channel_mac.cc",
++      "toasti/channel_mac.h",
++      "toasti/dialogs_mac.cc",
++      "toasti/dialogs_mac.h",
++
+       "file_select_helper_mac.mm",
+       "fullscreen_mac.mm",
+       "global_keyboard_shortcuts_mac.mm",

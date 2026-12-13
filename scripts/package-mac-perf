@@ -4,14 +4,16 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$root/chromium/VERSION"
+out=${TOASTI_PERF_OUT:-"$root/chromium/out"}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
 cd "$root/chromium"
 name="Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)"
-mkdir -p out
-for output in "out/$name" "out/$name.zip"; do
+for output in "$out/$name" "$out/$name.zip"; do
   [[ ! -e "$output" && ! -L "$output" ]] || {
     echo "Already exists: $output" >&2; exit 1; }
 done
-stage=$(mktemp -d "$PWD/out/.package.XXXXXXXX")
+stage=$(mktemp -d "$out/.package.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 folder="$stage/$name"
 app="$folder/Chromium.app"
@@ -42,5 +44,5 @@ chmod +x "$folder/Open Toasti Perf.command"
 cp "$root/LICENSE" "$folder/Toasti-LICENSE"
 cp src/LICENSE "$folder/Chromium-LICENSE"
 ditto -c -k --keepParent "$folder" "$stage/$name.zip"
-mv "$folder" "$stage/$name.zip" out/
-echo "Local Chromium build: $PWD/out/$name.zip"
+mv "$folder" "$stage/$name.zip" "$out/"
+echo "Local Chromium build: $out/$name.zip"

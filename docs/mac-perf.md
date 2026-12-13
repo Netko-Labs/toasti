@@ -1,8 +1,9 @@
 # Chromium Perf on macOS
 
 The pinned `chrome` target powers the Metal shell on macOS. You can also
-launch it by itself to measure Chromium. The integrated app adds GPU
-capture, texture sharing and Metal presentation to those timings.
+launch it by itself to measure Chromium. The integrated app uses a normal Chromium
+profile, one WebContents per tab and direct Core Animation presentation
+inside the Metal shell.
 
 ## Build
 
@@ -58,16 +59,16 @@ chromium/src/out/Perf/Chromium.app/Contents/MacOS/Chromium \
 ```
 
 The Mac build applies Toasti's standalone component updater patch
-(`0009`) and the patches under `chromium/patches/mac`. The build copies
-`chromium/mac` into Chromium's DevTools implementation. The standalone
-launcher leaves texture sharing off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
+(`0009`) and the patches under `chromium/patches/mac`. The build syncs the native bridge from
+`chromium/mac-native` and the legacy capture extension from `chromium/mac`.
+The standalone launcher leaves both off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
 route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
 for local tests and has no distribution signature or notarization.
 
 ## Run the Metal shell with live pages
 
-Use a sibling `../mirin-browser` checkout with the macOS stream embed
+Use a sibling `../mirin-browser` checkout with the macOS kind 9 embed
 and AppKit backdrop. Older hosts accept the node but leave the page empty.
 Build the host, then start the shell from this checkout.
 
@@ -105,6 +106,10 @@ scripts/package-mac-app
 open chromium/out/Toasti.app
 ```
 
+To keep an existing build, set `TOASTI_PERF_OUT` to the same new directory
+for both package commands and give `scripts/package-mac-app` a fresh
+absolute path ending in `.app`.
+
 The script places a copy of the signed engine under `Contents/Frameworks`,
 includes the host, fonts, page artwork and licenses, then seals the bundle
 with an ad hoc signature. Pass a new output path ending in `.app` to keep
@@ -112,36 +117,34 @@ a second build. This is a local preview without notarization.
 
 ## Page transport and glass
 
-The shell starts headless Chromium with its sandbox and GPU enabled. A
-private DevTools pipe carries tab commands and input. There is no debugging
-port. Mirin sends the viewport and scale over a private Unix socket. Each
-active stream gets a fresh random 128-bit token and the Chromium PID.
-Mirin registers a Mach receiver and confirms readiness before Toasti calls
-`Page.startScreencast` with `toasti-iosurface:<token>`. Chromium accepts
-this private format only from a trusted session with `--toasti-iosurface`,
-`--headless`, `--remote-debugging-pipe` and GPU compositing enabled.
+The default launch uses `--toasti-web-contents` with
+`--no-startup-window`. Chromium retains its normal profile and sandbox.
+The shell and browser exchange newline-delimited JSON on inherited file
+descriptors 3 and 4. The native bridge owns navigation, background tab
+visibility, focus, text and pointer input, dialogs and muting. There is no
+DevTools session or debugging port. The shell uses its existing private
+Unix socket to receive viewport and input events from Mirin.
 
-Viz uses a GPU blit to capture the page into a pooled IOSurface. Chromium
-sends its Mach right directly to Mirin. No pixels pass through Bun and
-the shared path skips CPU readback, JPEG and base64. Mirin checks the
-sender, size and pixel layout, then samples the surface in Metal with
-the embed's clipping, corners and opacity. Chromium retains the capture
-until the last Metal read completes or the receiver exits. Each dimension
-is capped at 8192 pixels and a frame at 16,777,216 pixels.
+Chromium passes the active compositor's Core Animation context ID and
+physical size to Mirin on a change of context or viewport. Mirin attaches
+a `CALayerHost` beneath its Metal view and clears a rounded opening in the
+shell. Video and animation update through WindowServer without per-frame
+capture or acknowledgements. `MIRIN_METAL_TRACE=1` reports `embed: CALayer`
+on each descriptor. Use page-side animation or video counters to measure
+playback. The layer class is a private macOS API, so this local build
+depends on runtime support and a matching engine and host.
 
-On resize or tab change, the old receiver retires. A persistent letterbox
-or a missing first frame triggers up to two viewport retries. If sharing
-is unavailable, Toasti falls back to JPEG. Set `TOASTI_MAC_TRANSPORT=jpeg`
-to force this path. It keeps one frame in flight and one pending, discards
-stale aspect ratios and decodes off the UI thread. Set `MIRIN_METAL_TRACE=1`
-to distinguish `embed: IOSurface` from `embed: decoded` in the host log.
+For comparison on older builds, set `TOASTI_MAC_TRANSPORT=iosurface`
+to run the headless DevTools screencast with a pooled IOSurface and JPEG
+fallback, or `TOASTI_MAC_TRANSPORT=jpeg` to require JPEG. These options
+use a private debugging pipe and trace `embed: IOSurface` or
+`embed: decoded`. The native path never automatically changes browser mode.
 
 The preview supports navigation, tab switching, page input, JS dialogs
 and the shell's light and dark themes. It does not implement the Linux
 bridge's agents, downloads and history library, find, media controls,
-permission and file pickers, or full session restore. Chromium may log
-`CVDisplayLinkCreateWithCGDisplay` errors for its headless display.
-Use the native test to check actual frame delivery.
+permission and file pickers, or full session restore. Website challenges
+and protected media depend on the service and browser configuration.
 
 The macOS window has a minimum content size of 480 × 370 points. The
 native window buttons follow either sidebar, including its floating
@@ -169,7 +172,7 @@ pointer and keyboard input through Mirin, exercise Command-L in the
 shell, and check page titles, resizing, navigation, tabs and glass. They
 also check that pinning the sidebar and dismissing the glass panel leave
 the input underneath unfocused.
-Add `TOASTI_TEST_IOSURFACE=1` to require sustained GPU frames without
+Add `TOASTI_MAC_TRANSPORT=iosurface TOASTI_TEST_IOSURFACE=1` to require sustained GPU capture without
 JPEG fallback. Run again with `TOASTI_MAC_TRANSPORT=jpeg` in its place to
 check compatibility. Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
 with Reduce Transparency off to require those two capabilities.

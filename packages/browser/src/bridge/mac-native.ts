@@ -1,0 +1,162 @@
+/** Chromium owns WebContents. Only tab state and changes of the remote Core
+ * Animation tree cross this pipe. Video and animation stay in the GPU process. */
+import { closeSync, writeSync } from "node:fs";
+import { ENGINE_NEW_TAB } from "../state/internal.ts";
+import { parseEngineLine, type Dismiss, type EngineCommand, type EngineTab, type ShellRequest } from "./protocol.ts";
+import type { MacSurface } from "./mac-surface.ts";
+import type { Viewport } from "./mac-input.ts";
+
+const methods = new Map([
+  ["Input.dispatchMouseEvent", "pointer"],
+  ["Input.dispatchKeyEvent", "key"],
+  ["Input.imeSetComposition", "compose"],
+  ["Input.insertText", "insert"],
+  ["Emulation.setFocusEmulationEnabled", "focus"],
+]);
+
+interface Layer {
+  type: "layer";
+  tab: number;
+  context: number;
+  width: number;
+  height: number;
+  scale: number;
+}
+
+export function parseLayer(line: string): Layer | { type: "clear"; tab: number } | null {
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!message || !Number.isSafeInteger(message.tab) || message.tab < 0) return null;
+  if (message.type === "clear") return { type: "clear", tab: message.tab };
+  const { tab, context, width, height, scale } = message;
+  if (message.type !== "layer" || !tab || !Number.isInteger(context) || context < 1 || context > 0xffffffff ||
+      !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+      width > 16384 || height > 16384 || width * height > 64 * 1024 * 1024 ||
+      !Number.isFinite(scale) || scale < 0.5 || scale > 8) return null;
+  return { type: "layer", tab, context, width, height, scale };
+}
+
+export class NativePages {
+  #ready = Promise.withResolvers<void>();
+  #started = false;
+  #closed = false;
+  #tab = 0;
+  #layer?: Layer;
+  #size: Viewport | null = null;
+  features = new Set<string>();
+
+  constructor(
+    private readonly pipe: { read: number; write: number },
+    private readonly surface: MacSurface,
+    private readonly publish: (tabs: EngineTab[]) => void,
+    private readonly request: (request: ShellRequest | Dismiss) => void,
+    private readonly dark: boolean,
+    private readonly fail: () => void,
+  ) {}
+
+  async start(url?: string) {
+    const timeout = setTimeout(() => this.#ready.reject(new Error("Expected Toasti WebContents support")), 15000);
+    void this.#read().catch((error) => {
+      if (this.#closed) return;
+      console.error("toasti: Chromium channel failed", error);
+      this.fail();
+    });
+    try {
+      await this.#ready.promise;
+      this.#started = true;
+      this.command({ type: "colorScheme", scheme: this.dark ? "dark" : "light" });
+      if (this.#size) this.resize(this.#size);
+      this.command({ type: "go", url: url ?? ENGINE_NEW_TAB });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async #read() {
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let pending = "";
+    for await (const bytes of Bun.file(this.pipe.read).stream()) {
+      if (this.#closed) return;
+      pending += decoder.decode(bytes, { stream: true });
+      let end;
+      while ((end = pending.indexOf("\n")) >= 0) {
+        const line = pending.slice(0, end);
+        pending = pending.slice(end + 1);
+        if (end >= 1024 * 1024 || !this.#receive(line)) throw new Error("Invalid WebContents message");
+      }
+      if (pending.length >= 1024 * 1024) throw new Error("Oversized WebContents message");
+    }
+    this.#ready.reject(new Error("Chromium closed the WebContents pipe"));
+  }
+
+  #receive(line: string) {
+    const message = parseEngineLine(line) ?? parseLayer(line);
+    switch (message?.type) {
+      case "hello":
+        if (this.features.size || message.version !== 1 || !message.features.includes("webContents")) return false;
+        this.features = new Set(message.features);
+        this.#ready.resolve();
+        break;
+      case "clear":
+        this.#tab = message.tab;
+        this.#layer = undefined;
+        this.surface.clear();
+        break;
+      case "layer":
+        if (message.tab === this.#tab) {
+          this.#layer = message;
+          this.surface.layer(message);
+        }
+        break;
+      case "tabs": this.publish(message.tabs); break;
+      case "dialog":
+      case "dismiss": this.request(message); break;
+      default: return false;
+    }
+    return true;
+  }
+
+  #write(message: object) {
+    if (this.#closed) return;
+    const bytes = Buffer.from(JSON.stringify(message) + "\n");
+    try {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const written = writeSync(this.pipe.write, bytes, offset);
+        if (!written) throw new Error("Closed pipe");
+        offset += written;
+      }
+    } catch {
+      this.fail();
+    }
+  }
+
+  resize(size: Viewport | null) {
+    const connected = !!this.#size;
+    this.#size = size;
+    if (!size || !this.#started) return;
+    this.#write({ type: "configure", ...size });
+    if (!connected && this.#layer) this.surface.layer(this.#layer);
+  }
+
+  input(name: string, params: Record<string, unknown>) {
+    const method = methods.get(name);
+    if (!method || !this.#tab || (method !== "focus" && !this.surface.visible())) return;
+    this.#write({ type: "input", tab: this.#tab, event: { ...params, method } });
+  }
+
+  command(command: EngineCommand) {
+    this.#write(command);
+  }
+
+  dispose() {
+    this.#closed = true;
+    this.#ready.reject(new Error("Chromium exited"));
+    this.surface.clear();
+    closeSync(this.pipe.write);
+  }
+}

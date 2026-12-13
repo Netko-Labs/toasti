@@ -7,7 +7,7 @@ source "$root/chromium/VERSION"
 out="$root/chromium/out"
 browser="$root/packages/browser"
 host=${MIRIN_METAL_HOST:-"$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"}
-engine="$out/Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)/Chromium.app"
+engine="${TOASTI_PERF_OUT:-$out}/Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)/Chromium.app"
 target=${1:-"$out/Toasti.app"}
 [[ "$target" = /* ]] || target="$PWD/$target"
 [[ $(uname -s) == Darwin && "$target" == *.app && ! -e "$target" && ! -L "$target" ]] || {

@@ -7,6 +7,7 @@ import { connectPipe } from "../agents/cdp.ts";
 import { chromeCommand } from "./chrome-command.ts";
 import { DISABLED_FEATURES, type Engine, type EngineOptions } from "./engine.ts";
 import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol.ts";
+import { NativePages } from "./mac-native.ts";
 import { MacPages } from "./mac-pages.ts";
 import { macSurface } from "./mac-surface.ts";
 import type { Viewport } from "./mac-input.ts";
@@ -36,7 +37,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   const requests = listeners<ShellRequest | Dismiss>();
   let latest: EngineTab[] = [];
   let size: Viewport | null = null;
-  let pages: MacPages | undefined;
+  let pages: MacPages | NativePages | undefined;
   let stopping = false;
   let ready = false;
   let queued: EngineCommand[] = [];
@@ -45,9 +46,15 @@ export function startMacEngine(options: EngineOptions): Engine {
     pages?.resize(next);
   }, (method, params) => pages?.input(method, params));
 
-  const gpu = process.env.TOASTI_MAC_TRANSPORT !== "jpeg";
+  const transport = process.env.TOASTI_MAC_TRANSPORT;
+  const native = transport !== "iosurface" && transport !== "jpeg";
+  const gpu = transport === "iosurface";
   function launch() {
-    const child = Bun.spawn(chromeCommand(options.chrome, [
+    const child = Bun.spawn(chromeCommand(options.chrome, native ? [
+      "--no-startup-window", "--toasti-web-contents", "--enable-gpu", "--use-angle=metal",
+      "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + profile,
+      ...(options.extraFlags ?? []),
+    ] : [
       "--headless", "--enable-gpu", "--use-angle=metal", "--force-device-scale-factor=2",
       "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
       ...(gpu ? ["--toasti-iosurface"] : []),
@@ -60,11 +67,18 @@ export function startMacEngine(options: EngineOptions): Engine {
       throw new Error("Chromium did not inherit the page pipe");
     }
     surface.producer(gpu ? child.pid : 0);
-    const cdp = connectPipe({ write, read });
-    const current = new MacPages(cdp, surface, (snapshot) => {
+    const cdp = native ? undefined : connectPipe({ write, read });
+    const publish = (snapshot: EngineTab[]) => {
       latest = snapshot;
       tabs.emit(snapshot);
-    }, requests.emit, options.dark === true);
+    };
+    const current = cdp
+      ? new MacPages(cdp, surface, publish, requests.emit, options.dark === true)
+      : new NativePages({ write, read }, surface, publish, requests.emit, options.dark === true, () => child.kill());
+    const quit = () => {
+      if (cdp) cdp.send("Browser.close").catch(() => {});
+      else current.command({ type: "quit" });
+    };
     pages = current;
     if (size) current.resize(size);
     const previous = latest.find((tab) => tab.active)?.url;
@@ -83,7 +97,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       pages = undefined;
       if (!stopping) exit.emit(code);
     });
-    return { child, cdp };
+    return { child, quit };
   }
 
   function cleanup() {
@@ -102,7 +116,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   const unsupported = () => () => {};
   return {
     pageSocket,
-    features: () => new Set(),
+    features: () => pages instanceof NativePages ? pages.features : new Set(),
     onHello(listener) {
       if (ready) listener();
       return hello.add(listener);
@@ -121,7 +135,7 @@ export function startMacEngine(options: EngineOptions): Engine {
     send(command) {
       if (stopping || !pages) return;
       if (command.type === "quit") {
-        running.cdp.send("Browser.close").catch(() => {});
+        running.quit();
       } else if (ready || command.type === "answer") pages.command(command);
       else queued.push(command);
     },
@@ -133,10 +147,10 @@ export function startMacEngine(options: EngineOptions): Engine {
     async stop(graceMs = 4000) {
       if (stopping) return;
       stopping = true;
-      const { child, cdp } = running;
+      const { child, quit } = running;
       const timer = setTimeout(() => child.kill("SIGKILL"), graceMs);
       try {
-        if (child.exitCode === null) cdp.send("Browser.close").catch(() => {});
+        if (child.exitCode === null) quit();
         await child.exited;
       } finally {
         clearTimeout(timer);

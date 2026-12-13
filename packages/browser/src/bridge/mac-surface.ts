@@ -114,6 +114,18 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
     producer: (pid: number) => gpu.producer(pid),
     share: (width: number, height: number, fail: (retry: boolean) => void) =>
       peer ? gpu.start(width, height, fail) : Promise.resolve(undefined),
+    layer({ context, width, height }: { context: number; width: number; height: number }) {
+      if (!peer) return;
+      request = Buffer.alloc(28);
+      request.writeUInt32LE(24);
+      request.writeUInt32LE(9, 4);
+      request.writeUInt32LE(context, 8);
+      request.writeUInt32LE(width, 12);
+      request.writeUInt32LE(height, 16);
+      request.writeBigUInt64LE(++sequence, 20);
+      inFlight = true;
+      pump();
+    },
     frame(data: string, ack: () => void) {
       if (!peer || data.length > Math.ceil(MAX_PACKET / 3) * 4) return ack();
       discard();
@@ -124,6 +136,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
     visible: () => visible,
     clear() {
       gpu.clear();
+      request = null;
       discard();
       inFlight = false;
       visible = false;
@@ -132,6 +145,7 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
     },
     close() {
       gpu.clear();
+      request = null;
       discard();
       server.stop(true);
     },

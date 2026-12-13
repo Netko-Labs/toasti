@@ -9,6 +9,7 @@ import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
 import { startMacEngine } from "../src/bridge/mac-engine.ts";
 import type { EngineTab } from "../src/bridge/protocol.ts";
 
+const native = !["iosurface", "jpeg"].includes(process.env.TOASTI_MAC_TRANSPORT ?? "");
 const chrome = process.env.TOASTI_TEST_CHROMIUM;
 const binary = process.env.MIRIN_METAL_TEST_HOST;
 
@@ -23,20 +24,41 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       <input onfocus="document.title='focused'" oninput="document.title='typed '+this.value">
       <script>
         onresize = onload = () => document.title = 'size '+innerWidth;
-        onscroll = () => document.title = 'scrolled';
-        // Exercise capture and reuse of more than one pool of IOSurfaces.
+        onscroll = () => { document.title = 'scrolled'; onscroll = null; };
+        let ticks = 0;
         function motion(time) {
+          if (++ticks % 30 === 0 && innerWidth === 800 && ${native} && document.title.startsWith("size ")) {
+            document.title = navigator.webdriver || /Headless/.test(navigator.userAgent) ? 'unexpected mode' : 'animated';
+          }
           document.body.style.background = 'hsl('+Math.floor(time / 8)+' 65% 80%)';
           requestAnimationFrame(motion);
         }
         requestAnimationFrame(motion);
       </script>`);
     writeFileSync(join(dir, "two.html"), "<!doctype html><title>second</title><h1>Page two</h1>");
+    const frame = native ? Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      fetch() {
+        return new Response(`<!doctype html><button style="width:250px;height:100px"
+          onclick="parent.postMessage('pressed', '*')">Press</button>
+          <script>requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('ready', '*')))</script>`,
+          { headers: { "Content-Type": "text/html" } });
+      },
+    }) : null;
+    if (frame) {
+      writeFileSync(join(dir, "frame.html"), `<!doctype html>
+        <script>onmessage = ({data,origin}) => {
+          if (origin !== '${frame.url.origin}') return;
+          document.title = data === "pressed" ? prompt("Confirm frame") : data;
+        }</script>
+        <iframe src="${frame.url.href}"></iframe>`);
+    }
     const engine = startMacEngine({ chrome, profile: join(dir, "profile"), url: url("one"), extraFlags: ["--use-mock-keychain"] });
     let frames = 0;
     let retina = false;
     let shared = 0;
     let decoded = 0;
+    let layers = 0;
     let resized = false;
     let tabs: EngineTab[] = [];
     engine.onTabs((snapshot) => { tabs = snapshot; });
@@ -45,10 +67,11 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       title: "Toasti integration check", width: 800, height: 580, titleBar: "unified",
       env: { MIRIN_METAL_TRACE: "1", MIRIN_METAL_CHECK: "1" },
       onStderr(line) {
-        if (/embed: (IOSurface|decoded) 1600x1160/.test(line)) retina = true;
+        if (/embed: (CALayer|IOSurface|decoded) 1600x1160/.test(line)) retina = true;
+        if (line.includes("embed: CALayer")) layers++;
         if (line.includes("embed: IOSurface")) shared++;
         if (line.includes("embed: decoded")) decoded++;
-        if (/embed: (IOSurface|decoded) (1440x1040|720x520) /.test(line)) resized = true;
+        if (/embed: (CALayer|IOSurface|decoded) (1440x1040|720x520) /.test(line)) resized = true;
         if (/embed: frame .* painted/.test(line)) frames++;
         if (!line.startsWith("[mirin-metal trace]")) console.error(line);
       },
@@ -79,14 +102,17 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       await until("first page", () => !!frames && active()?.title === "size 800");
       if (process.env.TOASTI_TEST_RETINA) expect(retina).toBe(true);
       const initial = frames;
-      await until("continuous animation", () => frames >= initial + 18);
+      await until("continuous animation", () => native ? active()?.title === "animated" : frames >= initial + 18);
       const first = active()!.id;
       const before = frames;
       host.simulate({ kind: "down", x: 100, y: 52 });
       host.simulate({ kind: "up" });
       await until("focus", () => active()?.title === "focused");
       host.simulate({ kind: "key", keystroke: "m" });
-      await until("typing", () => active()?.title === "typed m" && frames > before);
+      await until("typing", () => active()?.title === "typed m" && (native || frames > before));
+      host.simulate({ kind: "key", keystroke: "cmd-a" });
+      host.simulate({ kind: "key", keystroke: "x" });
+      await until("replace selection", () => active()?.title === "typed x");
       host.simulate({ kind: "key", keystroke: "tab" });
       host.simulate({ kind: "key", keystroke: "pagedown" });
       await until("keyboard scroll", () => active()?.title === "scrolled");
@@ -118,7 +144,22 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
         frost(true);
         await until("frost", () => glass);
       }
-      expect(frames).toBeGreaterThan(18);
+      if (native) {
+        engine.onRequest((request) => {
+          if (request.type !== "dialog" || request.kind !== "prompt" || request.message !== "Confirm frame") return;
+          engine.send({ type: "answer", id: request.id, accept: true, text: "confirmed" });
+        });
+        engine.send({ type: "go", tab: first, url: url("frame") });
+        await until("cross-origin frame", () => active()?.title === "ready");
+        host.simulate({ kind: "down", x: 100, y: 56 });
+        host.simulate({ kind: "up" });
+        await until("frame click and prompt", () => active()?.title === "confirmed");
+        engine.send({ type: "close", tab: first });
+        await until("last tab", () => active()?.url === ENGINE_NEW_TAB);
+        expect(engine.features().has("webContents")).toBe(true);
+        expect(layers).toBeGreaterThan(1);
+        expect(decoded + shared).toBe(0);
+      } else expect(frames).toBeGreaterThan(18);
       if (process.env.TOASTI_TEST_IOSURFACE) {
         expect(shared).toBeGreaterThan(18);
         expect(decoded).toBe(0);
@@ -131,6 +172,7 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       root.unmount();
       host.close();
       await engine.stop();
+      frame?.stop(true);
       rmSync(dir, { recursive: true, force: true });
     }
   }, 45_000,

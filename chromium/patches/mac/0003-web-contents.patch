@@ -1,0 +1,24 @@
+--- a/chrome/browser/chrome_browser_main_mac.mm
++++ b/chrome/browser/chrome_browser_main_mac.mm
+@@ -49,6 +49,8 @@
+ #include "ui/base/resource/resource_handle.h"
+ #include "ui/native_theme/native_theme_mac.h"
+ #include "ui/views/cocoa/native_widget_mac_ns_window_host.h"
++
++#include "chrome/browser/toasti/browser_mac.h"
+ 
+ // ChromeBrowserMainPartsMac ---------------------------------------------------
+ 
+@@ -179,8 +181,12 @@
+ void ChromeBrowserMainPartsMac::PostProfileInit(Profile* profile,
+                                                 bool is_initial_profile) {
+   ChromeBrowserMainPartsPosix::PostProfileInit(profile, is_initial_profile);
++  if (is_initial_profile) {
++    toasti::Start(profile);
++  }
+ }
+ 
+ void ChromeBrowserMainPartsMac::DidEndMainMessageLoop() {
++  toasti::Stop();
+   [AppController.sharedController didEndMainMessageLoop];
+ }
