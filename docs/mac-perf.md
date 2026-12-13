@@ -1,9 +1,8 @@
 # Chromium Perf on macOS
 
-Build the pinned `chrome` target to measure Chromium on the Mac. The result
-is a local, unbranded `Chromium.app` with Chromium's own window. Toasti's
-Metal shell and its page surface currently work together on Linux only.
-Keep Mac engine measurements separate from Toasti's end-to-end frame times.
+The pinned `chrome` target powers the Metal shell on macOS. You can also
+launch it by itself to measure Chromium. The integrated app adds frame
+encoding, transport, decoding and Metal presentation to those timings.
 
 ## Build
 
@@ -64,17 +63,16 @@ route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
 for local tests and has no distribution signature or notarization.
 
-## Check the shell separately
+## Run the Metal shell with live pages
 
-With the sibling `../mirin-browser` checkout and its release
-`mirin-metal-host` built, run
+Use a sibling `../mirin-browser` checkout with the macOS stream embed
+and AppKit backdrop. Older hosts accept the node but leave the page empty.
+Build the host, then start the shell from this checkout.
 
 ```sh
-cd packages/browser
-bun install --frozen-lockfile
-bun run typecheck
-bun test
-../../bin/toasti --stub
+(cd ../mirin-browser/crates/mirin-metal && cargo build --locked --release --bin mirin-metal-host)
+(cd packages/browser && bun install --frozen-lockfile)
+bin/toasti https://example.com
 ```
 
 If Bun links the local Metal files into a checkout with its own React,
@@ -85,3 +83,67 @@ local, then repeat the checks from `packages/browser`.
 ```sh
 rsync -a ../../../mirin-browser/packages/mirin-metal/{src,package.json} node_modules/@mirinjs/metal/
 ```
+
+
+`bin/toasti` uses `chromium/src/out/Perf` by default on the Mac.
+`CHROMIUM_OUT` can name another directory containing `Chromium.app`.
+Use `bin/toasti --stub` to work with sample tabs. The first launch offers
+the normal Toasti welcome. Use Command-L to enter an address.
+
+The profile lives in `~/Library/Application Support/Toasti/Chromium`.
+Set `TOASTI_CHROMIUM_PROFILE` and `TOASTI_SETTINGS` to separate test
+locations when running another copy. Never share a live Chromium profile.
+
+## Package Toasti.app
+
+After `scripts/package-mac-perf`, run the following from the checkout root.
+
+```sh
+scripts/package-mac-app
+open chromium/out/Toasti.app
+```
+
+The script places a copy of the signed engine under `Contents/Frameworks`,
+includes the host, fonts, page artwork and licenses, then seals the bundle
+with an ad hoc signature. Pass a new output path ending in `.app` to keep
+a second build. This is a local preview without notarization.
+
+## Page transport and glass
+
+The shell starts headless Chromium with its sandbox and GPU enabled. A
+private DevTools pipe carries tab commands, input and the active page's
+JPEG stream. There is no debugging port. Mirin sends physical dimensions
+and scale over a private Unix socket. Toasti forwards compressed bytes
+and keeps at most one frame in flight and one pending. Mirin decodes
+off the UI thread and paints the result inside the existing Metal embed.
+Large displays are capped at 16 megapixels. This path incurs encode and
+decode costs. Direct IOSurface sharing remains future work.
+
+The preview supports navigation, tab switching, page input, JS dialogs
+and the shell's light and dark themes. It does not implement the Linux
+bridge's agents, downloads and history library, find, media controls,
+permission and file pickers, or full session restore. Chromium may log
+`CVDisplayLinkCreateWithCGDisplay` errors for its headless display.
+Use the native test to check actual frame delivery.
+
+AppKit blurs the desktop behind the window. The pinned sidebar and
+gutter expose that backdrop. Toasti supplies the tint and opacity, and
+the page remains opaque. The floating sidebar and command bar use solid
+fills. macOS sets blur strength. Reduce Transparency or turning off
+Frosted glass uses the solid fallback.
+
+## Check the integration
+
+```sh
+cd packages/browser
+bun run typecheck
+TOASTI_TEST_CHROMIUM="$PWD/../../chromium/src/out/Perf/Chromium.app/Contents/MacOS/Chromium" \
+MIRIN_METAL_TEST_HOST="$PWD/../../../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host" \
+bun test
+```
+
+The native tests use temporary profiles and local HTML. They drive
+pointer and keyboard input through Mirin, exercise Command-L in the
+shell, and check page titles, resizing, navigation, tabs and glass.
+Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
+with Reduce Transparency off to require those two capabilities.

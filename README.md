@@ -7,11 +7,11 @@ Chromium build, based on ungoogled-chromium, presented into a window that
 the page is native Metal UI. It reaches the OS through Dashi's own channels:
 agents, the vault, actions, files and notifications.
 
-**Status:** Linux alpha, run from source.
+**Status** — Linux alpha and a local macOS preview.
 
-- [Build Chromium Perf on macOS](docs/mac-perf.md). This target opens a
-  standalone Chromium window for engine measurements. Toasti's Metal
-  shell can run separately with sample tabs on the Mac.
+- [Run Toasti on macOS](docs/mac-perf.md). The Metal shell embeds live
+  pages from the pinned Chromium Perf build. The sidebar uses AppKit
+  glass and respects Reduce Transparency.
 - [Landing page](site/index.html) and [brand guide](site/identity.html). Open either file directly in a browser. The interactive preview uses sample tabs and demonstrates a proposed design.
 
 - Plan with mockups: [`docs/plan.html`](docs/plan.html) (open it in a browser;

@@ -9,6 +9,7 @@
  * narrow, the top gap shrinks on a short page, and the page scrolls.
  */
 import { Image, ScrollView, Text, View } from "@mirinjs/metal";
+import { assets } from "../paths.ts";
 import { resolve } from "node:path";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { newTabLists, newTabSites, SITES } from "../state/newtab.ts";
@@ -18,7 +19,7 @@ import { Icon } from "./icons.tsx";
 import { Favicon } from "./parts.tsx";
 import { type Size, useSize } from "./size.ts";
 
-const ASSETS = resolve(import.meta.dir, "../../assets/pages");
+const ASSETS = resolve(assets, "pages");
 export const TOSTADA_PEEK = resolve(ASSETS, "tostada-peek.svg");
 
 /** The search box's and the sites' widest, and the lists'. */

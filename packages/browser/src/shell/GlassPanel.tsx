@@ -33,11 +33,13 @@ const STEP = 5;
 
 export function GlassPanel({
   glass,
+  systemBlur = false,
   dark,
   look,
   dispatch,
 }: {
   glass: GlassSettings;
+  systemBlur?: boolean;
   dark: boolean;
   /** The raised surfaces' look (`glassLook(…, true)`). */
   look: GlassLook;
@@ -107,12 +109,13 @@ export function GlassPanel({
         {glass.on ? (
           <>
             <Opacity value={glassOpacity(glass, dark)} onChange={(opacity) => set({ opacity })} />
-            <Blur value={glass.blur} onChange={(blur) => set({ blur })} />
+            {systemBlur ? null : <Blur value={glass.blur} onChange={(blur) => set({ blur })} />}
           </>
         ) : null}
         <Text style={{ fontSize: 12, color: theme.mute }}>
-          Text turns dark or light, whichever reads better on the tint. The same glass is behind the floating sidebar and
-          the command bar.
+          {systemBlur
+            ? "macOS controls the blur. Adjust opacity to show more or less of the background. Reduce Transparency keeps the sidebar solid."
+            : "Text turns dark or light, whichever reads better on the tint. The same glass is behind the floating sidebar and the command bar."}
         </Text>
       </View>
     </View>

@@ -1,0 +1,167 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Embed, render, spawnNativeHost, View } from "@mirinjs/metal";
+import { useState } from "react";
+import { Shell } from "../src/shell/Shell.tsx";
+import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
+import { startMacEngine } from "../src/bridge/mac-engine.ts";
+import type { EngineTab } from "../src/bridge/protocol.ts";
+
+const chrome = process.env.TOASTI_TEST_CHROMIUM;
+const binary = process.env.MIRIN_METAL_TEST_HOST;
+
+test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
+  "Perf pages receive Metal input, resize, navigate and switch behind the shell",
+  async () => {
+    if (!chrome || !binary) throw new Error("Set both native test binaries");
+    const dir = mkdtempSync("/tmp/toasti-native-");
+    const url = (name: string) => pathToFileURL(join(dir, name + ".html")).href;
+    writeFileSync(join(dir, "one.html"), `<!doctype html><meta charset=utf-8>
+      <style>body{margin:0;height:3000px}input{height:80px;width:400px}</style>
+      <input onfocus="document.title='focused'" oninput="document.title='typed '+this.value">
+      <script>
+        onresize = onload = () => document.title = 'size '+innerWidth;
+        onscroll = () => document.title = 'scrolled';
+      </script>`);
+    writeFileSync(join(dir, "two.html"), "<!doctype html><title>second</title><h1>Page two</h1>");
+    const engine = startMacEngine({ chrome, profile: join(dir, "profile"), url: url("one"), extraFlags: ["--use-mock-keychain"] });
+    let frames = 0;
+    let retina = false;
+    let tabs: EngineTab[] = [];
+    engine.onTabs((snapshot) => { tabs = snapshot; });
+    const active = () => tabs.find((tab) => tab.active);
+    const host = spawnNativeHost(binary, {
+      title: "Toasti integration check", width: 800, height: 580, titleBar: "unified",
+      env: { MIRIN_METAL_TRACE: "1", MIRIN_METAL_CHECK: "1" },
+      onStderr(line) {
+        if (line.includes("embed: decoded 1600x1160")) retina = true;
+        if (/embed: frame .* painted/.test(line)) frames++;
+        if (!line.startsWith("[mirin-metal trace]")) console.error(line);
+      },
+    });
+    let glass = false;
+    host.onEvent((event) => {
+      if (event.type === "glass") glass = event.drawing && event.untinted === true;
+    });
+    let frost: (on: boolean) => void = () => {};
+    function Demo() {
+      const [on, setOn] = useState(true);
+      frost = setOn;
+      return (
+        <View material={on ? "regular" : undefined} materialTint={false} style={{ flex: 1, backgroundColor: "#ddeeff" }}>
+          <Embed socket={engine.pageSocket} passKeys={["super+l"]} style={{ flex: 1 }} />
+        </View>
+      );
+    }
+    const root = render(<Demo />, host);
+    async function until(label: string, check: () => boolean) {
+      const end = Date.now() + 6000;
+      while (!check()) {
+        if (Date.now() > end) throw new Error(`${label}: ${JSON.stringify({ tabs, frames, glass })}`);
+        await Bun.sleep(25);
+      }
+    }
+    try {
+      await until("first page", () => !!frames && active()?.title === "size 800");
+      if (process.env.TOASTI_TEST_RETINA) expect(retina).toBe(true);
+      const first = active()!.id;
+      const before = frames;
+      host.simulate({ kind: "down", x: 100, y: 52 });
+      host.simulate({ kind: "up" });
+      await until("focus", () => active()?.title === "focused");
+      host.simulate({ kind: "key", keystroke: "m" });
+      await until("typing", () => active()?.title === "typed m" && frames > before);
+      host.simulate({ kind: "key", keystroke: "tab" });
+      host.simulate({ kind: "key", keystroke: "pagedown" });
+      await until("keyboard scroll", () => active()?.title === "scrolled");
+      host.setSize(720, 520);
+      await until("resize", () => active()?.title === "size 720");
+      engine.send({ type: "go", tab: first, url: url("two") });
+      await until("navigation", () => active()?.title === "second" && active()?.back === true);
+      engine.send({ type: "back", tab: first });
+      await until("back", () => active()?.url === url("one") && active()?.forward === true);
+      engine.send({ type: "forward", tab: first });
+      await until("forward", () => active()?.title === "second");
+      engine.send({ type: "go", url: url("one") });
+      await until("new tab", () => tabs.length === 2 && active()?.title === "size 720");
+      const second = active()!.id;
+      expect(second).not.toBe(first);
+      engine.send({ type: "activate", tab: first });
+      await until("activate", () => active()?.id === first);
+      engine.send({ type: "close", tab: second });
+      await until("close", () => tabs.length === 1 && active()?.id === first);
+      engine.send({ type: "go", tab: first, url: ENGINE_NEW_TAB });
+      await until("native new tab", () => active()?.url === ENGINE_NEW_TAB);
+      engine.send({ type: "go", tab: first, url: url("one") });
+      await until("return from new tab", () => active()?.title === "size 720");
+      if (process.env.TOASTI_TEST_GLASS) expect(glass).toBe(true);
+      if (glass) {
+        frost(false);
+        await until("solid", () => !glass);
+        frost(true);
+        await until("frost", () => glass);
+      }
+      expect(frames).toBeGreaterThan(1);
+    } finally {
+      root.unmount();
+      host.close();
+      await engine.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 45_000,
+);
+
+test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
+  "Command-L leaves an embedded page and the Metal address field navigates Chromium",
+  async () => {
+    if (!chrome || !binary) throw new Error("Set both native test binaries");
+    const dir = mkdtempSync("/tmp/toasti-command-");
+    const first = join(dir, "first.html");
+    const next = join(dir, "next.html");
+    writeFileSync(first, `<!doctype html><title>Ready</title><style>input{width:95%;height:200px}</style>
+      <input onfocus="document.title='In page'">`);
+    writeFileSync(next, "<!doctype html><title>Address accepted</title><h1>Second local page</h1>");
+    const engine = startMacEngine({
+      chrome, profile: join(dir, "profile"), url: pathToFileURL(first).href, extraFlags: ["--use-mock-keychain"],
+    });
+    let title = "";
+    let painted = false;
+    engine.onTabs((tabs) => { title = tabs.find((tab) => tab.active)?.title ?? ""; });
+    const host = spawnNativeHost(binary, {
+      title: "Toasti shell check", width: 1280, height: 820, titleBar: "unified",
+      env: { MIRIN_METAL_TRACE: "1", MIRIN_METAL_CHECK: "1" },
+      onStderr(line) {
+        if (/embed: frame .* painted/.test(line)) painted = true;
+        if (!line.startsWith("[mirin-metal trace]")) console.error(line);
+      },
+    });
+    const root = render(<Shell platform="mac" engine={engine} />, host);
+    async function waitFor(expected: string) {
+      const end = Date.now() + 7000;
+      while (title !== expected || !painted) {
+        if (Date.now() > end) throw new Error(`Expected ${expected}, got ${title}, painted=${painted}`);
+        await Bun.sleep(30);
+      }
+    }
+    try {
+      await waitFor("Ready");
+      host.simulate({ kind: "down", x: 380, y: 100 });
+      host.simulate({ kind: "up" });
+      await waitFor("In page");
+      host.simulate({ kind: "key", keystroke: "cmd-l" });
+      const end = Date.now() + 3000;
+      while (!root.lastTree()?.includes('"type":"input"') && Date.now() < end) await Bun.sleep(30);
+      host.simulate({ kind: "type", text: pathToFileURL(next).href });
+      await Bun.sleep(150);
+      host.simulate({ kind: "key", keystroke: "enter" });
+      await waitFor("Address accepted");
+    } finally {
+      root.unmount();
+      host.close();
+      await engine.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 35_000,
+);

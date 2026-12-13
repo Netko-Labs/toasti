@@ -6,6 +6,10 @@ page area's `<Embed>` (the embed protocol, mirin's `docs/metal.md`), and
 it shows only the page. The bridge tells the shell about Chrome's tabs and
 carries the shell's commands to Chrome.
 
+The wire protocol below is the Linux bridge. The [macOS preview](mac-perf.md)
+uses a private DevTools pipe to implement the same shell-facing engine
+interface with a subset of these features.
+
 ## Chrome's own UI
 
 With the bridge on, a normal window doesn't show Chrome's tab strip,

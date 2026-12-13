@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# A local macOS build with Mirin's host and our signed Perf engine nested
+# inside Toasti. Run scripts/package-mac-perf first.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+source "$root/chromium/VERSION"
+out="$root/chromium/out"
+browser="$root/packages/browser"
+host=${MIRIN_METAL_HOST:-"$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"}
+engine="$out/Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)/Chromium.app"
+target=${1:-"$out/Toasti.app"}
+[[ "$target" = /* ]] || target="$PWD/$target"
+[[ $(uname -s) == Darwin && "$target" == *.app && ! -e "$target" && ! -L "$target" ]] || {
+  echo "Expected a new .app path on macOS: $target" >&2; exit 1; }
+[[ -x "$host" && -x "$engine/Contents/MacOS/Chromium" ]] || {
+  echo "Build the Mirin release host and run scripts/package-mac-perf first" >&2; exit 1; }
+codesign --verify --deep --strict "$engine"
+stage=$(mktemp -d "$out/.toasti.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+cd "$stage"
+app="$stage/Toasti.app"
+bun "$browser/node_modules/@mirinjs/metal/src/cli.ts" build "$browser/src/main.tsx" \
+  --id dev.netko.toasti --name Toasti --host "$host" --out "$app"
+resources="$app/Contents/Resources"
+mkdir -p "$app/Contents/Frameworks" "$resources/assets"
+ditto "$engine" "$app/Contents/Frameworks/Chromium.app"
+ditto "$browser/assets/pages" "$resources/assets/pages"
+ditto "$browser/assets/fonts" "$resources/assets/fonts"
+cp "$root/chromium/VERSION" "$root/LICENSE" "$resources/"
+cp "$root/chromium/src/LICENSE" "$resources/Chromium-LICENSE"
+
+mkdir Toasti.iconset
+sips -s format png -z 1024 1024 "$browser/assets/icon/toasti-tostada-light.svg" --out icon.png >/dev/null
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" icon.png --out "Toasti.iconset/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size*2))" "$((size*2))" icon.png --out "Toasti.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns Toasti.iconset -o "$resources/Toasti.icns"
+plutil -insert CFBundleIconFile -string Toasti.icns "$app/Contents/Info.plist"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --deep --strict "$app"
+mv "$app" "$target"
+echo "$target"

@@ -552,7 +552,7 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
-            {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+            {state.customize ? <GlassPanel systemBlur={platform === "mac"} glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LibraryLayer
               panel={panel}
