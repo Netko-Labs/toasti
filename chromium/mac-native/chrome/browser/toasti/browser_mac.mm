@@ -397,8 +397,7 @@ void Browser::Command(const base::DictValue& data) {
     const auto* method = input->FindString("method");
     if (method && *method == "focus")
       focused_ = input->FindBool("enabled").value_or(false);
-    if (auto* widget = page->GetRenderWidgetHostView())
-      content::toasti::Input(widget, *input);
+    content::toasti::Input(page, *input);
     return;
   }
   int id = data.FindInt("tab").value_or(0);

@@ -46,7 +46,36 @@ test("Retina configuration, scroll and held mouse buttons retain logical coordin
   wheel.writeFloatLE(-12.5, 12);
   wheel.writeFloatLE(41, 16);
   input.receive(wheel);
-  expect(messages.shift()).toMatchObject({ type: "mouseWheel", x: 23.25, y: 9, deltaX: -12.5, deltaY: 41 });
+  expect(messages.shift()).toEqual({
+    method: "Input.dispatchMouseEvent", type: "mouseWheel", x: 23.25, y: 9, deltaX: -12.5, deltaY: 41, modifiers: 0,
+  });
+});
+
+test("trackpad contact, momentum and zero-distance endings reach Chromium in logical pixels", () => {
+  const { messages, input } = receiver();
+  const wheel = packet(19, 24);
+  for (const [phase, momentumPhase, dx, dy] of [
+    [1, 0, 0.5, 16], [4, 0, 2, -12], [8, 0, 0, 0],
+    [0, 1, -4, 0], [0, 4, -1, 0], [0, 8, 0, 0], [0, 0, 0, 2],
+  ]) {
+    wheel.writeFloatLE(dx, 12);
+    wheel.writeFloatLE(dy, 16);
+    wheel.writeUInt32LE(0x19 | (phase << 8) | (momentumPhase << 16), 20);
+    expect(input.receive(wheel)).toBe(true);
+    expect(messages.shift()).toMatchObject({
+      type: "mouseWheel", deltaX: dx, deltaY: dy, modifiers: 12, precise: true, phase, momentumPhase,
+    });
+  }
+});
+
+test("scroll rejects reserved bits and phases on a discrete wheel", () => {
+  const { messages, input } = receiver();
+  const wheel = packet(19, 24);
+  for (const bits of [0x20, 0x100, 0x40000, 0x4010, 0x400010, 0x80000010]) {
+    wheel.writeUInt32LE(bits, 20);
+    expect(input.receive(wheel)).toBe(false);
+  }
+  expect(messages).toEqual([]);
 });
 
 test("UTF-8, shortcuts, composition and presentation acknowledgments", () => {

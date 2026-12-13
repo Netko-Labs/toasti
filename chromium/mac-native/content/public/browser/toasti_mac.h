@@ -8,6 +8,7 @@
 
 namespace content {
 class RenderWidgetHostView;
+class WebContents;
 
 namespace toasti {
 // All calls on Chromium's UI thread. Only the owner of the active
@@ -28,8 +29,7 @@ CONTENT_EXPORT void Layout(RenderWidgetHostView* view,
                            gfx::Size size,
                            float scale,
                            bool focused);
-CONTENT_EXPORT void Input(RenderWidgetHostView* view,
-                          const base::DictValue& event);
+CONTENT_EXPORT void Input(WebContents* page, const base::DictValue& event);
 }  // namespace toasti
 }  // namespace content
 

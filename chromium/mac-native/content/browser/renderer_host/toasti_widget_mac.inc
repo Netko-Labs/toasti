@@ -4,13 +4,34 @@
 
 #include "base/strings/utf_string_conversions.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "content/browser/renderer_host/input/mouse_wheel_rails_filter_mac.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_user_data.h"
 #include "third_party/blink/public/mojom/input/input_handler.mojom.h"
 #include "ui/display/screen.h"
+#include "ui/events/cocoa/cocoa_event_utils.h"
 #include "ui/events/keycodes/dom/keycode_converter.h"
 
 namespace content::toasti {
 namespace {
 LayerClient* client = nullptr;
+
+// The detached widget bypasses RenderWidgetHostViewCocoa's scroll filter.
+// Keep the direction history local to the tab receiving the gesture.
+class ScrollRails final : public WebContentsUserData<ScrollRails> {
+ public:
+  ~ScrollRails() override;
+  MouseWheelRailsFilterMac filter;
+
+ private:
+  friend WebContentsUserData;
+  explicit ScrollRails(WebContents* page);
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+ScrollRails::ScrollRails(WebContents* page) : WebContentsUserData(*page) {}
+ScrollRails::~ScrollRails() = default;
+WEB_CONTENTS_USER_DATA_KEY_IMPL(ScrollRails);
 
 std::string ReadString(const base::DictValue& data, std::string_view key) {
   const auto* value = data.FindString(key);
@@ -45,9 +66,12 @@ void Layout(RenderWidgetHostView* widget,
   Focus(view, focused);
 }
 
-void Input(RenderWidgetHostView* widget, const base::DictValue& data) {
+void Input(WebContents* page, const base::DictValue& data) {
   using Event = blink::WebInputEvent;
   using Type = Event::Type;
+  auto* widget = page->GetRenderWidgetHostView();
+  if (!widget)
+    return;
   auto* view = static_cast<RenderWidgetHostViewMac*>(widget);
   auto method = ReadString(data, "method");
   if (method == "focus") {
@@ -76,10 +100,27 @@ void Input(RenderWidgetHostView* widget, const base::DictValue& data) {
       blink::WebMouseWheelEvent wheel(Type::kMouseWheel, mods, now);
       wheel.SetPositionInWidget(*x, *y);
       wheel.SetPositionInScreen(*x, *y);
-      wheel.delta_x = -data.FindDouble("deltaX").value_or(0);
-      wheel.delta_y = -data.FindDouble("deltaY").value_or(0);
-      wheel.wheel_ticks_x = wheel.delta_x / 40;
-      wheel.wheel_ticks_y = wheel.delta_y / 40;
+      auto dx = data.FindDouble("deltaX");
+      auto dy = data.FindDouble("deltaY");
+      if (!dx || !dy || !std::isfinite(*dx) || !std::isfinite(*dy))
+        return;
+      wheel.delta_x = -*dx;
+      wheel.delta_y = -*dy;
+      wheel.wheel_ticks_x = wheel.delta_x / ui::kScrollbarPixelsPerCocoaTick;
+      wheel.wheel_ticks_y = wheel.delta_y / ui::kScrollbarPixelsPerCocoaTick;
+      if (data.FindBool("precise").value_or(false)) {
+        // The six NSEventPhase bits match Blink's wheel phase flags.
+        auto phase = data.FindInt("phase");
+        auto momentum = data.FindInt("momentumPhase");
+        if (!phase || !momentum || (*phase & ~0x3f) || (*momentum & ~0x3f))
+          return;
+        using Phase = blink::WebMouseWheelEvent::Phase;
+        wheel.delta_units = ui::ScrollGranularity::kScrollByPrecisePixel;
+        wheel.phase = static_cast<Phase>(*phase);
+        wheel.momentum_phase = static_cast<Phase>(*momentum);
+        auto* rails = ScrollRails::GetOrCreateForWebContents(page);
+        wheel.rails_mode = rails->filter.UpdateRailsMode(wheel);
+      }
       view->RouteOrProcessWheelEvent(wheel);
       return;
     }

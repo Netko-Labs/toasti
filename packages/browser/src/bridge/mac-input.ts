@@ -74,12 +74,20 @@ export class MacInput {
         });
         break;
       }
-      case 19:
+      case 19: {
         if (packet.length !== 24 || ![f(4), f(8), f(12), f(16)].every(Number.isFinite)) return false;
+        // Remote layers carry the two NSEventPhase masks above the modifier bits.
+        const flags = u(20);
+        const precise = (flags & 0x10) !== 0;
+        const phase = (flags >>> 8) & 0x3f;
+        const momentumPhase = (flags >>> 16) & 0x3f;
+        if (flags & ~0x003f3f1f || (!precise && (phase || momentumPhase))) return false;
         this.send("Input.dispatchMouseEvent", {
-          type: "mouseWheel", x: f(4), y: f(8), deltaX: f(12), deltaY: f(16), modifiers: modifiers(u(20)),
+          type: "mouseWheel", x: f(4), y: f(8), deltaX: f(12), deltaY: f(16), modifiers: modifiers(flags),
+          ...(precise ? { precise, phase, momentumPhase } : {}),
         });
         break;
+      }
       case 20:
         if (packet.length !== 8) return false;
         if (!u(4)) this.#buttons = 0;

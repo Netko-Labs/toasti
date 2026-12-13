@@ -125,6 +125,12 @@ visibility, focus, text and pointer input, dialogs and muting. There is no
 DevTools session or debugging port. The shell uses its existing private
 Unix socket to receive viewport and input events from Mirin.
 
+For remote layers, Mirin includes precision, contact and momentum in
+the scroll packet. Toasti forwards the signed logical deltas at every
+display scale. Chromium uses its macOS wheel direction filter per tab
+and handles precise pixels directly, including zero-distance gesture
+endings. Discrete mouse wheels retain Chromium's wheel scrolling behavior.
+
 Chromium passes the active compositor's Core Animation context ID and
 physical size to Mirin on a change of context or viewport. Mirin attaches
 a `CALayerHost` beneath its Metal view and clears a rounded opening in the
@@ -171,7 +177,9 @@ The native tests use temporary profiles and local HTML. They drive
 pointer and keyboard input through Mirin, exercise Command-L in the
 shell, and check page titles, resizing, navigation, tabs and glass. They
 also check that pinning the sidebar and dismissing the glass panel leave
-the input underneath unfocused.
+the input underneath unfocused. The trackpad test replays contact and
+momentum through the page socket on a 2× viewport. It checks scroll
+offsets on both axes, including intentional diagonal movement.
 Add `TOASTI_MAC_TRANSPORT=iosurface TOASTI_TEST_IOSURFACE=1` to require sustained GPU capture without
 JPEG fallback. Run again with `TOASTI_MAC_TRANSPORT=jpeg` in its place to
 check compatibility. Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
