@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
+import { glassPanelFit } from "../src/shell/GlassPanel.tsx";
 import { newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
 import { DARK, DARK_HIGH_CONTRAST, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
@@ -33,6 +34,18 @@ describe("the first run's sheet", () => {
   });
 });
 
+test("compact macOS panels clear the native buttons and keep all seven swatches inside", () => {
+  const win = { width: 480, height: 370 };
+  expect(commandFit(win, true).top).toBeGreaterThanOrEqual(44);
+  for (const side of ["left", "right"] as const) {
+    const panel = glassPanelFit(win, side, true);
+    expect(panel.width).toBeGreaterThanOrEqual(7 * 36 + 6 * 8 + 34);
+    expect(panel.left).toBeGreaterThanOrEqual(12);
+    expect(panel.left + panel.width).toBeLessThanOrEqual(win.width - 12);
+    expect(panel.maxHeight + 12).toBeLessThanOrEqual(win.height - 44);
+  }
+});
+
 describe("the command bar", () => {
   test("80 px down and 600 wide in a roomy window", () => {
     expect(commandFit(ROOMY)).toMatchObject({ top: 80, width: 600 });
@@ -56,6 +69,12 @@ describe("the new tab page", () => {
     expect(fit.lists).toBe(654);
     expect(fit.search).toBe(600);
     expect(fit.columns).toBe(6);
+  });
+
+  test("a 480 px window with a pinned sidebar keeps room between site tiles", () => {
+    const fit = newTabFit({ width: 222, height: 354 }, true);
+    expect(fit.columns).toBe(2);
+    expect(fit.columns * 60 + (fit.columns - 1) * 16).toBeLessThanOrEqual(fit.search);
   });
 
   test("narrow: sites in two rows of three, lists stacked", () => {

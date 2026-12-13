@@ -95,6 +95,8 @@ const transport = spawnNativeHost(host, {
   appId: "dev.netko.toasti",
   width: 1280,
   height: 820,
+  // Keep the pinned sidebar, search field and setup actions usable at the smallest size.
+  ...(platform === "mac" ? { minWidth: 480, minHeight: 370 } : {}),
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",

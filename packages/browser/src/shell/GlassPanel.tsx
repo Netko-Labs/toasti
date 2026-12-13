@@ -8,7 +8,7 @@
  * at once. It sits on thick glass with the same tint (solid when the glass
  * is off), its words in the ink that surface takes.
  */
-import { Text, useHostProtocol, View } from "@mirinjs/metal";
+import { ScrollView, Text, useHostProtocol, View } from "@mirinjs/metal";
 import {
   BLURS,
   type GlassLook,
@@ -19,26 +19,39 @@ import {
   TINTS,
   tintName,
 } from "../glass.ts";
-import type { Action } from "../state/types.ts";
+import type { Action, SidebarSide } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { GlassTint } from "./parts.tsx";
+import { type Size, useSize } from "./size.ts";
 import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
 
 type Dispatch = (action: Action) => void;
 
-const WIDTH = 300;
 const SWATCH = 30;
+const EDGE = 12;
+const SWATCH_ROW = TINTS.length * (SWATCH + 6) + (TINTS.length - 1) * SPACE.sm;
+const WIDTH = SWATCH_ROW + 2 * (SPACE.lg + 1);
+
+/** Stay next to the sidebar when possible and slide over it in smaller windows. */
+export function glassPanelFit(win: Size, side: SidebarSide, systemBlur: boolean) {
+  const width = Math.max(0, Math.min(WIDTH, win.width - 2 * EDGE));
+  const inset = Math.min(SIDEBAR_WIDTH + EDGE, win.width - width - EDGE);
+  const maxHeight = Math.max(0, win.height - EDGE - (systemBlur ? 44 : EDGE));
+  return { width, maxHeight, left: side === "left" ? inset : win.width - inset - width };
+}
 /** What an opacity key step moves, percent. */
 const STEP = 5;
 
 export function GlassPanel({
   glass,
+  side,
   systemBlur = false,
   dark,
   look,
   dispatch,
 }: {
   glass: GlassSettings;
+  side: SidebarSide;
   systemBlur?: boolean;
   dark: boolean;
   /** The raised surfaces' look (`glassLook(…, true)`). */
@@ -46,9 +59,11 @@ export function GlassPanel({
   dispatch: Dispatch;
 }): React.ReactElement {
   const theme = useTheme();
+  const [win, onLayout] = useSize();
+  const { width, left, maxHeight } = glassPanelFit(win, side, systemBlur);
   const set = (change: Partial<GlassSettings>): void => dispatch({ type: "setGlass", glass: change });
   return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+    <View occlude onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       <View
         accessibilityLabel="Close sidebar glass"
         onPress={() => dispatch({ type: "customize", open: false })}
@@ -62,11 +77,10 @@ export function GlassPanel({
         materialTint={look.materialTint}
         style={{
           position: "absolute",
-          left: SIDEBAR_WIDTH + 12,
-          bottom: 14,
-          width: WIDTH,
-          padding: SPACE.lg,
-          gap: SPACE.lg,
+          left,
+          bottom: EDGE,
+          width,
+          maxHeight,
           borderRadius: RADIUS.card,
           borderWidth: 1,
           borderColor: theme.popLine,
@@ -75,48 +89,52 @@ export function GlassPanel({
         }}
       >
         <GlassTint color={look.tint} radius={RADIUS.card - 1} />
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>Sidebar glass</Text>
-          <View
-            accessibilityRole="button"
-            accessibilityLabel="Reset sidebar glass"
-            onPress={() => dispatch({ type: "resetGlass" })}
-            style={{ marginLeft: "auto", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.chip, hoverBackgroundColor: theme.fieldHover }}
-          >
-            <Text style={{ fontSize: 12, color: theme.mute }}>Reset</Text>
+        <ScrollView style={{ maxHeight: Math.max(0, maxHeight - 2) }}>
+          <View style={{ padding: SPACE.lg, gap: maxHeight < 330 ? SPACE.md : SPACE.lg }}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>Sidebar glass</Text>
+              <View
+                accessibilityRole="button"
+                accessibilityLabel="Reset sidebar glass"
+                onPress={() => dispatch({ type: "resetGlass" })}
+                style={{ marginLeft: "auto", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.chip, hoverBackgroundColor: theme.fieldHover }}
+              >
+                <Text style={{ fontSize: 12, color: theme.mute }}>Reset</Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ fontSize: 13, color: theme.ink }}>Frosted glass</Text>
+              <Switch on={glass.on} label="Frosted glass" onChange={(on) => set({ on })} />
+            </View>
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 12, color: theme.mute }}>Tint</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.sm }}>
+                {TINTS.map((tint) => (
+                  <Swatch
+                    key={tint.id}
+                    name={tint.name}
+                    hex={tint.hex}
+                    on={tint.id === glass.tint}
+                    dark={dark}
+                    onPress={() => set({ tint: tint.id })}
+                  />
+                ))}
+              </View>
+              <Text style={{ fontSize: 12, color: theme.ink }}>{tintName(glass.tint)}</Text>
+            </View>
+            {glass.on ? (
+              <>
+                <Opacity value={glassOpacity(glass, dark)} onChange={(opacity) => set({ opacity })} />
+                {systemBlur ? null : <Blur value={glass.blur} onChange={(blur) => set({ blur })} />}
+              </>
+            ) : null}
+            <Text style={{ fontSize: 12, color: theme.mute }}>
+              {systemBlur
+                ? "macOS sets the blur. Reduce Transparency keeps the sidebar solid."
+                : "Text turns dark or light, whichever reads better on the tint. The same glass is behind the floating sidebar and the command bar."}
+            </Text>
           </View>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text style={{ fontSize: 13, color: theme.ink }}>Frosted glass</Text>
-          <Switch on={glass.on} label="Frosted glass" onChange={(on) => set({ on })} />
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 12, color: theme.mute }}>Tint</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {TINTS.map((tint) => (
-              <Swatch
-                key={tint.id}
-                name={tint.name}
-                hex={tint.hex}
-                on={tint.id === glass.tint}
-                dark={dark}
-                onPress={() => set({ tint: tint.id })}
-              />
-            ))}
-          </View>
-          <Text style={{ fontSize: 12, color: theme.ink }}>{tintName(glass.tint)}</Text>
-        </View>
-        {glass.on ? (
-          <>
-            <Opacity value={glassOpacity(glass, dark)} onChange={(opacity) => set({ opacity })} />
-            {systemBlur ? null : <Blur value={glass.blur} onChange={(blur) => set({ blur })} />}
-          </>
-        ) : null}
-        <Text style={{ fontSize: 12, color: theme.mute }}>
-          {systemBlur
-            ? "macOS controls the blur. Adjust opacity to show more or less of the background. Reduce Transparency keeps the sidebar solid."
-            : "Text turns dark or light, whichever reads better on the tint. The same glass is behind the floating sidebar and the command bar."}
-        </Text>
+        </ScrollView>
       </View>
     </View>
   );

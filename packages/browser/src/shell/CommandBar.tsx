@@ -29,9 +29,9 @@ const EDGE = SPACE.lg;
 const FIELD = 52;
 
 /** Where the bar goes in a window this size: how far down, how wide, and the most its results may take. */
-export function commandFit(win: Size): { top: number; width: number; results: number } {
+export function commandFit(win: Size, mac = false): { top: number; width: number; results: number } {
   // 80 px down in a roomy window, closing to the 16 px edge in a short one.
-  const top = clamp(Math.round((win.height - 480) / 2), EDGE, 80);
+  const top = clamp(Math.round((win.height - 480) / 2), mac ? 44 : EDGE, 80);
   const width = Math.min(WIDTH, win.width - 2 * EDGE);
   // The results take what is left under the field (and its line, and the bar's foot and border).
   const results = Math.max(HEIGHT.row, win.height - top - EDGE - FIELD - 1 - SPACE.xs - 2);
@@ -73,12 +73,12 @@ export function CommandBar({
   const [win, onLayout] = useSize();
   const command = state.command;
   if (!command) return null;
-  const { top, width, results } = commandFit(win);
+  const { top, width, results } = commandFit(win, platform === "mac");
   const items = commandItems(state, platform);
   const selected = Math.min(command.selected, Math.max(0, items.length - 1));
   let group: CommandGroup | null = null;
   return (
-    <View onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+    <View occlude onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       <View
         accessibilityLabel="Close the command bar"
         onPress={() => dispatch({ type: "closeCommand" })}
@@ -88,6 +88,7 @@ export function CommandBar({
         <View
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
+          occlude
           // Thick glass with the sidebar's tint over it, or solid (`glass.ts`).
           material={look.material}
           materialTint={look.materialTint}

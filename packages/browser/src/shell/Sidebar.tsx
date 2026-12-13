@@ -20,7 +20,7 @@ import { useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
-import { activeTab, currentSpace } from "../state/reduce.ts";
+import { activeTab, blankTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
@@ -61,7 +61,8 @@ export function Sidebar({
   const [tabsHeight, setTabsHeight] = useState<number | null>(null);
   const controls = chrome.titleBar === "unified" ? chrome.controls : null;
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
-  const frame = sidebarFrame(controls, floating, chrome.movable === true);
+  const macButtons = platform === "mac" && chrome.movable === true;
+  const frame = sidebarFrame(macButtons ? null : controls, floating, chrome.movable === true);
   const base: ViewStyle = {
     width: SIDEBAR_WIDTH,
     paddingTop: frame.padTop,
@@ -101,6 +102,7 @@ export function Sidebar({
       {floating ? <GlassTint color={look.tint} radius={11} /> : null}
       <TopRow
         tab={activeTab(state)}
+        macButtons={macButtons}
         dispatch={dispatch}
         start={frame.left + frame.padX}
         pinned={!floating}
@@ -123,6 +125,7 @@ export function Sidebar({
 }
 
 function TopRow({
+  macButtons,
   tab,
   dispatch,
   start,
@@ -130,6 +133,7 @@ function TopRow({
   atEnd,
 }: {
   tab: Tab | null;
+  macButtons: boolean;
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
@@ -140,7 +144,7 @@ function TopRow({
   const chrome = useWindowChrome();
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = lightsReserve(controls, start, chrome.movable === true);
+  const reserve = macButtons && controls ? controls.width + SPACE.sm : lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
   return (
@@ -178,7 +182,7 @@ function TopRow({
  */
 function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Dispatch; width: number }): React.ReactElement {
   const theme = useTheme();
-  const tab = activeTab(state);
+  const tab = blankTab(state) ? null : activeTab(state);
   const shown = tab ? showAddress(tab.url) : null;
   // The room for words: less the field's insets, the lock and its gap.
   const room = width - 2 * SPACE.md - 13 - SPACE.sm;

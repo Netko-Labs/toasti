@@ -30,6 +30,7 @@ const WRAP_SITES = 480;
 const STACK_LISTS = 560;
 /** A page shorter than this starts its content 96 px down, not 150 or 200. */
 const SHORT = 640;
+const SITE_TILE = 60;
 /** Tostada's place over the search box, from its right end. */
 const PEEK_RIGHT = 58;
 
@@ -38,12 +39,13 @@ export function newTabFit(
   page: Size,
   mascot: boolean,
 ): { search: number; lists: number; columns: number; stacked: boolean; top: number } {
-  const search = Math.min(SEARCH, page.width - 2 * SPACE.xl);
-  const lists = Math.min(LISTS, page.width - 2 * SPACE.xl);
+  const search = Math.max(0, Math.min(SEARCH, page.width - 2 * SPACE.xl));
+  const capacity = Math.max(1, Math.floor((search + SPACE.lg) / (SITE_TILE + SPACE.lg)));
+  const lists = Math.max(0, Math.min(LISTS, page.width - 2 * SPACE.xl));
   return {
     search,
     lists,
-    columns: search < WRAP_SITES ? SITES / 2 : SITES,
+    columns: Math.min(capacity, search < WRAP_SITES ? SITES / 2 : SITES),
     stacked: lists < STACK_LISTS,
     top: page.height < SHORT ? 96 : mascot ? 200 : 150,
   };
@@ -86,8 +88,9 @@ export function NewTabPage({
   const sites = newTabSites(state);
   const lists = newTabLists(state, Date.now());
   const fresh = sites.length === 0 && lists.length === 0;
-  const mascot = !state.prefs.classic;
+  const mascot = !state.prefs.classic && !state.welcome;
   const [page, onLayout] = useSize();
+  const compact = fresh && page.height < 420;
   const { search, lists: listWidth, columns, stacked, top } = newTabFit(page, mascot);
   return (
     <View onLayout={onLayout} style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.page }}>
@@ -95,14 +98,14 @@ export function NewTabPage({
         <Image
           source={resolve(ASSETS, theme.dark ? "newtab-dark.svg" : "newtab-light.svg")}
           resizeMode="cover"
-          style={{ flex: 1 }}
+          style={{ flex: 1, borderRadius: RADIUS.card }}
         />
       </View>
       <ScrollView style={{ flex: 1 }}>
-        <View style={{ alignItems: "center", paddingTop: top, paddingBottom: SPACE.page, gap: SPACE.page, paddingHorizontal: SPACE.xl }}>
+        <View style={{ alignItems: "center", paddingTop: top, paddingBottom: compact ? SPACE.lg : SPACE.page, gap: compact ? SPACE.lg : SPACE.page, paddingHorizontal: SPACE.xl }}>
           <View style={{ width: search }}>
             {mascot ? (
-              <View style={{ position: "absolute", right: PEEK_RIGHT, top: -84 }}>
+              <View style={{ position: "absolute", right: Math.max(0, Math.min(PEEK_RIGHT, (search - 150) / 2)), top: -84 }}>
                 <Image source={TOSTADA_PEEK} style={{ width: 150, height: 90 }} />
               </View>
             ) : null}
@@ -127,16 +130,16 @@ export function NewTabPage({
               <Icon name="search" size={18} color={theme.mute} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ fontSize: TYPE.reading, color: theme.mute }}>
-                  Search, go somewhere, or do something
+                  {search < 300 ? "Search" : search < 480 ? "Search or enter an address" : "Search, go somewhere, or do something"}
                 </Text>
               </View>
-              <View style={{ paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, backgroundColor: look.chip }}>
+              {search >= 230 ? <View style={{ paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, backgroundColor: look.chip }}>
                 <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>{shortcutLabel(platform, "L")}</Text>
-              </View>
+              </View> : null}
             </View>
           </View>
           {fresh ? (
-            <Fresh width={search} columns={columns} dash={look.dash} raised={look.raised} tile={look.tile} platform={platform} dispatch={dispatch} />
+            <Fresh width={search} columns={compact ? 0 : columns} dash={look.dash} raised={look.raised} tile={look.tile} platform={platform} dispatch={dispatch} />
           ) : (
             <>
               {sites.length > 0 ? (
@@ -289,16 +292,18 @@ function Fresh({
   const theme = useTheme();
   return (
     <View style={{ width, alignItems: "center", gap: SPACE.md }}>
-      <Grid width={width} columns={columns} count={SITES}>
-        {() => (
-          <View style={{ alignItems: "center" }}>
-            <View style={{ width: 60, height: 60, flexShrink: 0, borderRadius: 17, borderWidth: 1.5, borderColor: dash }} />
-          </View>
-        )}
-      </Grid>
+      {columns > 0 ? (
+        <Grid width={width} columns={columns} count={columns}>
+          {() => (
+            <View style={{ alignItems: "center" }}>
+              <View style={{ width: SITE_TILE, height: SITE_TILE, flexShrink: 0, borderRadius: 17, borderWidth: 1.5, borderColor: dash }} />
+            </View>
+          )}
+        </Grid>
+      ) : null}
       <View style={{ maxWidth: 440 }}>
         <Text style={{ fontSize: TYPE.body, color: theme.mute, textAlign: "center" }}>
-          Sites you open often will settle in here by themselves. Nothing is pre-placed, sponsored or sent anywhere.
+          {width < 300 ? "Sites you open often will appear here." : "Sites you open often will settle in here by themselves. Nothing is pre-placed, sponsored or sent anywhere."}
         </Text>
       </View>
       <View

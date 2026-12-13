@@ -6,6 +6,27 @@ import type { Viewport } from "./mac-input.ts";
 
 type Enqueue = (operation: () => Promise<void>) => void;
 
+// A new cast can report the new viewport in its metadata while the JPEG
+// still belongs to the previous layout. Only inspect the header at startup.
+// Unknown layouts go through the normal decoder. Allow a pixel of rounding
+// per axis when Chromium downscales to the pixel budget.
+function staleAspect(data: string, { width, height }: Viewport): boolean {
+  const header = Buffer.from(data.slice(0, 1024), "base64");
+  if (header[0] !== 0xff || header[1] !== 0xd8) return false;
+  for (let at = 2; at + 9 <= header.length && header[at] === 0xff;) {
+    const marker = header[at + 1];
+    const length = header.readUInt16BE(at + 2);
+    if (length < 2 || marker === 0xda) break;
+    if ((marker === 0xc0 || marker === 0xc2) && length >= 8) {
+      const rows = header.readUInt16BE(at + 5);
+      const columns = header.readUInt16BE(at + 7);
+      return Math.abs(columns * height - rows * width) > width + height;
+    }
+    at += length + 2;
+  }
+  return false;
+}
+
 export class MacStream {
   #viewport: Viewport | null = null;
   #active?: string;
@@ -14,16 +35,18 @@ export class MacStream {
   #retry?: ReturnType<typeof setTimeout>;
   #stopped = false;
   #attempt = 0;
+  #waitingForSize = true;
 
   constructor(
-    private readonly cdp: CdpClient,
-    private readonly surface: MacSurface,
+    private readonly cdp: Pick<CdpClient, "send">,
+    private readonly surface: Pick<MacSurface, "clear" | "discard" | "frame">,
     private readonly enqueue: Enqueue,
     private readonly report: (error: unknown) => void,
   ) {}
 
   resize(size: Viewport | null) {
     this.#viewport = size;
+    this.#waitingForSize = true;
     clearTimeout(this.#resize);
     clearTimeout(this.#retry);
     this.#resize = setTimeout(() => this.enqueue(() => this.#start()), 32);
@@ -60,6 +83,7 @@ export class MacStream {
       width, height, deviceScaleFactor: scale, mobile: false,
     }, session);
     if (session !== this.#active || this.#stopped) return;
+    this.#waitingForSize = true;
     this.#casting = session;
     // Limit both dimensions and total pixels on large external displays.
     const ratio = Math.min(scale, 8192 / width, 8192 / height, Math.sqrt((16 * 1024 * 1024) / width / height));
@@ -78,14 +102,16 @@ export class MacStream {
     const meta = params.metadata;
     // Chromium's initial headless window can commit its own dimensions
     // after our first resize. A static page may never draw a second frame.
-    if (meta && typeof meta === "object" && "deviceWidth" in meta && "deviceHeight" in meta &&
-        (meta.deviceWidth !== width || meta.deviceHeight !== height) && this.#attempt < 2) {
+    const wrongViewport = meta && typeof meta === "object" && "deviceWidth" in meta && "deviceHeight" in meta &&
+      (meta.deviceWidth !== width || meta.deviceHeight !== height);
+    if (this.#attempt < 2 && (wrongViewport || (this.#waitingForSize && staleAspect(params.data, this.#viewport)))) {
       ack();
       this.#retry ??= setTimeout(() => this.enqueue(() => this.#start(this.#attempt + 1)), 150);
       return;
     }
     clearTimeout(this.#retry);
     this.#retry = undefined;
+    this.#waitingForSize = false;
     this.surface.frame(params.data, ack);
   }
 

@@ -86,6 +86,7 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       await until("forward", () => active()?.title === "second");
       engine.send({ type: "go", url: url("one") });
       await until("new tab", () => tabs.length === 2 && active()?.title === "size 720");
+      expect(active()?.back).toBe(false);
       const second = active()!.id;
       expect(second).not.toBe(first);
       engine.send({ type: "activate", tab: first });
@@ -114,7 +115,7 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
 );
 
 test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
-  "Command-L leaves an embedded page and the Metal address field navigates Chromium",
+  "the floating sidebar intercepts clicks and Command-L navigates a real page",
   async () => {
     if (!chrome || !binary) throw new Error("Set both native test binaries");
     const dir = mkdtempSync("/tmp/toasti-command-");
@@ -128,7 +129,12 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
     });
     let title = "";
     let painted = false;
-    engine.onTabs((tabs) => { title = tabs.find((tab) => tab.active)?.title ?? ""; });
+    let back = false;
+    engine.onTabs((tabs) => {
+      const active = tabs.find((tab) => tab.active);
+      title = active?.title ?? "";
+      back = active?.back ?? false;
+    });
     const host = spawnNativeHost(binary, {
       title: "Toasti shell check", width: 1280, height: 820, titleBar: "unified",
       env: { MIRIN_METAL_TRACE: "1", MIRIN_METAL_CHECK: "1" },
@@ -145,10 +151,39 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
         await Bun.sleep(30);
       }
     }
+    function click(x: number, y: number) {
+      host.simulate({ kind: "down", x, y });
+      host.simulate({ kind: "up" });
+    }
+    async function waitForControl(label: string) {
+      const end = Date.now() + 3000;
+      while (!root.lastTree()?.includes(`"label":"${label}"`)) {
+        if (Date.now() > end) throw new Error(`Missing sidebar control: ${label}`);
+        await Bun.sleep(30);
+      }
+    }
     try {
       await waitFor("Ready");
-      host.simulate({ kind: "down", x: 380, y: 100 });
-      host.simulate({ kind: "up" });
+      expect(back).toBe(false);
+      // The fixture's input covers the Pin button's coordinates under the floating pane.
+      click(130, 26);
+      host.simulate({ kind: "move", x: 600, y: 240 });
+      await Bun.sleep(400);
+      host.simulate({ kind: "move", x: 2, y: 200 });
+      await waitForControl("Pin sidebar");
+      await Bun.sleep(400);
+      click(138, 34);
+      await waitForControl("Hide sidebar");
+      // Dismissing the glass panel over the same input must also consume the press.
+      await Bun.sleep(300);
+      click(225, 790);
+      await waitForControl("Sidebar glass");
+      click(380, 100);
+      // Chromium publishes title changes on a 500 ms timer.
+      await Bun.sleep(700);
+      expect(root.lastTree()).not.toContain('"label":"Sidebar glass"');
+      expect(title).toBe("Ready");
+      click(380, 100);
       await waitFor("In page");
       host.simulate({ kind: "key", keystroke: "cmd-l" });
       const end = Date.now() + 3000;

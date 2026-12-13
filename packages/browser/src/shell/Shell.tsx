@@ -420,6 +420,7 @@ export function Shell({
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
   useWindowLights({
+    mac: platform === "mac",
     mode: state.sidebar,
     side: sidebarSide,
     floating,
@@ -438,6 +439,7 @@ export function Shell({
     ? lightsZone(chrome.titleBar === "unified" ? chrome.controls : null, {
         side: sidebarSide,
         placed: chrome.movable === true,
+        mac: platform === "mac",
         windowWidth,
         sidebarWidth: SIDEBAR_WIDTH,
       })
@@ -519,6 +521,7 @@ export function Shell({
               Floating, coming back onto it holds it out again (`peekHover`). */}
           <View
             dragRegion
+            occlude={floating && side.drawn && !filled}
             onHoverChange={floating ? peekHover.layer : undefined}
             style={{
               position: "absolute",
@@ -552,7 +555,7 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
-            {state.customize ? <GlassPanel systemBlur={platform === "mac"} glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+            {state.customize ? <GlassPanel side={sidebarSide} systemBlur={platform === "mac"} glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LibraryLayer
               panel={panel}

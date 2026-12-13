@@ -141,9 +141,13 @@ export class MacPages {
   async #history(page: Page, move = 0) {
     const { currentIndex, entries } = await this.cdp.send("Page.getNavigationHistory", {}, page.session);
     if (!Number.isInteger(currentIndex) || !Array.isArray(entries) || !this.#pages.has(page.tab.target)) return;
-    page.tab.back = currentIndex > 0;
+    // The headless process and newly created targets start at a synthetic
+    // about:blank. Never offer Back to that empty bootstrap entry.
+    const first = entries[0]?.url === "about:blank" ? 1 : 0;
+    page.tab.back = currentIndex > first;
     page.tab.forward = currentIndex + 1 < entries.length;
     if (move) {
+      if (currentIndex + move < first) return;
       const entryId = entries[currentIndex + move]?.id;
       if (typeof entryId === "number") await this.cdp.send("Page.navigateToHistoryEntry", { entryId }, page.session);
     } else this.#publish();

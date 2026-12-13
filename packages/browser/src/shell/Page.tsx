@@ -77,7 +77,7 @@ function showHost(url: string): string {
 
 /** Covers the page (Chrome's own frames stay under it). */
 function Cover({ children }: { children: React.ReactNode }): React.ReactElement {
-  return <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>{children}</View>;
+  return <View occlude style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>{children}</View>;
 }
 
 /** A page that stopped (its renderer, or Chrome): what happened, and the one thing to do. */

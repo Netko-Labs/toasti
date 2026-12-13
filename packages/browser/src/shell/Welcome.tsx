@@ -10,7 +10,7 @@
  * aren't steps. Skipped, the first search asks for an
  * engine (`EngineAsk`, decided 2026-12-11).
  */
-import { Image, ScrollView, Text, View } from "@mirinjs/metal";
+import { Image, ScrollView, Text, useWindowChrome, View } from "@mirinjs/metal";
 import { assets } from "../paths.ts";
 import { resolve } from "node:path";
 import { useMemo, useState } from "react";
@@ -82,17 +82,20 @@ function Sheet({
 }): React.ReactElement {
   const theme = useTheme();
   const [win, onLayout] = useSize();
-  const { width: sheetWidth, body: inner } = sheetFit(win, width, header !== undefined, bodyHeight);
+  const chrome = useWindowChrome();
+  const inset = chrome.controls ? Math.max(0, chrome.controls.y + chrome.controls.height + 8 - EDGE) : 0;
+  const { width: sheetWidth, height, body: inner } = sheetFit({ ...win, height: win.height - inset }, width, header !== undefined, bodyHeight);
   return (
     <View
+      occlude
       onLayout={onLayout}
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: theme.scrim }}
+      style={{ position: "absolute", paddingTop: inset, top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: theme.scrim }}
     >
       <View
         accessibilityRole="dialog"
         style={{
           width: sheetWidth,
-          maxHeight: win.height - 2 * EDGE,
+          maxHeight: height,
           paddingHorizontal: PAD,
           paddingBottom: PAD,
           paddingTop: PAD_TOP,
@@ -117,16 +120,25 @@ function Sheet({
 /** The engines as rows to pick from, none picked until one is pressed. */
 function EngineList({
   engines,
+  narrowRow,
   picked,
   onPick,
 }: {
   engines: SearchEngine[];
+  narrowRow?: number;
   picked: string | null;
   onPick: (engine: SearchEngine) => void;
 }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Search engine" style={{ gap: SPACE.xs, padding: SPACE.xs, borderRadius: RADIUS.card, backgroundColor: theme.field }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Search engine" style={{
+      flexDirection: narrowRow ? "row" : "column",
+      flexWrap: narrowRow ? "wrap" : "nowrap",
+      gap: SPACE.xs,
+      padding: SPACE.xs,
+      borderRadius: RADIUS.card,
+      backgroundColor: theme.field,
+    }}>
       {engines.map((engine) => {
         const on = engine.id === picked;
         return (
@@ -139,8 +151,9 @@ function EngineList({
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: SPACE.md,
-              height: 44,
+              gap: narrowRow ? SPACE.sm : SPACE.md,
+              width: narrowRow,
+              height: narrowRow ? 32 : 44,
               paddingHorizontal: SPACE.sm,
               borderRadius: RADIUS.control,
               backgroundColor: on ? theme.panel : undefined,
@@ -150,9 +163,9 @@ function EngineList({
             }}
           >
             <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
-            <View style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
+            {narrowRow ? null : <View style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
               <Text style={{ fontSize: TYPE.row, fontWeight: "bold", color: theme.ink }}>{engine.name[0] ?? ""}</Text>
-            </View>
+            </View>}
             <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{engine.name}</Text>
           </View>
         );
@@ -252,12 +265,15 @@ export function FirstRun({
       {(fit) => {
         // Short windows: smaller art, so the words and choices keep their room.
         const roomy = fit.height >= 360;
-        const stacked = fit.width < STACK_THEMES;
+        const compact = fit.height < 330;
+        const stacked = fit.width < (compact ? 300 : STACK_THEMES);
+        // Fit two choices per row, allowing for the sheet border and group padding.
+        const narrowRow = compact && fit.width >= 330 ? Math.floor((fit.width - 2 - 3 * SPACE.xs) / 2) : undefined;
         return (
           <View style={{ minHeight: fit.height, justifyContent: "center", gap: SPACE.md }}>
             {step === 0 ? (
               <View style={{ alignItems: "center", gap: roomy ? SPACE.lg : SPACE.md }}>
-                {mascot ? (
+                {mascot && fit.height >= 265 ? (
                   <Image
                     source={resolve(ASSETS, theme.dark ? "tostada-wave-dark.svg" : "tostada-wave-light.svg")}
                     style={{ width: roomy ? 160 : 96, height: roomy ? 160 : 96 }}
@@ -266,23 +282,25 @@ export function FirstRun({
                 {title("Welcome to Toasti", roomy ? 44 : TYPE.page)}
                 <View style={{ maxWidth: 460 }}>
                   <Text style={{ fontSize: TYPE.reading, color: theme.mute, textAlign: "center" }}>
-                    A browser that's part of your desktop: your own agents in plain sight, and nothing built in that talks behind your back.
+                    {platform === "mac"
+                      ? "Choose a search engine and a theme. You can change both later in Settings."
+                      : "A browser that's part of your desktop: your own agents in plain sight, and nothing built in that talks behind your back."}
                   </Text>
                 </View>
-                <Text style={{ fontSize: TYPE.row, color: theme.mute }}>About a minute, and every step can be skipped.</Text>
+                {fit.height >= 265 ? <Text style={{ fontSize: TYPE.row, color: theme.mute }}>About a minute, and every step can be skipped.</Text> : null}
               </View>
             ) : step === 1 ? (
               <>
-                {title("Pick a search engine")}
-                <Text style={{ fontSize: TYPE.body, color: theme.mute }}>
+                {title("Pick a search engine", compact ? 24 : 32)}
+                {compact ? null : <Text style={{ fontSize: TYPE.body, color: theme.mute }}>
                   {`The command bar (${shortcutLabel(platform, "L")}) searches with it. None is picked for you, the order is shuffled each time, and nobody paid to be here. Change it any time in Settings › Search.`}
-                </Text>
-                <EngineList engines={engines} picked={picked} onPick={(engine) => dispatch({ type: "setPrefs", prefs: { search: engine.id } })} />
+                </Text>}
+                <EngineList engines={engines} narrowRow={narrowRow} picked={picked} onPick={(engine) => dispatch({ type: "setPrefs", prefs: { search: engine.id } })} />
               </>
             ) : step === 2 ? (
               <>
-                {title("Light or dark?")}
-                <Text style={{ fontSize: TYPE.body, color: theme.mute }}>Sites that support it are told too. Change it any time in Settings › Appearance.</Text>
+                {title("Light or dark?", compact ? 24 : 32)}
+                {compact ? null : <Text style={{ fontSize: TYPE.body, color: theme.mute }}>Sites that support it are told too. Change it any time in Settings › Appearance.</Text>}
                 <View accessibilityRole="radiogroup" accessibilityLabel="Theme" style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? SPACE.sm : SPACE.md }}>
                   {THEMES.map((option) => {
                     const on = state.theme === option.id;
@@ -295,10 +313,10 @@ export function FirstRun({
                         onPress={() => dispatch({ type: "setTheme", theme: option.id })}
                         style={{
                           flex: stacked ? undefined : 1,
-                          height: stacked ? 56 : 96,
+                          height: compact ? 48 : stacked ? 56 : 96,
                           padding: SPACE.md,
                           gap: SPACE.xs,
-                          justifyContent: stacked ? "center" : "flex-end",
+                          justifyContent: stacked || compact ? "center" : "flex-end",
                           borderRadius: RADIUS.card,
                           backgroundColor: theme.field,
                           borderWidth: on ? 2 : 0,
@@ -307,7 +325,7 @@ export function FirstRun({
                         }}
                       >
                         <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>{option.label}</Text>
-                        <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{option.note}</Text>
+                        {compact ? null : <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{option.note}</Text>}
                       </View>
                     );
                   })}
@@ -315,11 +333,11 @@ export function FirstRun({
               </>
             ) : (
               <View style={{ alignItems: "center", gap: SPACE.md }}>
-                {mascot ? <Image source={resolve(ASSETS, "tostada-sit.svg")} style={{ width: roomy ? 128 : 88, height: roomy ? 128 : 88 }} /> : null}
+                {mascot && fit.height >= 265 ? <Image source={resolve(ASSETS, "tostada-sit.svg")} style={{ width: roomy ? 128 : 88, height: roomy ? 128 : 88 }} /> : null}
                 {title("You're set")}
                 <View style={{ maxWidth: 460 }}>
                   <Text style={{ fontSize: TYPE.body, color: theme.mute, textAlign: "center" }}>
-                    {`${picked ? `Search uses ${engineOf(picked).name}.` : "No search engine yet: the first search asks you to pick one."} Importing from another browser comes later. ${shortcutLabel(platform, "L")} is the one key to remember.`}
+                    {`${picked ? `Search uses ${engineOf(picked).name}.` : "Choose a search engine when you first search."} Press ${shortcutLabel(platform, "L")} to enter an address.`}
                   </Text>
                 </View>
               </View>

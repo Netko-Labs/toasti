@@ -114,7 +114,10 @@ The shell starts headless Chromium with its sandbox and GPU enabled. A
 private DevTools pipe carries tab commands, input and the active page's
 JPEG stream. There is no debugging port. Mirin sends physical dimensions
 and scale over a private Unix socket. Toasti forwards compressed bytes
-and keeps at most one frame in flight and one pending. Mirin decodes
+and keeps at most one frame in flight and one pending. When a stream
+starts or resizes, Toasti checks the first JPEG's aspect ratio against
+the viewport. It acknowledges stale frames without displaying them and
+retries up to twice if a static page sends no replacement. Mirin decodes
 off the UI thread and paints the result inside the existing Metal embed.
 Large displays are capped at 16 megapixels. This path incurs encode and
 decode costs. Direct IOSurface sharing remains future work.
@@ -125,6 +128,11 @@ bridge's agents, downloads and history library, find, media controls,
 permission and file pickers, or full session restore. Chromium may log
 `CVDisplayLinkCreateWithCGDisplay` errors for its headless display.
 Use the native test to check actual frame delivery.
+
+The macOS window has a minimum content size of 480 × 370 points. The
+native window buttons follow either sidebar, including its floating
+position. Setup and the command bar leave room for the buttons. The
+floating sidebar and dialogs consume clicks before they reach a page.
 
 AppKit blurs the desktop behind the window. The pinned sidebar and
 gutter expose that backdrop. Toasti supplies the tint and opacity, and
@@ -144,6 +152,8 @@ bun test
 
 The native tests use temporary profiles and local HTML. They drive
 pointer and keyboard input through Mirin, exercise Command-L in the
-shell, and check page titles, resizing, navigation, tabs and glass.
+shell, and check page titles, resizing, navigation, tabs and glass. They
+also check that pinning the sidebar and dismissing the glass panel leave
+the input underneath unfocused.
 Add `TOASTI_TEST_RETINA=1` on a 2× display and `TOASTI_TEST_GLASS=1`
 with Reduce Transparency off to require those two capabilities.

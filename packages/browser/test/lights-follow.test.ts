@@ -28,6 +28,18 @@ const at = (side: "left" | "right", floating: boolean) =>
   lightsOrigin(DASHI, { side, floating, windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH });
 
 describe("the lights follow the sidebar's first row", () => {
+  test("AppKit reports just the button row, centred and inset on either side", () => {
+    const buttons = { x: 9, y: 9, width: 60, height: 14 };
+    const layout = { windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH, mac: true };
+    for (const floating of [false, true]) {
+      const inset = floating ? FLOAT_INSET : 0;
+      const left = lightsOrigin(buttons, { ...layout, side: "left", floating });
+      const right = lightsOrigin(buttons, { ...layout, side: "right", floating });
+      expect(left).toEqual({ x: 10 + inset, y: 19 + inset });
+      expect(right).toEqual({ x: WIDTH - 10 - inset - buttons.width, y: 19 + inset });
+    }
+  });
+
   test("pinned on the left, they stay where they always were", () => {
     expect(at("left", false)).toEqual({ x: 0, y: 0 });
     // And the sidebar's first row is laid out as before.
