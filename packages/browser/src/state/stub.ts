@@ -2,6 +2,7 @@
  * The prototype's data: the plan's mockups (docs/plan.html), until the
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
+import { stubBookmarks, stubExtensions } from "./stub-bookmarks.ts";
 import type { TabMedia } from "../bridge/protocol.ts";
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
 import { normalize } from "./spaces.ts";
@@ -132,5 +133,7 @@ export function stubState(
     prefs: DEFAULT_PREFS,
     askEngine: null,
     welcome: false,
+    // Chrome's bookmarks and extensions come from Chrome; the stub has its own (`stub-bookmarks.ts`).
+    ...(engine ? {} : { bookmarks: stubBookmarks(Date.now()), extensions: stubExtensions() }),
   };
 }

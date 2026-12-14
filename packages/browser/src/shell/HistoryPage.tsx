@@ -48,7 +48,7 @@ export function historyDays(entries: readonly HistoryEntry[], now = Date.now()):
 }
 
 /** The favicons of the open tabs, by site: history has none of its own. */
-function faviconsBySite(state: BrowserState): Map<string, string> {
+export function faviconsBySite(state: BrowserState): Map<string, string> {
   const icons = new Map<string, string>();
   for (const space of state.spaces) {
     for (const tab of space.tabs) if (tab.favicon && !icons.has(hostOf(tab.url))) icons.set(hostOf(tab.url), tab.favicon);

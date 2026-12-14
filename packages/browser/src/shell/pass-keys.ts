@@ -21,7 +21,7 @@ export const DROPPED_KEYS = ["f7"];
 
 export function passKeys(platform: Platform): string[] {
   const held = shortcutKey(platform);
-  const letters = held === "super" ? ["l", "t", "w", "s", "f", "g", "y", "j", ","] : ["l", "t", "w", "f", "g", "j", ","];
+  const letters = held === "super" ? ["l", "t", "w", "s", "f", "g", "y", "j", "d", ","] : ["l", "t", "w", "f", "g", "j", "d", ","];
   // On Dashi ❖ chords reach Toasti as Ctrl chords (`holdsShortcutKey`): both are the shell's.
   const helds: string[] = platform === "dashi" ? ["super", "ctrl"] : [held];
   return [

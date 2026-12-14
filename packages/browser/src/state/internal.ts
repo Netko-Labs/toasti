@@ -1,13 +1,13 @@
 /**
- * Toasti's own pages (new tab, Settings, History, Downloads, About): tabs the shell owns, never
+ * Toasti's own pages (new tab, Settings, History, Downloads, About, Library, Extensions): tabs the shell owns, never
  * Chrome's, at a `toasti:` address. Metal draws them in the page area in
  * place of the page (`shell/Page.tsx`); with Chrome as the engine they sit
  * beside Chrome's tabs in the Spaces and Chrome never hears of them.
  */
 
-export type InternalPage = "newtab" | "settings" | "history" | "downloads" | "about";
+export type InternalPage = "newtab" | "settings" | "history" | "downloads" | "about" | "library" | "extensions";
 
-const PAGES: readonly InternalPage[] = ["newtab", "settings", "history", "downloads", "about"];
+const PAGES: readonly InternalPage[] = ["newtab", "settings", "history", "downloads", "about", "library", "extensions"];
 
 export const INTERNAL_SCHEME = "toasti:";
 
@@ -17,6 +17,8 @@ const TITLES: Record<InternalPage, string> = {
   history: "History",
   downloads: "Downloads",
   about: "About Toasti",
+  library: "Library",
+  extensions: "Extensions",
 };
 
 /** The address of one of Toasti's pages. */

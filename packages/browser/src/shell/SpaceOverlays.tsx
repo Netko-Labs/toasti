@@ -6,7 +6,7 @@
  * on the Spaces row), the sheet that makes or edits a Space, and the
  * question before one is deleted; and the menus of the Space's heading
  * (edit it, a new one, all of them, the sidebar's glass), of the
- * Library (history and downloads), of the sidebar's empty places and of
+ * Library (bookmarks, history and downloads), of the sidebar's empty places and of
  * the address (the Menus board). Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
@@ -27,11 +27,12 @@ import { Icon, type IconName } from "./icons.tsx";
 import { useCopy } from "./clipboard.ts";
 import { GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { LibraryMenus } from "./LibraryMenus.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 
 type Dispatch = (action: Action) => void;
 
-const MENU_WIDTH = 240;
+export const MENU_WIDTH = 240;
 /** A menu's inside edge (the Menus board). */
 const MENU_PAD = 6;
 
@@ -138,6 +139,7 @@ function Content({
           at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
           label="Library"
         >
+          <Item icon="bookmark" label="Bookmarks" onPress={() => dispatch({ type: "openPage", page: "library" })} />
           <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPage", page: "history" })} />
           <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPage", page: "downloads" })} />
         </Menu>
@@ -148,6 +150,9 @@ function Content({
       return <SpacesList state={state} dispatch={dispatch} platform={platform} look={look} />;
     case "sheet":
       return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} platform={platform} />;
+    case "bookmarked":
+    case "bookmarkMenu":
+      return <LibraryMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:
@@ -158,7 +163,7 @@ function Content({
 const currentName = (state: BrowserState): string => state.spaces.find((space) => space.id === state.space)?.name ?? "Space";
 
 /** Where a menu of `rows` opens at the pointer, kept inside the window. */
-function place(x: number, y: number, rows: number, size: { width: number; height: number }): { left: number; top: number } {
+export function place(x: number, y: number, rows: number, size: { width: number; height: number }): { left: number; top: number } {
   const height = rows * HEIGHT.menu + 2 * MENU_PAD + 2;
   return {
     left: Math.max(8, Math.min(x, size.width - MENU_WIDTH - 8)),
@@ -166,7 +171,7 @@ function place(x: number, y: number, rows: number, size: { width: number; height
   };
 }
 
-function Menu({
+export function Menu({
   look,
   at,
   label,
@@ -205,7 +210,7 @@ function Menu({
   );
 }
 
-function Item({
+export function Item({
   icon,
   label,
   detail,
@@ -254,7 +259,7 @@ function Item({
   );
 }
 
-function Divider(): React.ReactElement {
+export function Divider(): React.ReactElement {
   const theme = useTheme();
   return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }

@@ -55,16 +55,23 @@ describe("bookmarks", () => {
     expect(engineCommands(state, { type: "editBookmark", id: "6", title: "Rye" })).toEqual([{ type: "bookmarkEdit", id: "6", title: "Rye" }]);
   });
 
-  test("the command bar bookmarks the shown page, or removes it", () => {
+  test("the command bar bookmarks the shown page, edits it or removes it", () => {
     const fresh = withShown("https://new.example/");
     expect(commandItems(open(fresh), "linux").find((item) => item.id === "bookmarkPage")?.label).toBe("Bookmark this page");
     expect(engineCommands(fresh, { type: "bookmarkPage" })).toEqual([{ type: "bookmarkAdd", parent: "2", title: "Page", url: "https://new.example/" }]);
+    // ❖D on a bookmarked page shows where it is and changes nothing; "Remove bookmark" removes it.
     const marked = withShown("https://flour.example/");
-    expect(commandItems(open(marked), "linux").find((item) => item.id === "bookmarkPage")?.label).toBe("Remove bookmark");
-    expect(engineCommands(marked, { type: "bookmarkPage" })).toEqual([{ type: "bookmarkRemove", id: "5" }]);
-    expect(reduce(open(marked), { type: "bookmarkPage" }).command).toBeNull();
+    const items = commandItems(open(marked), "linux");
+    expect(items.find((item) => item.id === "bookmarkPage")?.label).toBe("Edit bookmark…");
+    expect(items.find((item) => item.id === "unbookmarkPage")?.label).toBe("Remove bookmark");
+    expect(engineCommands(marked, { type: "bookmarkPage" })).toEqual([]);
+    expect(engineCommands(marked, { type: "bookmarkPage", remove: true })).toEqual([{ type: "bookmarkRemove", id: "5" }]);
+    const shown = reduce(open(marked), { type: "bookmarkPage" });
+    expect(shown.command).toBeNull();
+    expect(shown.overlay).toEqual({ kind: "bookmarked", url: "https://flour.example/" });
+    expect(reduce(open(marked), { type: "bookmarkPage", remove: true }).overlay).toBeNull();
     // Without Chrome's bookmarks, nothing is offered.
-    expect(commandItems(open(stubState()), "linux").some((item) => item.id === "bookmarkPage")).toBe(false);
+    expect(commandItems(open({ ...stubState(), bookmarks: undefined }), "linux").some((item) => item.id === "bookmarkPage")).toBe(false);
   });
 
   test("an import's bookmarks go to Chrome in a folder, and its history as Chrome's importer writes it", () => {
