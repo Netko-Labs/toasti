@@ -2,6 +2,7 @@
  * What Chrome is asked for the Library's actions (`state/library.ts`): bookmarks and extensions,
  * which Chrome owns and reports back whole. Null for any other action.
  */
+import { keyedTab } from "../state/panes.ts";
 import { bookmarksOfShown, canMoveInto, isLibraryAction, isPermanent, newBookmarkFolder } from "../state/library.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { activeTab } from "../state/reduce.ts";
@@ -51,7 +52,8 @@ export function libraryCommands(state: BrowserState, action: Action): EngineComm
     case "installExtensionFile":
       return action.path.startsWith("/") && /\.crx$/i.test(action.path) ? [{ type: "extensionInstallFile", path: action.path }] : [];
     case "runExtension": {
-      const tab = activeTab(state);
+      // The page with the keys: a split's pane too (`keyedTab`).
+      const tab = keyedTab(state);
       const id = tab ? engineId(tab.id) : null;
       return id === null ? [] : [{ type: "extensionAction", id: action.id, tab: id }];
     }
