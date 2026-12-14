@@ -372,6 +372,25 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       action: { type: "setPrefs", prefs: { sidebarSide: state.prefs.sidebarSide === "right" ? "left" : "right" } },
     },
     {
+      id: "import",
+      group: "Actions",
+      label: "Import from another browser",
+      detail: "Spaces, tabs, Favorites",
+      icon: "download",
+      action: { type: "openImport" },
+    },
+    ...(state.lastImport
+      ? [
+          {
+            id: "undoImport",
+            group: "Actions" as const,
+            label: `Undo import from ${state.lastImport.from}`,
+            icon: "close" as const,
+            action: { type: "undoImport" } as Action,
+          },
+        ]
+      : []),
+    {
       id: "customize",
       group: "Actions",
       label: "Customize sidebar",

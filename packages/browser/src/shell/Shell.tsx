@@ -44,6 +44,7 @@ import { FindBar } from "./FindBar.tsx";
 import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
+import { ImportLayer } from "./ImportSheet.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
@@ -565,6 +566,7 @@ export function Shell({
               look={raised}
               newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
             />
+            <ImportLayer state={state} dispatch={dispatch} />
             <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
