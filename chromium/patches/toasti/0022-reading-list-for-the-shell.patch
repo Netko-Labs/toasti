@@ -7,11 +7,11 @@
 +  # Toasti: the profile's reading list for the shell's Library
 +  # (chromium/ui-bridge/dashi_reading_list.cc), apart from the other patches.
 +  if (is_linux) {
++    deps += [ "//chrome/browser/reading_list" ]
 +    sources += [
 +      "dashi/dashi_reading_list.cc",
 +      "dashi/dashi_reading_list.h",
 +    ]
-+    deps += [ "//chrome/browser/reading_list" ]
 +  }
 +
    # Toasti: printing for the shell's print sheet, the engine half
