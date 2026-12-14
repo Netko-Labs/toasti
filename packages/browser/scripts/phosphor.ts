@@ -25,7 +25,8 @@ cookie squares-four list-bullets info question image arrows-left-right funnel-si
 code music-notes envelope-simple stack arrow-up arrow-down arrow-elbow-down-left arrows-clockwise lightning translate
 cpu paw-print palette broom picture-in-picture arrow-bend-up-right plus-circle tabs text-aa brackets-curly command
 cards hand-swipe-left dots-six-vertical robot file-pdf file-audio file-csv file-image file-xls file-zip
-calendar-dots notebook git-branch map-trifold vinyl-record sign-out moon-stars desktop`;
+calendar-dots notebook git-branch map-trifold vinyl-record sign-out moon-stars desktop clipboard-text selection-all
+arrow-line-down`;
 
 /** What a Space may wear (New Space's grid, searched by Phosphor's tags). */
 const SPACES = `house briefcase bread dog airplane-tilt guitar graduation-cap palette book-open heart game-controller

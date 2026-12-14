@@ -206,7 +206,8 @@ function mapTab(state: BrowserState, id: string, change: (tab: Tab) => Tab): Bro
 
 /** A new folder in the first tab's Space, holding those of these tabs that are in it. */
 export function newFolder(state: BrowserState, ids: string[]): BrowserState {
-  const owner = ids.length > 0 ? ownerOf(state, ids[0] as string) : undefined;
+  // With no tabs, an empty folder in the shown Space (the sidebar's menu).
+  const owner = ids.length > 0 ? ownerOf(state, ids[0] as string) : state.spaces.find((space) => space.id === state.space);
   if (!owner) return state;
   const id = `f${state.nextId}`;
   const name = `Folder ${owner.folders.length + 1}`;

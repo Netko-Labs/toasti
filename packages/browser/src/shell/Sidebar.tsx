@@ -98,6 +98,8 @@ export function Sidebar({
     <View
       dragRegion
       accessibilityLabel={floating ? "Sidebar" : undefined}
+      // A right click on its empty places: new things, and how it sits (`SpaceOverlays.tsx`).
+      onContextMenu={(event) => dispatch({ type: "openMenu", menu: "sidebarMenu", x: event.x, y: event.y })}
       // Two fingers sideways switch Space (the next one to the left).
       onWheel={(event) => {
         const { swipe: next, by } = swiped(swipe.current, event.dx, event.dy, Date.now());
@@ -219,6 +221,8 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
       onLayout={(bounds) => {
         at.current = bounds;
       }}
+      // Its menu opens under the pill, where the site controls do.
+      onContextMenu={() => dispatch({ type: "openMenu", menu: "addressMenu", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm })}
       style={{
         flexDirection: "row",
         alignItems: "center",
