@@ -36,7 +36,7 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
-        "extensionInstall"}) {
+        "extensionInstall", "sites", "languages", "downloadAsk"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -572,6 +572,57 @@ TEST(DashiBridgeMessages, Extensions) {
   EXPECT_FALSE(ParseCommand(
       R"({"type":"extensionInstallFile","path":"/home/../etc/ext.crx"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"extensionInstallFile"})"));
+}
+
+TEST(DashiBridgeMessages, SettingsChromeKeeps) {
+  std::optional<Command> ask =
+      ParseCommand(R"({"type":"downloadAsk","on":true})");
+  ASSERT_TRUE(ask);
+  EXPECT_EQ(ask->kind, CommandKind::kDownloadAsk);
+  EXPECT_TRUE(ask->enabled);
+  EXPECT_FALSE(ParseCommand(R"({"type":"downloadAsk"})"));
+
+  EXPECT_EQ(ParseCommand(R"({"type":"sites"})")->kind, CommandKind::kSites);
+  std::optional<Command> forget =
+      ParseCommand(R"({"type":"forgetSite","site":"bread.example"})");
+  ASSERT_TRUE(forget);
+  EXPECT_EQ(forget->site, "bread.example");
+  EXPECT_TRUE(ParseCommand(R"({"type":"forgetSite","site":"localhost"})"));
+  EXPECT_TRUE(ParseCommand(R"({"type":"forgetSite","site":"192.168.1.4"})"));
+  for (const char* bad : {"", "Bread.example", "bread.example/x",
+                          "a b", "bread.example:8080", "user@bread.example"}) {
+    EXPECT_FALSE(ParseCommand(base::StringPrintf(
+        R"({"type":"forgetSite","site":"%s"})", bad)))
+        << bad;
+  }
+
+  std::optional<Command> languages = ParseCommand(
+      R"({"type":"languages","languages":["es-419","en-US","zh-Hant","fil"]})");
+  ASSERT_TRUE(languages);
+  EXPECT_EQ(languages->kind, CommandKind::kLanguages);
+  EXPECT_EQ(languages->languages,
+            (std::vector<std::string>{"es-419", "en-US", "zh-Hant", "fil"}));
+  EXPECT_FALSE(ParseCommand(R"({"type":"languages","languages":[]})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"languages"})"));
+  for (const char* bad : {"e", "english", "en_US", "en-", "en-US-x-y-z",
+                          "1a", "en-US\n"}) {
+    EXPECT_FALSE(ParseCommand(base::StringPrintf(
+        R"({"type":"languages","languages":["%s"]})", bad)))
+        << bad;
+  }
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"languages","languages":["en","en"]})"));
+
+  std::optional<Command> off = ParseCommand(R"({"type":"spellCheck","on":false})");
+  ASSERT_TRUE(off);
+  EXPECT_FALSE(off->enabled);
+  EXPECT_FALSE(off->has_languages);
+  std::optional<Command> spell = ParseCommand(
+      R"({"type":"spellCheck","on":true,"languages":["en-US","es"]})");
+  ASSERT_TRUE(spell);
+  EXPECT_TRUE(spell->has_languages);
+  EXPECT_EQ(spell->languages, (std::vector<std::string>{"en-US", "es"}));
+  EXPECT_FALSE(ParseCommand(R"({"type":"spellCheck","languages":["en"]})"));
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {

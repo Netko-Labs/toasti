@@ -64,6 +64,7 @@ import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
+import { useChromeSettings } from "../bridge/chrome-settings.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -373,6 +374,8 @@ export function Shell({
   const library = useLibrary(engine, state.command, shownPage === "history" || shownPage === "downloads" ? shownPage : null, apply);
   // Which Spaces each page was seen in, for History's chips (`state/visits.ts`).
   const visits = useVisits(state.spaces, engine !== undefined, visitsPath(settingsPath()));
+  // Sites, languages and "ask where to save", for Settings (`bridge/chrome-settings.ts`).
+  const chromeSettings = useChromeSettings(engine);
   // Where Chrome saves downloads, for Settings › Downloads.
   const [downloadFolder, setDownloadFolder] = useState<{ path: string; managed: boolean } | undefined>(undefined);
   // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
@@ -432,6 +435,7 @@ export function Shell({
         }
       : {}),
     downloadFolder,
+    ...(engine ? { chrome: chromeSettings } : {}),
     home: homedir(),
     settingsFile: settingsPath(),
   };

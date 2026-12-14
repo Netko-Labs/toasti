@@ -196,7 +196,9 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "bookmarkAdded" ||
             message?.type === "extensions" ||
             message?.type === "extensionLoaded" ||
-            message?.type === "extensionNews"
+            message?.type === "extensionNews" ||
+            message?.type === "sites" ||
+            message?.type === "languages"
           )
             for (const listener of libraryListeners) listener(message);
           else if (message) for (const listener of requestListeners) listener(message);

@@ -3,6 +3,8 @@
 #include "chrome/browser/dashi/dashi_site.h"
 
 #include <array>
+#include <map>
+#include <string>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -11,6 +13,8 @@
 #include "base/barrier_closure.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/functional/function_ref.h"
+#include "base/logging.h"
 #include "base/values.h"
 #include "chrome/browser/browsing_data/chrome_browsing_data_model_delegate.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
@@ -24,6 +28,7 @@
 #include "components/content_settings/core/browser/content_settings_registry.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/common/content_settings.h"
+#include "components/content_settings/core/common/content_settings_enums.mojom.h"
 #include "components/content_settings/core/common/content_settings_pattern.h"
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/permissions/permission_decision_auto_blocker.h"
@@ -215,6 +220,72 @@ base::DictValue SiteData(const BrowsingDataModel& model,
       .Set("entries", entries);
 }
 
+// Calls `visit` with each permission the person gave a site of its own
+// (not a policy's, an extension's, or every site's default), with the
+// shell's name for its kind and the site it belongs to.
+void ForEachOwnRule(
+    Profile* profile,
+    base::FunctionRef<void(std::string_view kind,
+                           const ContentSettingPatternSource& rule,
+                           const std::string& site)> visit) {
+  HostContentSettingsMap* map =
+      HostContentSettingsMapFactory::GetForProfile(profile);
+  const content_settings::ContentSettingsRegistry* registry =
+      content_settings::ContentSettingsRegistry::GetInstance();
+  for (const auto& [name, type] : kKinds) {
+    if (!registry->Get(type)) {
+      continue;
+    }
+    for (const ContentSettingPatternSource& rule :
+         map->GetSettingsForOneType(type)) {
+      if (rule.source != content_settings::mojom::ProviderType::kPrefProvider ||
+          rule.incognito ||
+          rule.primary_pattern == ContentSettingsPattern::Wildcard() ||
+          rule.primary_pattern.GetHost().empty()) {
+        continue;
+      }
+      visit(name, rule, SiteOf(rule.primary_pattern.GetHost()));
+    }
+  }
+}
+
+// Deletes every cookie and all other data of `site`'s hosts, then `done`.
+void RemoveDataOf(Profile* profile, std::string site, base::OnceClosure done) {
+  BrowsingDataModel::BuildFromDisk(
+      profile, ChromeBrowsingDataModelDelegate::CreateForProfile(profile),
+      base::BindOnce(
+          [](std::string site, base::OnceClosure done,
+             std::unique_ptr<BrowsingDataModel> model) {
+            if (!model) {
+              std::move(done).Run();
+              return;
+            }
+            // Removing invalidates the model's iterators: the owners first.
+            std::vector<BrowsingDataModel::DataOwner> owners;
+            for (const BrowsingDataModel::BrowsingDataEntryView& entry :
+                 *model) {
+              if (SiteOf(BrowsingDataModel::GetHost(*entry.data_owner)) ==
+                  site) {
+                owners.push_back(*entry.data_owner);
+              }
+            }
+            BrowsingDataModel* raw = model.get();
+            // The model stays until every removal is done.
+            base::RepeatingClosure barrier = base::BarrierClosure(
+                owners.size(),
+                base::BindOnce(
+                    [](base::OnceClosure done,
+                       std::unique_ptr<BrowsingDataModel>) {
+                      std::move(done).Run();
+                    },
+                    std::move(done), std::move(model)));
+            for (const BrowsingDataModel::DataOwner& owner : owners) {
+              raw->RemoveBrowsingData(owner, barrier);
+            }
+          },
+          std::move(site), std::move(done)));
+}
+
 }  // namespace
 
 SiteControls::SiteControls(DashiBridge* bridge) : bridge_(bridge) {}
@@ -338,44 +409,119 @@ void SiteControls::Clear(content::WebContents* contents) {
     return;
   }
   Profile* profile = Profile::FromBrowserContext(contents->GetBrowserContext());
-  const std::string site = SiteOf(url.host());
+  RemoveDataOf(profile, SiteOf(url.host()),
+               base::BindOnce(
+                   [](base::WeakPtr<SiteControls> self,
+                      base::WeakPtr<content::WebContents> contents) {
+                     if (self && contents) {
+                       self->Send(contents.get());
+                     }
+                   },
+                   weak_factory_.GetWeakPtr(), contents->GetWeakPtr()));
+}
+
+void SiteControls::HandleSites(const bridge::Command& command,
+                               Profile* profile) {
+  if (command.kind == bridge::CommandKind::kForgetSite) {
+    ForgetSite(profile, command.site);
+    return;
+  }
+  SendSites(profile);
+}
+
+void SiteControls::SendSites(Profile* profile) {
   BrowsingDataModel::BuildFromDisk(
       profile, ChromeBrowsingDataModelDelegate::CreateForProfile(profile),
-      base::BindOnce(
-          [](base::WeakPtr<SiteControls> self,
-             base::WeakPtr<content::WebContents> contents, std::string site,
-             std::unique_ptr<BrowsingDataModel> model) {
-            if (!model) {
-              return;
-            }
-            // Removing invalidates the model's iterators: the owners first.
-            std::vector<BrowsingDataModel::DataOwner> owners;
-            for (const BrowsingDataModel::BrowsingDataEntryView& entry :
-                 *model) {
-              if (SiteOf(BrowsingDataModel::GetHost(*entry.data_owner)) ==
-                  site) {
-                owners.push_back(*entry.data_owner);
-              }
-            }
-            BrowsingDataModel* raw = model.get();
-            // The model stays until every removal is done; then the shell
-            // hears the site again.
-            base::RepeatingClosure done = base::BarrierClosure(
-                owners.size(),
-                base::BindOnce(
-                    [](base::WeakPtr<SiteControls> self,
-                       base::WeakPtr<content::WebContents> contents,
-                       std::unique_ptr<BrowsingDataModel>) {
-                      if (self && contents) {
-                        self->Send(contents.get());
-                      }
-                    },
-                    self, contents, std::move(model)));
-            for (const BrowsingDataModel::DataOwner& owner : owners) {
-              raw->RemoveBrowsingData(owner, done);
-            }
-          },
-          weak_factory_.GetWeakPtr(), contents->GetWeakPtr(), site));
+      base::BindOnce(&SiteControls::SendSitesWithData,
+                     weak_factory_.GetWeakPtr(), profile->GetWeakPtr()));
+}
+
+void SiteControls::SendSitesWithData(base::WeakPtr<Profile> profile,
+                                     std::unique_ptr<BrowsingDataModel> model) {
+  if (!profile || !model || !bridge_->connected()) {
+    return;
+  }
+  // Every site with data of its own or a permission of its own, as
+  // chrome://settings/content/all lists them.
+  std::map<std::string, base::DictValue> sites;
+  auto site_entry = [&](const std::string& site) -> base::DictValue& {
+    auto [it, added] = sites.try_emplace(site);
+    if (added) {
+      it->second = base::DictValue()
+                       .Set("site", site)
+                       .Set("cookies", 0.0)
+                       .Set("bytes", 0.0)
+                       .Set("entries", 0)
+                       .Set("permissions", base::ListValue());
+    }
+    return it->second;
+  };
+  for (const BrowsingDataModel::BrowsingDataEntryView& entry : *model) {
+    const std::string host = BrowsingDataModel::GetHost(*entry.data_owner);
+    if (host.empty()) {
+      continue;
+    }
+    base::DictValue& site = site_entry(SiteOf(host));
+    site.Set("cookies", *site.FindDouble("cookies") +
+                            static_cast<double>(entry.data_details->cookie_count));
+    site.Set("bytes", *site.FindDouble("bytes") +
+                          static_cast<double>(entry.data_details->storage_size));
+    site.Set("entries", *site.FindInt("entries") + 1);
+  }
+  ForEachOwnRule(profile.get(), [&](std::string_view kind,
+                                    const ContentSettingPatternSource& rule,
+                                    const std::string& site) {
+    site_entry(site).FindList("permissions")->Append(
+        base::DictValue()
+            .Set("kind", kind)
+            .Set("setting", SettingName(rule.GetContentSetting()))
+            .Set("pattern", rule.primary_pattern.ToString()));
+  });
+  base::ListValue list;
+  for (auto& [site, entry] : sites) {
+    list.Append(std::move(entry));
+  }
+  bridge_->WriteMessage(base::DictValue()
+                            .Set("type", "sites")
+                            .Set("sites", std::move(list)));
+}
+
+void SiteControls::ForgetSite(Profile* profile, const std::string& site) {
+  // As "Delete data and permissions" in Chrome's site settings: its own
+  // permissions go back to every site's default, its embargoes end.
+  HostContentSettingsMap* map =
+      HostContentSettingsMapFactory::GetForProfile(profile);
+  permissions::PermissionDecisionAutoBlocker* blocker =
+      PermissionDecisionAutoBlockerFactory::GetForProfile(profile);
+  std::vector<std::pair<ContentSettingPatternSource, ContentSettingsType>>
+      rules;
+  ForEachOwnRule(profile, [&](std::string_view kind,
+                              const ContentSettingPatternSource& rule,
+                              const std::string& rule_site) {
+    if (rule_site == site) {
+      rules.emplace_back(rule, *KindType(kind));
+    }
+  });
+  for (const auto& [rule, type] : rules) {
+    map->SetContentSettingCustomScope(rule.primary_pattern,
+                                      rule.secondary_pattern, type,
+                                      CONTENT_SETTING_DEFAULT);
+    const GURL url = rule.primary_pattern.ToRepresentativeUrl();
+    if (url.is_valid()) {
+      blocker->RemoveEmbargoAndResetCounts(url, type);
+    }
+  }
+  LOG(INFO) << "Toasti bridge: forgetting " << site << " (" << rules.size()
+            << " permissions)";
+  RemoveDataOf(profile, site,
+               base::BindOnce(
+                   [](base::WeakPtr<SiteControls> self,
+                      base::WeakPtr<Profile> profile) {
+                     if (self && profile) {
+                       self->SendSites(profile.get());
+                     }
+                   },
+                   weak_factory_.GetWeakPtr(), profile->GetWeakPtr()));
 }
 
 }  // namespace dashi

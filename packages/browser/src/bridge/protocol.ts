@@ -4,6 +4,8 @@
  * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
  */
 import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
+import type { SiteEntry } from "../state/chrome-settings.ts";
+import { parseSites } from "../state/chrome-settings.ts";
 import {
   type ExtensionInfo,
   type ExtensionInstallRequest,
@@ -246,8 +248,16 @@ export type LibraryMessage =
   | { type: "historyChanged" }
   /** A Chrome command the shell does itself (Ctrl+H with the page focused, …). */
   | { type: "show"; what: ShowWhat }
-  /** Where downloads are saved; `managed`: a policy decides it, and the shell can't change it. */
-  | { type: "downloadFolder"; path: string; managed: boolean }
+  /**
+   * Where downloads are saved; `managed`: a policy decides it, and the shell can't change it.
+   * `ask`: Chrome asks where to save each one (`askManaged`: a policy decides); absent from an
+   * older Chrome.
+   */
+  | { type: "downloadFolder"; path: string; managed: boolean; ask?: boolean; askManaged?: boolean }
+  /** Every site with data or permissions of its own (`state/chrome-settings.ts`), answering `sites`. */
+  | { type: "sites"; sites: SiteEntry[] }
+  /** The languages pages are asked for and spell check, after each change (`available` once). */
+  | { type: "languages"; value: Record<string, unknown> }
   /** Every bookmark, after each change (`state/bookmarks.ts`). */
   | { type: "bookmarks"; tree: BookmarkTree }
   /** The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made. */
@@ -480,6 +490,15 @@ export type EngineCommand =
   | { type: "extensionAction"; id: string; tab: number }
   /** Installs a `.crx` (absolute), asking the person first; developer mode only. Only to a Chrome whose `hello` lists `extensionInstall`. */
   | { type: "extensionInstallFile"; path: string }
+  /** Settings from Chrome (docs/bridge.md, "Settings from Chrome"); each only to a Chrome whose `hello` lists `sites`, `languages` or `downloadAsk`. */
+  | { type: "sites" }
+  /** Deletes the site's data and its own permissions, as Chrome's "Delete data and permissions"; Chrome answers `sites`. */
+  | { type: "forgetSite"; site: string }
+  /** Asks pages for these languages, in this order (a policy's stay first). */
+  | { type: "languages"; languages: string[] }
+  /** Spell check on or off, and in which languages (left out: as they are). */
+  | { type: "spellCheck"; on: boolean; languages?: string[] }
+  | { type: "downloadAsk"; on: boolean }
   /** Zoom `tab` in, out, back to 100 %, or to `percent` (25–500); only to a Chrome whose `hello` lists `zoom`. */
   | { type: "zoom"; tab: number; how: ZoomHow; percent?: number }
   /** Put `tab` to sleep (Chrome discards it; never the tab it shows); `hello` lists `sleep`. */
@@ -768,8 +787,18 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
   }
   if (value.type === "historyChanged") return { type: "historyChanged" };
   if (value.type === "downloadFolder" && typeof value.path === "string" && value.path.startsWith("/")) {
-    return { type: "downloadFolder", path: value.path, managed: value.managed === true };
+    return {
+      type: "downloadFolder",
+      path: value.path,
+      managed: value.managed === true,
+      ...(typeof value.ask === "boolean" ? { ask: value.ask, askManaged: value.askManaged === true } : {}),
+    };
   }
+  if (value.type === "sites") {
+    const sites = parseSites(value);
+    return sites ? { type: "sites", sites } : null;
+  }
+  if (value.type === "languages" && Array.isArray(value.languages)) return { type: "languages", value };
   if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
   if (value.type === "bookmarks") {
     const tree = parseBookmarks(value);

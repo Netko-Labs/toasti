@@ -27,6 +27,7 @@
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
 
+class Profile;
 class TabStripModel;
 
 namespace base {
@@ -41,6 +42,7 @@ namespace dashi {
 
 class Bookmarks;
 class Extensions;
+class Languages;
 class Library;
 class ShellUi;
 class SiteControls;
@@ -127,6 +129,9 @@ class DashiBridge : public TabStripModelObserver,
   std::unique_ptr<Library> library_;
   std::unique_ptr<Bookmarks> bookmarks_;
   std::unique_ptr<Extensions> extensions_;
+  std::unique_ptr<Languages> languages_;
+  // The profile the Library, bookmarks, extensions and languages are of.
+  raw_ptr<Profile> library_profile_ = nullptr;
   // The page's site: its connection, permissions and data.
   std::unique_ptr<SiteControls> site_;
   // Split view and Glance: the windows beside and over the main one.

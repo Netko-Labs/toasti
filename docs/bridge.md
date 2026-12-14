@@ -927,6 +927,45 @@ The card offers no Picture in Picture: Chrome's PiP window isn't drawn
 under Toasti yet (Document PiP is off, `docs/decisions.md`), and the
 disabled button it had is gone until it is (the design picks of 2026-12-11).
 
+## Settings from Chrome
+
+What Settings keeps in Chrome's own prefs, sent whole by Chrome and changed
+by commands. The shell holds it in `state/chrome-settings.ts` (from
+`bridge/chrome-settings.ts`'s `useChromeSettings`) and hands it to the
+Settings page as `chrome` in its context; each part is offered only when
+the Chrome's `hello` lists its feature (`sites`, `languages`,
+`downloadAsk`).
+
+- **Sites** (`sites`, `dashi_site.cc`). `sites` asks; Chrome answers with
+  `sites`: one `{site, cookies, bytes, entries, permissions}` for each
+  site (registrable domain) that keeps data (`BrowsingDataModel` from
+  disk, counted as in "Site controls") or has rules of its own.
+  `permissions` lists those rules, `{kind, setting, pattern}` (the kinds
+  and settings as in "Site controls"; `pattern` is the rule's, such as
+  `https://example.com:443`): only the person's own, not a policy's, an
+  extension's or Chrome's defaults. `forgetSite` (`site`) does what
+  Chrome's "Delete data and permissions" does: the site's own rules go
+  back to the default, its embargoes end, its cookies and data are
+  deleted; Chrome then answers with `sites` again. A `site` must be a
+  bare host (as in `https://<site>/`).
+- **Languages** (`dashi_languages.cc`). Chrome sends `languages` at start
+  and on each change: `languages` (the order pages are asked for, as
+  `navigator.languages` and `Accept-Language` give them), `forced` (a
+  policy's, first and fixed), `spellCheck` (on or off),
+  `spellCheckManaged`, `spellCheckLanguages` (the dictionaries in use),
+  and, in the first message only, `available`: every language Chrome
+  offers, `{code, name, native, spellCheck}` (`spellCheck`: it has a
+  dictionary). `languages` (`languages`: codes, in order, at most 64, none
+  twice) sets the order; codes Chrome doesn't offer are dropped, and
+  dictionaries of languages no longer listed are turned off.
+  `spellCheck` (`on`, and optionally `languages`) turns spell check on or
+  off and picks its dictionaries (among the listed languages that have
+  one); a policy's value stays.
+- **Downloads.** `downloadFolder` also carries `ask` (Chrome asks where to
+  save each file) and `askManaged`; `downloadAsk` (`on`) sets it, unless a
+  policy does. Chrome's own save dialog (the desktop's) asks for now, not Metal's: the
+  shell's file chooser doesn't answer Chrome's yet.
+
 ## Not yet
 
 - **Other popups.** Autofill, and Chrome's own bubbles

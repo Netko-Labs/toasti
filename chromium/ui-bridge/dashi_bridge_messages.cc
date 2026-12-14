@@ -3,6 +3,8 @@
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
 #include <algorithm>
+#include <span>
+#include <string_view>
 #include <utility>
 
 #include "base/base64.h"
@@ -11,6 +13,8 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "url/url_constants.h"
@@ -57,6 +61,23 @@ base::DictValue BookmarkNodeValue(const BookmarkNode& node) {
 // An imported tree's items: `{title, url}` or `{title, children}`, at most
 // `kMaxBookmarkDepth` deep and `kMaxBookmarkImport` in all. False for a
 // malformed one; items without a valid URL or children are skipped.
+// A language as Chrome's language settings name it: "en", "en-US",
+// "zh-Hant", "es-419".
+bool IsLanguageCode(std::string_view code) {
+  std::vector<std::string_view> parts = base::SplitStringPiece(
+      code, "-", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
+  if (parts.empty() || parts[0].size() < 2 || parts[0].size() > 3 ||
+      !std::ranges::all_of(parts[0], base::IsAsciiAlpha<char>)) {
+    return false;
+  }
+  return parts.size() <= 3 &&
+         std::ranges::all_of(
+             std::span(parts).subspan(1u), [](std::string_view part) {
+               return part.size() >= 2 && part.size() <= 8 &&
+                      std::ranges::all_of(part, base::IsAsciiAlphaNumeric<char>);
+             });
+}
+
 bool ParseBookmarkItems(const base::ListValue& list,
                         int depth,
                         size_t& count,
@@ -127,7 +148,10 @@ std::string EncodeHello() {
                                               .Append("bookmarks")
                                               .Append("historyImport")
                                               .Append("extensions")
-                                              .Append("extensionInstall")));
+                                              .Append("extensionInstall")
+                                              .Append("sites")
+                                              .Append("languages")
+                                              .Append("downloadAsk")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -267,6 +291,11 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"extensionLoadUnpacked", CommandKind::kExtensionLoadUnpacked},
           {"extensionAction", CommandKind::kExtensionAction},
           {"extensionInstallFile", CommandKind::kExtensionInstallFile},
+          {"downloadAsk", CommandKind::kDownloadAsk},
+          {"sites", CommandKind::kSites},
+          {"forgetSite", CommandKind::kForgetSite},
+          {"languages", CommandKind::kLanguages},
+          {"spellCheck", CommandKind::kSpellCheck},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -418,6 +447,58 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.folder = base::FilePath(*path);
     if (!command.folder.IsAbsolute() || command.folder.ReferencesParent()) {
       return std::nullopt;
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kDownloadAsk) {
+    std::optional<bool> on = message->FindBool("on");
+    if (!on) {
+      return std::nullopt;
+    }
+    command.enabled = *on;
+    return command;
+  }
+  if (command.kind == CommandKind::kSites) {
+    return command;
+  }
+  if (command.kind == CommandKind::kForgetSite) {
+    // A host, as `sites` names it: what a URL would make of it, unchanged.
+    const std::string* site = message->FindString("site");
+    if (!site || site->empty() ||
+        GURL("https://" + *site + "/").host() != *site) {
+      return std::nullopt;
+    }
+    command.site = *site;
+    return command;
+  }
+  if (command.kind == CommandKind::kLanguages ||
+      command.kind == CommandKind::kSpellCheck) {
+    if (command.kind == CommandKind::kSpellCheck) {
+      std::optional<bool> on = message->FindBool("on");
+      if (!on) {
+        return std::nullopt;
+      }
+      command.enabled = *on;
+    }
+    const base::ListValue* languages = message->FindList("languages");
+    if (!languages) {
+      if (command.kind == CommandKind::kLanguages) {
+        return std::nullopt;
+      }
+      return command;
+    }
+    if (languages->size() > kMaxLanguages ||
+        (command.kind == CommandKind::kLanguages && languages->empty())) {
+      return std::nullopt;
+    }
+    command.has_languages = true;
+    for (const base::Value& value : *languages) {
+      const std::string* code = value.GetIfString();
+      if (!code || !IsLanguageCode(*code) ||
+          std::ranges::contains(command.languages, *code)) {
+        return std::nullopt;
+      }
+      command.languages.push_back(*code);
     }
     return command;
   }
