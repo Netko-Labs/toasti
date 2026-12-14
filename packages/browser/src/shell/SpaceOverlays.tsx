@@ -15,7 +15,7 @@ import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { GlassTint, SheetButton, SpaceTile } from "./parts.tsx";
+import { GlassTint, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
@@ -243,7 +243,7 @@ function TabMenu({
           <Item
             key={space.id}
             label={space.name}
-            lead={<SpaceTile space={space} size={18} />}
+            lead={<SpaceMark space={space} size={18} />}
             onPress={() => dispatch({ type: "moveTabs", tabs, space: space.id })}
           />
         ))}
@@ -377,7 +377,7 @@ function SpacesList({
       <View style={{ flex: 1 }}>
         <Item
           label={space.name}
-          lead={<SpaceTile space={space} size={18} />}
+          lead={<SpaceMark space={space} size={18} />}
           detail={index !== null && index < 9 ? spaceKeyLabel(platform, index + 1) : `${space.tabs.length}`}
           onPress={() => dispatch({ type: "switchSpace", space: space.id })}
         />

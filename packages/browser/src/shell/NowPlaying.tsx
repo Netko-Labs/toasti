@@ -32,7 +32,7 @@ import {
 } from "../state/now-playing.ts";
 import { STUB_VIDEO_STARTS_MS, stubMedia } from "../state/stub.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint } from "./parts.tsx";
 
@@ -410,13 +410,13 @@ export function NowPlayingPill({
 /** A line of the card's title. */
 const TITLE_LINE = 17;
 
-/** The track's artwork, or the tab's favicon on a squircle. */
+/** The track's artwork (softly rounded), or the tab's favicon, bare. */
 function Artwork({ source, size }: { source: Source; size: number }): React.ReactElement {
   const theme = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
   const artwork = source.media?.artwork ?? "";
   const file = artwork !== "" && failed !== artwork ? faviconFile(artwork) : null;
-  const radius = squircle(size);
+  const radius = RADIUS.item;
   if (file) {
     return (
       <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", flexShrink: 0 }}>
@@ -429,14 +429,12 @@ function Artwork({ source, size }: { source: Source; size: number }): React.Reac
       style={{
         width: size,
         height: size,
-        borderRadius: radius,
-        backgroundColor: theme.field,
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
       }}
     >
-      <Favicon favicon={source.tab.favicon} size={Math.round(size * 0.6)} />
+      <Favicon favicon={source.tab.favicon} size={Math.round(size * 0.7)} />
     </View>
   );
 }
@@ -454,8 +452,8 @@ function MuteTile({ source, dispatch }: { source: Source; dispatch: Dispatch }):
 }
 
 /**
- * A control on its squircle: the field's, the accent's for the main one (`primary`, white icon in
- * Light and Dark), or bare until hovered (`plain`).
+ * A control, a bare icon in a circle that lights when hovered: the main one (`primary`) is the
+ * filled icon in the ink, the others regular; one that is on (`on`) is quieter.
  */
 function Tile({
   icon,
@@ -476,7 +474,7 @@ function Tile({
 }): React.ReactElement {
   const theme = useTheme();
   const size = HEIGHT.small;
-  const fill = primary ? theme.accent : plain ? undefined : on ? theme.fieldHover : theme.field;
+  const fill = on && !plain ? theme.field : undefined;
   return (
     <View
       accessibilityRole="button"
@@ -484,18 +482,18 @@ function Tile({
       accessibilityState={{ disabled: !enabled }}
       onPress={enabled ? onPress : undefined}
       style={{
-        width: primary ? 36 : size,
+        width: size,
         height: size,
-        borderRadius: squircle(size),
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: fill,
-        hoverBackgroundColor: enabled && !primary ? theme.fieldHover : undefined,
+        hoverBackgroundColor: enabled ? theme.fieldHover : undefined,
         opacity: enabled ? 1 : 0.4,
         flexShrink: 0,
       }}
     >
-      <Icon name={icon} size={14} color={primary ? "#FFFFFF" : on ? theme.mute : theme.ink} />
+      <Icon name={icon} size={15} color={on ? theme.mute : theme.ink} weight={primary ? "fill" : "regular"} />
     </View>
   );
 }

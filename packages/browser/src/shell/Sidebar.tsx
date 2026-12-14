@@ -23,7 +23,7 @@ import { showAddress } from "../state/address.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
@@ -365,7 +365,7 @@ function Favorite({
           flex: 1,
           minWidth: HEIGHT.small,
           height: HEIGHT.small,
-          borderRadius: squircle(HEIGHT.small),
+          borderRadius: RADIUS.pill,
           alignItems: "center",
           justifyContent: "center",
           hoverBackgroundColor: theme.fieldHover,
@@ -381,14 +381,13 @@ function Favorite({
           width: HEIGHT.small,
           height: HEIGHT.small,
           flexShrink: 0,
-          borderRadius: squircle(HEIGHT.small),
+          borderRadius: RADIUS.pill,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: playing.muted ? undefined : theme.accentWash,
           hoverBackgroundColor: theme.fieldHover,
         }}
       >
-        <Icon name={playing.muted ? "muted" : "sound"} size={13} color={playing.muted ? theme.mute : theme.accentInk} />
+        <Icon name={playing.muted ? "muted" : "sound"} size={14} color={playing.muted ? theme.mute : theme.accentInk} weight={playing.muted ? "regular" : "fill"} />
       </View>
     </View>
   );

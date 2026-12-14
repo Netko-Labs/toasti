@@ -73,7 +73,7 @@ export interface Space {
   /** The tab shown; null when the Space has none. */
   active: string | null;
   cleanup: CleanupAfter;
-  /** An agent's Space: after the divider, unnumbered, in shiso (`agent-spaces.ts`). */
+  /** An agent's Space: after the divider, unnumbered, in Blueberry (`agent-spaces.ts`). */
   agent?: boolean;
 }
 

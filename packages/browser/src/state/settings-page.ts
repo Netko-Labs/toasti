@@ -6,6 +6,7 @@
  */
 import { type Platform, ctrlShiftLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
+import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
 import { homeShort } from "./folders.ts";
 import { ENGINES, type EngineId } from "./search.ts";
@@ -37,8 +38,8 @@ export interface Group {
 export interface Section {
   id: SectionId;
   name: string;
-  /** Lucide-style path data for its tile. */
-  icon: string;
+  /** Its icon (`shell/icons.tsx`). */
+  icon: IconName;
   groups: Group[];
 }
 
@@ -103,21 +104,20 @@ export const LICENCES: { name: string; licence: string }[] = [
   { name: "Toasti", licence: "MIT" },
   { name: "Chromium", licence: "BSD-3-Clause, with its third-party notices" },
   { name: "mirin and sumi (the window's drawing)", licence: "MIT, Apache-2.0" },
-  { name: "Inter", licence: "SIL Open Font License 1.1" },
-  { name: "Bricolage Grotesque (titles)", licence: "SIL Open Font License 1.1" },
-  { name: "Lucide icons", licence: "ISC" },
+  { name: "Bricolage Grotesque", licence: "SIL Open Font License 1.1" },
+  { name: "Phosphor Icons", licence: "MIT" },
 ];
 
-const ICONS: Record<SectionId, string> = {
-  appearance: "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z",
-  search: "M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16M21 21l-4.3-4.3",
-  spaces: "M3 7h18M3 12h18M3 17h18",
-  startup: "M12 3v9M18.4 6.6a9 9 0 1 1-12.8 0",
-  downloads: "M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5",
-  privacy:
-    "M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z",
-  agents: "M12 8V4H8M4 8h16v12H4zM2 14h2M20 14h2M9 13v2M15 13v2",
-  about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8v.01",
+/** Each section's icon (`shell/icons.tsx`, Phosphor's). */
+const ICONS: Record<SectionId, IconName> = {
+  appearance: "palette",
+  search: "magnifying-glass",
+  spaces: "squares-four",
+  startup: "arrow-clockwise",
+  downloads: "download-simple",
+  privacy: "shield-check",
+  agents: "robot",
+  about: "info",
 };
 
 const section = (id: SectionId, name: string, groups: Group[]): Section => ({ id, name, icon: ICONS[id], groups });

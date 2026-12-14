@@ -14,7 +14,7 @@ import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
@@ -236,25 +236,13 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
         width: HEIGHT.small,
         height: HEIGHT.small,
         flexShrink: 0,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <View
-        style={{
-          width: 20,
-          height: 20,
-          flexShrink: 0,
-          borderRadius: squircle(20),
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: muted ? theme.field : theme.accentWash,
-        }}
-      >
-        <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
-      </View>
+      <Icon name={muted ? "muted" : "sound"} size={15} color={muted ? theme.mute : theme.accentInk} weight={muted ? "regular" : "fill"} />
     </View>
   );
 }

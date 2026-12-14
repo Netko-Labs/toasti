@@ -14,7 +14,7 @@ const SPACES: Space[] = [
   {
     id: "home",
     name: "Home",
-    color: "kombu",
+    color: "basil",
     icon: null,
     cleanup: "off",
     folders: [],
@@ -30,7 +30,7 @@ const SPACES: Space[] = [
   {
     id: "work",
     name: "Work",
-    color: "mizu",
+    color: "sky",
     icon: "bag",
     cleanup: "1w",
     folders: [{ id: "f-reading", name: "Reading", open: true }],
@@ -46,7 +46,7 @@ const SPACES: Space[] = [
   {
     id: "weekend",
     name: "Weekend",
-    color: "kabocha",
+    color: "marmalade",
     icon: null,
     cleanup: "off",
     folders: [],
@@ -56,7 +56,7 @@ const SPACES: Space[] = [
   {
     id: "agent-claude",
     name: "Claude Code",
-    color: "#6E56CF",
+    color: "#5149B8",
     icon: null,
     cleanup: "off",
     folders: [],

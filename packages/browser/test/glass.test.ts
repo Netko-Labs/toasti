@@ -73,37 +73,40 @@ describe("the ink on the glass", () => {
 
   test("picks by contrast, not by the theme", () => {
     const host = drawing;
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host).ink.light).toBe(true);
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "white" }, true, host).ink.light).toBe(false);
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "broth", opacity: 95 }, false, host).ink.light).toBe(true);
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "mizu", opacity: 35 }, true, host).ink.light).toBe(true);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "night" }, false, host).ink.light).toBe(true);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "flour" }, true, host).ink.light).toBe(false);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "crust", opacity: 95 }, false, host).ink.light).toBe(true);
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "sky", opacity: 35 }, true, host).ink.light).toBe(true);
   });
 
   test("keeps the soft inks where they read, deepens them where they don't", () => {
     expect(inkFor("#F6F6F6")).toEqual({ light: false, ...INK.dark });
     expect(inkFor("#1D1D1F")).toEqual({ light: true, ...INK.light });
-    // Mizu at 95% over Light's backdrop: neither soft ink keeps 4.5:1, black-ward does.
-    const mizu = surfaceColor({ ...DEFAULT_GLASS, tint: "mizu", opacity: 95 }, false, true);
-    expect(contrast(INK.dark.ink, mizu)).toBeLessThan(BODY_CONTRAST);
-    expect(inkFor(mizu).light).toBe(false);
-    expect(contrast(inkFor(mizu).ink, mizu)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+    // Sky at 95% over Light's backdrop: the dark ink can't keep 4.5:1, the light one can.
+    const sky = surfaceColor({ ...DEFAULT_GLASS, tint: "sky", opacity: 95 }, false, true);
+    expect(contrast(INK.dark.ink, sky)).toBeLessThan(BODY_CONTRAST);
+    expect(inkFor(sky).light).toBe(true);
+    expect(contrast(inkFor(sky).ink, sky)).toBeGreaterThanOrEqual(BODY_CONTRAST);
+    // A mid surface neither soft ink reads on: deepened toward black.
+    expect(contrast(INK.dark.mute, "#7A8594")).toBeLessThan(MUTE_CONTRAST);
+    expect(contrast(inkFor("#7A8594").mute, "#7A8594")).toBeGreaterThanOrEqual(MUTE_CONTRAST);
   });
 });
 
 describe("the glass's look", () => {
-  test("Auto is a white frost in Light and a graphite one in Dark", () => {
+  test("Auto is a Flour frost in Light and a Night one in Dark", () => {
     const light = glassLook(DEFAULT_GLASS, false, drawing);
-    expect(light).toMatchObject({ material: "regular", tint: "#FFFFFF94", ink: { light: false } });
+    expect(light).toMatchObject({ material: "regular", tint: "#FAF9F694", ink: { light: false } });
     const dark = glassLook(DEFAULT_GLASS, true, drawing);
-    expect(dark).toMatchObject({ material: "regular", tint: "#1C1C1E9E", ink: { light: true } });
+    expect(dark).toMatchObject({ material: "regular", tint: "#171B209E", ink: { light: true } });
     // Colored tints start at 40%.
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "kombu" }, false, drawing).tint).toBe("#2F7D5B66");
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "peppermint" }, false, drawing).tint).toBe("#16706E66");
   });
 
   test("untinted where the compositor can: the same tint is the whole tint", () => {
     const host = { ...drawing, untinted: true, tone: "#000000" };
     const light = glassLook(DEFAULT_GLASS, false, host);
-    expect(light).toMatchObject({ material: "regular", materialTint: false, tint: "#FFFFFF94", ink: { light: false } });
+    expect(light).toMatchObject({ material: "regular", materialTint: false, tint: "#FAF9F694", ink: { light: false } });
     // A white frost over a black backdrop: the words are read over what it comes out as.
     expect(contrast(light.ink.mute, surfaceColor(DEFAULT_GLASS, false, true, 58, "#000000"))).toBeGreaterThanOrEqual(
       MUTE_CONTRAST,
@@ -121,32 +124,41 @@ describe("the glass's look", () => {
     expect(glassLook({ ...DEFAULT_GLASS, blur: "thin" }, false, drawing).material).toBe("thin");
     expect(glassLook({ ...DEFAULT_GLASS, blur: "thin" }, false, drawing, true)).toMatchObject({
       material: "thick",
-      tint: "#FFFFFFC2",
+      tint: "#FAF9F6C2",
     });
     expect(raisedOpacity({ ...DEFAULT_GLASS, opacity: 90 }, false)).toBe(92);
   });
 
   test("off, or with no glass drawn, it is solid: neutrals as they are, colors mixed 35%", () => {
     const off = glassLook({ ...DEFAULT_GLASS, on: false }, false, drawing);
-    expect(off).toMatchObject({ material: undefined, tint: null, solid: "#FFFFFF" });
-    expect(solidColor(DEFAULT_GLASS, true)).toBe("#1C1C1E");
-    expect(solidColor({ ...DEFAULT_GLASS, tint: "ume" }, false)).toBe(mix("#A8435A", "#E9E9EA", 0.35));
+    expect(off).toMatchObject({ material: undefined, tint: null, solid: "#FAF9F6" });
+    expect(solidColor(DEFAULT_GLASS, true)).toBe("#171B20");
+    expect(solidColor({ ...DEFAULT_GLASS, tint: "jam" }, false)).toBe(mix("#B02F4E", "#E8E6E1", 0.35));
     // The host takes glass but the compositor isn't drawing yet: the level is asked, the solid shows.
-    const waiting = glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, { available: true, drawing: false });
-    expect(waiting).toMatchObject({ material: "regular", tint: null, solid: "#1C1C1E", ink: { light: true } });
+    const waiting = glassLook({ ...DEFAULT_GLASS, tint: "night" }, false, { available: true, drawing: false });
+    expect(waiting).toMatchObject({ material: "regular", tint: null, solid: "#171B20", ink: { light: true } });
     // A host without glass gets no material at all.
     expect(glassLook(DEFAULT_GLASS, false, { available: false, drawing: false }).material).toBeUndefined();
   });
 
   test("settings from a file: what is valid, defaults for the rest, opacity held to its range", () => {
     expect(parseGlass(null)).toEqual(DEFAULT_GLASS);
-    expect(parseGlass({ on: false, tint: "ume", opacity: 120, blur: "thick" })).toEqual({
+    expect(parseGlass({ on: false, tint: "jam", opacity: 120, blur: "thick" })).toEqual({
       on: false,
-      tint: "ume",
+      tint: "jam",
       opacity: 95,
       blur: "thick",
     });
     expect(parseGlass({ on: "yes", tint: "pink", opacity: "50", blur: 3 })).toEqual(DEFAULT_GLASS);
+    // Tints saved under Dashi's names load as Toasti's.
+    expect(["white", "graphite", "mizu", "kombu", "ume", "broth"].map((tint) => parseGlass({ tint }).tint)).toEqual([
+      "flour",
+      "night",
+      "sky",
+      "peppermint",
+      "jam",
+      "crust",
+    ]);
     expect(parseGlass({ opacity: 10 }).opacity).toBe(35);
   });
 });
@@ -155,12 +167,12 @@ describe("customizing the glass", () => {
   test("a tint takes its own opacity; the slider is held to 35–95; Reset goes back", () => {
     let state = reduce(stubState(), { type: "setGlass", glass: { opacity: 80 } });
     expect(state.glass.opacity).toBe(80);
-    state = reduce(state, { type: "setGlass", glass: { tint: "mizu" } });
-    expect(state.glass).toMatchObject({ tint: "mizu", opacity: null });
+    state = reduce(state, { type: "setGlass", glass: { tint: "sky" } });
+    expect(state.glass).toMatchObject({ tint: "sky", opacity: null });
     expect(reduce(state, { type: "setGlass", glass: { opacity: 99.6 } }).glass.opacity).toBe(95);
     expect(reduce(state, { type: "setGlass", glass: { opacity: 12 } }).glass.opacity).toBe(35);
     state = reduce(state, { type: "setGlass", glass: { on: false, blur: "thick" } });
-    expect(state.glass).toEqual({ on: false, tint: "mizu", opacity: null, blur: "thick" });
+    expect(state.glass).toEqual({ on: false, tint: "sky", opacity: null, blur: "thick" });
     expect(reduce(state, { type: "resetGlass" }).glass).toEqual(DEFAULT_GLASS);
   });
 
@@ -182,9 +194,9 @@ describe("what floats over the page inside the window", () => {
   // their words hold whatever the page shows under them.
   test("is no pane and an opaque frost: the tint at its opacity over the backdrop", () => {
     const host = { ...drawing, untinted: true, tone: "#121313" };
-    const look = floatingLook({ ...DEFAULT_GLASS, tint: "graphite" }, true, host);
+    const look = floatingLook({ ...DEFAULT_GLASS, tint: "night" }, true, host);
     expect(look).toMatchObject({ material: undefined, materialTint: undefined, tint: null });
-    expect(look.solid).toBe(surfaceColor({ ...DEFAULT_GLASS, tint: "graphite" }, true, true, 62, "#121313"));
+    expect(look.solid).toBe(surfaceColor({ ...DEFAULT_GLASS, tint: "night" }, true, true, 62, "#121313"));
     expect(look.solid).toMatch(/^#[0-9A-F]{6}$/);
     // Off, or with no glass drawn, it is the solid color.
     expect(floatingLook({ ...DEFAULT_GLASS, on: false }, false, host).solid).toBe(solidColor(DEFAULT_GLASS, false));

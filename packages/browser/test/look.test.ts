@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { faviconFile, parseFaviconUrl } from "../src/favicon-files.ts";
 import { contrast, mix } from "../src/glass.ts";
-import { dotColor, isSpaceColor, PALETTE, tileColor } from "../src/palette.ts";
+import { BLUEBERRY, isSpaceColor, PALETTE, spaceColor, spaceInk } from "../src/palette.ts";
 import { MARKS, markOf } from "../src/shell/marks.ts";
 import { DARK, LIGHT } from "../src/theme.ts";
 
@@ -12,48 +12,76 @@ import { DARK, LIGHT } from "../src/theme.ts";
 const over = (color: string, ground: string): string =>
   color.length === 9 ? mix(color.slice(0, 7), ground, Number.parseInt(color.slice(7), 16) / 255) : color;
 
-describe("the redesign's tokens", () => {
+describe("Toasti's own tokens", () => {
   for (const theme of [LIGHT, DARK]) {
     const name = theme.dark ? "Dark" : "Light";
     test(`${name}: body text 4.5:1 and secondary 3:1 on every ground`, () => {
-      for (const ground of [theme.toolbar, theme.field, theme.panel, theme.page, theme.active]) {
+      for (const ground of [theme.toolbar, theme.field, theme.panel, theme.page, theme.card, theme.active]) {
         expect(contrast(theme.ink, ground)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.mute, ground)).toBeGreaterThanOrEqual(3);
       }
       expect(contrast("#FFFFFF", theme.accent)).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", theme.agent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#FFFFFF", theme.dangerFill)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(theme.accentInk, theme.panel)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(theme.agentInk, theme.panel)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.danger, theme.panel)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(theme.focus, theme.toolbar)).toBeGreaterThanOrEqual(3);
     });
   }
 
-  test("Dark is the graphite ramp, never brown, and pop-up edges are 14–18% white", () => {
-    expect([DARK.toolbar, DARK.field, DARK.page]).toEqual(["#2C2C2E", "#3A3A3C", "#1E1E20"]);
-    expect(DARK.ink).toBe("#F5F5F7");
+  test("Collie night and Flour; Toasti's own pages are true black in Dark; pop-up edges 14–18% white", () => {
+    expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#15191E", "#1E232A", "#000000", "#0D1015"]);
+    expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F4F3F0", "#FAF9F6", "#1B2129"]);
     const alpha = Number.parseInt(DARK.popLine.slice(7), 16) / 255;
     expect(alpha).toBeGreaterThanOrEqual(0.14);
     expect(alpha).toBeLessThanOrEqual(0.18);
     expect(over(DARK.line, DARK.toolbar)).not.toBe(DARK.toolbar);
-    expect(LIGHT.accent).toBe("#2566AD");
-    expect(LIGHT.butter).toBe("#FFD95E");
+    expect([LIGHT.accent, DARK.accentInk]).toEqual(["#2566AD", "#86B6EC"]);
+  });
+
+  test("no yellow or gold anywhere in the tokens", () => {
+    const hue = (hex: string): number | null => {
+      const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255) as [number, number, number];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      if (max - min < 0.2) return null;
+      const h = max === r ? ((g - b) / (max - min)) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+      return (h * 60 + 360) % 360;
+    };
+    const colors = [LIGHT, DARK].flatMap((theme) => Object.values(theme).filter((v): v is string => typeof v === "string"));
+    for (const entry of [...PALETTE, BLUEBERRY]) colors.push(entry.light, entry.dark);
+    for (const color of colors) {
+      const h = hue(color);
+      if (h !== null) expect(h < 40 || h > 65).toBe(true);
+    }
   });
 });
 
 describe("a Space's colours", () => {
-  test("white letters keep 4.5:1 on every tile, and dots 3:1 on graphite", () => {
+  test("nine, each keeping 3:1 as an icon on the sidebar by day and by night", () => {
+    expect(PALETTE.map((entry) => entry.id)).toEqual(["sky", "peppermint", "avocado", "basil", "marmalade", "jam", "fig", "crust", "pepper"]);
     for (const entry of PALETTE) {
-      expect(contrast("#FFFFFF", tileColor(entry.id))).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(dotColor(entry.id, true), "#2C2C2E")).toBeGreaterThanOrEqual(3);
+      expect(contrast(spaceInk(entry.id, false), LIGHT.toolbar)).toBeGreaterThanOrEqual(3);
+      expect(contrast(spaceInk(entry.id, true), DARK.toolbar)).toBeGreaterThanOrEqual(3);
     }
   });
 
-  test("a custom colour too light for white letters is deepened", () => {
-    const tile = tileColor("#F4D6DE");
-    expect(contrast("#FFFFFF", tile)).toBeGreaterThanOrEqual(4.5);
-    expect(isSpaceColor("#B4566C")).toBe(true);
-    expect(isSpaceColor("kombu")).toBe(true);
-    expect(isSpaceColor("shiso")).toBe(false);
+  test("Dashi's names load as Toasti's nearest; a custom colour too light is deepened", () => {
+    expect(["kombu", "mizu", "kabocha", "ume", "sky", "#b4566c", "shiso", 3].map(spaceColor)).toEqual([
+      "basil",
+      "sky",
+      "marmalade",
+      "jam",
+      "sky",
+      "#B4566C",
+      null,
+      null,
+    ]);
+    expect(contrast(spaceInk("#F4D6DE", false), LIGHT.toolbar)).toBeGreaterThanOrEqual(3);
+    expect(contrast(spaceInk("#202020", true), DARK.toolbar)).toBeGreaterThanOrEqual(3);
+    expect(isSpaceColor("kombu")).toBe(false);
+    expect(isSpaceColor("basil")).toBe(true);
     expect(isSpaceColor("red")).toBe(false);
   });
 });

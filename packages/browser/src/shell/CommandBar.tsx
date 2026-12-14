@@ -12,13 +12,13 @@
 import { ScrollView, Text, TextInput, type TextSelection, View, type ViewHandle } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { tileColor } from "../palette.ts";
+import { spaceInk } from "../palette.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, GlassTint, SpaceTile } from "./parts.tsx";
+import { Favicon, GlassTint, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { clamp, type Size, useSize } from "./size.ts";
 
@@ -239,7 +239,7 @@ function Row({
       {item.tab ? (
         <Favicon favicon={item.tab.favicon} />
       ) : item.space ? (
-        <SpaceTile space={item.space} size={18} />
+        <SpaceMark space={item.space} size={18} />
       ) : (
         <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
       )}
@@ -249,7 +249,7 @@ function Row({
         </Text>
       </View>
       {item.tab && item.space ? (
-        <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agent : tileColor(item.space.color) }} />
+        <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agentInk : spaceInk(item.space.color, theme.dark, theme.panel) }} />
       ) : null}
       {item.detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text> : null}
     </View>
