@@ -24,6 +24,8 @@ import { useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
+import { cleanLink } from "../state/clean-link.ts";
+import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, Space, Tab } from "../state/types.ts";
@@ -189,8 +191,11 @@ function TopRow({
  * The address, a pill: the host first, whole where it fits (cut in its
  * middle where it can't, its domain ending kept: `fitHost`), and the path
  * in what is left (`address-host`); a press opens the command bar on it.
- * Copy link, at its end, copies the address. The site controls' button
- * (the mockups' sliders) comes with its popover, which isn't built yet.
+ * Copy link, at its end, copies the address without its trackers
+ * (`cleanLink`). A web page's address starts with the site controls' button
+ * (the sliders, filled while they are open, with the pill ringed in the
+ * accent: `SiteControls.tsx`), and shows the page's zoom as a badge when it
+ * isn't 100 %, which opens them too.
  */
 function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Dispatch; width: number }): React.ReactElement {
   const theme = useTheme();
@@ -199,31 +204,66 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
   const tab = activeTab(state);
   const shown = tab ? showAddress(tab.url) : null;
   const copyable = tab !== null && /^(https?|file):/.test(tab.url);
-  // The room for words: less the pill's insets, the lock's circle, copy link's and the gaps.
-  const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm);
+  const controls = hasSiteControls(tab);
+  const open = state.overlay?.kind === "siteControls";
+  const badge = controls ? zoomBadge(tab) : null;
+  // Where the pill is, for the site controls to open under it.
+  const at = useRef({ x: 0, y: 0, width: 0, height: 0 });
+  const openControls = (): void =>
+    dispatch(open ? { type: "closeOverlay" } : { type: "openMenu", menu: "siteControls", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm });
+  // The room for words: less the pill's insets, the first circle, copy link's, the badge and the gaps.
+  const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 7 + 14 + SPACE.xs : 0);
   const host = shown ? fitHost(shown.host, room) : "";
   return (
     <View
+      onLayout={(bounds) => {
+        at.current = bounds;
+      }}
       style={{
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.xs,
         height: HEIGHT.row,
-        paddingHorizontal: 5,
+        // A ring as wide as the inset it takes, so nothing moves as it comes and goes.
+        paddingHorizontal: 3,
         borderRadius: RADIUS.pill,
         backgroundColor: theme.field,
         hoverBackgroundColor: theme.fieldHover,
+        borderWidth: 2,
+        borderColor: open ? theme.accentInk : "#00000000",
       }}
     >
+      {controls ? (
+        <View
+          accessibilityRole="button"
+          accessibilityLabel="Site controls"
+          accessibilityState={{ expanded: open }}
+          onPress={openControls}
+          style={{
+            width: 26,
+            height: 26,
+            flexShrink: 0,
+            borderRadius: RADIUS.pill,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: open ? theme.accentWash : undefined,
+            hoverBackgroundColor: open ? undefined : theme.fieldHover,
+          }}
+        >
+          <Icon name="sliders" size={16} color={open ? theme.accentInk : theme.mute} weight={open ? "fill" : "regular"} />
+        </View>
+      ) : null}
       <View
         accessibilityRole="button"
         accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
         onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE.xs, height: HEIGHT.row }}
       >
-        <View style={{ width: 26, height: 26, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-          <Icon name={shown?.secure ? "lock" : "search"} size={15} color={theme.mute} />
-        </View>
+        {controls ? null : (
+          <View style={{ width: 26, height: 26, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <Icon name={shown?.secure ? "lock" : "search"} size={15} color={theme.mute} />
+          </View>
+        )}
         {shown ? (
           <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
             <View style={{ flexShrink: host.length * ROW_ADVANCE <= room ? 0 : 1 }}>
@@ -243,12 +283,22 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
           <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
         )}
       </View>
+      {badge ? (
+        <View
+          accessibilityRole="button"
+          accessibilityLabel={`Zoomed to ${badge}: site controls`}
+          onPress={openControls}
+          style={{ height: 18, paddingHorizontal: 7, flexShrink: 0, borderRadius: RADIUS.pill, justifyContent: "center", backgroundColor: theme.accentWash }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.accentInk }}>{badge}</Text>
+        </View>
+      ) : null}
       {copyable && tab ? (
         <View
           accessibilityRole="button"
-          accessibilityLabel={copied ? "Link copied" : "Copy link"}
+          accessibilityLabel={copied ? "Link copied" : "Copy a clean link"}
           onPress={() => {
-            copy(tab.url);
+            copy(cleanLink(tab.url));
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}

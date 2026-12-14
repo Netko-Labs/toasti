@@ -53,6 +53,8 @@ import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.t
 import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
+import { SiteControlsLayer } from "./SiteControls.tsx";
+import { useSites } from "../bridge/site.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -349,6 +351,9 @@ export function Shell({
     [engine, dispatch],
   );
   const shownId = activeTab(state)?.id;
+  // What Chrome says of each tab's site, for the site controls (`SiteControls.tsx`).
+  const openTabs = useMemo(() => new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.id))), [state.spaces]);
+  const sites = useSites(engine, openTabs);
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
@@ -562,6 +567,15 @@ export function Shell({
           <ThemeContext.Provider value={raisedTheme}>
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <SiteControlsLayer
+              state={state}
+              tab={activeTab(state)}
+              sites={sites}
+              features={engine ? engine.features() : null}
+              platform={platform}
+              look={raised}
+              dispatch={dispatch}
+            />
             <LibraryLayer
               panel={panel}
               library={library}

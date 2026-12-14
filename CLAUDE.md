@@ -89,8 +89,10 @@ without the owner's answer.
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
   sidebar's address pill or ❖L opens it on the address, all selected;
-  its copy-link button copies it, through the host's clipboard,
-  `shell/clipboard.ts`); the sidebar's glass is customized from the
+  its copy-link button copies it without trackers, through the host's
+  clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
+  address opens the site controls from its sliders, and shows a zoom badge,
+  `shell/SiteControls.tsx`); the sidebar's glass is customized from the
   Space's menu (the ⋯ by the Space's name over its tabs), and the
   Library button at the sidebar's foot opens History and Downloads,
   ringed while a download runs; the theme, the glass and the sidebar's pinning and
