@@ -164,6 +164,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       const index = row.findIndex((space) => space.id === state.space);
       return switchTo(state, row[(index + action.by + row.length) % row.length]?.id);
     }
+    case "debugPrint":
+      // From the command bar, which closes; the shell runs it (`bridge/print.ts`).
+      return { ...state, command: null };
     case "openSpaces":
       return { ...state, command: null, customize: false, overlay: { kind: "spaces" } };
     case "openTabMenu":

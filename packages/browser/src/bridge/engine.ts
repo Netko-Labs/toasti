@@ -124,6 +124,9 @@ export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard", "Das
  */
 export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPictureInPictureAPI"];
 
+/** The longest line TOASTI_TRACE logs whole. */
+const TRACE_MAX = 4000;
+
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
   const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
@@ -168,7 +171,8 @@ export function startEngine(options: EngineOptions): Engine {
         // Chrome quitting reports its windows closing: the shell keeps the tabs it had.
         if (stopped) return;
         for (const line of reader.push(decoder.decode(data, { stream: true }))) {
-          if (trace) console.error(`toasti: chrome → ${line}`);
+          // Long lines (a print preview's images) are cut, to keep the log small.
+          if (trace) console.error(`toasti: chrome → ${line.length > TRACE_MAX ? `${line.slice(0, TRACE_MAX)}… (${line.length} bytes)` : line}`);
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message?.type === "hello") {
@@ -198,7 +202,11 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "extensionLoaded" ||
             message?.type === "extensionNews" ||
             message?.type === "sites" ||
-            message?.type === "languages"
+            message?.type === "languages" ||
+            message?.type === "printers" ||
+            message?.type === "printerOptions" ||
+            message?.type === "printPreview" ||
+            message?.type === "printed"
           )
             for (const listener of libraryListeners) listener(message);
           else if (message) for (const listener of requestListeners) listener(message);

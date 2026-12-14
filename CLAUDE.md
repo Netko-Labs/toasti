@@ -143,7 +143,10 @@ without the owner's answer.
   Web Store, a `.crx`) asks in the request dialog
   (`dashi_extension_install.cc`); the sites, languages and "ask where to
   save" Settings shows come from Chrome too (`state/chrome-settings.ts`;
-  `docs/bridge.md`, "Settings from Chrome"); date, time and colour
+  `docs/bridge.md`, "Settings from Chrome"), and so do printers,
+  print previews as images and printing, with no sheet yet but a debug
+  hook (`state/print.ts`, `bridge/print.ts`; `docs/bridge.md`,
+  "Printing"); date, time and colour
   fields open Toasti's own pickers, drawn under the field
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); two to four pages show
   side by side in split view, each Chrome's window in its own embed, laid out

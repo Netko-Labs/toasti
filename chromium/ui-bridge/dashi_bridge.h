@@ -44,6 +44,7 @@ class Bookmarks;
 class Extensions;
 class Languages;
 class Library;
+class Printing;
 class ShellUi;
 class SiteControls;
 
@@ -130,6 +131,7 @@ class DashiBridge : public TabStripModelObserver,
   std::unique_ptr<Bookmarks> bookmarks_;
   std::unique_ptr<Extensions> extensions_;
   std::unique_ptr<Languages> languages_;
+  std::unique_ptr<Printing> printing_;  // null without print preview
   // The profile the Library, bookmarks, extensions and languages are of.
   raw_ptr<Profile> library_profile_ = nullptr;
   // The page's site: its connection, permissions and data.

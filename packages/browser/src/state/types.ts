@@ -8,6 +8,7 @@ import type { SplitLayout } from "./split.ts";
 import type { BookmarkTree } from "./bookmarks.ts";
 import type { ExtensionsState } from "./extensions.ts";
 import type { LibraryAction } from "./library.ts";
+import type { PrintAction } from "./print.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -363,6 +364,7 @@ export interface Place {
 export type Action =
   | FindAction
   | LibraryAction
+  | PrintAction
   | { type: "activate"; tab: string }
   /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
   | { type: "activateAt"; index: number }

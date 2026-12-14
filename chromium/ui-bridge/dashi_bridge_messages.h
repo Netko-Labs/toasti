@@ -188,6 +188,37 @@ enum class CommandKind {
   kForgetSite,   // delete `site`'s data and its own permissions
   kLanguages,    // ask pages for `languages`, in that order
   kSpellCheck,   // spell check on (`enabled`), in `languages` if `has_languages`
+  kPrinters,       // send the printers there are
+  kPrinterOptions,  // send what `print.printer` can do
+  kPrintPreview,   // lay `tab` out as `print` says; send its pages as images
+  kPrint,          // print `tab`'s last preview as `print` says
+};
+
+// How a page is laid out and printed, for kPrinterOptions, kPrintPreview and
+// kPrint (docs/bridge.md, "Printing"). Sizes in microns.
+struct PrintOptions {
+  std::string printer;  // a printer's name, or "pdf" to save a PDF at `path`
+  base::FilePath path;  // kPrint to "pdf": absolute, ending in .pdf
+  int paper_width = 0;  // kPrintPreview: the paper, portrait
+  int paper_height = 0;
+  std::string paper_vendor;  // kPrint: the printer's name for the paper
+  bool landscape = false;
+  // kPrintPreview: "default" (Chrome's, 1 cm), "none", or "custom".
+  std::string margins = "default";
+  int margin_top = 0;
+  int margin_right = 0;
+  int margin_bottom = 0;
+  int margin_left = 0;
+  int scale = 100;  // percent, 10 to 200
+  bool backgrounds = false;
+  bool header_footer = false;
+  std::string pages;  // "1-3, 5"; empty for all
+  bool color = true;
+  int preview_width = 300;  // a preview page's width in pixels, 50 to 1200
+  int copies = 1;           // kPrint: 1 to 999
+  bool collate = true;
+  std::string duplex = "simplex";  // simplex, long or short (edge)
+  int dpi = 0;                     // 0: the printer's default
 };
 
 // The most pages one `historyImport` adds.
@@ -292,6 +323,7 @@ struct Command {
   // kLanguages, kSpellCheck: language codes (en-US, es), each once.
   std::vector<std::string> languages;
   bool has_languages = false;
+  PrintOptions print;  // the print commands
 };
 
 // The most languages `languages` or `spellCheck` take.

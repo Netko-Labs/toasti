@@ -7,6 +7,18 @@ import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/b
 import type { SiteEntry } from "../state/chrome-settings.ts";
 import { parseSites } from "../state/chrome-settings.ts";
 import {
+  type PrinterInfo,
+  type PrinterOptions,
+  type Printed,
+  type PrintJob,
+  type PrintLayout,
+  type PrintPreview,
+  parsePrinted,
+  parsePrinterOptions,
+  parsePrinters,
+  parsePrintPreview,
+} from "../state/print.ts";
+import {
   type ExtensionInfo,
   type ExtensionInstallRequest,
   type ExtensionNews,
@@ -258,6 +270,12 @@ export type LibraryMessage =
   | { type: "sites"; sites: SiteEntry[] }
   /** The languages pages are asked for and spell check, after each change (`available` once). */
   | { type: "languages"; value: Record<string, unknown> }
+  /** Printing (`state/print.ts`): the printers, answering `printers`. */
+  | { type: "printers"; printers: PrinterInfo[]; default: string }
+  /** What `printer` can do; null when Chrome couldn't ask it. */
+  | { type: "printerOptions"; printer: string; options: PrinterOptions | null }
+  | { type: "printPreview"; preview: PrintPreview }
+  | { type: "printed"; printed: Printed }
   /** Every bookmark, after each change (`state/bookmarks.ts`). */
   | { type: "bookmarks"; tree: BookmarkTree }
   /** The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made. */
@@ -499,6 +517,13 @@ export type EngineCommand =
   /** Spell check on or off, and in which languages (left out: as they are). */
   | { type: "spellCheck"; on: boolean; languages?: string[] }
   | { type: "downloadAsk"; on: boolean }
+  /** Printing (docs/bridge.md, "Printing"); only to a Chrome whose `hello` lists `print`. */
+  | { type: "printers" }
+  | { type: "printerOptions"; printer: string }
+  /** Lays `tab` out; Chrome answers `printPreview` with `request` (a newer request drops older ones). */
+  | ({ type: "printPreview"; tab: number; request: number } & PrintLayout)
+  /** Prints (or saves) `tab`'s last preview; Chrome answers `printed`. */
+  | ({ type: "print"; tab: number; request: number } & PrintJob)
   /** Zoom `tab` in, out, back to 100 %, or to `percent` (25–500); only to a Chrome whose `hello` lists `zoom`. */
   | { type: "zoom"; tab: number; how: ZoomHow; percent?: number }
   /** Put `tab` to sleep (Chrome discards it; never the tab it shows); `hello` lists `sleep`. */
@@ -799,6 +824,20 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return sites ? { type: "sites", sites } : null;
   }
   if (value.type === "languages" && Array.isArray(value.languages)) return { type: "languages", value };
+  if (value.type === "printers") {
+    const printers = parsePrinters(value);
+    return printers ? { type: "printers", printers, default: typeof value.default === "string" ? value.default : "" } : null;
+  }
+  if (value.type === "printerOptions" && typeof value.printer === "string")
+    return { type: "printerOptions", printer: value.printer, options: parsePrinterOptions(value) };
+  if (value.type === "printPreview") {
+    const preview = parsePrintPreview(value);
+    return preview ? { type: "printPreview", preview } : null;
+  }
+  if (value.type === "printed") {
+    const printed = parsePrinted(value);
+    return printed ? { type: "printed", printed } : null;
+  }
   if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
   if (value.type === "bookmarks") {
     const tree = parseBookmarks(value);

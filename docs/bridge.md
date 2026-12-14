@@ -990,6 +990,53 @@ the Chrome's `hello` lists its feature (`sites`, `languages`,
   policy does. Chrome's own save dialog (the desktop's) asks for now, not Metal's: the
   shell's file chooser doesn't answer Chrome's yet.
 
+## Printing
+
+The engine half of the print sheet (`chromium/ui-bridge/dashi_print.cc`,
+`state/print.ts`, `bridge/print.ts`'s `usePrint`). There is no sheet yet:
+Ctrl+P and `window.print()` still go to Chrome's own printing. Each
+command goes only to a Chrome whose `hello` lists `print`. Sizes are in
+microns.
+
+- **`printers`** asks; Chrome answers `printers`: `printers`, one
+  `{name, displayName, description, default}` each (CUPS', from Chrome's
+  print backend), and `default` (a name, or empty). With CUPS missing or no
+  printers set up, the list is empty. "Save as PDF" is always there, as the
+  printer `pdf`, and isn't listed.
+- **`printerOptions`** (`printer`) asks what it can do; Chrome answers
+  `printerOptions`: `printer` and `options`: `copiesMax`, `collate`
+  `{capable, default}`, `color` `{changeable, default}`, `duplex`
+  `{modes, default}` (`simplex`, `long`, `short`), `papers` (`{name,
+  vendor, width, height, printable: {left, top, width, height}}`), `paper`
+  (the default's `vendor`), `dpis` and `dpi` (`{x, y}`); or `error`
+  instead of `options` when Chrome can't ask it. `pdf`'s papers are A4,
+  Letter, Legal, A3, A5 and Tabloid, the locale's first.
+- **`printPreview`** (`tab`, `request`, `paper: {width, height}`
+  portrait, and optionally `landscape`, `margins`: `default` (about 1 cm),
+  `none` or `{top, right, bottom, left}`, `scale` (10–200 %),
+  `backgrounds`, `headerFooter`, `pages` (`1-3, 5`), `color`, `width`: a
+  page's width in pixels, 50–1200, 300 by default) lays the tab out as
+  DevTools' `Page.printToPDF` does, then rasterizes the PDF in Chrome's
+  sandboxed printing service. Chrome answers `printPreview`: `tab`,
+  `request`, `pageCount` and `pages`, a PNG data URL each (the first 200),
+  about `width` pixels wide; or `error` (Chrome's words: "Page range
+  exceeds page count"). Chrome lays out one page at a time: a request made
+  meanwhile waits, and only the newest is answered.
+- **`print`** (`tab`, `request`, `printer`, and optionally `copies`,
+  `collate`, `color`, `duplex`, `paper` (a `vendor`), `dpi`; for `pdf`,
+  `path`: absolute, ending in `.pdf`) prints that tab's last preview, as
+  it was laid out, with what the printer takes of the rest (its defaults
+  otherwise), as print preview's own Print button does
+  (`PrintForPrintPreview`); `pdf` writes the PDF to `path`. Chrome answers
+  `printed`: `tab`, `request`, `printer`, and `error` when it didn't
+  (`noPreview`, `unavailable`, `writeFailed`, or Chrome's words). On Linux,
+  Chrome hands the job to the printer through GTK's print backend.
+- **The debug hook.** With `TOASTI_TRACE=1` and `TOASTI_DEBUG_PRINT` set to
+  a printer's name or an absolute `.pdf` path, the command bar offers
+  "Debug: print this page to …": the shown page on that printer's default
+  paper, laid out, then printed or saved; the trace shows each step
+  (lines over 4000 bytes, such as previews, are cut).
+
 ## Not yet
 
 - **Other popups.** Autofill, and Chrome's own bubbles

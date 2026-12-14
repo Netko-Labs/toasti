@@ -151,7 +151,8 @@ std::string EncodeHello() {
                                               .Append("extensionInstall")
                                               .Append("sites")
                                               .Append("languages")
-                                              .Append("downloadAsk")));
+                                              .Append("downloadAsk")
+                                              .Append("print")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -296,6 +297,10 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"forgetSite", CommandKind::kForgetSite},
           {"languages", CommandKind::kLanguages},
           {"spellCheck", CommandKind::kSpellCheck},
+          {"printers", CommandKind::kPrinters},
+          {"printerOptions", CommandKind::kPrinterOptions},
+          {"printPreview", CommandKind::kPrintPreview},
+          {"print", CommandKind::kPrint},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -500,6 +505,128 @@ std::optional<Command> ParseCommand(std::string_view line) {
       }
       command.languages.push_back(*code);
     }
+    return command;
+  }
+  if (command.kind == CommandKind::kPrinters) {
+    return command;
+  }
+  if (command.kind == CommandKind::kPrinterOptions ||
+      command.kind == CommandKind::kPrintPreview ||
+      command.kind == CommandKind::kPrint) {
+    PrintOptions& print = command.print;
+    if (command.kind != CommandKind::kPrintPreview) {
+      const std::string* printer = message->FindString("printer");
+      if (!printer || printer->empty() || printer->size() > 512) {
+        return std::nullopt;
+      }
+      print.printer = *printer;
+    }
+    if (command.kind == CommandKind::kPrinterOptions) {
+      return command;
+    }
+    if (!command.tab) {
+      return std::nullopt;
+    }
+    command.request = message->FindInt("request").value_or(0);
+    // A whole number in [low, high], or `fallback` when it isn't given.
+    auto number = [&](std::string_view key, int low, int high,
+                      int fallback) -> std::optional<int> {
+      const base::Value* value = message->Find(key);
+      if (!value) {
+        return fallback;
+      }
+      if (!value->is_int() || value->GetInt() < low ||
+          value->GetInt() > high) {
+        return std::nullopt;
+      }
+      return value->GetInt();
+    };
+    print.landscape = message->FindBool("landscape").value_or(false);
+    print.color = message->FindBool("color").value_or(true);
+    if (command.kind == CommandKind::kPrint) {
+      if (print.printer == "pdf") {
+        const std::string* path = message->FindString("path");
+        if (!path) {
+          return std::nullopt;
+        }
+        print.path = base::FilePath(*path);
+        if (!print.path.IsAbsolute() || print.path.ReferencesParent() ||
+            !print.path.MatchesExtension(FILE_PATH_LITERAL(".pdf"))) {
+          return std::nullopt;
+        }
+      }
+      static constexpr auto kDuplex = base::MakeFixedFlatSet<std::string_view>(
+          {"simplex", "long", "short"});
+      const std::string* duplex = message->FindString("duplex");
+      const std::string* paper = message->FindString("paper");
+      std::optional<int> copies = number("copies", 1, 999, 1);
+      std::optional<int> dpi = number("dpi", 0, 10000, 0);
+      if ((duplex && !kDuplex.contains(*duplex)) || !copies || !dpi ||
+          (paper && paper->size() > 256)) {
+        return std::nullopt;
+      }
+      print.duplex = duplex ? *duplex : "simplex";
+      print.paper_vendor = paper ? *paper : std::string();
+      print.copies = *copies;
+      print.dpi = *dpi;
+      print.collate = message->FindBool("collate").value_or(true);
+      return command;
+    }
+    // kPrintPreview: the paper (1 cm to 5 m a side) and the layout.
+    const base::DictValue* paper = message->FindDict("paper");
+    if (!paper) {
+      return std::nullopt;
+    }
+    std::optional<int> width = paper->FindInt("width");
+    std::optional<int> height = paper->FindInt("height");
+    if (!width || !height || *width < 10000 || *height < 10000 ||
+        *width > 5000000 || *height > 5000000) {
+      return std::nullopt;
+    }
+    print.paper_width = *width;
+    print.paper_height = *height;
+    const base::Value* margins = message->Find("margins");
+    if (margins && margins->is_string() &&
+        (margins->GetString() == "default" ||
+         margins->GetString() == "none")) {
+      print.margins = margins->GetString();
+    } else if (margins && margins->is_dict()) {
+      // Each side at most a third of the paper.
+      const base::DictValue& sides = margins->GetDict();
+      std::optional<int> top = sides.FindInt("top");
+      std::optional<int> right = sides.FindInt("right");
+      std::optional<int> bottom = sides.FindInt("bottom");
+      std::optional<int> left = sides.FindInt("left");
+      const int across = std::min(*width, *height) / 3;
+      if (!top || !right || !bottom || !left || *top < 0 || *right < 0 ||
+          *bottom < 0 || *left < 0 || *top > across || *right > across ||
+          *bottom > across || *left > across) {
+        return std::nullopt;
+      }
+      print.margins = "custom";
+      print.margin_top = *top;
+      print.margin_right = *right;
+      print.margin_bottom = *bottom;
+      print.margin_left = *left;
+    } else if (margins) {
+      return std::nullopt;
+    }
+    std::optional<int> scale = number("scale", 10, 200, 100);
+    std::optional<int> preview_width = number("width", 50, 1200, 300);
+    const std::string* pages = message->FindString("pages");
+    if (!scale || !preview_width ||
+        (pages && (pages->size() > 256 ||
+                   !std::ranges::all_of(*pages, [](char c) {
+                     return base::IsAsciiDigit(c) || c == ',' || c == '-' ||
+                            c == ' ';
+                   })))) {
+      return std::nullopt;
+    }
+    print.scale = *scale;
+    print.preview_width = *preview_width;
+    print.pages = pages ? *pages : std::string();
+    print.backgrounds = message->FindBool("backgrounds").value_or(false);
+    print.header_footer = message->FindBool("headerFooter").value_or(false);
     return command;
   }
   if (command.kind == CommandKind::kMute) {
