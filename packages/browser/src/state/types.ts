@@ -126,7 +126,7 @@ export interface SpaceDraft {
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
 export type Overlay =
   | { kind: "spaces" }
-  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
@@ -210,7 +210,11 @@ export interface Prefs {
   pinnedExtensions: string[];
   /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
   bookmarkFolder: string | null;
+  /** The Library shows bookmarks as cards (`grid`) or rows (`list`). */
+  libraryView: LibraryView;
 }
+
+export type LibraryView = "grid" | "list";
 
 export type TabRows = "roomy" | "snug";
 
@@ -235,6 +239,7 @@ export const DEFAULT_PREFS: Prefs = {
   motion: "full",
   pinnedExtensions: [],
   bookmarkFolder: null,
+  libraryView: "grid",
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -382,6 +387,8 @@ export type Action =
   | { type: "openPinMenu"; pin: string; x: number; y: number }
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
+  /** The tab menu shows its "Split with ›" list. */
+  | { type: "tabMenuSplit" }
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
@@ -436,6 +443,8 @@ export type Action =
   | { type: "sleepTabs"; tabs: string[] }
   /** Open a copy of a tab beside it, with its history. */
   | { type: "duplicateTab"; tab: string }
+  /** DevTools for `tab`, docked in its page (Chrome draws it; docs/bridge.md, "Developer tools"). */
+  | { type: "devtools"; tab: string }
   /** Ask Chrome for a tab's site: its connection, permissions and data (`state/site.ts`). */
   | { type: "askSite"; tab: string }
   /** Set what a tab's site may do; `default` drops the site's own rule. */
@@ -462,6 +471,8 @@ export type Action =
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
+  /** A link's menu, "Open in Space": a tab behind, in `space` (Chrome opens it; the shell places it as it reports it). */
+  | { type: "openInSpace"; url: string; space: string }
   /** `query`: what was typed on the new tab page before the bar opened. */
   | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" | "split"; query?: string }
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */

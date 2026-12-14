@@ -4,7 +4,7 @@
  * (settings, agents, actions) here too; those come when the shell finds Dashi
  * at run time.
  */
-import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { isSearch, toUrl } from "./address.ts";
 import { cleanLink } from "./clean-link.ts";
@@ -158,6 +158,7 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       ? [{ id: "zoomReset", group: "Actions" as const, label: "Actual size", detail: badge, icon: "search" as const, action: { type: "zoom", how: "reset" } as Action }]
       : []),
     { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "copy", action: { type: "duplicateTab", tab: tab.id } },
+    { id: "devtools", group: "Actions", label: "Open developer tools", detail: "Beside the page", icon: "terminal-window", action: { type: "devtools", tab: tab.id } },
   ];
   const sleepy = currentSpace(state).tabs.filter((t) => t.id !== tab.id && engineId(t.id) !== null && t.sleep !== "discarded" && !t.audible);
   items.unshift(...page);
@@ -326,6 +327,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       id: "library",
       group: "Actions",
       label: "Bookmarks",
+      detail: shiftShortcutLabel(platform, "O"),
       icon: "bookmark",
       action: { type: "openPage", page: "library" },
     },

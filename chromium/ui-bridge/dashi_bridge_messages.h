@@ -203,6 +203,7 @@ enum class CommandKind {
   kPrinterOptions,  // send what `print.printer` can do
   kPrintPreview,   // lay `tab` out as `print` says; send its pages as images
   kPrint,          // print `tab`'s last preview as `print` says
+  kDevTools,       // open DevTools for `tab`, docked in its window
   kReadingListAdd,     // add `url` (`title`) to the reading list, unread
   kReadingListRemove,  // take `url` off the reading list
   kReadingListRead,    // mark `url` read (`enabled`) or unread

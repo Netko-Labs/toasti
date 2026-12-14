@@ -63,6 +63,24 @@ describe("split view and Glance", () => {
     expect(glance?.id).toBe(tabId(3));
   });
 
+  test("a Glance whose window Chrome makes a pane moves beside the page", () => {
+    const before = fromChrome([engineTab(1, 1, true), engineTab(4, 1), engineTab(3, 5, true)]);
+    expect(panesOf(currentSpace(before)).glance?.id).toBe(tabId(3));
+    // Chrome sends the tabs again after `pane` on a glance's tab: the same window, now a pane.
+    const message = parseEngineLine(
+      JSON.stringify({
+        type: "tabs",
+        tabs: [engineTab(1, 1, true), engineTab(4, 1), engineTab(3, 5, true)],
+        windows: windows.map((w) => (w.id === 5 ? { ...w, role: "pane" } : w)),
+      }),
+    );
+    if (message?.type !== "tabs") throw new Error("not tabs");
+    const after = reduce(before, { type: "engineTabs", tabs: message.tabs });
+    const { panes, glance } = panesOf(currentSpace(after));
+    expect(glance).toBeNull();
+    expect(panes.map((tab) => tab.id)).toEqual([tabId(3)]);
+  });
+
   test("the command bar splits, swaps, unsplits and handles a Glance", () => {
     const state = fromChrome([engineTab(1, 1, true), engineTab(4, 1), engineTab(2, 2), engineTab(3, 5)]);
     const space = currentSpace(state);

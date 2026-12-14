@@ -171,6 +171,7 @@ std::string EncodeHello() {
                                               .Append("languages")
                                               .Append("downloadAsk")
                                               .Append("print")
+                                              .Append("devtools")
                                               .Append("readingList")));
 }
 
@@ -320,6 +321,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"printerOptions", CommandKind::kPrinterOptions},
           {"printPreview", CommandKind::kPrintPreview},
           {"print", CommandKind::kPrint},
+          {"devtools", CommandKind::kDevTools},
           {"readingListAdd", CommandKind::kReadingListAdd},
           {"readingListRemove", CommandKind::kReadingListRemove},
           {"readingListRead", CommandKind::kReadingListRead},

@@ -332,7 +332,8 @@ export type PermissionKind = "camera" | "microphone" | "location" | "notificatio
  * page's coordinates (DIPs from its top left).
  */
 export type ShellRequest =
-  | { type: "menu"; id: number; tab: number; x: number; y: number; items: MenuItem[] }
+  /** `link`, `image`: the addresses clicked (empty for none, and for a data: image); `selection`: the selected text, at most 1000 characters. */
+  | { type: "menu"; id: number; tab: number; x: number; y: number; items: MenuItem[]; link: string; image: string; selection: string }
   | {
       type: "select";
       id: number;
@@ -537,6 +538,7 @@ export type EngineCommand =
   | { type: "sleep"; tab: number }
   /** Open a copy of `tab` beside it, with its history; `hello` lists `duplicate`. */
   | { type: "duplicate"; tab: number }
+  | { type: "devtools"; tab: number }
   /** Ask for `tab`'s site (`site`, then `siteData`); `hello` lists `site`. */
   | { type: "site"; tab: number }
   /** Set what `tab`'s site may do; `default` drops the site's own rule. Chrome sends `site` again. */
@@ -608,7 +610,7 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
           ? { separator: true as const }
           : { id: str(item.id), label: str(item.label), enabled: item.enabled !== false },
       );
-      return { type: "menu", id, tab, x: num(value.x), y: num(value.y), items };
+      return { type: "menu", id, tab, x: num(value.x), y: num(value.y), items, link: str(value.link), image: str(value.image), selection: str(value.selection) };
     }
     case "select": {
       if (!Array.isArray(value.items)) return null;

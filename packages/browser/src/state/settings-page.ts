@@ -20,7 +20,7 @@ import {
 import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { TINTS, type GlassTint } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
-import { type Platform, ctrlShiftLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
@@ -719,6 +719,7 @@ export function shortcutRows(platform: Platform): { title: string; keys: { name:
         { name: "Find in the page", keys: key("F") },
         { name: "Next match, previous match", keys: `${key("G")}, ${shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+G" : "⇧G")}` },
         { name: "History", keys: key("Y") },
+        { name: "Library (bookmarks)", keys: shiftShortcutLabel(platform, "O") },
         { name: "Downloads", keys: key("J") },
         { name: "Settings", keys: key(","), ...(dashi ? { note: "On Dashi this opens Dashi's Settings: use the command bar" } : {}) },
       ],

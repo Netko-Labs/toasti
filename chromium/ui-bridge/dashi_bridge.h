@@ -79,6 +79,8 @@ class DashiBridge : public TabStripModelObserver,
 
   // The shell's id for `contents`: its SessionID.
   static int32_t TabId(content::WebContents* contents);
+  // Split view and Glance, for the link menu (`ShellUi`).
+  Panes& panes() { return panes_; }
   bool connected() const { return fd_.is_valid(); }
   // Sends `message` (its "type" set) to the shell.
   void WriteMessage(base::DictValue message);

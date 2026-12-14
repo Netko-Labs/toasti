@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `readingList`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `devtools`, `readingList`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -215,6 +215,7 @@ little for tens of tabs and can't drift.
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
 | `media` | `tab`, `action`: `play`, `pause`, `previousTrack` or `nextTrack` | What the now-playing card's buttons do, as a click on Chrome's own media controls (`MediaSession::Resume` and `Suspend` with `SuspendType::kUI`, `PreviousTrack`, `NextTrack`). Sent only to a Chrome whose `hello` lists `media`, and the previous and next buttons only when the page offers them. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
+| `devtools` | `tab` | Opens DevTools for `tab`, docked beside its page (see "Developer tools"). A Chrome from before skips it. |
 | `close` | `tab` | Closes `tab`. The main window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. A pane's or a glance's window closes with its tab. |
 | `pane`, `unpane`, `glance` | `tab`; `activate` (`unpane`); `url` (`glance`, where `tab` is optional) | Split view and Glance (see there). Sent only to a Chrome whose `hello` lists `panes`. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
@@ -251,6 +252,19 @@ backward, and the bar shows `findResult` as "3 of 12" or "No matches".
 Escape or the close button sends `stopFind`. The bar belongs to the tab
 it was opened on: showing another tab closes it and stops finding there.
 
+## Developer tools
+
+`devtools {tab}` opens DevTools for `tab` (`DevToolsWindow::OpenDevToolsWindow`), or shows it
+if it is open. It is **docked**, beside the page in the tab's own Chrome window, so it shows in
+that window's embed with the page (tried 2026-12-14: on a 1388 px window the page kept 833 px
+and DevTools the rest, drawn). A DevTools window of its own would be a window no embed shows, so
+under the shell DevTools stays docked (patch `0021`, in `DevToolsWindow::SetIsDocked`): its
+"Undock into separate window" does nothing (tried: asked from DevTools' own page, it stayed
+docked, the page's width unchanged).
+The command bar has "Open developer tools" for a page Chrome shows, and the page's menu has
+Inspect, which inspects the element clicked (`DevToolsWindow::InspectElement` at the menu's
+place). Chrome's own keys (Ctrl+Shift+I, F12) work while the page has the keyboard.
+
 ## Popups and dialogs
 
 Chrome draws none of its own popups or dialogs: each one is a request to
@@ -267,7 +281,7 @@ through other redraws of the shell (mirin #93).
 
 | Request | Fields | Answer |
 | --- | --- | --- |
-| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}` | `choice`: an item's `id` |
+| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}`; what was clicked: `link` (the link's address as the page wrote it), `image` (the image's, empty for a `data:` one), `selection` (the selected text, at most 1000 characters), each empty for none | `choice`: an item's `id` |
 | `select` | `x`, `y`, `width`, `height` (the field), `selected`, `multiple`, `items`: `{label, kind: "option" \| "group" \| "separator", enabled, checked}` | `indices`: the chosen options' indices |
 | `dialog` | `kind`: `"alert"`, `"confirm"`, `"prompt"` or `"beforeunload"`; `title`, `message`, `default` (a prompt's text), `reload` (beforeunload on a reload) | `accept` (OK, Leave) and `text` |
 | `auth` | `authority`, `explanation`, `proxy` | `username` and `password` (signs in); neither cancels |
@@ -275,7 +289,11 @@ through other redraws of the shell (mirin #93).
 | `picker` | `kind`: `date`, `time`, `datetime-local`, `month`, `week` or `color`; `value`, `min`, `max` (as HTML writes them, empty for none), `step` (HTML's, in its unit: ms for dates and times, months, weeks; 0 for a colour), `x`, `y`, `width`, `height` (the field) | `value`: what to put in the field (see "Pickers") |
 
 - **Context menu.** The items follow what was clicked: a link (Open link
-  in new tab, Copy link), an image (Open image in new tab, Save image,
+  in new tab; for a web link Open in Glance, `openLinkInGlance`, and Open
+  in split, `openLinkInSplit`, each a new glance or pane window with the
+  page as its opener, `Panes::Glance` and `Panes::PaneLink`; Copy link; and
+  for a web link Save link as…, `saveLinkAs`, a download that asks where,
+  as Chrome's does), an image (Open image in new tab, Save image,
   Copy image, Copy Image Link), an editable field (Cut, Copy, Paste,
   Select all), a selection (Copy), else Back, Forward, Reload, Save Page
   As… (`savePage`), Find on Page… (`find`, which opens the shell's find
@@ -291,9 +309,12 @@ through other redraws of the shell (mirin #93).
   The shell draws it in its own words, with an icon per id and its own keys
   (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
   Copy clean link (the tab's address without trackers) and a zoom row
-  (`zoom`, the menu kept open). The request doesn't carry a link's address,
-  so a link's menu has nothing of the shell's (no Glance, split, Space or
-  clean link for it yet).
+  (`zoom`, the menu kept open). On a web link's menu it adds Open in Space
+  › (the person's other Spaces in the menu's place; `openInSpace {url,
+  space}` sends `go` with `background` and places the tab Chrome reports
+  in that Space, as an import's are, `importHomes`) and Copy clean link
+  (the link's address without trackers), and drops Open in split while
+  the split is full.
 - **`<select>`.** `use_external_popup_menu = true` (`chromium/args/`)
   makes Blink hand the popup to the browser, and `0004` adds
   `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
@@ -379,7 +400,7 @@ an import runs:
 | --- | --- | --- |
 | `bookmarkAdd` | `parent`, `title`, `url` (optional), `index` (optional), `request` (optional) | A bookmark, or a folder without `url`, at `index` in `parent` (its end without). |
 | `bookmarkEdit` | `id`, `title` and/or `url` | Renames it, or points it elsewhere. |
-| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. |
+| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. `index` counts `parent`'s children before the move, as `BookmarkModel::Move` does (within one folder, a later index lands one earlier); the Library's drag between two sends it. |
 | `bookmarkRemove` | `id` | A bookmark, or a folder with all it holds; Chrome's three folders stay. |
 | `bookmarkImport` | `items`, `title` (optional), `parent` (optional), `request` (optional) | An import's tree (`{title, url}` or `{title, children}`), in a new folder `title` in `parent` (other bookmarks without), as one extensive change. |
 
@@ -833,8 +854,7 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   makes ⌥-click alone ask for that disposition too (Blink's
   `NavigationPolicyFromEventModifiers`, behind the feature
   `DashiAltClickGlance` the shell turns on), where Chrome would download
-  the link. "Open Link in Split View" in Chrome's menus would do the same;
-  Toasti's link menu doesn't offer it yet.
+  the link. Toasti's link menu offers Open in Glance and Open in split.
 - **A Glance's way out.** Closed: `close`. Kept as a tab: `unpane` with
   `activate`. Made a split pane: `pane` (the window just changes role, and
   the shell moves its embed from over the page to beside it).
@@ -890,10 +910,8 @@ of it.
   under it. Escape closes it and ❖↩ (Ctrl+↩ on Linux and Windows) keeps it
   as a tab (`keyAction`); while a Glance shows, both skip every page
   (`glancePassKeys`), so they work whichever page has the keyboard. The
-  link menu has no "Open in Glance" or "Open in split" yet: Chrome's menu
-  request doesn't carry the link's address, so they need two items in the
-  bridge's link menu (`dashi_shell_ui.cc`, `ContextMenu`) that open
-  `params_.link_url` in a glance window or a pane; ⌥-click opens a Glance.
+  link menu has "Open in Glance" and "Open in split" (`dashi_shell_ui.cc`,
+  `ContextMenu`), and ⌥-click opens a Glance.
 
 **The sidebar and the address.** A split is one row in the sidebar, at
 the shown tab's place: the page with the keys shows its title, the others
@@ -904,8 +922,13 @@ the command bar follow the page with the keys (`keyedTab`): `go`, `back`,
 `forward`, `reload` and `stop` name its tab.
 
 **Ways in.** "Split view with…" (❖\, the command bar) lists the Space's
-other tabs and puts the one picked beside the page; the tab menu has "Open
-in split", "Remove from split" on a pane and "Unsplit" on the shown tab;
+other tabs and puts the one picked beside the page; the tab menu has
+"Split with ›" (the Space's tabs, the shown page first: picking it puts the
+right-clicked tab beside the page, picking another shows the right-clicked
+tab with that one beside it; on the shown page while there is room for one
+more), "Open in split" on another tab while a split is up, "Split these N"
+for 2 to 4 selected tabs, "Remove from split" on a pane and "Unsplit" on the
+shown tab;
 a tab dragged from the sidebar onto the page opens in split view (the
 page's right half says so while it is over it). With a Glance the command
 bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
@@ -915,11 +938,10 @@ page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
 with `TOASTI_ACTIONS`, `shell/trace-actions.ts`): splitting, resizing,
 swapping, a page given the whole page and back, the keys moving between
 pages (Chrome reports each window `focused` in turn), a restart bringing
-the split back, and an extension's popup as a Glance all work. Open on
-Chrome's side: "Show Glance beside the page" (`pane` on a glance's tab)
-changes the window's role in `Panes::Pane` but sends no `tabs`, so the
-shell keeps showing it as a Glance until something else changes (the fix:
-`ScheduleTabs()` after `panes_.Pane(…)` in `dashi_bridge.cc`).
+the split back, and an extension's popup as a Glance all work. "Show
+Glance beside the page" (`pane` on a glance's tab) changes only the
+window's role in `Panes::Pane`, which no tab strip hears of, so the bridge
+sends the tabs after every `pane` itself.
 
 **On the stub** (`bin/toasti --stub`, no Chrome), the shell does what
 Chrome would with its own tabs (`stubPanes`, `stubFocus`), so the split and
