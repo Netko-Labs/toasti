@@ -58,7 +58,7 @@ import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.tsx";
 import { Page } from "./Page.tsx";
-import { passKeys } from "./pass-keys.ts";
+import { glancePassKeys, passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
@@ -108,6 +108,10 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
+  // A Glance: Escape puts it away, ❖↩ keeps it as a tab.
+  const glance = panesOf(currentSpace(state)).glance;
+  if (key.key === "escape" && glance) return { type: "close", tab: glance.id };
+  if (key.key === "enter" && glance && !key.shift && holdsShortcutKey(platform, key)) return { type: "keepGlance", tab: glance.id };
   if (key.key === "escape" && state.zen) return { type: "zen", on: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
@@ -454,9 +458,14 @@ export function Shell({
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
   // In Zen mode Escape is the shell's: it leaves.
+  // While a Glance shows, its keys (Escape, ❖↩) are the shell's too.
+  const glanceShown = panesOf(currentSpace(state)).glance !== null;
   const pagePassKeys = useMemo(
-    () => (host?.embedKeys === true ? [...passKeys(platform), ...(zen ? ["escape"] : [])] : undefined),
-    [host, platform, zen],
+    () =>
+      host?.embedKeys === true
+        ? [...new Set([...passKeys(platform), ...(zen ? ["escape"] : []), ...(glanceShown ? glancePassKeys(platform) : [])])]
+        : undefined,
+    [host, platform, zen, glanceShown],
   );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
@@ -545,6 +554,7 @@ export function Shell({
                 onBox={(box) => {
                   geometry.page = box;
                 }}
+                platform={platform}
                 dropHint={state.drag?.over !== null && state.drag?.over !== undefined && "split" in state.drag.over}
                 onReload={reload}
                 engineGone={engineGone}

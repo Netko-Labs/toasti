@@ -137,7 +137,9 @@ without the owner's answer.
   side by side in split view, each Chrome's window in its own embed, laid out
   by the shell (`state/split.ts`, `state/panes.ts`), drawn with the pane
   with the keys ringed, its toolbar, handles and one sidebar row
-  (`shell/Split.tsx`, `docs/bridge.md`, "Split view and Glance");
+  (`shell/Split.tsx`), and a link opens in a Glance, a card over the
+  dimmed page with its buttons and keys (`shell/Glance.tsx`; `docs/bridge.md`,
+  "Split view and Glance");
   the page's, a link's and an image's menus
   (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
   of a tab, the sidebar's empty places and the address

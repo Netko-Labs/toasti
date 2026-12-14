@@ -10,6 +10,9 @@ import type { Action, Tab } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
 import { PANE_RADIUS, PaneChrome, SplitGrip } from "./Split.tsx";
+import { GlanceLayer } from "./Glance.tsx";
+import type { Platform } from "../platform.ts";
+import { MAX_PANES } from "../state/panes.ts";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
@@ -30,7 +33,10 @@ export function Page({
   handleKeys,
   onBox,
   dropHint = false,
+  platform = "linux",
 }: {
+  /** For the keys a Glance shows under its card. */
+  platform?: Platform;
   /** The page area's box in window pixels, as it is painted (a tab dropped there opens in split view). */
   onBox?: (box: { x: number; y: number; width: number; height: number }) => void;
   /** A dragged tab is over the page: it says where the tab would go. */
@@ -78,7 +84,7 @@ export function Page({
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
   const stub = pageSocket === undefined;
   const split = layout !== null && panes.length > 0;
-  if (stub && !split) {
+  if (stub && !split && !glance) {
     return (
       <View style={{ flex: 1 }} onLayout={(bounds) => onBox?.(bounds)}>
         {own ? own : tab === null ? <NoTabs /> : <StubPage tab={tab} />}
@@ -145,10 +151,20 @@ export function Page({
         })}
         {dispatch ? handles.map((h) => <SplitGrip key={`${h.path.join(".")}:${h.index}`} handle={h} dispatch={dispatch} keys={handleKeys} />) : null}
       </View>
-      {glance?.pane?.socket ? (
-        <View style={glanceBox(area, at, fill)}>
-          <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
-        </View>
+      {glance && (glance.pane?.socket || stub) ? (
+        area && dispatch ? (
+          <GlanceLayer glance={glance} area={area} canSplit={panes.length < MAX_PANES - 1} platform={platform} dispatch={dispatch}>
+            {glance.pane?.socket ? (
+              <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card - 1 }} />
+            ) : (
+              <StubPage tab={glance} radius={RADIUS.card - 1} />
+            )}
+          </GlanceLayer>
+        ) : glance.pane?.socket ? (
+          <View style={glanceBox(area, at, fill)}>
+            <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+          </View>
+        ) : null
       ) : null}
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}
       {dropHint ? <DropHint /> : null}
