@@ -24,7 +24,21 @@ import { EmptyNote, PageButton, PageCard, PageFrame, PageHead, PageSearch } from
 
 type Dispatch = (action: Action) => void;
 
-export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState; dispatch: Dispatch; home?: string }): React.ReactElement {
+/** Where "Get extensions" goes: Chrome asks before one is added from there (`docs/bridge.md`, "Installing"). */
+export const WEB_STORE = "https://chromewebstore.google.com/";
+
+export function ExtensionsPage({
+  state,
+  dispatch,
+  home,
+  canInstall = false,
+}: {
+  state: BrowserState;
+  dispatch: Dispatch;
+  home?: string;
+  /** Chrome asks in the shell before an extension is added (its hello lists `extensionInstall`). */
+  canInstall?: boolean;
+}): React.ReactElement {
   const theme = useTheme();
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
@@ -41,6 +55,7 @@ export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState;
       <PageFrame>
         <PageHead title="Extensions">
           <PageSearch value={query} hint="Search extensions" width={240} onChange={setQuery} />
+          {canInstall ? <PageButton label="Get extensions" icon="storefront" onPress={() => dispatch({ type: "go", text: WEB_STORE, newTab: true })} /> : null}
         </PageHead>
         {!now ? (
           <EmptyNote title="No extensions here yet" note="They show once Chrome has sent them." />
@@ -48,7 +63,7 @@ export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState;
           query.trim() !== "" ? (
             <EmptyNote title={`No extension matches “${query.trim()}”`} note="Try a word from its name or what it does." />
           ) : (
-            <EmptyNote title="No extensions yet" note="Turn on developer mode to load one from a folder." />
+            <EmptyNote title="No extensions yet" note={canInstall ? "Get one from the Chrome Web Store, or turn on developer mode to load one from a folder." : "Turn on developer mode to load one from a folder."} />
           )
         ) : (
           <View style={{ gap: SPACE.md, marginTop: SPACE.xl }} onLayout={(box) => setWidth((was) => (Math.abs(was - box.width) < 1 ? was : box.width))}>
@@ -133,6 +148,12 @@ function ExtensionCard({
           <Text style={{ fontSize: TYPE.row, color: theme.mute, lineHeight: 18 }}>
             {extension.description}
           </Text>
+          {extension.newPermissions ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, marginTop: 2 }}>
+              <Icon name="alert" size={13} color={theme.ink} />
+              <Text style={{ fontSize: TYPE.caption, color: theme.ink }}>Its update asks for more: turning it on shows what.</Text>
+            </View>
+          ) : null}
         </View>
         <Switch
           on={extension.enabled}

@@ -78,7 +78,7 @@ export function stubExtensions(): ExtensionsState {
         sites: ["https://pantry.example/*", "https://kombu.shop/*"],
         action: { title: "Price Notes" },
       }),
-      extension("ddddeeeeffffgggghhhhiiiijjjjkkkk", "Keys Everywhere", "Moves around pages from the keyboard.", { enabled: false, siteAccess: "onAllSites" }),
+      extension("ddddeeeeffffgggghhhhiiiijjjjkkkk", "Keys Everywhere", "Moves around pages from the keyboard.", { enabled: false, siteAccess: "onAllSites", newPermissions: true }),
       extension("eeeeffffgggghhhhiiiijjjjkkkkllll", "Kettle tools", "The team's own helpers for the release dashboard.", {
         unpacked: true,
         path: "/home/dashi/Developer/kettle-tools",
@@ -181,7 +181,8 @@ export function stubExtensionChange(state: ExtensionsState, action: LibraryActio
   });
   switch (action.type) {
     case "enableExtension":
-      return each(action.id, (extension) => (extension.canDisable ? { ...extension, enabled: action.enabled } : extension));
+      // Chrome would ask first for one whose update asks for more; the stub takes the yes.
+      return each(action.id, (extension) => (extension.canDisable ? { ...extension, enabled: action.enabled, newPermissions: action.enabled ? false : extension.newPermissions } : extension));
     case "removeExtension":
       return { ...state, extensions: state.extensions.filter((extension) => extension.id !== action.id || !extension.canRemove) };
     case "extensionSiteAccess":

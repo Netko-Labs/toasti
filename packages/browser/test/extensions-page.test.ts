@@ -56,4 +56,13 @@ describe("the Extensions page", () => {
     expect(state.overlay).toBeNull();
     expect(state.extensions?.extensions.some((extension) => extension.id === id)).toBe(false);
   });
+
+  test("the stub turns on one its update kept off, as Chrome does once the person agrees", () => {
+    const keys = byName("Keys Everywhere");
+    expect([keys.enabled, keys.newPermissions, keys.fromWebStore]).toEqual([false, true, true]);
+    expect(byName("Kettle tools").fromWebStore).toBe(false);
+    const state = reduce(stubState(), { type: "enableExtension", id: keys.id, enabled: true });
+    const after = state.extensions?.extensions.find((extension) => extension.id === keys.id);
+    expect([after?.enabled, after?.newPermissions]).toEqual([true, false]);
+  });
 });

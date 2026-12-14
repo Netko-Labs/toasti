@@ -433,7 +433,10 @@ that puts the extension's button in the site controls
 (`prefs.pinnedExtensions`, `docs/settings.md`), and ⋯ for its details
 (the sites granted, each withdrawn), reload (unpacked) and remove (asked
 first); developer mode, and "Load unpacked…" through Toasti's own
-folder picker. "Get extensions" waits for the install prompt (below).
+folder picker. "Get extensions" opens the Chrome Web Store in a new tab
+when Chrome's `hello` lists `extensionInstall` (Chrome then asks before
+one is added, below); a card whose update asks for more says so, and its
+switch asks.
 
 **The popup.** An extension's popup is a page
 (`chrome-extension://<id>/popup.html`). Chrome would show it in a Views
