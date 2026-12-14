@@ -36,7 +36,7 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
-        "extensionInstall", "sites", "languages", "downloadAsk"}) {
+        "extensionInstall", "sites", "languages", "downloadAsk", "print"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -637,6 +637,73 @@ TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand(R"({"type":"media","tab":5,"action":"hangUp"})"));
   EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:void 0"})j"));
   EXPECT_FALSE(ParseCommand(R"({"type":"colorScheme","scheme":"blue"})"));
+}
+
+TEST(DashiBridgeMessages, PrintTakesALayoutAndAPrinter) {
+  EXPECT_EQ(ParseCommand(R"({"type":"printers"})")->kind,
+            CommandKind::kPrinters);
+  std::optional<Command> options =
+      ParseCommand(R"({"type":"printerOptions","printer":"Office"})");
+  ASSERT_TRUE(options);
+  EXPECT_EQ(options->print.printer, "Office");
+  EXPECT_FALSE(ParseCommand(R"({"type":"printerOptions","printer":""})"));
+
+  std::optional<Command> preview = ParseCommand(
+      R"({"type":"printPreview","tab":3,"request":7,)"
+      R"("paper":{"width":210000,"height":297000},"landscape":true,)"
+      R"("margins":{"top":5000,"right":5000,"bottom":5000,"left":5000},)"
+      R"("scale":90,"pages":"1-3, 5","color":false,"width":400})");
+  ASSERT_TRUE(preview);
+  EXPECT_EQ(preview->kind, CommandKind::kPrintPreview);
+  EXPECT_EQ(preview->request, 7);
+  EXPECT_EQ(preview->print.paper_width, 210000);
+  EXPECT_TRUE(preview->print.landscape);
+  EXPECT_EQ(preview->print.margins, "custom");
+  EXPECT_EQ(preview->print.margin_left, 5000);
+  EXPECT_EQ(preview->print.scale, 90);
+  EXPECT_EQ(preview->print.pages, "1-3, 5");
+  EXPECT_FALSE(preview->print.color);
+  EXPECT_EQ(preview->print.preview_width, 400);
+  std::optional<Command> plain = ParseCommand(
+      R"({"type":"printPreview","tab":3,"paper":{"width":215900,"height":279400}})");
+  ASSERT_TRUE(plain);
+  EXPECT_EQ(plain->print.margins, "default");
+  EXPECT_EQ(plain->print.scale, 100);
+  for (const char* bad :
+       {R"({"type":"printPreview","paper":{"width":210000,"height":297000}})",
+        R"({"type":"printPreview","tab":3})",
+        R"({"type":"printPreview","tab":3,"paper":{"width":10,"height":297000}})",
+        R"({"type":"printPreview","tab":3,"paper":{"width":210000,"height":297000},"scale":500})",
+        R"({"type":"printPreview","tab":3,"paper":{"width":210000,"height":297000},"pages":"1;2"})",
+        R"({"type":"printPreview","tab":3,"paper":{"width":210000,"height":297000},"margins":"wide"})",
+        R"({"type":"printPreview","tab":3,"paper":{"width":210000,"height":297000},"margins":{"top":200000,"right":0,"bottom":0,"left":0}})"}) {
+    EXPECT_FALSE(ParseCommand(bad)) << bad;
+  }
+
+  std::optional<Command> print = ParseCommand(
+      R"({"type":"print","tab":3,"printer":"Office","copies":2,)"
+      R"("collate":false,"duplex":"long","dpi":600,"paper":"iso_a4_210x297mm"})");
+  ASSERT_TRUE(print);
+  EXPECT_EQ(print->kind, CommandKind::kPrint);
+  EXPECT_EQ(print->print.copies, 2);
+  EXPECT_FALSE(print->print.collate);
+  EXPECT_EQ(print->print.duplex, "long");
+  EXPECT_EQ(print->print.dpi, 600);
+  EXPECT_EQ(print->print.paper_vendor, "iso_a4_210x297mm");
+  std::optional<Command> pdf = ParseCommand(
+      R"({"type":"print","tab":3,"printer":"pdf","path":"/home/me/Toast.pdf"})");
+  ASSERT_TRUE(pdf);
+  EXPECT_EQ(pdf->print.path.value(), "/home/me/Toast.pdf");
+  for (const char* bad :
+       {R"({"type":"print","printer":"Office"})",
+        R"({"type":"print","tab":3,"printer":"Office","copies":0})",
+        R"({"type":"print","tab":3,"printer":"Office","duplex":"sideways"})",
+        R"({"type":"print","tab":3,"printer":"pdf"})",
+        R"({"type":"print","tab":3,"printer":"pdf","path":"Toast.pdf"})",
+        R"({"type":"print","tab":3,"printer":"pdf","path":"/home/me/../x.pdf"})",
+        R"({"type":"print","tab":3,"printer":"pdf","path":"/home/me/Toast.txt"})"}) {
+    EXPECT_FALSE(ParseCommand(bad)) << bad;
+  }
 }
 
 }  // namespace

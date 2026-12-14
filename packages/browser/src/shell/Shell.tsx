@@ -68,6 +68,7 @@ import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { useChromeSettings } from "../bridge/chrome-settings.ts";
+import { debugPrintShown } from "../bridge/print.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -275,6 +276,7 @@ export function Shell({
   const dispatch = useCallback(
     (action: Action) => {
       if (engine) for (const command of engineCommands(latest.current, action)) engine.send(command);
+      if (engine && action.type === "debugPrint") debugPrintShown(engine, latest.current, action.target);
       // Stamped: the shown tab was seen now (cleaning up counts from it).
       apply({ ...action, at: Date.now() });
     },

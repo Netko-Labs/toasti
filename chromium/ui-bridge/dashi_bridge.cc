@@ -8,6 +8,11 @@
 #include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
 #include "chrome/browser/dashi/dashi_site.h"
+#include "printing/buildflags/buildflags.h"
+
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+#include "chrome/browser/dashi/dashi_print.h"
+#endif
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -413,6 +418,9 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
   Write(bridge::EncodeHello());
   ui_ = std::make_unique<ShellUi>(this);
   site_ = std::make_unique<SiteControls>(this);
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+  printing_ = std::make_unique<Printing>(this);
+#endif
   if (resource_coordinator::TabLifecycleUnitSource* lifecycles =
           resource_coordinator::GetTabLifecycleUnitSource()) {
     lifecycles_.Observe(lifecycles);
@@ -433,6 +441,7 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
 }
 
 DashiBridge::~DashiBridge() {
+  printing_.reset();
   site_.reset();
   languages_.reset();
   extensions_.reset();
@@ -688,6 +697,13 @@ void DashiBridge::Handle(const bridge::Command& command) {
     }
     return;
   }
+  if (command.kind == bridge::CommandKind::kPrinters ||
+      command.kind == bridge::CommandKind::kPrinterOptions) {
+    if (printing_) {
+      printing_->Handle(command);
+    }
+    return;
+  }
   if (command.kind == bridge::CommandKind::kBookmarkAdd ||
       command.kind == bridge::CommandKind::kBookmarkEdit ||
       command.kind == bridge::CommandKind::kBookmarkMove ||
@@ -894,6 +910,12 @@ void DashiBridge::Handle(const bridge::Command& command) {
         site_->Handle(command, found->contents);
       }
       return;
+    case bridge::CommandKind::kPrintPreview:
+    case bridge::CommandKind::kPrint:
+      if (printing_) {
+        printing_->HandleTab(command, found->contents);
+      }
+      return;
     case bridge::CommandKind::kFind: {
       auto* finder =
           find_in_page::FindTabHelper::FromWebContents(found->contents);
@@ -937,6 +959,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kForgetSite:
     case bridge::CommandKind::kLanguages:
     case bridge::CommandKind::kSpellCheck:
+    case bridge::CommandKind::kPrinters:
+    case bridge::CommandKind::kPrinterOptions:
       return;  // handled above
   }
 }
