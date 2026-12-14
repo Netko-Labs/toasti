@@ -5,6 +5,8 @@ import { type EngineTab, parseEngineLine } from "../src/bridge/protocol.ts";
 import { tabId } from "../src/state/engine-tabs.ts";
 import { focusPaneItems, keyedPage, keyedTab, MAX_PANES, paneItems, panesOf, paneToFocus, splitItems, splitOf } from "../src/state/panes.ts";
 import { handleKeyStep } from "../src/shell/Split.tsx";
+import { glanceKeepKeys } from "../src/shell/Glance.tsx";
+import { glancePassKeys } from "../src/shell/pass-keys.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { currentSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -193,5 +195,31 @@ describe("split view and Glance", () => {
     expect(handleKeyStep("row", key("left", true))).toBeCloseTo(-0.2);
     expect(handleKeyStep("row", key("up"))).toBeNull();
     expect(handleKeyStep("column", key("down"))).toBeCloseTo(0.05);
+  });
+
+  test("a Glance: Escape puts it away, ❖↩ keeps it as a tab, and its button makes it a pane (on the stub too)", () => {
+    let state = reduce(stubState(), { type: "glance", url: "https://example.org/read", from: currentSpace(stubState()).active });
+    const glance = panesOf(currentSpace(state)).glance;
+    if (!glance) throw new Error("a Glance");
+    const key = (name: string, ctrl = false) => ({ key: name, ctrl, alt: false, shift: false, meta: false, repeat: false });
+    expect(keyAction(state, "linux", key("escape"))).toEqual({ type: "close", tab: glance.id });
+    expect(keyAction(state, "linux", key("enter", true))).toEqual({ type: "keepGlance", tab: glance.id });
+    expect(keyAction(state, "linux", key("enter"))).toBeNull();
+    // Escape puts a menu away before the Glance.
+    const withMenu = reduce(state, { type: "openTabMenu", tab: glance.id, x: 0, y: 0 });
+    expect(keyAction(withMenu, "linux", key("escape"))).toEqual({ type: "closeOverlay" });
+    const kept = reduce(state, { type: "keepGlance", tab: glance.id });
+    expect(panesOf(currentSpace(kept)).glance).toBeNull();
+    expect(currentSpace(kept).active).toBe(glance.id);
+    state = reduce(state, { type: "glanceToPane", tab: glance.id });
+    expect(panesOf(currentSpace(state)).panes.map((tab) => tab.id)).toEqual([glance.id]);
+    expect(splitOf(currentSpace(state))).not.toBeNull();
+  });
+
+  test("while a Glance shows, Escape and ❖↩ skip the pages", () => {
+    expect(glancePassKeys("linux")).toEqual(["escape", "ctrl+enter"]);
+    expect(glancePassKeys("dashi")).toEqual(["escape", "super+enter", "ctrl+enter"]);
+    expect(glanceKeepKeys("dashi")).toEqual(["❖", "↩"]);
+    expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↩"]);
   });
 });

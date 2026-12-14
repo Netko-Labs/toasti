@@ -41,3 +41,12 @@ export function passKeys(platform: Platform): string[] {
     ...DROPPED_KEYS,
   ];
 }
+
+/**
+ * While a Glance shows, the keys that put it away skip every page: Escape closes it and ❖↩ keeps
+ * it as a tab (`keyAction`), whichever page has the keyboard.
+ */
+export function glancePassKeys(platform: Platform): string[] {
+  const helds: string[] = platform === "dashi" ? ["super", "ctrl"] : [shortcutKey(platform)];
+  return ["escape", ...helds.map((h) => `${h}+enter`)];
+}

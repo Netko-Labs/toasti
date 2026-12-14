@@ -819,8 +819,17 @@ of it.
   one whose tab is gone is dropped.
 - **The Glance.** Its card is the shell's too: `glanceRect(width,
   height)`, centred, at most 800 wide, with room for a column of buttons
-  beside it and its keys under it (the mockup's "Glance"). The buttons and
-  the scrim are the redesign's to draw.
+  beside it and its keys under it (the mockup's "Glance"). `shell/Glance.tsx`
+  draws the rest: the page under it dimmed (a press there closes the
+  Glance), the buttons beside the card (close, open as a tab in the
+  accent, open in split while a pane can still be added) and the keys
+  under it. Escape closes it and ❖↩ (Ctrl+↩ on Linux and Windows) keeps it
+  as a tab (`keyAction`); while a Glance shows, both skip every page
+  (`glancePassKeys`), so they work whichever page has the keyboard. The
+  link menu has no "Open in Glance" or "Open in split" yet: Chrome's menu
+  request doesn't carry the link's address, so they need two items in the
+  bridge's link menu (`dashi_shell_ui.cc`, `ContextMenu`) that open
+  `params_.link_url` in a glance window or a pane; ⌥-click opens a Glance.
 
 **The sidebar and the address.** A split is one row in the sidebar, at
 the shown tab's place: the page with the keys shows its title, the others
