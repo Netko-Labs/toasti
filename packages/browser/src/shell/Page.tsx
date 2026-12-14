@@ -182,7 +182,7 @@ function StubPage({ tab }: { tab: Tab }): React.ReactElement {
       </View>
       <View style={{ paddingHorizontal: SPACE.page, paddingVertical: SPACE.xxl, gap: SPACE.md }}>
         <Text style={{ fontSize: TYPE.page, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>{tab.title}</Text>
-        <View style={{ height: 200, borderRadius: RADIUS.control, backgroundColor: theme.dark ? "#1B2530" : "#DCE8F4" }} />
+        <View style={{ height: 200, borderRadius: RADIUS.card, backgroundColor: theme.dark ? "#1B2530" : "#DCE8F4" }} />
         {LINE_WIDTHS.map((width, i) => (
           <View
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed decoration
