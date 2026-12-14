@@ -140,16 +140,6 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
         const tab = engineId(id);
         return tab === null ? [] : [{ type: "unpane" as const, tab }];
       });
-    case "swapPanes": {
-      // The pane's tab comes back to the page area first, so the main window keeps a tab.
-      const shown = engineId(action.shown);
-      const pane = engineId(action.pane);
-      if (shown === null || pane === null) return [];
-      return [
-        { type: "unpane", tab: pane, activate: true },
-        { type: "pane", tab: shown },
-      ];
-    }
     case "glance": {
       const tab = action.from === undefined ? null : engineId(action.from);
       return [{ type: "glance", url: action.url, ...(tab === null ? {} : { tab }) }];

@@ -4,6 +4,7 @@ import type { GlassSettings } from "../glass.ts";
 import type { Imported } from "../import/types.ts";
 import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
+import type { SplitLayout } from "./split.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -86,6 +87,8 @@ export interface Space {
   cleanup: CleanupAfter;
   /** An agent's Space: after the divider, unnumbered, in Blueberry (`agent-spaces.ts`). */
   agent?: boolean;
+  /** Its split's layout, while it shows panes (`state/split.ts`, `splitOf`). */
+  split?: SplitLayout;
 }
 
 /** A tab that was cleaned up (or whose Space was deleted): reopened from the command bar. */
@@ -295,6 +298,14 @@ export interface BrowserState {
    * that window `focused`.
    */
   paneFocus?: { tab: string; n: number };
+  /** Splits restored from the session whose panes Chrome hasn't shown yet (`state/panes.ts`, `refitSplits`). */
+  splitsWaiting?: WaitingSplit[];
+}
+
+/** A Space's split from the session, its pages the restored tabs' ids, until they are panes. */
+export interface WaitingSplit {
+  space: string;
+  layout: SplitLayout;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -387,7 +398,12 @@ export type Action =
   /** Split view and Glance (`state/panes.ts`, docs/bridge.md). */
   | { type: "splitWith"; tab: string }
   | { type: "unsplit"; tabs: string[] }
-  | { type: "swapPanes"; shown: string; pane: string }
+  /** Split view's layout (`state/split.ts`): pages are `MAIN` (the page area's tab) or a pane's tab. */
+  | { type: "swapPages"; a: string; b: string }
+  | { type: "resizeSplit"; path: number[]; index: number; by: number }
+  | { type: "wholePage"; page: string | null }
+  /** Layouts kept with the session, waiting for Chrome to show their panes (`restoredSplits`). */
+  | { type: "restoreSplits"; splits: WaitingSplit[] }
   | { type: "glance"; url: string; from?: string }
   | { type: "keepGlance"; tab: string }
   | { type: "glanceToPane"; tab: string }
