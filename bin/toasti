@@ -6,7 +6,7 @@
 #   toasti mcp                                           the MCP server for agents (stdio)
 #   toasti --version
 #
-# CHROMIUM_OUT names Chrome's build (Perf on macOS, otherwise out/Dev in this
+# CHROMIUM_OUT names Chrome's build (signed Perf on macOS, otherwise out/Dev in this
 # checkout, or in the main checkout when this is a git worktree, which has no
 # Chromium tree). MIRIN_METAL_HOST names the Metal host, BUN the Bun to run.
 set -euo pipefail
@@ -30,7 +30,12 @@ chromium_out() {
     return
   fi
   if [[ $(uname -s) == Darwin ]]; then
-    echo "$repo/chromium/src/out/Perf"
+    local selected="$repo/chromium/out/current-mac-perf"
+    if [[ ! -s "$selected" ]]; then
+      echo 'toasti: run scripts/package-mac-perf or scripts/build-chromium perf chrome for a signed engine' >&2
+      return 1
+    fi
+    cat "$selected"
     return
   fi
   local here="$repo/chromium/src/out/Dev"

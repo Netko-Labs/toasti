@@ -9,6 +9,26 @@ mkdir -p scripts chromium/{depot_tools,patches/toasti,patches/mac,mac,mac-native
   chromium/src/{chrome/browser,v8,ui/ozone/platform}
 cp "$root"/scripts/{build-chromium,fetch-chromium,sync-chromium,sync-ozone} scripts/
 cp -R "$root"/chromium/{args,VERSION} chromium/
+cp "$root/scripts/mac-signing.sh" scripts/
+# Test selection with fixture fingerprints. Never use a real certificate.
+source scripts/mac-signing.sh
+unset TOASTI_MAC_SIGN_IDENTITY
+first=0123456789012345678901234567890123456789
+second=ABCDEF6789012345678901234567890123456789
+both=$(printf '%s\n%s' "$first" "$second")
+[[ $(toasti_choose_identity "$first") == "$first" ]]
+[[ $(TOASTI_MAC_SIGN_IDENTITY="$second" toasti_choose_identity "$both") == "$second" ]]
+if toasti_choose_identity "$both" 2>/dev/null; then exit 1; fi
+if toasti_choose_identity "" 2>/dev/null; then exit 1; fi
+if TOASTI_MAC_SIGN_IDENTITY=- toasti_choose_identity "$first" 2>/dev/null; then exit 1; fi
+cat >>scripts/mac-signing.sh <<'SIGNING'
+toasti_signing_identity() { echo fixture; }
+toasti_stage_engine() {
+  [[ "$2" == fixture ]]
+  [[ -z "${FAIL_SIGNING:-}" ]] || return 1
+  mkdir "$1"
+}
+SIGNING
 touch chromium/depot_tools/python3_bin_reldir.txt chromium/src/chrome/BUILD.gn
 git -C chromium/src init -q
 for patch in 0001-linux 0009-no-ai-components 0001-iosurface; do
@@ -46,6 +66,10 @@ unset DASHI_BUILD_JOBS
 scripts/fetch-chromium
 grep -Fxq 'target_os = ["mac"]' chromium/.gclient
 scripts/build-chromium
+selected=$(cat chromium/out/current-mac-perf)
+[[ -d "$selected/Chromium.app" ]]
+if FAIL_SIGNING=1 scripts/build-chromium; then exit 1; fi
+[[ $(cat chromium/out/current-mac-perf) == "$selected" ]]
 cmp chromium/args/perf-mac.gn chromium/src/out/Perf/args.gn
 grep -Fq -- '--target=mac-arm update' "$LOG"
 grep -Fxq 'autoninja -j 12 -C out/Perf chrome' "$LOG"

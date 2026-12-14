@@ -4,6 +4,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/chromium/VERSION"
+source "$root/scripts/mac-signing.sh"
+identity=$(toasti_signing_identity)
 out="$root/chromium/out"
 browser="$root/packages/browser"
 host=${MIRIN_METAL_HOST:-"$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"}
@@ -14,7 +16,7 @@ target=${1:-"$out/Toasti.app"}
   echo "Expected a new .app path on macOS: $target" >&2; exit 1; }
 [[ -x "$host" && -x "$engine/Contents/MacOS/Chromium" ]] || {
   echo "Build the Mirin release host and run scripts/package-mac-perf first" >&2; exit 1; }
-codesign --verify --deep --strict "$engine"
+toasti_verify_engine "$engine" "$identity"
 stage=$(mktemp -d "$out/.toasti.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cd "$stage"
@@ -37,7 +39,9 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns Toasti.iconset -o "$resources/Toasti.icns"
 plutil -insert CFBundleIconFile -string Toasti.icns "$app/Contents/Info.plist"
-codesign --force --sign - --timestamp=none "$app"
+codesign --force --sign "$identity" --timestamp=none --identifier dev.netko.toasti.host "$app/Contents/MacOS/mirin-metal-host"
+codesign --force --sign "$identity" --timestamp=none "$app"
+toasti_verify_engine "$app/Contents/Frameworks/Chromium.app" "$identity"
 codesign --verify --deep --strict "$app"
 mv "$app" "$target"
 echo "$target"

@@ -14,10 +14,10 @@
  * and to the Perf Chromium page stream on macOS (docs/mac-perf.md).
  *
  * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
- * CHROMIUM_OUT (default chromium/src/out/Dev), TOASTI_SETTINGS (another
+ * CHROMIUM_OUT (signed Perf on macOS, otherwise chromium/src/out/Dev), TOASTI_SETTINGS (another
  * settings file).
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
@@ -66,9 +66,10 @@ const chromeAt = args.indexOf("--chrome");
 if (chromeAt !== -1 || (packaged && platform === "mac" && !args.includes("--stub"))) {
   const next = args[chromeAt + 1];
   const url = next && !next.startsWith("--") ? next : undefined;
-  const out = process.env.CHROMIUM_OUT ?? (packaged ? resolve(process.execPath, "../../Frameworks")
-    : resolve(root, platform === "mac" ? "chromium/src/out/Perf" : "chromium/src/out/Dev"));
   try {
+    const out = process.env.CHROMIUM_OUT ?? (packaged ? resolve(process.execPath, "../../Frameworks")
+      : platform === "mac" ? readFileSync(join(root, "chromium/out/current-mac-perf"), "utf8").trim()
+      : resolve(root, "chromium/src/out/Dev"));
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
     if (platform === "mac") {

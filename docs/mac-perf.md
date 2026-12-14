@@ -15,6 +15,9 @@ for the toolchain requirements.
 Run `xcrun metal -v` first. If the Metal compiler is missing, install it with
 `xcodebuild -downloadComponent MetalToolchain`. ANGLE uses it for shaders.
 
+Use a persistent code signing identity for the engine and shell.
+See [Signing and Keychain](#signing-and-keychain) before the first build.
+
 From the repository root, run
 
 ```sh
@@ -35,25 +38,52 @@ The check verifies the executable's architecture, version and optimization
 flags, then runs JavaScript on a local page in a temporary profile.
 `scripts/test/chromium-build` exercises script selection offline with fixtures.
 
+## Signing and Keychain
+
+The build uses the single valid signing identity listed by
+`security find-identity -v -p codesigning`. If you have several, set
+`TOASTI_MAC_SIGN_IDENTITY` to the 40-character fingerprint of your chosen
+certificate. Keep using the same identity across builds. The scripts stop
+if the identity is missing, ambiguous or invalid. They leave the build
+system's output untouched and record the signed engine's directory in
+`chromium/out/current-mac-perf`. The shell uses `dev.netko.toasti` and its
+embedded Chromium browser uses `dev.netko.toasti.chromium`.
+
+The first signed launch creates **Toasti Safe Storage** in the login
+Keychain. Fresh profiles use only this item. The browser keeps separate
+encryption keys for the standalone profile and explicit profile directories.
+Older Toasti profiles may ask for **Chromium Safe Storage** to read earlier
+data. If the prompt is from the signed Toasti engine you launched and
+you trust it, **Always Allow** lets macOS remember that choice for this
+item. Allowing once can prompt again on the next launch.
+
+The compatibility provider can only decrypt earlier custom-profile data
+(`v11`). It never creates, copies or replaces the Chromium item. New data
+uses Toasti's key (`t11` for the shell and Perf launcher, `t10` for direct
+launches). Keep both Keychain items while old data is in use. Older builds
+cannot read new writes. Avoid switching an upgraded profile back to them.
+A locked login Keychain can still require unlocking.
+
 ## Package a local copy
 
 Run `scripts/package-mac-perf` to create a versioned folder and a ZIP in
 `chromium/out/`. It signs the nested helpers, libraries, framework and app
-ad hoc, verifies the signatures and checks a local page before archiving.
+with the selected identity, verifies the signatures and checks a local page before archiving.
 It leaves the original build in place and refuses to overwrite a package.
 Run `scripts/check-mac-perf /path/to/Chromium.app` to check a copy after
 extracting it.
 
 Use **Open Toasti Perf.command** in the extracted folder to launch with
 its own profile. Leave the launcher next to `Chromium.app`. Opening the app
-directly uses Chromium's standard profile.
+directly uses `~/Library/Application Support/Toasti/Standalone`. Earlier
+direct launches used the standard Chromium profile, which stays in place.
 
 ## Run the engine
 
 Use a separate profile to keep benchmark state away from regular browsing.
 
 ```sh
-chromium/src/out/Perf/Chromium.app/Contents/MacOS/Chromium \
+"$(cat chromium/out/current-mac-perf)/Chromium.app/Contents/MacOS/Chromium" \
   --user-data-dir="$HOME/Library/Application Support/Toasti Perf" \
   --no-first-run --no-default-browser-check
 ```
@@ -64,7 +94,7 @@ The Mac build applies Toasti's standalone component updater patch
 The standalone launcher leaves both off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
 route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
-for local tests and has no distribution signature or notarization.
+for local tests. The packaging scripts do not notarize it.
 
 ## Run the Metal shell with live pages
 
@@ -88,7 +118,7 @@ rsync -a ../../../mirin-browser/packages/mirin-metal/{src,package.json} node_mod
 ```
 
 
-`bin/toasti` uses `chromium/src/out/Perf` by default on the Mac.
+`bin/toasti` uses the last successfully signed Perf build on the Mac.
 `CHROMIUM_OUT` can name another directory containing `Chromium.app`.
 Use `bin/toasti --stub` to work with sample tabs. The first launch offers
 the normal Toasti welcome. Use Command-L to enter an address.
@@ -112,7 +142,7 @@ absolute path ending in `.app`.
 
 The script places a copy of the signed engine under `Contents/Frameworks`,
 includes the host, fonts, page artwork and licenses, then seals the bundle
-with an ad hoc signature. Pass a new output path ending in `.app` to keep
+with the same identity as the engine. Pass a new output path ending in `.app` to keep
 a second build. This is a local preview without notarization.
 
 ## Page transport and glass
@@ -168,12 +198,20 @@ Frosted glass uses the solid fallback.
 ```sh
 cd packages/browser
 bun run typecheck
-TOASTI_TEST_CHROMIUM="$PWD/../../chromium/src/out/Perf/Chromium.app/Contents/MacOS/Chromium" \
+TOASTI_TEST_CHROMIUM="$(cat ../../chromium/out/current-mac-perf)/Chromium.app/Contents/MacOS/Chromium" \
 MIRIN_METAL_TEST_HOST="$PWD/../../../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host" \
 bun test
 ```
 
-The native tests use temporary profiles and local HTML. They drive
+The native tests use temporary profiles and local HTML. Set
+`TOASTI_TEST_LEGACY_CHROMIUM` to a previous unsigned or ad hoc Toasti
+engine executable to check upgrades with Chromium's mock Keychain.
+Set `TOASTI_TEST_PREVIOUS_SIGNED` to an earlier signed Toasti engine
+executable to check real Keychain persistence across builds with different
+code hashes and a matching signing requirement. Only that test uses the
+real Toasti item. It writes a disposable cookie in a fresh profile.
+
+The native tests drive
 pointer and keyboard input through Mirin, exercise Command-L in the
 shell, and check page titles, resizing, navigation, tabs and glass. They
 also check that pinning the sidebar and dismissing the glass panel leave

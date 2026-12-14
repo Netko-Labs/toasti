@@ -46,6 +46,7 @@ record, with dates and reasons.
 | 2026-12-12 | **Linux Widevine integration in Dev and Perf** | Build Chromium's Widevine loader and component updater support now so adding a compatible licensed CDM later needs no engine rebuild. Keep the proprietary module out of Toasti's package. See [Widevine on Linux](bridge.md#widevine-on-linux) for the local check and remaining playback tests. |
 | 2026-12-12 | **Perf preparation** | Enable Chromium's balanced Memory Saver by default for Toasti, preserving overrides. Keep GPU compositing first and use the [software canvas](bridge.md#software-compositing) for missing render nodes or explicit software mode. |
 | 2026-12-13 | Local macOS preview with Perf Chromium and AppKit glass | The existing Perf binary can stream its visible tab over its private DevTools pipe. Mirin can decode it off the UI thread and share its existing embed input handling. The window backdrop provides native frost, with Toasti's tint and a solid fallback. See [macOS preview](mac-perf.md) for the limits of this first implementation. |
+| 2026-12-14 | Persistent macOS signing and Toasti Safe Storage | Give the signed browser its own Keychain item. Older Toasti profiles can decrypt existing data through Chromium's original provider. New writes always use Toasti's key. See [macOS signing and storage](mac-perf.md#signing-and-keychain). |
 
 ## Open
 

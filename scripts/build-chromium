@@ -67,3 +67,15 @@ echo "== building $* in $out with $jobs jobs"
 start=$(date +%s)
 autoninja -j "$jobs" -C "$out" "$@"
 echo "== built in $(( ($(date +%s) - start) / 60 )) min"
+
+# Keep the build system's output untouched. The development launcher uses
+# the same signed engine as packaged builds.
+if [[ "$args" == perf-mac && " $* " == *" chrome "* ]]; then
+  source "$root/chromium/VERSION"
+  source "$root/scripts/mac-signing.sh"
+  identity=$(toasti_signing_identity)
+  mkdir -p "$root/chromium/out"
+  signed=$(mktemp -d "$root/chromium/out/Perf-signed.XXXXXXXX")
+  toasti_stage_engine "$signed/Chromium.app" "$identity"
+  toasti_select_engine "$signed"
+fi
