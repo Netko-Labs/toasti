@@ -140,7 +140,10 @@ without the owner's answer.
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
   (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
   of a tab, the sidebar's empty places and the address
-  (`shell/SpaceOverlays.tsx`) are right clicks; all of Toasti's own text is set in
+  (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
+  page, the address coming back as a pill at the window's top edge, and
+  Escape leaves it (`shell/Zen.tsx`); a sleeping tab's row is dimmed, with
+  a moon; all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.

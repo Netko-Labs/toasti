@@ -24,7 +24,8 @@ const SPACES: Space[] = [
       tab("stock", "A clear stock, start to finish", "https://brothnotes.org/stock", "broth"),
       tab("kombu", "Kombu: what to buy", "https://kombu.shop/guide", "kombu"),
       { ...tab("ume", "Ume plum season", "https://umediary.jp/season", "ume"), audible: true },
-      tab("miso", "Miso, light and dark", "https://misoworks.example/light-and-dark", "miso"),
+      // Asleep, as the canvas shows one (Chrome let its page go).
+      { ...tab("miso", "Miso, light and dark", "https://misoworks.example/light-and-dark", "miso"), sleep: "discarded" },
       tab("knife", "Knife sharpening basics", "https://whetstone.example/basics", "knife"),
     ],
   },

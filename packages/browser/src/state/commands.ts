@@ -364,6 +364,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       action: { type: "toggleSidebar" },
     },
     {
+      id: "zen",
+      group: "Actions",
+      label: state.zen ? "Leave Zen mode" : "Zen mode",
+      detail: "Only the page",
+      icon: "eye",
+      action: { type: "zen", on: !state.zen } as Action,
+    },
+    {
       id: "sidebarSide",
       group: "Actions",
       label: state.prefs.sidebarSide === "right" ? "Move sidebar to the left" : "Move sidebar to the right",
