@@ -125,7 +125,7 @@ export interface SpaceDraft {
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
 export type Overlay =
   | { kind: "spaces" }
-  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
@@ -379,6 +379,8 @@ export type Action =
   | { type: "openPinMenu"; pin: string; x: number; y: number }
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
+  /** The tab menu shows its "Split with ›" list. */
+  | { type: "tabMenuSplit" }
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }

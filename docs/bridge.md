@@ -882,8 +882,13 @@ the command bar follow the page with the keys (`keyedTab`): `go`, `back`,
 `forward`, `reload` and `stop` name its tab.
 
 **Ways in.** "Split view with…" (❖\, the command bar) lists the Space's
-other tabs and puts the one picked beside the page; the tab menu has "Open
-in split", "Remove from split" on a pane and "Unsplit" on the shown tab;
+other tabs and puts the one picked beside the page; the tab menu has
+"Split with ›" (the Space's tabs, the shown page first: picking it puts the
+right-clicked tab beside the page, picking another shows the right-clicked
+tab with that one beside it; on the shown page while there is room for one
+more), "Open in split" on another tab while a split is up, "Split these N"
+for 2 to 4 selected tabs, "Remove from split" on a pane and "Unsplit" on the
+shown tab;
 a tab dragged from the sidebar onto the page opens in split view (the
 page's right half says so while it is over it). With a Glance the command
 bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
