@@ -1,25 +1,60 @@
 /**
- * Settings (`toasti:settings`, ❖,; the experience canvas's Settings board):
- * the sections the alpha backs with real behaviour, as rows of controls,
- * searched across all of them. Sections that can't work yet are left out,
- * never shown dead. The view (`shell/SettingsPage.tsx`) draws these.
+ * Settings (`toasti:settings`, ❖,; the high-fidelity canvas's Settings and
+ * SettingsLight boards): the sections the alpha backs with real behaviour,
+ * as rows of controls, searched across all of them. A row is here only if
+ * it works, and a section that would be empty is left out (Passwords,
+ * Sites and Languages wait for the engine). The view
+ * (`shell/SettingsPage.tsx`) draws these.
  */
-import { type Platform, ctrlShiftLabel, spaceKeyLabel } from "../platform.ts";
+import { TINTS, type GlassTint } from "../glass.ts";
+import { PALETTE } from "../palette.ts";
+import { type Platform, ctrlShiftLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
 import { homeShort } from "./folders.ts";
 import { ENGINES, type EngineId } from "./search.ts";
-import type { Action, BrowserState, CleanupAfter, ContrastSetting, SidebarSide, ThemeSetting } from "./types.ts";
+import { engineId } from "./engine-tabs.ts";
+import {
+  type Action,
+  type BrowserState,
+  type CleanupAfter,
+  type ContrastSetting,
+  DEFAULT_PREFS,
+  type MotionSetting,
+  type SidebarSide,
+  type TabRows,
+  type ThemeSetting,
+} from "./types.ts";
 
-export type SectionId = "appearance" | "search" | "spaces" | "startup" | "downloads" | "privacy" | "agents" | "about";
+export type SectionId =
+  | "appearance"
+  | "tabs"
+  | "search"
+  | "spaces"
+  | "privacy"
+  | "shortcuts"
+  | "downloads"
+  | "import"
+  | "agents"
+  | "system"
+  | "about";
+
+/** What a press does: one action, a few in order, or a call of the page's own. */
+export type Press = Action | Action[] | (() => void);
 
 export type Control =
-  | { kind: "switch"; on: boolean; action: Action | (() => void) }
+  | { kind: "switch"; on: boolean; action: Press }
   | { kind: "choice"; options: { id: string; label: string }[]; value: string | null; pick: (id: string) => Action }
+  /** Theme thumbnails: Auto (half and half), Light and Dark, drawn as the window. */
+  | { kind: "themes"; value: ThemeSetting; pick: (id: ThemeSetting) => Action }
+  /** Colour swatches: each option's colour by day and after dark. */
+  | { kind: "swatches"; options: { id: string; label: string; light: string; dark: string }[]; value: string; pick: (id: string) => Action }
+  /** A row of pill chips, the one picked washed in the accent. */
+  | { kind: "chips"; options: { id: string; label: string }[]; value: string; pick: (id: string) => Action }
   | { kind: "radio"; on: boolean; action: Action }
   /** `confirm`: the label its first press turns it into; the second press does it. */
-  | { kind: "button"; label: string; action: Action | (() => void); danger?: boolean; confirm?: string }
+  | { kind: "button"; label: string; action: Press; danger?: boolean; confirm?: string }
   | { kind: "text"; text: string }
   | { kind: "none" };
 
@@ -33,6 +68,8 @@ export interface Row {
 export interface Group {
   title: string;
   rows: Row[];
+  /** Drawn without a card: its rows' controls alone (the theme thumbnails). */
+  bare?: boolean;
 }
 
 export interface Section {
@@ -73,6 +110,8 @@ export interface SettingsContext {
   chooseDownloadFolder?: () => void;
   /** The home folder, shown as `~`. */
   home?: string;
+  /** Where the settings file is (Settings › System). */
+  settingsFile?: string;
 }
 
 const SIDES: { id: SidebarSide; label: string }[] = [
@@ -84,12 +123,6 @@ const CONTRASTS: { id: ContrastSetting; label: string }[] = [
   { id: "system", label: "System" },
   { id: "high", label: "On" },
   { id: "standard", label: "Off" },
-];
-
-const THEMES: { id: ThemeSetting; label: string }[] = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
 ];
 
 const CLEANUPS: { id: CleanupAfter; label: string }[] = [
@@ -111,12 +144,15 @@ export const LICENCES: { name: string; licence: string }[] = [
 /** Each section's icon (`shell/icons.tsx`, Phosphor's). */
 const ICONS: Record<SectionId, IconName> = {
   appearance: "palette",
+  tabs: "tabs",
   search: "magnifying-glass",
-  spaces: "squares-four",
-  startup: "arrow-clockwise",
-  downloads: "download-simple",
+  spaces: "cards",
   privacy: "shield-check",
+  shortcuts: "keyboard",
+  downloads: "download-simple",
+  import: "export",
   agents: "robot",
+  system: "cpu",
   about: "info",
 };
 
@@ -128,54 +164,163 @@ function contrastNote(desktop: boolean | null | undefined): string {
   return `In Dark: a Sky active row with black words, and white lines. System follows the desktop (${said}).`;
 }
 
+const ROWS: { id: TabRows; label: string }[] = [
+  { id: "roomy", label: "Roomy" },
+  { id: "snug", label: "Snug" },
+];
+
+const MOTIONS: { id: MotionSetting; label: string }[] = [
+  { id: "full", label: "Full" },
+  { id: "reduced", label: "Reduced" },
+];
+
+const setPrefs = (prefs: Partial<BrowserState["prefs"]>): Action => ({ type: "setPrefs", prefs });
+
 function appearance(state: BrowserState, context: SettingsContext): Section {
+  const prefs = state.prefs;
+  const tint = state.glass.on ? state.glass.tint : null;
   return section("appearance", "Appearance", [
     {
-      title: "Window",
+      title: "Theme",
+      bare: true,
       rows: [
         {
           id: "theme",
           name: "Theme",
-          note: "System follows the desktop. Sites that support it are told Dark too.",
-          control: { kind: "choice", options: THEMES, value: state.theme, pick: (id) => ({ type: "setTheme", theme: id as ThemeSetting }) },
+          note: "Auto follows the desktop. Sites that support it are told Dark too.",
+          control: { kind: "themes", value: state.theme, pick: (id) => ({ type: "setTheme", theme: id }) },
+        },
+      ],
+    },
+    {
+      title: "Colour",
+      rows: [
+        {
+          id: "accent",
+          name: "Accent",
+          note: "Buttons, links, the selected row and the focus ring",
+          control: {
+            kind: "swatches",
+            options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.light, dark: entry.dark })),
+            value: prefs.accent,
+            pick: (id) => setPrefs({ accent: id }),
+          },
+        },
+        {
+          id: "trueBlack",
+          name: "True black pages",
+          note: "New tab, Settings and Toasti's other pages, in Dark",
+          control: { kind: "switch", on: prefs.trueBlack, action: setPrefs({ trueBlack: !prefs.trueBlack }) },
         },
         {
           id: "contrast",
           name: "High contrast",
           note: contrastNote(context.desktopContrast),
-          control: {
-            kind: "choice",
-            options: CONTRASTS,
-            value: state.prefs.contrast,
-            pick: (id) => ({ type: "setPrefs", prefs: { contrast: id as ContrastSetting } }),
-          },
+          control: { kind: "choice", options: CONTRASTS, value: prefs.contrast, pick: (id) => setPrefs({ contrast: id as ContrastSetting }) },
         },
         {
           id: "classic",
           name: "Classic",
           note: "Tostada off everywhere: the new tab page, first run and About.",
-          control: { kind: "switch", on: state.prefs.classic, action: { type: "setPrefs", prefs: { classic: !state.prefs.classic } } },
+          control: { kind: "switch", on: prefs.classic, action: setPrefs({ classic: !prefs.classic }) },
         },
+      ],
+    },
+    {
+      title: "Sidebar",
+      rows: [
         {
           id: "sidebarSide",
-          name: "Sidebar",
-          note: "The side of the window it sits on, pinned or floating out. The window's controls go with it.",
-          control: {
-            kind: "choice",
-            options: SIDES,
-            value: state.prefs.sidebarSide,
-            pick: (id) => ({ type: "setPrefs", prefs: { sidebarSide: id as SidebarSide } }),
-          },
+          name: "Side",
+          note: "Pinned or floating out. The window's controls go with it.",
+          control: { kind: "choice", options: SIDES, value: prefs.sidebarSide, pick: (id) => setPrefs({ sidebarSide: id as SidebarSide }) },
         },
         {
           id: "glass",
-          name: "Sidebar glass",
-          note: `${state.glass.on ? "Frosted" : "Solid"}. "Sidebar colour and glass…" in the Space's menu opens the same panel.`,
+          name: "Glass",
+          note: tint === null ? "Solid. Pick a tint to frost it again." : "The tint over the frosted sidebar",
+          control: {
+            kind: "chips",
+            options: TINTS.map((entry) => ({ id: entry.id, label: entry.name })),
+            value: tint ?? "",
+            pick: (id) => ({ type: "setGlass", glass: { on: true, tint: id as GlassTint } }),
+          },
+        },
+        {
+          id: "glassMore",
+          name: "Opacity and blur",
+          note: `"Sidebar colour and glass…" in the Space's menu opens the same panel.`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
+        },
+        {
+          id: "compact",
+          name: "Compact mode",
+          note: "Hide the sidebar; it peeks out at the window's edge",
+          control: { kind: "switch", on: state.sidebar !== "pinned", action: { type: "toggleSidebar" } },
+        },
+      ],
+    },
+    {
+      title: "Comfort",
+      rows: [
+        {
+          id: "tabRows",
+          name: "Tab rows",
+          note: "Snug fits more tabs in the sidebar",
+          control: { kind: "choice", options: ROWS, value: prefs.tabRows, pick: (id) => setPrefs({ tabRows: id as TabRows }) },
+        },
+        {
+          id: "motion",
+          name: "Motion",
+          note: "Reduced: the sidebar comes and goes at once, without sliding",
+          control: { kind: "choice", options: MOTIONS, value: prefs.motion, pick: (id) => setPrefs({ motion: id as MotionSetting }) },
         },
       ],
     },
   ]);
+}
+
+/** The tabs Toasti could put to sleep: Chrome's, not shown, not playing, not asleep. */
+export function sleepyTabs(state: BrowserState): string[] {
+  const shown = state.spaces.find((space) => space.id === state.space)?.active;
+  return state.spaces.flatMap((space) =>
+    space.tabs.filter((tab) => tab.id !== shown && engineId(tab.id) !== null && tab.sleep !== "discarded" && !tab.audible).map((tab) => tab.id),
+  );
+}
+
+function tabs(state: BrowserState, context: SettingsContext): Section {
+  const sleepy = sleepyTabs(state);
+  const groups: Group[] = [
+    {
+      title: "When Toasti opens",
+      rows: [
+        {
+          id: "restore",
+          name: "Continue where you left off",
+          note: state.prefs.restore
+            ? "Your tabs come back in their Spaces. Off: Toasti opens fresh next time."
+            : "Toasti opens fresh next time, without the last session's tabs.",
+          control: { kind: "switch", on: state.prefs.restore, action: setPrefs({ restore: !state.prefs.restore }) },
+        },
+      ],
+    },
+  ];
+  if (context.features.has("sleep")) {
+    groups.push({
+      title: "Sleeping tabs",
+      rows: [
+        {
+          id: "sleep",
+          name: "Put the tabs you aren't using to sleep",
+          note: `Frees their memory; a tab wakes when you show it. Toasti also does it after a tab has been unseen for hours. ${
+            sleepy.length === 0 ? "None is awake now." : `${sleepy.length} ${sleepy.length === 1 ? "tab is" : "tabs are"} awake now.`
+          }`,
+          control: sleepy.length === 0 ? { kind: "none" } : { kind: "button", label: "Sleep now", action: { type: "sleepTabs", tabs: sleepy } },
+        },
+      ],
+    });
+  }
+  return section("tabs", "Tabs", groups);
 }
 
 function search(state: BrowserState): Section {
@@ -222,14 +367,8 @@ function spaces(state: BrowserState, platform: Platform): Section {
         {
           id: "space:new",
           name: "New Space",
-          note: "A name, a colour, a tile",
+          note: "A name, an icon and its colour",
           control: { kind: "button", label: "New…", action: { type: "newSpace" } },
-        },
-        {
-          id: "space:import",
-          name: "Import from another browser",
-          note: "Spaces, pinned tabs and Favorites from Arc, Chrome, Firefox, Zen and others",
-          control: { kind: "button", label: "Import…", action: { type: "openImport" } },
         },
       ],
     },
@@ -241,32 +380,6 @@ function spaces(state: BrowserState, platform: Platform): Section {
           name: "New Spaces clean up tabs after",
           note: "Tabs left unseen that long go to Cleaned up (never pinned ones). Each Space can change it in its sheet.",
           control: { kind: "choice", options: CLEANUPS, value: state.prefs.cleanup, pick: (id) => ({ type: "setPrefs", prefs: { cleanup: id as CleanupAfter } }) },
-        },
-      ],
-    },
-    {
-      title: "Keys",
-      rows: [
-        { id: "key:switch", name: "Switch Space", note: "Or swipe sideways with two fingers on the sidebar", control: { kind: "text", text: `${spaceKeyLabel(platform, 1)}–9` } },
-        { id: "key:new", name: "New Space", note: "With the selected tabs, if any", control: { kind: "text", text: ctrlShiftLabel(platform, "N") } },
-        { id: "key:move", name: "Move tab to a Space", note: "The shown tab, or the selection", control: { kind: "text", text: ctrlShiftLabel(platform, "M") } },
-      ],
-    },
-  ]);
-}
-
-function startup(state: BrowserState): Section {
-  return section("startup", "Startup", [
-    {
-      title: "When Toasti opens",
-      rows: [
-        {
-          id: "restore",
-          name: "Continue where you left off",
-          note: state.prefs.restore
-            ? "Your tabs come back in their Spaces. Off: Toasti opens fresh next time."
-            : "Toasti opens fresh next time, without the last session's tabs.",
-          control: { kind: "switch", on: state.prefs.restore, action: { type: "setPrefs", prefs: { restore: !state.prefs.restore } } },
         },
       ],
     },
@@ -344,6 +457,101 @@ function agents(grants: AgentGrant[]): Section {
   ]);
 }
 
+/** Every key the shell takes, as this platform writes it (`keyAction` in `shell/Shell.tsx`). */
+export function shortcutRows(platform: Platform): { title: string; keys: { name: string; keys: string; note?: string }[] }[] {
+  const dashi = platform === "dashi";
+  const key = (k: string) => shortcutLabel(platform, k);
+  const ctrl = platform === "mac" || platform === "dashi" ? "⌃" : "Ctrl+";
+  return [
+    {
+      title: "Tabs",
+      keys: [
+        { name: "Address and search", keys: key("L") },
+        { name: "New tab", keys: key("T") },
+        { name: "Close the tab", keys: key("W") },
+        { name: "Open the tab closed last", keys: shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+T" : "⇧T") },
+        { name: "Go to a tab of this Space", keys: `${key("1")}–8, ${key("9")} the last` },
+        { name: "Next tab, previous tab", keys: `${ctrl}Tab, ${ctrl}${platform === "linux" || platform === "windows" ? "Shift+" : "⇧"}Tab` },
+      ],
+    },
+    {
+      title: "Spaces",
+      keys: [
+        {
+          name: "Switch Space",
+          keys: `${spaceKeyLabel(platform, 1)}–9`,
+          note: dashi ? "On Dashi these are the desktops': use the track, or swipe sideways on the sidebar" : "Or swipe sideways on the sidebar",
+        },
+        { name: "New Space", keys: ctrlShiftLabel(platform, "N") },
+        { name: "Move the tab to a Space", keys: ctrlShiftLabel(platform, "M") },
+      ],
+    },
+    {
+      title: "Window",
+      keys: [
+        { name: "Show or hide the sidebar", keys: key("S") },
+        { name: "Find in the page", keys: key("F") },
+        { name: "Next match, previous match", keys: `${key("G")}, ${shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+G" : "⇧G")}` },
+        { name: "History", keys: key("Y") },
+        { name: "Downloads", keys: key("J") },
+        { name: "Settings", keys: key(","), ...(dashi ? { note: "On Dashi this opens Dashi's Settings: use the command bar" } : {}) },
+      ],
+    },
+  ];
+}
+
+function shortcuts(platform: Platform): Section {
+  return section(
+    "shortcuts",
+    "Shortcuts",
+    shortcutRows(platform).map((group) => ({
+      title: group.title,
+      rows: group.keys.map((entry) => ({ id: `key:${entry.name}`, name: entry.name, note: entry.note, control: { kind: "text", text: entry.keys } })),
+    })),
+  );
+}
+
+function importing(state: BrowserState): Section {
+  const rows: Row[] = [
+    {
+      id: "import",
+      name: "Import from another browser",
+      note: "Spaces, pinned tabs and Favorites from Arc, Chrome, Firefox, Zen and others",
+      control: { kind: "button", label: "Import…", action: { type: "openImport" } },
+    },
+  ];
+  if (state.lastImport) {
+    rows.push({
+      id: "undoImport",
+      name: `Undo the import from ${state.lastImport.from}`,
+      note: "Takes away what it added",
+      control: { kind: "button", label: "Undo", action: { type: "undoImport" } },
+    });
+  }
+  return section("import", "Import", [{ title: "Bring your things along", rows }]);
+}
+
+function system(state: BrowserState, context: SettingsContext): Section {
+  const rows: Row[] = [];
+  if (context.settingsFile) {
+    const shown = context.home ? homeShort(context.settingsFile, context.home) : context.settingsFile;
+    rows.push({ id: "settingsFile", name: "Settings file", note: shown, control: { kind: "none" } });
+  }
+  const reset: Action[] = [
+    setPrefs({ ...DEFAULT_PREFS, search: state.prefs.search }),
+    { type: "setTheme", theme: "system" },
+    { type: "resetGlass" },
+    ...(state.sidebar === "pinned" ? [] : [{ type: "toggleSidebar" } as Action]),
+  ];
+  rows.push({
+    id: "reset",
+    name: "Reset settings",
+    note: "The look, the sidebar and how tabs start go back to how Toasti came. Your search engine, Spaces and agents stay.",
+    control: { kind: "button", label: "Reset…", danger: true, confirm: "Yes, reset", action: reset },
+  });
+  return section("system", "System", [{ title: "Toasti", rows }]);
+}
+
 function about(context: SettingsContext): Section {
   return section("about", "About", [
     {
@@ -362,11 +570,13 @@ function about(context: SettingsContext): Section {
 
 /** Every section Settings shows: those the alpha can back, and the ones Chrome or agents make possible. */
 export function settingsSections(state: BrowserState, context: SettingsContext): Section[] {
-  const sections = [appearance(state, context), search(state), spaces(state, context.platform), startup(state)];
-  if (context.features.has("downloadFolder") && context.downloadFolder) sections.push(downloads(context.downloadFolder, context));
+  const sections = [appearance(state, context), tabs(state, context), search(state), spaces(state, context.platform)];
   if (context.features.has("clearData") && context.clearData) sections.push(privacy(context.clearData));
+  sections.push(shortcuts(context.platform));
+  if (context.features.has("downloadFolder") && context.downloadFolder) sections.push(downloads(context.downloadFolder, context));
+  sections.push(importing(state));
   if (context.agents !== null) sections.push(agents(context.agents));
-  sections.push(about(context));
+  sections.push(system(state, context), about(context));
   return sections;
 }
 

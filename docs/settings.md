@@ -28,6 +28,10 @@ last change, whole, through a temporary file renamed over it
   "cleanup": "off",
   "contrast": "system",
   "sidebarSide": "left",
+  "accent": "sky",
+  "trueBlack": true,
+  "tabRows": "roomy",
+  "motion": "full",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -76,15 +80,53 @@ last change, whole, through a temporary file renamed over it
   portal it counts as standard. Light has no high-contrast colours yet,
   so it changes nothing there.
 
+- `accent`: the accent, a palette colour's id (`sky`, the default,
+  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
+  `pepper`; `palette.ts`): its Light colour fills buttons and switches
+  (white on it), and its Light or Dark twin is the ink of links, the
+  selected icon and the focus ring, by the ink each surface takes
+  (`themeFor` in `theme.ts`).
+- `trueBlack`: Toasti's own pages (new tab, Settings) are true black in
+  Dark (`true`, the default); `false` gives them Collie night's ground
+  (`#15191E`, cards `#1E232A`). Light is Flour either way.
+- `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
+  `snug` (28 px).
+- `motion`: `full` (the sidebar slides in and out where the host eases
+  moves) or `reduced` (it comes and goes at once). Toasti doesn't read the
+  desktop's reduced-motion setting yet.
+
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
-(`state/settings-page.ts`, `shell/SettingsPage.tsx`): Appearance (theme,
-Classic, the sidebar's side and glass), Search (the engines, none pre-picked),
-Spaces (yours, with Edit; how new ones clean up; their keys), Startup,
-Privacy (clearing browsing data by range, only with a Chrome whose
-bridge `hello` lists `clearData`), Agents (the agents allowed in, with
-their scopes and Revoke, while agents run) and About (the version,
-Chromium's, the licences). A section that can't work is left out.
+(`state/settings-page.ts`, `shell/SettingsPage.tsx`, the canvas's Settings
+and SettingsLight boards). A row is there only if it works, and a section
+that would be empty is left out:
+
+- **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
+  nine swatches, true black pages, high contrast, Classic; the sidebar's
+  side, its glass tint (the chips set the tint and turn the frost on;
+  "Customize…" opens the glass panel for opacity and blur), compact mode
+  (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
+  motion.
+- **Tabs**: continue where you left off, and (with a Chrome whose `hello`
+  lists `sleep`) "Sleep now" for every tab of Chrome's that isn't shown,
+  playing or asleep.
+- **Search**: the engines, none pre-picked.
+- **Spaces**: yours, with Edit, New Space, and how new ones clean up.
+- **Privacy**: clearing browsing data by range (with `clearData`).
+- **Shortcuts**: every key the shell takes, in the platform's notation.
+- **Downloads**: the folder (with `downloadFolder`).
+- **Import**: "Import…" and the last import's undo.
+- **Agents**: the agents allowed in, with their scopes and Revoke, while
+  agents run.
+- **System**: where the settings file is, and "Reset…" (asks first), which
+  puts the prefs above, the theme, the glass and the sidebar back to their
+  defaults and keeps the search engine, the Spaces and the agents.
+- **About**: the version, Chromium's, the licences.
+
+Not there yet: Passwords (no password manager), Sites (the bridge answers
+for one tab's site, not a list of every site's permissions), Languages
+(nothing over the bridge sets Chrome's languages or spelling) and split
+view (it has nothing to set).
 
 ## First run
 
@@ -240,6 +282,19 @@ The file is first written once Chrome's tabs are in, so a start never
 saves an empty session over the last one. The Spaces themselves (their
 names and colors) are the Spaces model's and are kept with it; `space`
 names them by id.
+
+## Visits
+
+Which Spaces each page was seen in, for History's Space chips, is kept in
+`visits.json` beside the settings file (`TOASTI_VISITS` names another;
+`state/visits.ts`): every web page a tab of one of your Spaces shows is
+noted under that Space, at most 5,000 pages, the oldest dropped first,
+written two seconds after a change. Only a run with Chrome writes it. A
+page seen before the record began shows only under All Spaces.
+
+```json
+{ "version": 1, "pages": [["https://example.com/", ["home", "work"]]] }
+```
 
 ## The sidebar's glass
 

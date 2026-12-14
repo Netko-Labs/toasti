@@ -17,9 +17,12 @@ import {
   type ContrastSetting,
   DEFAULT_PREFS,
   type Prefs,
+  type MotionSetting,
   type SidebarSide,
+  type TabRows,
   type ThemeSetting,
 } from "./state/types.ts";
+import { PALETTE } from "./palette.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -40,6 +43,14 @@ export interface Settings {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on. */
   sidebarSide: SidebarSide;
+  /** The accent, a palette colour's id. */
+  accent: string;
+  /** Toasti's own pages true black in Dark. */
+  trueBlack: boolean;
+  /** The sidebar's tab rows, roomy or snug. */
+  tabRows: TabRows;
+  /** The sidebar slides, or moves at once. */
+  motion: MotionSetting;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -52,6 +63,10 @@ export const DEFAULT_SETTINGS: Settings = {
   cleanup: DEFAULT_PREFS.cleanup,
   contrast: DEFAULT_PREFS.contrast,
   sidebarSide: DEFAULT_PREFS.sidebarSide,
+  accent: DEFAULT_PREFS.accent,
+  trueBlack: DEFAULT_PREFS.trueBlack,
+  tabRows: DEFAULT_PREFS.tabRows,
+  motion: DEFAULT_PREFS.motion,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -62,11 +77,17 @@ export const prefsOf = (settings: Settings): Prefs => ({
   cleanup: settings.cleanup,
   contrast: settings.contrast,
   sidebarSide: settings.sidebarSide,
+  accent: settings.accent,
+  trueBlack: settings.trueBlack,
+  tabRows: settings.tabRows,
+  motion: settings.motion,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 const SIDES: readonly SidebarSide[] = ["left", "right"];
+const ROWS: readonly TabRows[] = ["roomy", "snug"];
+const MOTIONS: readonly MotionSetting[] = ["full", "reduced"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -111,6 +132,10 @@ export function parseSettings(text: string): Settings {
     cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
     contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
     sidebarSide: SIDES.find((value) => value === read.get("sidebarSide")) ?? DEFAULT_SETTINGS.sidebarSide,
+    accent: PALETTE.find((entry) => entry.id === read.get("accent"))?.id ?? DEFAULT_SETTINGS.accent,
+    trueBlack: typeof read.get("trueBlack") === "boolean" ? (read.get("trueBlack") as boolean) : DEFAULT_SETTINGS.trueBlack,
+    tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
+    motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
   };
 }
 
