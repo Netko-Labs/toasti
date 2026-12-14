@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `devtools`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -215,6 +215,7 @@ little for tens of tabs and can't drift.
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
 | `media` | `tab`, `action`: `play`, `pause`, `previousTrack` or `nextTrack` | What the now-playing card's buttons do, as a click on Chrome's own media controls (`MediaSession::Resume` and `Suspend` with `SuspendType::kUI`, `PreviousTrack`, `NextTrack`). Sent only to a Chrome whose `hello` lists `media`, and the previous and next buttons only when the page offers them. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
+| `devtools` | `tab` | Opens DevTools for `tab`, docked beside its page (see "Developer tools"). Sent only to a Chrome whose `hello` lists `devtools`. |
 | `close` | `tab` | Closes `tab`. The main window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. A pane's or a glance's window closes with its tab. |
 | `pane`, `unpane`, `glance` | `tab`; `activate` (`unpane`); `url` (`glance`, where `tab` is optional) | Split view and Glance (see there). Sent only to a Chrome whose `hello` lists `panes`. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
@@ -250,6 +251,18 @@ Typing sends `find` as it goes, Enter and ❖G send it again forward, ❖⇧G
 backward, and the bar shows `findResult` as "3 of 12" or "No matches".
 Escape or the close button sends `stopFind`. The bar belongs to the tab
 it was opened on: showing another tab closes it and stops finding there.
+
+## Developer tools
+
+`devtools {tab}` opens DevTools for `tab` (`DevToolsWindow::OpenDevToolsWindow`), or shows it
+if it is open. It is **docked**, beside the page in the tab's own Chrome window, so it shows in
+that window's embed with the page (tried 2026-12-14: on a 1388 px window the page kept 833 px
+and DevTools the rest, drawn). A DevTools window of its own would be a window no embed shows, so
+under the shell DevTools stays docked (patch `0021`, in `DevToolsWindow::SetIsDocked`): its
+"Undock into separate window" does nothing; docking to the left or the bottom still works.
+The command bar has "Open developer tools" for a page Chrome shows, and the page's menu has
+Inspect, which inspects the element clicked (`DevToolsWindow::InspectElement` at the menu's
+place). Chrome's own keys (Ctrl+Shift+I, F12) work while the page has the keyboard.
 
 ## Popups and dialogs
 

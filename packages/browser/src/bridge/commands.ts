@@ -143,10 +143,11 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
         return tab === null || tab === shownId ? [] : [{ type: "sleep" as const, tab }];
       });
     case "duplicateTab":
+    case "devtools":
     case "askSite":
     case "clearSite": {
       const tab = engineId(action.tab);
-      const type = action.type === "duplicateTab" ? "duplicate" : action.type === "askSite" ? "site" : "clearSite";
+      const type = action.type === "duplicateTab" ? "duplicate" : action.type === "askSite" ? "site" : action.type === "devtools" ? "devtools" : "clearSite";
       return tab === null ? [] : [{ type, tab }];
     }
     // Split view and Glance: Chrome moves the tab between its windows (docs/bridge.md).

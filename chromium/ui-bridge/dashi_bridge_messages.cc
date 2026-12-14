@@ -152,7 +152,8 @@ std::string EncodeHello() {
                                               .Append("sites")
                                               .Append("languages")
                                               .Append("downloadAsk")
-                                              .Append("print")));
+                                              .Append("print")
+                                              .Append("devtools")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -301,6 +302,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"printerOptions", CommandKind::kPrinterOptions},
           {"printPreview", CommandKind::kPrintPreview},
           {"print", CommandKind::kPrint},
+          {"devtools", CommandKind::kDevTools},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {

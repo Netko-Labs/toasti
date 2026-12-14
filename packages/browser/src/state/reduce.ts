@@ -298,6 +298,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "duplicateTab":
       // Chrome makes the copy; it goes beside the original when Chrome reports it (`engine-tabs.ts`).
       return settled(state.engine && engineId(action.tab) !== null ? { ...state, duplicating: [...(state.duplicating ?? []), action.tab] } : state);
+    case "devtools":
+      return settled(state);
     case "sleepTabs":
     case "splitWith":
     case "unsplit":
