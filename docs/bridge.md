@@ -259,7 +259,8 @@ if it is open. It is **docked**, beside the page in the tab's own Chrome window,
 that window's embed with the page (tried 2026-12-14: on a 1388 px window the page kept 833 px
 and DevTools the rest, drawn). A DevTools window of its own would be a window no embed shows, so
 under the shell DevTools stays docked (patch `0021`, in `DevToolsWindow::SetIsDocked`): its
-"Undock into separate window" does nothing; docking to the left or the bottom still works.
+"Undock into separate window" does nothing (tried: asked from DevTools' own page, it stayed
+docked, the page's width unchanged).
 The command bar has "Open developer tools" for a page Chrome shows, and the page's menu has
 Inspect, which inspects the element clicked (`DevToolsWindow::InspectElement` at the menu's
 place). Chrome's own keys (Ctrl+Shift+I, F12) work while the page has the keyboard.
