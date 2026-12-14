@@ -2,7 +2,8 @@
  * What Chrome asks the shell to show over a page, drawn in Metal
  * (docs/bridge.md, "Popups and dialogs"): a context menu at the pointer, a
  * `<select>`'s options under it, JavaScript dialogs, logins and permission
- * prompts as sheets over the page, and a notification request held quietly
+ * prompts and an extension's install (what it may do) as sheets over the page, and a
+ * notification request held quietly
  * as a chip, and the pickers of date, time and colour fields
  * (`Pickers.tsx`). Each is answered by its id (`answer`); a press outside a
  * menu or Escape dismisses it.
@@ -14,6 +15,7 @@ import { useState } from "react";
 import type { Answer, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
 import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
+import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { menuEntries } from "../state/menus.ts";
 import type { Action, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -70,6 +72,7 @@ export function Requests({
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
+          {front.type === "extensionInstall" ? <ExtensionInstallSheet request={front} answer={answer} /> : null}
         </View>
       ) : null}
     </View>
@@ -526,5 +529,37 @@ function QuietChip({
       <Button label="Block" onPress={() => answer({ id: request.id, decision: "block" })} />
       <Button label="Allow" primary onPress={() => answer({ id: request.id, decision: "allow" })} />
     </View>
+  );
+}
+
+/**
+ * Adding an extension (or turning one back on, or giving it more): a consent moment, so it says
+ * what the extension may do and leaves the choice to the person; Escape or Cancel says no.
+ */
+function ExtensionInstallSheet({
+  request,
+  answer,
+}: {
+  request: ExtensionInstallRequest;
+  answer: (a: Answer) => void;
+}): React.ReactElement {
+  const words = installWords(request);
+  return (
+    <Sheet title={words.title}>
+      {request.kind === "install" && !request.webStore ? <Body>It doesn’t come from the Chrome Web Store.</Body> : null}
+      <Body>{request.permissions.length === 0 ? "It asks for no special access." : "It will be able to:"}</Body>
+      {request.permissions.map((permission, index) => (
+        <View key={index} style={{ gap: SPACE.xs }}>
+          <Body>{permission.text}</Body>
+          {permission.details.map((line, at) => (
+            <Body key={at}>{`   ${line}`}</Body>
+          ))}
+        </View>
+      ))}
+      <Buttons>
+        <Button label="Cancel" onPress={() => answer({ id: request.id, accept: false })} />
+        <Button label={words.accept} primary onPress={() => answer({ id: request.id, accept: true })} />
+      </Buttons>
+    </Sheet>
   );
 }

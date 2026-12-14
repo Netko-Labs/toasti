@@ -16,9 +16,11 @@
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 #include "chrome/browser/extensions/extension_action_runner.h"
+#include "chrome/browser/extensions/extension_install_prompt.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/extensions/extension_util.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/extensions/extension_enable_flow.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "extensions/browser/disable_reason.h"
@@ -26,7 +28,9 @@
 #include "extensions/browser/extension_action_manager.h"
 #include "extensions/browser/extension_prefs.h"
 #include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/crx_installer.h"
 #include "extensions/browser/extension_system.h"
+#include "extensions/browser/install_prompt_data.h"
 #include "extensions/browser/management_policy.h"
 #include "extensions/browser/permissions/scripting_permissions_modifier.h"
 #include "extensions/browser/ui_util.h"
@@ -89,6 +93,14 @@ base::DictValue Describe(Profile* profile,
           extensions::DescriptionInfo::GetDescription(extension));
   out.Set("version", extension.GetVersionForDisplay());
   out.Set("enabled", enabled);
+  // Chrome updates extensions by itself; an update that asks for more turns
+  // the extension off until the person agrees (turning it on asks).
+  out.Set("newPermissions",
+          !enabled && extensions::ExtensionPrefs::Get(profile)->HasDisableReason(
+                          extension.id(),
+                          extensions::disable_reason::
+                              DISABLE_PERMISSIONS_INCREASE));
+  out.Set("fromWebStore", extension.from_webstore());
   // The icon's file in the extension's folder, for the shell's <Image>;
   // empty when it has none (the shell draws its own).
   const std::string& icon = extensions::IconsInfo::GetIcons(&extension).Get(
@@ -141,6 +153,30 @@ void Extensions::OnExtensionUnloaded(
     const Extension* extension,
     extensions::UnloadedExtensionReason reason) {
   Schedule();
+}
+
+void Extensions::OnExtensionWillBeInstalled(
+    content::BrowserContext* context,
+    const Extension* extension,
+    bool is_update,
+    const std::string& old_name) {
+  if (!is_update || !bridge_->connected()) {
+    return;
+  }
+  // An update, Chrome's own (every few hours, from where the extension came
+  // from) or a reinstall: the shell can say so.
+  const Extension* old =
+      extensions::ExtensionRegistry::Get(profile_)->GetInstalledExtension(
+          extension->id());
+  LOG(INFO) << "Toasti bridge: extension " << extension->id() << " updated to "
+            << extension->GetVersionForDisplay();
+  bridge_->WriteMessage(
+      base::DictValue()
+          .Set("type", "extensionUpdated")
+          .Set("id", extension->id())
+          .Set("name", extension->name())
+          .Set("from", old ? old->GetVersionForDisplay() : std::string())
+          .Set("to", extension->GetVersionForDisplay()));
 }
 
 void Extensions::OnExtensionInstalled(content::BrowserContext* context,
@@ -214,6 +250,10 @@ std::optional<GURL> Extensions::Handle(const bridge::Command& command,
     LoadUnpacked(command.folder);
     return std::nullopt;
   }
+  if (command.kind == bridge::CommandKind::kExtensionInstallFile) {
+    InstallFile(command.folder);
+    return std::nullopt;
+  }
   const Extension* extension =
       extensions::ExtensionRegistry::Get(profile_)->GetInstalledExtension(
           command.extension);
@@ -230,7 +270,7 @@ std::optional<GURL> Extensions::Handle(const bridge::Command& command,
         return std::nullopt;
       }
       if (command.enabled) {
-        registrar->EnableExtension(extension->id());
+        Enable(*extension);
       } else if (!policy->MustRemainEnabled(extension, nullptr)) {
         registrar->DisableExtension(
             extension->id(), {extensions::disable_reason::DISABLE_USER_ACTION});
@@ -306,6 +346,55 @@ void Extensions::SetSiteAccess(const bridge::Command& command,
     modifier.RemoveGrantedHostPermission(command.url);
   }
   Schedule();
+}
+
+void Extensions::Enable(const Extension& extension) {
+  if (!extensions::ExtensionPrefs::Get(profile_)->HasDisableReason(
+          extension.id(),
+          extensions::disable_reason::DISABLE_PERMISSIONS_INCREASE)) {
+    extensions::ExtensionRegistrar::Get(profile_)->EnableExtension(
+        extension.id());
+    return;
+  }
+  // As chrome://extensions does: the person agrees to what it asks now (in
+  // the shell's request dialog) before it runs again.
+  enable_flow_ =
+      std::make_unique<ExtensionEnableFlow>(profile_, extension.id(), this);
+  enable_flow_->Start();
+}
+
+void Extensions::ExtensionEnableFlowFinished() {
+  // The flow may call this from inside Start(): it goes once it returns.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
+      FROM_HERE, std::move(enable_flow_));
+  Schedule();
+}
+
+void Extensions::ExtensionEnableFlowAborted(bool user_initiated) {
+  base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
+      FROM_HERE, std::move(enable_flow_));
+  Schedule();
+}
+
+void Extensions::InstallFile(const base::FilePath& crx) {
+  // chrome://extensions takes a dropped .crx only in developer mode.
+  if (!profile_->GetPrefs()->GetBoolean(prefs::kExtensionsUIDeveloperMode)) {
+    LOG(WARNING) << "Toasti bridge: installing a .crx needs developer mode";
+    return;
+  }
+  // As a .crx dropped on chrome://extensions: Chrome reads it, then asks
+  // the person (ExtensionInstallPrompt, in the shell's request dialog).
+  auto prompt = std::make_unique<ExtensionInstallPrompt>(
+      profile_, gfx::NativeWindow(),
+      std::make_unique<extensions::InstallPromptData>(
+          extensions::InstallPromptData::UNSET_PROMPT_TYPE));
+  scoped_refptr<extensions::CrxInstaller> installer =
+      extensions::CrxInstaller::Create(profile_, std::move(prompt));
+  installer->set_error_on_unsupported_requirements(true);
+  installer->set_off_store_install_allow_reason(
+      extensions::CrxInstaller::OffStoreInstallAllowedFromSettingsPage);
+  installer->set_install_immediately(true);
+  installer->InstallCrx(crx);
 }
 
 void Extensions::LoadUnpacked(const base::FilePath& folder) {

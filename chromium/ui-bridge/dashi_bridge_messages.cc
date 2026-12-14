@@ -126,7 +126,8 @@ std::string EncodeHello() {
                                               .Append("panes")
                                               .Append("bookmarks")
                                               .Append("historyImport")
-                                              .Append("extensions")));
+                                              .Append("extensions")
+                                              .Append("extensionInstall")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -265,6 +266,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"extensionDeveloperMode", CommandKind::kExtensionDeveloperMode},
           {"extensionLoadUnpacked", CommandKind::kExtensionLoadUnpacked},
           {"extensionAction", CommandKind::kExtensionAction},
+          {"extensionInstallFile", CommandKind::kExtensionInstallFile},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -532,13 +534,18 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.enabled = *on;
     return command;
   }
-  if (command.kind == CommandKind::kExtensionLoadUnpacked) {
+  if (command.kind == CommandKind::kExtensionLoadUnpacked ||
+      command.kind == CommandKind::kExtensionInstallFile) {
     const std::string* path = message->FindString("path");
     if (!path) {
       return std::nullopt;
     }
     command.folder = base::FilePath(*path);
     if (!command.folder.IsAbsolute() || command.folder.ReferencesParent()) {
+      return std::nullopt;
+    }
+    if (command.kind == CommandKind::kExtensionInstallFile &&
+        !command.folder.MatchesExtension(FILE_PATH_LITERAL(".crx"))) {
       return std::nullopt;
     }
     return command;

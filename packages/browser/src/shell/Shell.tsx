@@ -369,6 +369,7 @@ export function Shell({
         if (message.type === "bookmarks") return dispatch({ type: "engineBookmarks", tree: message.tree });
         if (message.type === "extensions") return dispatch({ type: "engineExtensions", extensions: message.extensions, developerMode: message.developerMode });
         if (message.type === "extensionLoaded") return dispatch({ type: "extensionLoaded", path: message.path, id: message.id, error: message.error });
+        if (message.type === "extensionNews") return dispatch({ type: "extensionNews", news: message.news });
         const action = message.type === "show" ? showAction(message.what, latest.current) : null;
         if (action) dispatch(action);
       }),

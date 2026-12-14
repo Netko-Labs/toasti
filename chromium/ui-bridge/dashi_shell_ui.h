@@ -116,10 +116,12 @@ class ShellUi {
   // it's answered.
   void Own(std::unique_ptr<Request> request);
 
+  // Tells the shell `message` (its "type" set), answering nothing.
+  void Send(base::DictValue message);
+
  private:
   int32_t Add(Request* request);
   void Remove(int32_t id, bool tell_shell);
-  void Send(base::DictValue message);
 
   raw_ptr<DashiBridge> bridge_;
   int32_t next_id_ = 1;
