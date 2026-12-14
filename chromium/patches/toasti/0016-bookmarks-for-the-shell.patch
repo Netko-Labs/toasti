@@ -1,0 +1,18 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: the profile's bookmarks for the shell's Library
++  # (chromium/ui-bridge/dashi_bookmarks.cc), apart from the other patches.
++  if (is_linux) {
++    sources += [
++      "dashi/dashi_bookmarks.cc",
++      "dashi/dashi_bookmarks.h",
++    ]
++  }
++
+   # Toasti: split view and Glance, a window per page the shell shows
+   # (chromium/ui-bridge/dashi_panes.cc), apart from the other patches.
+   if (is_linux) {

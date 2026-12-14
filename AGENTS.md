@@ -128,7 +128,10 @@ without the owner's answer.
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
   along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`); all of Toasti's own text is set in
+  `docs/import.md`), and their bookmarks and history go into Chrome's own;
+  Chrome's bookmarks and extensions reach the shell whole after each change
+  (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
+  `docs/bridge.md`, "Bookmarks" and "Extensions"); all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.

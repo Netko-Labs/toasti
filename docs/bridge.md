@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -209,7 +209,7 @@ little for tens of tabs and can't drift.
 
 | `type` | Fields | Does |
 | --- | --- | --- |
-| `go` | `url`, and `tab` or `background` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). `javascript:` URLs are refused. |
+| `go` | `url`, and `tab` or `background` (optional), `asleep` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). With `asleep` too, the tab is added unloaded, as session restore adds the tabs it doesn't show (`chrome::AddRestoredTab`, no page state, so Chrome makes one from the address): it reports `sleep: "discarded"` and loads when it is first shown. An import opens its tabs so. `javascript:` URLs are refused. |
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
@@ -229,7 +229,7 @@ little for tens of tabs and can't drift.
 | `historyClear` | `from`, `to` (ms since the epoch; 0 leaves that end open) | Forgets the visits between them, as Chrome's "Clear browsing data" does for history. |
 | `zoom` | `tab`, `how`: `in`, `out`, `reset` or `set`; `percent` (25–500, with `set`) | Zooms `tab`'s page as Chrome's own zoom buttons do (`zoom::PageZoom::Zoom`), or to `percent`. Chrome keeps the zoom per site, as it always does. Sent only to a Chrome whose `hello` lists `zoom`. |
 | `sleep` | `tab` | Puts `tab` to sleep (`TabLifecycleUnitExternal::DiscardTab`, reason `EXTERNAL`). Chrome won't discard the tab it shows; `tabs` says when it sleeps. Showing it wakes it (a reload). Sent only to a Chrome whose `hello` lists `sleep`. |
-| `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). Sent only to a Chrome whose `hello` lists `duplicate`. |
+| `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). The shell lists the copy beside its original, in its folder (`duplicating`, `state/engine-tabs.ts`). Sent only to a Chrome whose `hello` lists `duplicate`. |
 | `site`, `sitePermission`, `clearSite` | `tab`, and each its own (see "Site controls") | Asks about `tab`'s site, sets what it may do, or clears its data. Sent only to a Chrome whose `hello` lists `site`. |
 | `downloadFolder` | `path` (absolute, no `..`) | Saves downloads, and saved pages and images, in `path` from now on (`DownloadPrefs::SetDownloadPath` and `SetSaveFilePath`, as Chrome's own setting does). Ignored when a policy manages the folder; Chrome answers with `downloadFolder` either way. Sent only to a Chrome whose `hello` lists `downloadFolder`. |
 
@@ -345,6 +345,97 @@ filtered by the Space each page was seen in (the shell's own record,
 `state/visits.ts`: Chrome's history knows no Spaces), with "Copy clean
 link" and "Remove from history" on a row's hover, a page opened in a new
 tab on a press, and Clear… for the last hour, the last day or all time.
+
+An import's history goes into Chrome's (`historyImport {from, entries}`,
+each entry `{url, title, visits, typed, last}`, `last` in ms since the
+epoch; http and https only, at most 50,000 pages, the newest): Chrome
+writes it with `HistoryService::AddPagesWithDetails`, as its own importer
+does, marked as imported (`SOURCE_FIREFOX_IMPORTED` from Firefox and Zen,
+`SOURCE_OS_MIGRATION_IMPORTED` otherwise), and says `historyChanged`. The
+pages keep their last visit and counts, not every visit: the other
+browser's files are read once, and the page list is what Chrome's
+importer takes too. "History" in the import sheet turns it off.
+
+## Bookmarks
+
+Chrome's bookmark model is the store; the shell keeps no bookmarks of its
+own (`dashi_bookmarks.cc`, `state/bookmarks.ts`, `state/library.ts`).
+Chrome sends the whole tree after every change, whoever made it (the
+shell, an extension, sync), coalesced to one message a task and held while
+an import runs:
+
+| Message | Fields | |
+| --- | --- | --- |
+| `bookmarks` | `bar`, `other`, `mobile` | Chrome's three folders, each `{id, title, added, children}`; a bookmark is `{id, title, added, url}`. Ids are Chrome's, as strings; `added` is ms since the epoch. |
+| `bookmarkAdded` | `request`, `id` | The bookmark or folder a `bookmarkAdd` or `bookmarkImport` with `request` made. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `bookmarkAdd` | `parent`, `title`, `url` (optional), `index` (optional), `request` (optional) | A bookmark, or a folder without `url`, at `index` in `parent` (its end without). |
+| `bookmarkEdit` | `id`, `title` and/or `url` | Renames it, or points it elsewhere. |
+| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. |
+| `bookmarkRemove` | `id` | A bookmark, or a folder with all it holds; Chrome's three folders stay. |
+| `bookmarkImport` | `items`, `title` (optional), `parent` (optional), `request` (optional) | An import's tree (`{title, url}` or `{title, children}`), in a new folder `title` in `parent` (other bookmarks without), as one extensive change. |
+
+The shell keeps the tree as `state.bookmarks` (from `engineBookmarks`). Its
+actions are `addBookmark`, `editBookmark`, `moveBookmark`,
+`removeBookmark` and `bookmarkPage` (the shown page: into other
+bookmarks, or every bookmark of it removed); the command bar offers
+"Bookmark this page" or "Remove bookmark". The Library's search is
+`searchBookmarks` (every word, in the title or the address, newest
+first, with the folders each is in). An import puts the other browser's
+bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
+in the import sheet turns it off.
+
+## Extensions
+
+Chrome's extension system runs extensions as it always does; the shell
+lists them and changes them (`dashi_extensions.cc`, `state/extensions.ts`,
+`state/library.ts`). Chrome sends the list after every change (installed,
+loaded, removed, turned on or off, site access, developer mode):
+
+| Message | Fields | |
+| --- | --- | --- |
+| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, and `action {title}` when it has a button. |
+| `extensionLoaded` | `path`, `id`, `error` | What "Load unpacked" of `path` made: the extension's `id`, or the `error` Chrome gave. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `extensionEnable` | `id`, `enabled` | Turns it on or off, when policy allows. |
+| `extensionRemove` | `id` | Uninstalls it, without Chrome's dialog (the shell asks first). |
+| `extensionReload` | `id` | Reloads an unpacked one from its folder. |
+| `extensionSiteAccess` | `id`, and `access`, or `site` and `granted` | Where it runs: on a click, on the sites granted, or on all sites (`ScriptingPermissionsModifier`); or grants or withdraws one http(s) site. |
+| `extensionDeveloperMode` | `on` | Chrome's developer mode (the `extensions.ui.developer_mode` pref). |
+| `extensionLoadUnpacked` | `path` (absolute) | Loads a folder, in developer mode only, with no prompt. |
+| `extensionAction` | `id`, `tab` | Its button, clicked on `tab` (`ExtensionActionRunner`): it runs, with its site access granted for the page; a popup opens in a Glance on `tab`. |
+
+The shell keeps them as `state.extensions` (`engineExtensions`,
+`extensionLoaded`), and its actions are `enableExtension`,
+`removeExtension`, `reloadExtension`, `extensionSiteAccess`,
+`extensionSite`, `developerMode`, `loadUnpacked` and `runExtension`.
+Until the Extensions page is drawn, they are reached from the command bar
+with `TOASTI_TRACE=1` ("Debug: turn “…” off", "Debug: “…” on all sites",
+"Debug: run “…”", "Debug: developer mode on"), and
+`TOASTI_DEBUG_EXTENSION=<folder>` adds "Debug: load unpacked <folder>".
+
+**The popup.** An extension's popup is a page
+(`chrome-extension://<id>/popup.html`). Chrome would show it in a Views
+bubble the shell never draws, so the bridge opens it in a Glance instead
+(the shell's card over the page, `glanceRect`): it has its own Chrome
+window like any page, closes with the Glance, and the page it acts on
+stays behind it. A bubble anchored to the extension's button, sized to
+the popup's own content, is the next step: the Glance's rectangle comes
+from the shell, so the shell can place it under the button once the
+button is drawn, and Chrome would report the popup's preferred size.
+
+**Installing (design; not built).** The Web Store's install button asks
+Chrome for a Views dialog (permissions, "Add extension"). The plan: a
+`request {kind: "extensionInstall", id, name, icon, permissions}` from
+`ExtensionInstallPrompt` (a `ShowDialogCallback` set for the profile),
+answered with `answer {id, value: "accept" | "cancel"}` as the other
+requests are ("Popups and dialogs", above); the shell draws it as
+a sheet over the page. Until then, a Web Store install shows nothing and
+does nothing, and extensions are loaded unpacked.
 
 ## Keys with the page focused
 

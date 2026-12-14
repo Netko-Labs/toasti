@@ -5,6 +5,9 @@ import type { Imported } from "../import/types.ts";
 import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
 import type { SplitLayout } from "./split.ts";
+import type { BookmarkTree } from "./bookmarks.ts";
+import type { ExtensionsState } from "./extensions.ts";
+import type { LibraryAction } from "./library.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -313,6 +316,12 @@ export interface BrowserState {
    * that window `focused`.
    */
   paneFocus?: { tab: string; n: number };
+  /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
+  duplicating?: string[];
+  /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
+  bookmarks?: BookmarkTree;
+  /** Chrome's extensions and developer mode, once it sends them. */
+  extensions?: ExtensionsState;
   /** Splits restored from the session whose panes Chrome hasn't shown yet (`state/panes.ts`, `refitSplits`). */
   splitsWaiting?: WaitingSplit[];
 }
@@ -337,6 +346,7 @@ export interface Place {
 
 export type Action =
   | FindAction
+  | LibraryAction
   | { type: "activate"; tab: string }
   /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
   | { type: "activateAt"; index: number }

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { readArc } from "./arc.ts";
 import { readChromium } from "./chromium.ts";
 import type { FoundProfile } from "./find.ts";
-import { decodeMozLz4, firefoxHistoryCount, readFirefoxBookmarks, readFirefoxSession, readZenTables } from "./firefox.ts";
+import { decodeMozLz4, firefoxHistoryCount, firefoxHistoryPages, readFirefoxBookmarks, readFirefoxSession, readZenTables } from "./firefox.ts";
 import { readSafari } from "./safari.ts";
 import { emptyImport, type Imported } from "./types.ts";
 
@@ -68,7 +68,7 @@ export function readProfile(found: FoundProfile): Imported {
       const arc = text === undefined ? { ...emptyImport("arc"), notes: ["Arc's StorableSidebar.json could not be read."] } : readArc(text);
       if (found.dir === "") return arc;
       const profile = readChromiumProfile(found);
-      return { ...arc, bookmarks: profile.bookmarks, history: profile.history };
+      return { ...arc, bookmarks: profile.bookmarks, history: profile.history, ...(profile.historyPages ? { historyPages: profile.historyPages } : {}) };
     }
     case "firefox":
     case "zen": {
@@ -78,6 +78,7 @@ export function readProfile(found: FoundProfile): Imported {
       const places = withCopy(join(found.dir, "places.sqlite"), (db) => ({
         bookmarks: readFirefoxBookmarks(db),
         history: firefoxHistoryCount(db),
+        historyPages: firefoxHistoryPages(db),
         zen: zen && out.spaces.length === 0 ? readZenTables(db) : null,
       }));
       if (!places) return { ...out, notes: [...out.notes, "places.sqlite could not be read."] };
@@ -85,6 +86,7 @@ export function readProfile(found: FoundProfile): Imported {
         ...out,
         bookmarks: places.bookmarks,
         history: places.history,
+        historyPages: places.historyPages,
         ...(places.zen && places.zen.spaces.length > 0 ? { spaces: places.zen.spaces, favorites: places.zen.favorites } : {}),
       };
     }

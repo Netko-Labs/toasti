@@ -9,6 +9,7 @@ import { isSearch, toUrl } from "./address.ts";
 import { engineId } from "./engine-tabs.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
 import { focusPaneItems, paneItems } from "./panes.ts";
+import { bookmarkItems, extensionDebugItems } from "./library.ts";
 import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
@@ -272,6 +273,8 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     ...pageItems(state, tab, platform),
     ...paneItems(here, tab, process.env.TOASTI_TRACE === "1"),
     ...focusPaneItems(here, tab, platform),
+    ...bookmarkItems(state, tab),
+    ...extensionDebugItems(state, tab, process.env),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {
