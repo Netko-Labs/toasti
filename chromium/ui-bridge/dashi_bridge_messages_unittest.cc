@@ -36,7 +36,8 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
-        "extensionInstall", "sites", "languages", "downloadAsk", "print"}) {
+        "extensionInstall", "sites", "languages", "downloadAsk", "print",
+        "devtools"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -112,6 +113,15 @@ TEST(DashiBridgeMessages, ZoomSleepAndDuplicate) {
       ParseCommand(R"({"type":"duplicate","tab":4})");
   ASSERT_TRUE(duplicate);
   EXPECT_EQ(duplicate->kind, CommandKind::kDuplicate);
+}
+
+TEST(DashiBridgeMessages, DevToolsForATab) {
+  std::optional<Command> devtools =
+      ParseCommand(R"({"type":"devtools","tab":7})");
+  ASSERT_TRUE(devtools);
+  EXPECT_EQ(devtools->kind, CommandKind::kDevTools);
+  EXPECT_EQ(devtools->tab, 7);
+  EXPECT_FALSE(ParseCommand(R"({"type":"devtools"})"));
 }
 
 TEST(DashiBridgeMessages, WindowsAndPanes) {

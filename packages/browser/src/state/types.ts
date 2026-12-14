@@ -440,6 +440,8 @@ export type Action =
   | { type: "sleepTabs"; tabs: string[] }
   /** Open a copy of a tab beside it, with its history. */
   | { type: "duplicateTab"; tab: string }
+  /** DevTools for `tab`, docked in its page (Chrome draws it; docs/bridge.md, "Developer tools"). */
+  | { type: "devtools"; tab: string }
   /** Ask Chrome for a tab's site: its connection, permissions and data (`state/site.ts`). */
   | { type: "askSite"; tab: string }
   /** Set what a tab's site may do; `default` drops the site's own rule. */

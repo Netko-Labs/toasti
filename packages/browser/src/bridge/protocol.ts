@@ -531,6 +531,7 @@ export type EngineCommand =
   | { type: "sleep"; tab: number }
   /** Open a copy of `tab` beside it, with its history; `hello` lists `duplicate`. */
   | { type: "duplicate"; tab: number }
+  | { type: "devtools"; tab: number }
   /** Ask for `tab`'s site (`site`, then `siteData`); `hello` lists `site`. */
   | { type: "site"; tab: number }
   /** Set what `tab`'s site may do; `default` drops the site's own rule. Chrome sends `site` again. */

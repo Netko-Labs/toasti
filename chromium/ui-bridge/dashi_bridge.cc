@@ -30,6 +30,8 @@
 #include "base/process/kill.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/devtools/devtools_toggle_action.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
@@ -896,6 +898,13 @@ void DashiBridge::Handle(const bridge::Command& command) {
           panes_.Glance(*popup, nullptr);
         }
       }
+      return;
+    case bridge::CommandKind::kDevTools:
+      // Docked in the tab's own window, so it shows in that window's embed
+      // (patch 0021 keeps it there); shown again if it is open.
+      DevToolsWindow::OpenDevToolsWindow(
+          found->contents, DevToolsToggleAction::Show(),
+          DevToolsOpenedByAction::kMainMenuOrMainShortcut);
       return;
     case bridge::CommandKind::kPane:
       panes_.Pane(found->model, found->index);

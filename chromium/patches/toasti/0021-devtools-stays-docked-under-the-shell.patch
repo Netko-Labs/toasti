@@ -1,0 +1,16 @@
+--- a/chrome/browser/devtools/devtools_window.cc
++++ b/chrome/browser/devtools/devtools_window.cc
+@@ -1799,6 +1799,13 @@ void DevToolsWindow::SetIsDocked(bool dock_requested) {
+   if (!can_dock_) {
+     dock_requested = false;
+   }
++  // Toasti: under the Metal shell (chrome/browser/dashi) DevTools stays
++  // docked in the page's window. A window of its own would be one no embed
++  // shows.
++  if (can_dock_ && base::CommandLine::ForCurrentProcess()->HasSwitch(
++                       "dashi-bridge-socket")) {
++    dock_requested = true;
++  }
+ 
+   bool was_docked = is_docked_;
+   is_docked_ = dock_requested;

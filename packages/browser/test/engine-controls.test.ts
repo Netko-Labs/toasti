@@ -80,8 +80,10 @@ describe("zoom, sleep, duplicate and site controls go to Chrome", () => {
     expect(engineCommands(state, { type: "sleepTabs", tabs: ["e7", "e8", "t3"] })).toEqual([{ type: "sleep", tab: 8 }]);
   });
 
-  test("duplicate and the site's commands name the tab", () => {
+  test("duplicate, DevTools and the site's commands name the tab", () => {
     expect(engineCommands(state, { type: "duplicateTab", tab: "e8" })).toEqual([{ type: "duplicate", tab: 8 }]);
+    expect(engineCommands(state, { type: "devtools", tab: "e7" })).toEqual([{ type: "devtools", tab: 7 }]);
+    expect(engineCommands(state, { type: "devtools", tab: "t1" })).toEqual([]);
     expect(engineCommands(state, { type: "askSite", tab: "e7" })).toEqual([{ type: "site", tab: 7 }]);
     expect(engineCommands(state, { type: "clearSite", tab: "e7" })).toEqual([{ type: "clearSite", tab: 7 }]);
     expect(engineCommands(state, { type: "setSitePermission", tab: "e7", kind: "camera", setting: "block" })).toEqual([
@@ -106,6 +108,7 @@ describe("zoom, sleep, duplicate and site controls go to Chrome", () => {
     const zoomed = withChrome(engineTab(7, "https://a.example/", true, { zoom: 110 }), engineTab(8, "https://b.example/"));
     expect(find(zoomed, "actual size")).toEqual(["Actual size"]);
     expect(find(state, "duplicate")).toEqual(["Duplicate tab"]);
+    expect(find(state, "developer")).toEqual(["Open developer tools"]);
     expect(find(state, "sleep")).toEqual(["Put the other tab to sleep"]);
     const asleep = withChrome(engineTab(7, "https://a.example/", true), engineTab(8, "https://b.example/", false, { sleep: "discarded" }));
     expect(find(asleep, "sleep")).toEqual([]);

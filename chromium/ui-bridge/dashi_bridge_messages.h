@@ -192,6 +192,7 @@ enum class CommandKind {
   kPrinterOptions,  // send what `print.printer` can do
   kPrintPreview,   // lay `tab` out as `print` says; send its pages as images
   kPrint,          // print `tab`'s last preview as `print` says
+  kDevTools,       // open DevTools for `tab`, docked in its window
 };
 
 // How a page is laid out and printed, for kPrinterOptions, kPrintPreview and

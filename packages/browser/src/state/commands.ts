@@ -157,6 +157,7 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       ? [{ id: "zoomReset", group: "Actions" as const, label: "Actual size", detail: badge, icon: "search" as const, action: { type: "zoom", how: "reset" } as Action }]
       : []),
     { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "copy", action: { type: "duplicateTab", tab: tab.id } },
+    { id: "devtools", group: "Actions", label: "Open developer tools", detail: "Beside the page", icon: "terminal-window", action: { type: "devtools", tab: tab.id } },
   ];
   const sleepy = currentSpace(state).tabs.filter((t) => t.id !== tab.id && engineId(t.id) !== null && t.sleep !== "discarded" && !t.audible);
   items.unshift(...page);
