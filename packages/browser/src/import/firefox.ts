@@ -111,7 +111,7 @@ export function firefoxHistoryPages(db: Database, max = MAX_HISTORY): HistoryPag
   let rows;
   try {
     rows = db
-    .query("SELECT url, title, visit_count, typed, last_visit_date FROM moz_places WHERE visit_count > 0 AND hidden = 0 AND last_visit_date > 0 ORDER BY last_visit_date DESC LIMIT ?")
+    .query("SELECT url, title, visit_count, typed, last_visit_date FROM moz_places WHERE visit_count > 0 AND hidden = 0 AND last_visit_date > 0 AND (url LIKE 'http://%' OR url LIKE 'https://%') ORDER BY last_visit_date DESC LIMIT ?")
     .all(max) as { url: string; title: string | null; visit_count: number; typed: number; last_visit_date: number }[];
   } catch {
     return [];

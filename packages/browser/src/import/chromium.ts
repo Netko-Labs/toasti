@@ -68,7 +68,7 @@ export function chromiumHistoryPages(db: Database, max = MAX_HISTORY): HistoryPa
   let rows;
   try {
     rows = db
-    .query("SELECT url, title, visit_count, typed_count, last_visit_time FROM urls WHERE hidden = 0 AND last_visit_time > 0 ORDER BY last_visit_time DESC LIMIT ?")
+    .query("SELECT url, title, visit_count, typed_count, last_visit_time FROM urls WHERE hidden = 0 AND last_visit_time > 0 AND (url LIKE 'http://%' OR url LIKE 'https://%') ORDER BY last_visit_time DESC LIMIT ?")
     .all(max) as { url: string; title: string | null; visit_count: number; typed_count: number; last_visit_time: number }[];
   } catch {
     return [];

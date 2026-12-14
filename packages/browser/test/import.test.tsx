@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { EngineTab } from "../src/bridge/protocol.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { readArc } from "../src/import/arc.ts";
-import { readChromiumBookmarks, readChromium } from "../src/import/chromium.ts";
+import { chromiumHistoryPages, readChromiumBookmarks, readChromium } from "../src/import/chromium.ts";
 import { arcFolder, findBrowsers } from "../src/import/find.ts";
 import { decodeMozLz4, firefoxHistoryCount, readFirefoxBookmarks, readFirefoxSession, readZenTables } from "../src/import/firefox.ts";
 import { colorFor, iconFor } from "../src/import/map.ts";
@@ -507,5 +507,16 @@ describe("the sheet", () => {
     for (const text of ["Bring your things along", "Arc", "Zen", "Spaces, with their icons and colours", "1 tab", "Favorites", "Nothing leaves this computer.", "Import from Zen", "Not now"]) {
       expect(frame).toContain(text);
     }
+  });
+});
+
+describe("history pages", () => {
+  test("the newest web pages, counted after leaving out the rest", () => {
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
+    db.run(
+      "INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://a.example/', 'A', 1, 0, 13000000000000000, 0), ('chrome://settings/', 'S', 1, 0, 13000000009000000, 0), ('file:///x', 'X', 1, 0, 13000000008000000, 0)",
+    );
+    expect(chromiumHistoryPages(db, 1).map((page) => page.url)).toEqual(["https://a.example/"]);
   });
 });
