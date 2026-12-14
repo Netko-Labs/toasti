@@ -33,7 +33,8 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("downloadFolder")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("mute")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
-  for (const char* feature : {"zoom", "site", "sleep", "duplicate", "pickers"}) {
+  for (const char* feature :
+       {"zoom", "site", "sleep", "duplicate", "pickers", "panes"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -109,6 +110,43 @@ TEST(DashiBridgeMessages, ZoomSleepAndDuplicate) {
       ParseCommand(R"({"type":"duplicate","tab":4})");
   ASSERT_TRUE(duplicate);
   EXPECT_EQ(duplicate->kind, CommandKind::kDuplicate);
+}
+
+TEST(DashiBridgeMessages, WindowsAndPanes) {
+  Window pane;
+  pane.id = 9;
+  pane.role = "pane";
+  pane.socket = "/run/toasti/page.sock-4";
+  pane.focused = true;
+  base::DictValue tabs = Decode(EncodeTabs({Tab()}, {Window(), pane}));
+  const base::ListValue* windows = tabs.FindList("windows");
+  ASSERT_TRUE(windows);
+  ASSERT_EQ(windows->size(), 2u);
+  EXPECT_EQ(*(*windows)[0].GetDict().FindString("role"), "main");
+  const base::DictValue& second = (*windows)[1].GetDict();
+  EXPECT_EQ(*second.FindInt("id"), 9);
+  EXPECT_EQ(*second.FindString("role"), "pane");
+  EXPECT_EQ(*second.FindString("socket"), "/run/toasti/page.sock-4");
+  EXPECT_TRUE(*second.FindBool("focused"));
+
+  std::optional<Command> to_pane = ParseCommand(R"({"type":"pane","tab":4})");
+  ASSERT_TRUE(to_pane);
+  EXPECT_EQ(to_pane->kind, CommandKind::kPane);
+  EXPECT_FALSE(ParseCommand(R"({"type":"pane"})"));
+  std::optional<Command> back =
+      ParseCommand(R"({"type":"unpane","tab":4,"activate":true})");
+  ASSERT_TRUE(back);
+  EXPECT_EQ(back->kind, CommandKind::kUnpane);
+  EXPECT_TRUE(back->activate);
+  EXPECT_FALSE(ParseCommand(R"({"type":"unpane"})"));
+  std::optional<Command> glance =
+      ParseCommand(R"({"type":"glance","url":"https://example.com/","tab":4})");
+  ASSERT_TRUE(glance);
+  EXPECT_EQ(glance->kind, CommandKind::kGlance);
+  EXPECT_EQ(glance->url, GURL("https://example.com/"));
+  EXPECT_EQ(glance->tab, 4);
+  EXPECT_FALSE(ParseCommand(R"({"type":"glance","url":"javascript:void 0"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"glance"})"));
 }
 
 TEST(DashiBridgeMessages, SiteControls) {
@@ -382,7 +420,7 @@ TEST(DashiBridgeMessages, RefusesBadCommands) {
   EXPECT_FALSE(ParseCommand(R"({"type":"media","action":"play"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"media","tab":5})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"media","tab":5,"action":"hangUp"})"));
-  EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:alert(1)"})j"));
+  EXPECT_FALSE(ParseCommand(R"j({"type":"go","url":"javascript:void 0"})j"));
   EXPECT_FALSE(ParseCommand(R"({"type":"colorScheme","scheme":"blue"})"));
 }
 

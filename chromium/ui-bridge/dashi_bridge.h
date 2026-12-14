@@ -14,11 +14,15 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_multi_source_observation.h"
+#include "base/scoped_observation.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_panes.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_observer.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_source.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker_delegate.h"
+#include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
@@ -46,7 +50,8 @@ class SiteControls;
 class DashiBridge : public TabStripModelObserver,
                     public BrowserTabStripTrackerDelegate,
                     public find_in_page::FindResultObserver,
-                    public resource_coordinator::LifecycleUnitObserver {
+                    public resource_coordinator::LifecycleUnitObserver,
+                    public BrowserCollectionObserver {
  public:
   // Connects to the shell at `socket`; does nothing more if it can't.
   explicit DashiBridge(const base::FilePath& socket);
@@ -60,6 +65,11 @@ class DashiBridge : public TabStripModelObserver,
                               const TabStripSelectionChange& selection) override;
   void OnTabChangedAt(tabs::TabInterface* tab,
                       TabChangeType change_type) override;
+  // A split Chrome made from a link becomes a Glance (`Panes`).
+  void OnSplitTabChanged(const SplitTabChange& change) override;
+
+  // BrowserCollectionObserver: the window with the keys is `focused`.
+  void OnBrowserActivated(BrowserWindowInterface* browser) override;
 
   // The shell's id for `contents`: its SessionID.
   static int32_t TabId(content::WebContents* contents);
@@ -105,6 +115,8 @@ class DashiBridge : public TabStripModelObserver,
   void AdoptStrayTabs();
   void Handle(const bridge::Command& command);
   std::optional<Found> FindTab(int32_t id);
+  // Whether `contents` is in the main window (not a pane's or a glance's).
+  bool IsMainWindow(content::WebContents* contents) const;
 
   base::ScopedFD fd_;
   // Menus, popups, dialogs and prompts, drawn by the shell.
@@ -113,6 +125,8 @@ class DashiBridge : public TabStripModelObserver,
   std::unique_ptr<Library> library_;
   // The page's site: its connection, permissions and data.
   std::unique_ptr<SiteControls> site_;
+  // Split view and Glance: the windows beside and over the main one.
+  Panes panes_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> read_watch_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> write_watch_;
   std::string read_buffer_;
@@ -128,6 +142,8 @@ class DashiBridge : public TabStripModelObserver,
   base::ScopedObservation<resource_coordinator::TabLifecycleUnitSource,
                           resource_coordinator::LifecycleUnitObserver>
       lifecycles_{this};
+  base::ScopedObservation<BrowserCollection, BrowserCollectionObserver>
+      activations_{this};
   base::WeakPtrFactory<DashiBridge> weak_factory_{this};
 };
 

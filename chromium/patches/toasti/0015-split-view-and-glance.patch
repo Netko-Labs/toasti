@@ -1,0 +1,52 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: split view and Glance, a window per page the shell shows
++  # (chromium/ui-bridge/dashi_panes.cc), apart from the other patches.
++  if (is_linux) {
++    sources += [
++      "dashi/dashi_panes.cc",
++      "dashi/dashi_panes.h",
++    ]
++  }
++
+   if (is_linux || is_chromeos) {
+     sources += [
+       "chrome_browser_main_linux.cc",
+--- a/third_party/blink/renderer/core/loader/navigation_policy.cc
++++ b/third_party/blink/renderer/core/loader/navigation_policy.cc
+@@ -30,6 +30,7 @@
+ 
+ #include "third_party/blink/renderer/core/loader/navigation_policy.h"
+ 
++#include "base/feature_list.h"
+ #include "build/build_config.h"
+ #include "third_party/blink/public/common/input/web_keyboard_event.h"
+ #include "third_party/blink/public/common/input/web_mouse_event.h"
+@@ -48,6 +49,9 @@
+ 
+ namespace {
+ 
++// Toasti turns it on (packages/browser/src/bridge/engine.ts).
++BASE_FEATURE(kDashiAltClickGlance, base::FEATURE_DISABLED_BY_DEFAULT);
++
+ NavigationPolicy NavigationPolicyFromEventModifiers(int16_t button,
+                                                     bool ctrl,
+                                                     bool shift,
+@@ -58,7 +62,12 @@
+ #else
+   const bool new_tab_modifier = (button == 1) || ctrl;
+ #endif
+-  if (new_tab_modifier && alt && !shift) {
++  // Toasti: ⌥-click opens the link as a Glance, which the shell takes from
++  // Chrome's split view (chrome/browser/dashi/dashi_panes.cc), instead of
++  // downloading it.
++  if ((new_tab_modifier ||
++       base::FeatureList::IsEnabled(kDashiAltClickGlance)) &&
++      alt && !shift) {
+     return kNavigationPolicySplitView;
+   }
+   if (!new_tab_modifier && !shift && !alt) {

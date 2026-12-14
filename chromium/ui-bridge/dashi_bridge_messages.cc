@@ -41,7 +41,8 @@ std::string EncodeHello() {
                                               .Append("site")
                                               .Append("sleep")
                                               .Append("duplicate")
-                                              .Append("pickers")));
+                                              .Append("pickers")
+                                              .Append("panes")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -67,7 +68,8 @@ std::string FaviconDataUrl(base::span<const uint8_t> png) {
   return "data:image/png;base64," + base::Base64Encode(png);
 }
 
-std::string EncodeTabs(const std::vector<Tab>& tabs) {
+std::string EncodeTabs(const std::vector<Tab>& tabs,
+                       const std::vector<Window>& windows) {
   base::ListValue list;
   for (const Tab& tab : tabs) {
     list.Append(base::DictValue()
@@ -89,8 +91,18 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("security", tab.security)
                     .Set("sleep", tab.sleep));
   }
-  return Line(
-      base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
+  base::ListValue window_list;
+  for (const Window& window : windows) {
+    window_list.Append(base::DictValue()
+                           .Set("id", window.id)
+                           .Set("role", window.role)
+                           .Set("socket", window.socket)
+                           .Set("focused", window.focused));
+  }
+  return Line(base::DictValue()
+                  .Set("type", "tabs")
+                  .Set("tabs", std::move(list))
+                  .Set("windows", std::move(window_list)));
 }
 
 std::string EncodeMedia(const Media& media) {
@@ -153,6 +165,9 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"site", CommandKind::kSite},
           {"sitePermission", CommandKind::kSitePermission},
           {"clearSite", CommandKind::kClearSite},
+          {"pane", CommandKind::kPane},
+          {"unpane", CommandKind::kUnpane},
+          {"glance", CommandKind::kGlance},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -355,14 +370,16 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.setting = *setting;
     return command;
   }
-  if (command.kind == CommandKind::kStopFind) {
+  if (command.kind == CommandKind::kStopFind ||
+      command.kind == CommandKind::kUnpane) {
     if (!command.tab) {
       return std::nullopt;
     }
     command.activate = message->FindBool("activate").value_or(false);
     return command;
   }
-  if (command.kind == CommandKind::kGo) {
+  if (command.kind == CommandKind::kGo ||
+      command.kind == CommandKind::kGlance) {
     const std::string* url = message->FindString("url");
     if (!url) {
       return std::nullopt;

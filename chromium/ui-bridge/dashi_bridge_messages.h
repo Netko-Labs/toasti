@@ -67,6 +67,19 @@ struct Tab {
 
 // What a tab's media session says (content::MediaSession), for the shell's
 // now-playing widget: sent on its own, when it changes, not with the tabs.
+// A window the shell shows in an embed of its own (docs/bridge.md, "Split
+// view and Glance").
+struct Window {
+  int32_t id = 0;  // its SessionID, as a tab's `window`
+  // "main" (the window the page area shows), "pane" (a tab beside it) or
+  // "glance" (a tab over it).
+  std::string role = "main";
+  // The socket its embed connects to (the Ozone platform's), or empty
+  // before Chrome has made it.
+  std::string socket;
+  bool focused = false;  // Chrome's last active window: it has the keys
+};
+
 struct Media {
   int32_t tab = 0;
   // "playing", "paused", or "none" when nothing in the tab plays or waits
@@ -98,7 +111,8 @@ std::string EncodeFindResult(int32_t tab,
 // A PNG's bytes as the `data:` URL a tab's `favicon` carries; empty for none.
 std::string FaviconDataUrl(base::span<const uint8_t> png);
 // Every tab of every window, in each window's order.
-std::string EncodeTabs(const std::vector<Tab>& tabs);
+std::string EncodeTabs(const std::vector<Tab>& tabs,
+                       const std::vector<Window>& windows = {});
 // One tab's media session.
 std::string EncodeMedia(const Media& media);
 
@@ -131,6 +145,9 @@ enum class CommandKind {
   kSite,           // send `tab`'s site: its connection, permissions and data
   kSitePermission,  // set `permission` for `tab`'s site to `setting`
   kClearSite,       // clear the cookies and site data of `tab`'s site
+  kPane,            // show `tab` in a pane window beside the main one
+  kUnpane,          // take `tab` back into the main window (`activate`)
+  kGlance,          // open `url` in a glance window, `tab` its opener
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -152,13 +169,13 @@ struct Answer {
 struct Command {
   CommandKind kind = CommandKind::kGo;
   std::optional<int32_t> tab;
-  GURL url;          // kGo only
+  GURL url;          // kGo and kGlance
   bool background = false;  // kGo without `tab`: open it behind the shown one
   bool dark = false;  // kColorScheme only
   std::u16string text;         // kFind only
   bool forward = true;         // kFind only
   bool case_sensitive = false;  // kFind only
-  bool activate = false;       // kStopFind only
+  bool activate = false;       // kStopFind and kUnpane
   bool muted = false;          // kMute only
   std::string media_action;    // kMedia only
   Answer answer;               // kAnswer only
