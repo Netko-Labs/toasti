@@ -8,14 +8,16 @@
  * and its icon filled, the theme as thumbnails, and the rows in cards.
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   type Control,
+  NO_LOCAL,
   type Group,
   type Press,
   type Row,
   type SectionId,
   type SettingsContext,
+  type SettingsLocal,
   searchSettings,
   settingsSections,
 } from "../state/settings-page.ts";
@@ -24,6 +26,7 @@ import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { Icon } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { PageSearch } from "./page-parts.tsx";
 
 const NAV = 232;
 
@@ -53,13 +56,29 @@ export function SettingsPage({
   const theme = useTheme();
   const fieldKeys = useFieldKeys();
   const look = pageLook(theme);
-  const [current, setCurrent] = useState<SectionId>("appearance");
+  const [current, setCurrent] = useState<SectionId>((state.settingsAt?.section as SectionId | undefined) ?? "appearance");
   const [query, setQuery] = useState("");
+  // Sites' search and the language being looked for, while the page is open.
+  const [local, setLocalState] = useState<SettingsLocal>(NO_LOCAL);
+  const setLocal = (change: Partial<SettingsLocal>) => setLocalState((was) => ({ ...was, ...change }));
+  // "All site settings" (and the like) open a section, again each time it is asked.
+  const asked = state.settingsAt;
+  useEffect(() => {
+    if (!asked) return;
+    setCurrent(asked.section as SectionId);
+    setQuery("");
+  }, [asked?.n]);
+  // Chrome is asked for the sites each time Sites shows.
+  const refreshSites = context.chrome?.refreshSites;
+  useEffect(() => {
+    if (current === "sites" && query.trim() === "") refreshSites?.();
+  }, [current, query === "", refreshSites]);
   // The downloads folder's picker, open over the page.
   const [picking, setPicking] = useState(false);
   const folder = context.downloadFolder;
   const setFolder = context.setDownloadFolder;
-  const sections = settingsSections(state, setFolder ? { ...context, chooseDownloadFolder: () => setPicking(true) } : context);
+  const withPage: SettingsContext = { ...context, local, setLocal, ...(setFolder ? { chooseDownloadFolder: () => setPicking(true) } : {}) };
+  const sections = settingsSections(state, withPage);
   const shown = sections.find((section) => section.id === current) ?? sections[0];
   const searching = query.trim() !== "";
   const groups: Group[] = searching ? searchSettings(sections, query) : (shown?.groups ?? []);
@@ -464,6 +483,34 @@ function ControlView({
     }
     case "text":
       return <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>{control.text}</Text>;
+    case "actions":
+      return (
+        <View style={{ flexDirection: "row", gap: 2 }}>
+          {control.items.map((item) => (
+            <View
+              key={item.label}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              accessibilityState={{ disabled: item.disabled === true }}
+              onPress={item.disabled ? undefined : () => run(item.press)}
+              style={{
+                width: 30,
+                height: 30,
+                flexShrink: 0,
+                borderRadius: 15,
+                alignItems: "center",
+                justifyContent: "center",
+                hoverBackgroundColor: item.disabled ? undefined : look.hover,
+                opacity: item.disabled ? 0.35 : 1,
+              }}
+            >
+              <Icon name={item.icon} size={16} color={theme.mute} />
+            </View>
+          ))}
+        </View>
+      );
+    case "search":
+      return <PageSearch value={control.value} hint={control.hint} width={320} onChange={control.change} />;
     default:
       return null;
   }

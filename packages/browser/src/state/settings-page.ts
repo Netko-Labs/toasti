@@ -2,12 +2,22 @@
  * Settings (`toasti:settings`, ❖,; the high-fidelity canvas's Settings and
  * SettingsLight boards): the sections the alpha backs with real behaviour,
  * as rows of controls, searched across all of them. A row is here only if
- * it works, and a section that would be empty is left out (Bookmarks and
- * Extensions wait for Chrome's; Passwords,
- * Sites and Languages wait for the engine). The view
- * (`shell/SettingsPage.tsx`) draws these.
+ * it works, and a section that would be empty is left out (Bookmarks,
+ * Extensions, Sites and Languages wait for Chrome's; Passwords has nothing
+ * behind it yet). The view (`shell/SettingsPage.tsx`) draws these.
  */
-import type { ChromeSettings } from "./chrome-settings.ts";
+import {
+  addLanguage,
+  type ChromeSettings,
+  type LanguageInfo,
+  type LanguagesState,
+  moveLanguage,
+  removeLanguage,
+  type SiteEntry,
+  sortedSites,
+  spellCheckable,
+} from "./chrome-settings.ts";
+import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { TINTS, type GlassTint } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
 import { type Platform, ctrlShiftLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
@@ -39,8 +49,10 @@ export type SectionId =
   | "search"
   | "spaces"
   | "privacy"
+  | "sites"
   | "shortcuts"
   | "downloads"
+  | "languages"
   | "import"
   | "bookmarks"
   | "extensions"
@@ -64,6 +76,10 @@ export type Control =
   /** `confirm`: the label its first press turns it into; the second press does it. */
   | { kind: "button"; label: string; action: Press; danger?: boolean; confirm?: string }
   | { kind: "text"; text: string }
+  /** Small round icon buttons side by side (a language's up, down and remove). */
+  | { kind: "actions"; items: { icon: IconName; label: string; press: Press; disabled?: boolean }[] }
+  /** The pill search field, filtering a list on the page (its rows drawn bare). */
+  | { kind: "search"; value: string; hint: string; change: (text: string) => void }
   | { kind: "none" };
 
 export interface Row {
@@ -122,7 +138,18 @@ export interface SettingsContext {
   home?: string;
   /** Where the settings file is (Settings › System). */
   settingsFile?: string;
+  /** What the page itself holds while it is open: the sites' search, the language being looked for. */
+  local?: SettingsLocal;
+  setLocal?: (change: Partial<SettingsLocal>) => void;
 }
+
+/** The page's own state for Sites and Languages: a search, and the "Add a language" list while open (its words). */
+export interface SettingsLocal {
+  siteQuery: string;
+  adding: string | null;
+}
+
+export const NO_LOCAL: SettingsLocal = { siteQuery: "", adding: null };
 
 const SIDES: { id: SidebarSide; label: string }[] = [
   { id: "left", label: "Left" },
@@ -158,6 +185,8 @@ const ICONS: Record<SectionId, IconName> = {
   search: "magnifying-glass",
   spaces: "cards",
   privacy: "shield-check",
+  sites: "globe",
+  languages: "translate",
   shortcuts: "keyboard",
   downloads: "download-simple",
   import: "export",
@@ -398,24 +427,208 @@ function spaces(state: BrowserState, platform: Platform): Section {
   ]);
 }
 
+/** What a row a policy sets shows in its control's place. */
+const MANAGED: Control = { kind: "text", text: "Managed" };
+
 function downloads(folder: { path: string; managed: boolean }, context: SettingsContext): Section {
   const shown = context.home ? homeShort(folder.path, context.home) : folder.path;
-  return section("downloads", "Downloads", [
+  const chrome = context.chrome;
+  const ask = context.features.has("downloadAsk") && chrome?.ask ? chrome.ask : null;
+  const rows: Row[] = [
     {
-      title: "Where files go",
-      rows: [
-        {
-          id: "downloadFolder",
-          name: "Save files to",
-          note: folder.managed ? `${shown}. Your organization sets this folder.` : `${shown}. Files save there without asking.`,
-          control:
-            folder.managed || !context.chooseDownloadFolder
-              ? { kind: "none" }
-              : { kind: "button", label: "Change…", action: context.chooseDownloadFolder },
-        },
-      ],
+      id: "downloadFolder",
+      name: "Save files to",
+      note: folder.managed
+        ? `${shown}. Your organization sets this folder.`
+        : ask?.on
+          ? `${shown}, unless you pick another place for a file.`
+          : `${shown}. Files save there without asking.`,
+      control:
+        folder.managed || !context.chooseDownloadFolder ? { kind: "none" } : { kind: "button", label: "Change…", action: context.chooseDownloadFolder },
     },
-  ]);
+  ];
+  if (ask && chrome) {
+    rows.push({
+      id: "downloadAsk",
+      name: "Ask where to save each file",
+      note: ask.managed ? "Your organization sets this." : "Each download asks for a folder and a name first.",
+      control: ask.managed ? MANAGED : { kind: "switch", on: ask.on, action: () => chrome.setAskWhereToSave(!ask.on) },
+    });
+  }
+  return section("downloads", "Downloads", [{ title: "Where files go", rows }]);
+}
+
+/** What a site keeps, in plain words: its cookies and size, then each permission of its own and its setting. */
+export function siteNote(site: SiteEntry): string {
+  const kept: string[] = [];
+  if (site.cookies > 0) kept.push(`${site.cookies} ${site.cookies === 1 ? "cookie" : "cookies"}`);
+  if (site.bytes > 0) kept.push(formatBytes(site.bytes));
+  if (kept.length === 0 && site.entries > 0) kept.push("Some site data");
+  const rules = new Map<string, string>();
+  for (const rule of site.permissions) if (!rules.has(rule.kind)) rules.set(rule.kind, `${kindLook(rule.kind).label}: ${settingLabel(rule.setting)}`);
+  const parts = [...kept, ...rules.values()];
+  return parts.length === 0 ? "Nothing stored" : parts.join(" · ");
+}
+
+/** The most sites the list draws at once; a search finds the rest. */
+export const SITES_SHOWN = 100;
+
+/** The sites matching the words, the ones keeping the most first. */
+export function shownSites(sites: readonly SiteEntry[], query: string): SiteEntry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return sortedSites(sites).filter((site) => words.every((word) => `${site.site} ${siteNote(site)}`.toLowerCase().includes(word)));
+}
+
+function sitesSection(chrome: ChromeSettings, context: SettingsContext): Section {
+  const local = context.local ?? NO_LOCAL;
+  const query = local.siteQuery.trim();
+  const groups: Group[] = [];
+  if (chrome.sites === null) {
+    return section("sites", "Sites", [
+      { title: "Sites with data or permissions", rows: [{ id: "sites:asking", name: "Asking Chrome…", control: { kind: "none" } }] },
+    ]);
+  }
+  if (chrome.sites.length > 0 && context.setLocal) {
+    const setLocal = context.setLocal;
+    groups.push({
+      title: "Find a site",
+      bare: true,
+      rows: [{ id: "sites:search", name: "Search sites", control: { kind: "search", value: local.siteQuery, hint: "Search sites", change: (text) => setLocal({ siteQuery: text }) } }],
+    });
+  }
+  const found = shownSites(chrome.sites, query);
+  const count = `${found.length} ${found.length === 1 ? "site" : "sites"}`;
+  const rows: Row[] = found.slice(0, SITES_SHOWN).map((site) => ({
+    id: `site:${site.site}`,
+    name: site.site,
+    note: siteNote(site),
+    control: { kind: "button", label: "Forget…", danger: true, confirm: "Yes, forget", action: () => chrome.forgetSite(site.site) },
+  }));
+  if (found.length > SITES_SHOWN) {
+    rows.push({ id: "sites:more", name: `${found.length - SITES_SHOWN} more`, note: "Search to find a site that isn't shown.", control: { kind: "none" } });
+  }
+  if (rows.length === 0) {
+    rows.push(
+      query === ""
+        ? { id: "sites:none", name: "No site keeps data or permissions", note: "Sites you visit show here once they keep cookies or data.", control: { kind: "none" } }
+        : { id: "sites:nothing", name: `No site matches “${query}”`, control: { kind: "none" } },
+    );
+  }
+  groups.push({
+    title: query === "" ? `Sites with data or permissions · ${count}` : `Matching · ${count}`,
+    rows,
+  });
+  groups.push({
+    title: "Forgetting a site",
+    rows: [
+      {
+        id: "sites:forget",
+        name: "What Forget does",
+        note: "Deletes the site's cookies and data and sets what it may do back to the default. Signed-in sites sign you out. A site's own permissions change from its site controls, by the address.",
+        control: { kind: "none" },
+      },
+    ],
+  });
+  return section("sites", "Sites", groups);
+}
+
+const languageName = (state: LanguagesState, code: string): LanguageInfo =>
+  state.available.find((language) => language.code === code) ?? { code, name: code, native: "", spellCheck: false };
+
+/** The languages one could add that match the words (at most `max`), by name. */
+export function addableLanguages(state: LanguagesState, query: string, max = 8): LanguageInfo[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return state.available
+    .filter((language) => !state.languages.includes(language.code))
+    .filter((language) => words.every((word) => `${language.name} ${language.native} ${language.code}`.toLowerCase().includes(word)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, max);
+}
+
+function languagesSection(chrome: ChromeSettings, state: LanguagesState, context: SettingsContext): Section {
+  const local = context.local ?? NO_LOCAL;
+  const setLocal = context.setLocal;
+  const mine = state.languages.filter((code) => !state.forced.includes(code));
+  const order: Row[] = state.languages.map((code) => {
+    const language = languageName(state, code);
+    const forced = state.forced.includes(code);
+    const at = mine.indexOf(code);
+    const native = language.native && language.native !== language.name ? language.native : "";
+    return {
+      id: `language:${code}`,
+      name: language.name,
+      note: forced ? [native, "Your organization adds this one"].filter(Boolean).join(" · ") : native || undefined,
+      control: forced
+        ? MANAGED
+        : {
+            kind: "actions",
+            items: [
+              { icon: "arrow-up", label: `Move ${language.name} up`, press: () => chrome.setLanguages(moveLanguage(state, code, -1)), disabled: at <= 0 },
+              { icon: "arrow-down", label: `Move ${language.name} down`, press: () => chrome.setLanguages(moveLanguage(state, code, 1)), disabled: at >= mine.length - 1 },
+              { icon: "x", label: `Remove ${language.name}`, press: () => chrome.setLanguages(removeLanguage(state, code)), disabled: mine.length <= 1 },
+            ],
+          },
+    };
+  });
+  const adding = local.adding;
+  if (setLocal) {
+    order.push({
+      id: "language:add",
+      name: "Add a language",
+      note: adding === null ? undefined : "Pick one from the list below, or close the list.",
+      control:
+        adding === null
+          ? { kind: "button", label: "Add…", action: () => setLocal({ adding: "" }) }
+          : { kind: "button", label: "Done", action: () => setLocal({ adding: null }) },
+    });
+  }
+  const groups: Group[] = [{ title: "Pages are asked for these, in order", rows: order }];
+  if (adding !== null && setLocal) {
+    groups.push({
+      title: "Add a language",
+      bare: true,
+      rows: [{ id: "language:find", name: "Find a language", control: { kind: "search", value: adding, hint: "Find a language", change: (text) => setLocal({ adding: text }) } }],
+    });
+    const found = addableLanguages(state, adding);
+    groups.push({
+      title: adding.trim() === "" ? "Languages" : "Matching",
+      rows:
+        found.length === 0
+          ? [{ id: "language:nothing", name: `No language matches “${adding.trim()}”`, control: { kind: "none" } }]
+          : found.map((language) => ({
+              id: `language:add:${language.code}`,
+              name: language.name,
+              note: language.native && language.native !== language.name ? language.native : undefined,
+              control: { kind: "button", label: "Add", action: () => chrome.setLanguages(addLanguage(state, language.code)) },
+            })),
+    });
+  }
+  const checkable = spellCheckable(state);
+  const spell: Row[] = [
+    {
+      id: "spellCheck",
+      name: "Check spelling as you type",
+      note: state.spellCheckManaged ? "Your organization sets this." : "Words a dictionary doesn't know get a red line in text fields.",
+      control: state.spellCheckManaged ? MANAGED : { kind: "switch", on: state.spellCheck, action: () => chrome.setSpellCheck(!state.spellCheck) },
+    },
+  ];
+  if (state.spellCheck) {
+    if (checkable.length === 0) {
+      spell.push({ id: "spellCheck:none", name: "No dictionary for these languages", note: "Add a language spell check knows to use it.", control: { kind: "none" } });
+    }
+    for (const language of checkable) {
+      const on = state.spellCheckLanguages.includes(language.code);
+      const next = on ? state.spellCheckLanguages.filter((code) => code !== language.code) : [...state.spellCheckLanguages, language.code];
+      spell.push({
+        id: `spellCheck:${language.code}`,
+        name: language.name,
+        note: "Its dictionary",
+        control: state.spellCheckManaged ? MANAGED : { kind: "switch", on, action: () => chrome.setSpellCheck(true, next) },
+      });
+    }
+  }
+  groups.push({ title: "Spell check", rows: spell });
+  return section("languages", "Languages", groups);
 }
 
 const RANGES: { id: ClearSince; label: string }[] = [
@@ -641,8 +854,11 @@ function about(context: SettingsContext): Section {
 export function settingsSections(state: BrowserState, context: SettingsContext): Section[] {
   const sections = [appearance(state, context), tabs(state, context), search(state), spaces(state, context.platform)];
   if (context.features.has("clearData") && context.clearData) sections.push(privacy(context.clearData));
+  const chrome = context.chrome;
+  if (chrome && context.features.has("sites")) sections.push(sitesSection(chrome, context));
   sections.push(shortcuts(context.platform));
   if (context.features.has("downloadFolder") && context.downloadFolder) sections.push(downloads(context.downloadFolder, context));
+  if (chrome?.languages && context.features.has("languages")) sections.push(languagesSection(chrome, chrome.languages, context));
   sections.push(importing(state));
   if (state.bookmarks) sections.push(bookmarks(state, state.bookmarks));
   if (state.extensions) sections.push(extensions(state.extensions));
@@ -659,6 +875,7 @@ export function searchSettings(sections: Section[], query: string): Group[] {
   for (const section of sections) {
     for (const group of section.groups) {
       const rows = group.rows.filter((row) => {
+        if (row.control.kind === "search") return false;
         const text = `${section.name} ${group.title} ${row.name} ${row.note ?? ""}`.toLowerCase();
         return words.every((word) => text.includes(word));
       });

@@ -5,9 +5,8 @@
  * Clear. Chrome answers what it shows (docs/bridge.md, "Site controls";
  * `state/site.ts`); the shell's state holds only that it is open
  * (`overlay.kind === "siteControls"`), so Escape and a press outside close it
- * as they do the other menus (`SpaceOverlays`' scrim).
- *
- * "All site settings" waits for a Sites page in Settings to go to.
+ * as they do the other menus (`SpaceOverlays`' scrim). "All site settings"
+ * at their foot opens Settings › Sites, with a Chrome that lists sites.
  */
 import { Text, View } from "@mirinjs/metal";
 import { useEffect, useState } from "react";
@@ -46,6 +45,8 @@ export interface SiteAbilities {
   zoom: boolean;
   site: boolean;
   duplicate: boolean;
+  /** Settings › Sites exists to go to (the Chrome's `sites`). */
+  allSites?: boolean;
 }
 
 export function SiteControls({
@@ -113,6 +114,12 @@ export function SiteControls({
         <>
           <Line />
           <SiteData tab={tab} line={siteDataLine(view?.data ?? null)} empty={view?.data ? view.data.cookies === 0 && view.data.bytes === 0 : true} dispatch={dispatch} />
+        </>
+      ) : null}
+      {abilities.allSites ? (
+        <>
+          <Line />
+          <AllSites dispatch={dispatch} />
         </>
       ) : null}
     </View>
@@ -423,6 +430,25 @@ function SiteData({ tab, line, empty, dispatch }: { tab: Tab; line: string; empt
   );
 }
 
+/** "All site settings": Settings › Sites, in its own tab. */
+function AllSites({ dispatch }: { dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel="All site settings"
+      onPress={() => {
+        dispatch({ type: "closeOverlay" });
+        dispatch({ type: "openPage", page: "settings", section: "sites" });
+      }}
+      style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 28 }}
+    >
+      <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.accentInk }}>All site settings</Text>
+      <Icon name="chevronRight" size={14} color={theme.accentInk} />
+    </View>
+  );
+}
+
 function Line(): React.ReactElement {
   const theme = useTheme();
   return <View style={{ height: 1, backgroundColor: theme.line }} />;
@@ -477,7 +503,7 @@ export function SiteControlsLayer({
         view={view}
         at={{ x: overlay.x, y: overlay.y }}
         window={size}
-        abilities={{ zoom: can("zoom"), site: can("site"), duplicate: can("duplicate") }}
+        abilities={{ zoom: can("zoom"), site: can("site"), duplicate: can("duplicate"), allSites: can("sites") }}
         platform={platform}
         look={look}
         dispatch={dispatch}
