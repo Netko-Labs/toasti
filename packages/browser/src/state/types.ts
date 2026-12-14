@@ -333,6 +333,8 @@ export interface BrowserState {
    * that window `focused`.
    */
   paneFocus?: { tab: string; n: number };
+  /** A Settings section asked for (`openPage` with `section`), again each time `n` grows. */
+  settingsAt?: { section: string; n: number };
   /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
   duplicating?: string[];
   /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
@@ -462,7 +464,7 @@ export type Action =
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
-  | { type: "openPage"; page: InternalPage }
+  | { type: "openPage"; page: InternalPage; /** Settings' section to show ("sites"). */ section?: string }
   /** Change some of Settings' preferences. */
   | { type: "setPrefs"; prefs: Partial<Prefs> }
   /** The search engine picked when a search asked for one: it is kept, and the search goes. */

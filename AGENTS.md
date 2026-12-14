@@ -141,9 +141,11 @@ without the owner's answer.
   `docs/bridge.md`, "Bookmarks" and "Extensions"; the stub has its own,
   `state/stub-bookmarks.ts`), and adding one (the
   Web Store, a `.crx`) asks in the request dialog
-  (`dashi_extension_install.cc`); the sites, languages and "ask where to
-  save" Settings shows come from Chrome too (`state/chrome-settings.ts`;
-  `docs/bridge.md`, "Settings from Chrome"), and so do printers,
+  (`dashi_extension_install.cc`); Settings › Sites (with Forget), Languages
+  (order and spell check) and Downloads' "ask where to save" come from
+  Chrome too (`state/chrome-settings.ts`; `docs/bridge.md`, "Settings from
+  Chrome"; the stub's own, `state/stub-chrome-settings.ts`; the site
+  controls' "All site settings" opens Sites), and so do printers,
   print previews as images and printing, with no sheet yet but a debug
   hook (`state/print.ts`, `bridge/print.ts`; `docs/bridge.md`,
   "Printing"); date, time and colour

@@ -638,7 +638,8 @@ settings its kind takes (and "Default" for a site's own rule; a managed one
 is locked), and the cookies and data with Clear. Each part shows only when
 the Chrome's `hello` lists its feature (`zoom`, `site`, `duplicate`). The
 address shows a zoom other than 100 % as a badge, which opens them too.
-"All site settings" waits for a Sites page in Settings.
+"All site settings" at their foot opens Settings › Sites (with a Chrome
+that lists `sites`).
 
 ## Pickers
 
@@ -989,6 +990,18 @@ the Chrome's `hello` lists its feature (`sites`, `languages`,
   save each file) and `askManaged`; `downloadAsk` (`on`) sets it, unless a
   policy does. Chrome's own save dialog (the desktop's) asks for now, not Metal's: the
   shell's file chooser doesn't answer Chrome's yet.
+
+Settings draws them (`state/settings-page.ts`): **Sites** lists each site,
+the ones keeping most first, with what it keeps in words (cookies, size,
+each permission of its own and its setting), a search, and Forget…, which
+asks once more ("Yes, forget") before `forgetSite`; the list is asked for
+each time the section shows. A site's permissions are read-only there:
+`sitePermission` takes a tab, so they change from that site's controls.
+**Languages** lists the order with up, down and remove (a policy's shown as
+Managed, the last one kept), "Add…" with a search over `available`, spell
+check's switch and one switch per dictionary; **Downloads** has "Ask where to
+save each file". A policy's value shows as Managed. The stub stands in with
+its own (`state/stub-chrome-settings.ts`).
 
 ## Printing
 
