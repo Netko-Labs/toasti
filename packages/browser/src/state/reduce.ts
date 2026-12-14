@@ -4,6 +4,7 @@ import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { isSearch, titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
+import { importHomes, importInto, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
 import {
   deleteFolder,
@@ -203,6 +204,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return { ...state, overlay: null };
     case "openPanel":
       return { ...state, command: null, customize: false, overlay: { kind: action.panel } };
+    case "openImport":
+      return { ...settled(state), overlay: { kind: "import" } };
+    case "importApply":
+      return importInto(state, action.data, action.picks);
+    case "undoImport":
+      return settled(undoImport(state));
     case "historyHits":
       return state.command && state.command.query.trim() === action.query
         ? { ...state, command: { ...state.command, history: action.hits } }
@@ -397,8 +404,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "reload":
     case "stop":
       return state;
-    case "engineTabs":
-      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes, action.at, action.start));
+    case "engineTabs": {
+      // Tabs Chrome opened for an import go to their Spaces, as restored ones do.
+      const imported = importHomes(state, action.tabs);
+      const homes = { ...imported.homes, ...action.homes };
+      return dropEmptyAgentSpaces(applyEngineTabs(imported.state, action.tabs, homes, action.at, action.start));
+    }
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
     case "takeOverAgentSpace":
