@@ -17,6 +17,7 @@ import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint, Keycaps } from "./parts.tsx";
+import { fitHost } from "./sidebar-fit.ts";
 
 /** How long the hint stays as Zen starts. */
 export const ZEN_HINT_MS = 3000;
@@ -101,25 +102,31 @@ function AddressPill({ tab, look, dispatch }: { tab: Tab | null; look: GlassLook
         accessibilityRole="button"
         accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
         onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })}
-        style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm, flexShrink: 1, minWidth: 0 }}
+        style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}
       >
         {tab ? <Favicon favicon={tab.favicon} size={16} /> : null}
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>
-          {own ?? shown?.host ?? "Search or type an address"}
-        </Text>
-        {!own && shown && shown.rest !== "" ? (
-          <View style={{ flexShrink: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>
-              {shown.rest}
-            </Text>
+        {/* Whole words: the path is cut by length (`shortRest`), so nothing here shrinks. */}
+        <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}>
+          <View style={{ flexShrink: 0 }}>
+            <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>{own ?? (shown ? fitHost(shown.host, 280) : "Search or type an address")}</Text>
           </View>
-        ) : null}
+          {!own && shown && shown.rest !== "" ? (
+            <View style={{ flexShrink: 0 }}>
+              <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>{shortRest(shown.rest)}</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
       <View style={{ width: 1, height: 14, backgroundColor: theme.line }} />
       {web && tab ? <Round icon="link" label="Copy a clean link" onPress={() => copy(cleanLink(tab.url))} /> : null}
       <Round icon="arrows-in" label="Leave Zen mode" onPress={() => dispatch({ type: "zen", on: false })} />
     </View>
   );
+}
+
+/** The path after the host, cut to the pill's room. */
+export function shortRest(rest: string, most = 36): string {
+  return rest.length > most ? `${rest.slice(0, most - 1)}…` : rest;
 }
 
 function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }): React.ReactElement {
