@@ -1,7 +1,8 @@
 /**
- * What the new tab page shows (the experience canvas's NewTab): the sites
- * you use (your Favorites first, then the sites of the tabs you looked at
- * last), what was cleaned up or closed, and what is open in another Space.
+ * What the new tab page shows (the high-fidelity canvas's NewTab): the
+ * greeting, the sites you use (your Favorites first, then the sites of the
+ * tabs you looked at last), what was cleaned up or closed, and what is open
+ * in your other Spaces.
  * Nothing is pre-placed, sponsored or fetched: it's all the shell's state.
  */
 import { ago } from "./commands.ts";
@@ -9,8 +10,8 @@ import { internalPage } from "./internal.ts";
 import { currentSpace } from "./reduce.ts";
 import type { Action, BrowserState, Space, Tab } from "./types.ts";
 
-/** How many sites the grid holds. */
-export const SITES = 6;
+/** How many sites the grid holds: one row of eight round plates. */
+export const SITES = 8;
 /** How many rows each list shows. */
 const ROWS = 3;
 
@@ -27,8 +28,10 @@ export interface ListRow {
   id: string;
   title: string;
   favicon?: string;
-  /** When, said briefly. */
+  /** When, said briefly, or the Space it is in. */
   when: string;
+  /** The Space it is in, whose icon the row wears (From your other Spaces). */
+  space?: Pick<Space, "color" | "icon" | "agent">;
   action: Action;
 }
 
@@ -37,7 +40,7 @@ export interface NewTabList {
   title: string;
   rows: ListRow[];
   /** The link under the rows. */
-  more: { label: string; action: Action };
+  more?: { label: string; action: Action };
 }
 
 function hostOf(url: string): string | null {
@@ -109,24 +112,24 @@ export function newTabLists(state: BrowserState, now: number): NewTabList[] {
     });
   }
   const here = currentSpace(state).id;
-  // The other Space of yours seen most recently.
-  const other = state.spaces
+  // What is open in your other Spaces, seen last first, each with its Space.
+  const others = state.spaces
     .filter((space) => space.id !== here && !space.agent)
-    .map((space) => ({ space, tabs: recentTabs([space]) }))
-    .filter((entry) => entry.tabs.length > 0)
-    .sort((a, b) => (b.tabs[0]?.lastActive ?? 0) - (a.tabs[0]?.lastActive ?? 0))[0];
-  if (other) {
+    .flatMap((space) => recentTabs([space]).map((tab) => ({ tab, space })))
+    .sort((a, b) => (b.tab.lastActive ?? 0) - (a.tab.lastActive ?? 0))
+    .slice(0, ROWS);
+  if (others.length > 0) {
     lists.push({
-      id: `space:${other.space.id}`,
-      title: `Open in ${other.space.name}`,
-      rows: other.tabs.slice(0, ROWS).map((tab) => ({
+      id: "spaces",
+      title: "From your other Spaces",
+      rows: others.map(({ tab, space }) => ({
         id: tab.id,
         title: tab.title,
         ...(tab.favicon ? { favicon: tab.favicon } : {}),
-        when: tab.lastActive === undefined ? "Open" : ago(tab.lastActive, now),
+        when: space.name,
+        space: { color: space.color, icon: space.icon, agent: space.agent },
         action: { type: "activate", tab: tab.id },
       })),
-      more: { label: `Switch to ${other.space.name}`, action: { type: "switchSpace", space: other.space.id } },
     });
   }
   return lists;
