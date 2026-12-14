@@ -5,11 +5,13 @@
  * (a clean link of the page, the zoom row), and keeps the items in Chrome's
  * groups. Pure, so it is tested without drawing.
  *
- * Left out, for want of a command that works: Print (no print path in the
- * bridge), Search for this image (no image search), and on links Open in
- * Glance, Open in split, Open in Space, Copy clean link and Save link as
- * (Chrome's menu request doesn't carry the link's address, and split view
- * and Glance are still changing on the engine's side).
+ * A link's menu takes the link's address from the request (`link`): Open in
+ * Space (a list of the other Spaces in the menu's place) and Copy clean link
+ * are the shell's; Open in Glance, Open in split and Save link as are
+ * Chrome's, and Open in split shows only while a pane can still be added.
+ *
+ * Left out, for want of a command that works: Print (no print sheet yet)
+ * and Search for this image (no image search).
  */
 import type { MenuItem } from "../bridge/protocol.ts";
 import { shortcutLabel, type Platform } from "../platform.ts";
@@ -18,13 +20,19 @@ import type { IconName } from "../shell/icons.tsx";
 /** One row of a context menu, or a line between groups. */
 export type MenuEntry =
   | { kind: "chrome"; id: string; label: string; icon: IconName | null; keys: string | null; enabled: boolean }
-  | { kind: "cleanLink" }
+  /** Copies `url` (the page's, or the link's) without trackers. */
+  | { kind: "cleanLink"; url: string }
+  /** A link's "Open in Space ›": the other Spaces, in the menu's place. */
+  | { kind: "openInSpace"; url: string }
   | { kind: "zoom" }
   | { kind: "line" };
 
 const WORDS: Record<string, { label: string; icon: IconName }> = {
   openLinkInNewTab: { label: "Open in new tab", icon: "plus" },
+  openLinkInGlance: { label: "Open in Glance", icon: "eye" },
+  openLinkInSplit: { label: "Open in split", icon: "split" },
   copyLink: { label: "Copy link", icon: "copy" },
+  saveLinkAs: { label: "Save link as…", icon: "download" },
   openImageInNewTab: { label: "Open image in new tab", icon: "plus" },
   saveImage: { label: "Save image", icon: "download" },
   copyImage: { label: "Copy image", icon: "copy" },
@@ -44,7 +52,23 @@ const WORDS: Record<string, { label: string; icon: IconName }> = {
 
 /** The keys the shell itself takes for an item (`keyAction` in `Shell.tsx`); Chrome's own aren't promised. */
 function keysOf(id: string, platform: Platform): string | null {
-  return id === "find" ? shortcutLabel(platform, "F") : null;
+  if (id === "find") return shortcutLabel(platform, "F");
+  // ⌥-click opens a link in a Glance (patch 0015).
+  if (id === "openLinkInGlance") return platform === "dashi" || platform === "mac" ? "⌥ click" : "Alt+click";
+  return null;
+}
+
+/** What the shell adds to a menu of its own: the page's clean link, the zoom row, a link's Space list and split. */
+export interface MenuExtras {
+  /** The page's address, for its clean link (none off the web). */
+  page: string | null;
+  zoom: boolean;
+  /** The link clicked (the request's `link`), empty for none. */
+  link: string;
+  /** Whether there is another Space to open a link in. */
+  spaces: boolean;
+  /** Whether a pane can still be added (Open in split). */
+  split: boolean;
 }
 
 /**
@@ -52,23 +76,24 @@ function keysOf(id: string, platform: Platform): string | null {
  * page's own menu (the one with Reload) a clean link of the page before
  * Save page, and the zoom row in its own group before View source.
  */
-export function menuEntries(
-  items: readonly MenuItem[],
-  platform: Platform,
-  extras: { cleanLink: boolean; zoom: boolean },
-): MenuEntry[] {
+export function menuEntries(items: readonly MenuItem[], platform: Platform, extras: MenuExtras): MenuEntry[] {
   const page = items.some((item) => "id" in item && item.id === "reload");
+  const webLink = /^https?:/.test(extras.link);
   const out: MenuEntry[] = [];
   let linked = false;
   let zoomed = false;
-  for (const item of items) {
+  for (const [i, item] of items.entries()) {
     if ("separator" in item) {
       out.push({ kind: "line" });
       continue;
     }
-    if (page && extras.cleanLink && !linked && (item.id === "savePage" || item.id === "find")) {
-      out.push({ kind: "cleanLink" });
+    if (page && extras.page !== null && !linked && (item.id === "savePage" || item.id === "find")) {
+      out.push({ kind: "cleanLink", url: extras.page });
       linked = true;
+    }
+    if (item.id === "openLinkInSplit" && !extras.split) {
+      if (webLink && extras.spaces) out.push({ kind: "openInSpace", url: extras.link });
+      continue;
     }
     if (page && extras.zoom && !zoomed && (item.id === "viewSource" || item.id === "inspect")) {
       out.push({ kind: "line" }, { kind: "zoom" }, { kind: "line" });
@@ -83,6 +108,11 @@ export function menuEntries(
       keys: keysOf(item.id, platform),
       enabled: item.enabled,
     });
+    // The link's own: Open in Space after Chrome's ways to open it, Copy clean link after Copy link.
+    const next = items[i + 1];
+    const opensLast = item.id.startsWith("openLinkIn") && !(next && "id" in next && next.id.startsWith("openLinkIn"));
+    if (opensLast && webLink && extras.spaces) out.push({ kind: "openInSpace", url: extras.link });
+    if (item.id === "copyLink" && webLink) out.push({ kind: "cleanLink", url: extras.link });
   }
   // View source and Inspect are one group, as on the board.
   return tidy(out.filter((entry, i) => !(entry.kind === "line" && isChrome(out[i - 1], "viewSource") && isChrome(out[i + 1], "inspect"))));

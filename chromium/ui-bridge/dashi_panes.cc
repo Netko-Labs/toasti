@@ -160,11 +160,21 @@ void Panes::Unpane(TabStripModel* model, int index, bool activate) {
 }
 
 void Panes::Glance(const GURL& url, content::WebContents* opener) {
+  OpenLink(url, opener, Role::kGlance);
+}
+
+void Panes::PaneLink(const GURL& url, content::WebContents* opener) {
+  OpenLink(url, opener, Role::kPane);
+}
+
+void Panes::OpenLink(const GURL& url,
+                     content::WebContents* opener,
+                     Role role) {
   BrowserWindowInterface* home = Home();
   if (!home) {
     return;
   }
-  BrowserWindowInterface* glance = NewWindow(home, Role::kGlance);
+  BrowserWindowInterface* glance = NewWindow(home, role);
   if (!glance) {
     return;
   }

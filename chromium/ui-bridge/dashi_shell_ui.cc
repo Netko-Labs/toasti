@@ -83,6 +83,9 @@ namespace {
 
 ShellUi* g_shell_ui = nullptr;
 
+// The most of a selection a context menu request carries.
+constexpr size_t kSelectionMax = 1000;
+
 int32_t TabIdOf(content::WebContents* contents) {
   return contents ? DashiBridge::TabId(contents) : 0;
 }
@@ -126,7 +129,15 @@ class ContextMenu : public ShellUi::Request {
     const int edit = params_.edit_flags;
     if (link) {
       add("openLinkInNewTab", "Open Link in New Tab");
+      if (params_.link_url.SchemeIsHTTPOrHTTPS()) {
+        add("openLinkInGlance", "Open Link in Glance");
+        add("openLinkInSplit", "Open Link in Split View");
+      }
+      separator();
       add("copyLink", "Copy Link Address");
+      if (params_.link_url.SchemeIsHTTPOrHTTPS()) {
+        add("saveLinkAs", "Save Link As…");
+      }
       separator();
     }
     if (image) {
@@ -164,11 +175,24 @@ class ContextMenu : public ShellUi::Request {
       separator();
     }
     add("inspect", "Inspect");
+    // What was clicked, for the shell's own items (Open in Space, Copy clean
+    // link): the link's address as the page wrote it, the image's (none for
+    // a data: image) and the selected text, at most 1000 characters.
+    const GURL& link_url = params_.unfiltered_link_url.is_valid()
+                               ? params_.unfiltered_link_url
+                               : params_.link_url;
     Show(base::DictValue()
              .Set("type", "menu")
              .Set("tab", TabIdOf(contents))
              .Set("x", params_.x)
              .Set("y", params_.y)
+             .Set("link", link ? link_url.spec() : std::string())
+             .Set("image", image && params_.src_url.is_valid() &&
+                                   !params_.src_url.SchemeIs("data")
+                               ? params_.src_url.spec()
+                               : std::string())
+             .Set("selection", base::UTF16ToUTF8(params_.selection_text.substr(
+                                   0, kSelectionMax)))
              .Set("items", std::move(items)));
   }
 
@@ -255,6 +279,35 @@ class ContextMenu : public ShellUi::Request {
     Navigate(&params);
   }
 
+  // Save Link As: a download that asks where to save it, as Chrome's does
+  // (the shell's file chooser when it answers Chrome's, docs/bridge.md).
+  void SaveAsking(content::WebContents* contents, const GURL& url) {
+    static constexpr net::NetworkTrafficAnnotationTag kSaveLink =
+        net::DefineNetworkTrafficAnnotation("toasti_save_link", R"(
+          semantics {
+            sender: "Toasti's context menu"
+            description: "Saves what a link points to, asking where."
+            trigger: "The person picks Save link as in a link's context menu."
+            data: "The link's URL, and the page's as the referrer."
+            destination: WEBSITE
+          }
+          policy {
+            cookies_allowed: YES
+            cookies_store: "user"
+            setting: "None: the person asked for it."
+            policy_exception_justification: "Not implemented."
+          })");
+    std::unique_ptr<download::DownloadUrlParameters> download =
+        content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
+            contents, url, kSaveLink);
+    download->set_referrer(params_.page_url);
+    download->set_suggested_name(params_.suggested_filename);
+    download->set_prompt(true);
+    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
+    contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
+        std::move(download));
+  }
+
   // Into the downloads folder without asking where: Chrome's own Save
   // Image asks with a file chooser, which the shell doesn't draw yet.
   void SaveWithoutAsking(content::WebContents* contents, const GURL& url) {
@@ -296,6 +349,20 @@ class ContextMenu : public ShellUi::Request {
     }
     if (choice == "openLinkInNewTab") {
       OpenInNewTab(params_.link_url);
+    } else if (choice == "openLinkInGlance" || choice == "openLinkInSplit") {
+      ShellUi* ui = ShellUi::Get();
+      if (ui && params_.link_url.SchemeIsHTTPOrHTTPS()) {
+        Panes& panes = ui->bridge()->panes();
+        if (choice == "openLinkInGlance") {
+          panes.Glance(params_.link_url, contents);
+        } else {
+          panes.PaneLink(params_.link_url, contents);
+        }
+      }
+    } else if (choice == "saveLinkAs") {
+      if (params_.link_url.SchemeIsHTTPOrHTTPS()) {
+        SaveAsking(contents, params_.link_url);
+      }
     } else if (choice == "copyLink") {
       CopyText(params_.unfiltered_link_url.is_valid()
                    ? params_.unfiltered_link_url
