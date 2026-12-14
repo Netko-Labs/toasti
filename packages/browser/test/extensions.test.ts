@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { parseEngineLine } from "../src/bridge/protocol.ts";
 import { installWords, NEWS_KEPT, sitePattern, sortedExtensions } from "../src/state/extensions.ts";
-import { extensionDebugItems } from "../src/state/library.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
@@ -159,10 +158,5 @@ describe("extensions", () => {
     expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.crx" })).toEqual([{ type: "extensionInstallFile", path: "/home/x/crumbs.crx" }]);
     expect(engineCommands(state, { type: "installExtensionFile", path: "crumbs.crx" })).toEqual([]);
     expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.zip" })).toEqual([]);
-    // From the command bar only with TOASTI_TRACE=1 and developer mode on.
-    const env = { TOASTI_TRACE: "1", TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" };
-    expect(extensionDebugItems(state, env).map((item) => item.label)).toEqual(["Debug: install /home/x/crumbs.crx"]);
-    expect(extensionDebugItems(state, { TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" })).toEqual([]);
-    expect(extensionDebugItems(reduce(state, { type: "engineExtensions", extensions: [], developerMode: false }), env)).toEqual([]);
   });
 });

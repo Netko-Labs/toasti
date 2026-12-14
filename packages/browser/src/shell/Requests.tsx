@@ -12,7 +12,9 @@
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
-import type { Answer, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
+import type { Answer, FileRequest, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
+import { chooserStart } from "../state/folders.ts";
+import { FolderPicker } from "./FolderPicker.tsx";
 import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
@@ -55,11 +57,14 @@ export function Requests({
   requests,
   answer,
   menu,
+  home = "/",
 }: {
   /** The shown tab's requests, oldest first. */
   requests: readonly ShellRequest[];
   answer: (answer: Answer) => void;
   menu?: MenuContext;
+  /** The person's home folder, where a file dialog with no place opens. */
+  home?: string;
 }): React.ReactElement | null {
   const front = frontRequest(requests);
   const quiet = requests.filter((r) => r.type === "permission" && r.quiet);
@@ -78,6 +83,7 @@ export function Requests({
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
           {front.type === "extensionInstall" ? <ExtensionInstallSheet request={front} answer={answer} /> : null}
+          {front.type === "file" ? <FileSheet request={front} answer={answer} home={home} /> : null}
         </View>
       ) : null}
     </View>
@@ -605,5 +611,38 @@ function ExtensionInstallSheet({
         <Button label={words.accept} primary onPress={() => answer({ id: request.id, accept: true })} />
       </Buttons>
     </Sheet>
+  );
+}
+
+const FILE_TITLES: Record<FileRequest["kind"], string> = {
+  open: "Open a file",
+  openMulti: "Open files",
+  folder: "Choose a folder",
+  save: "Save as",
+};
+
+/** Chrome's file dialog, in the shell's chooser (`FolderPicker`); Cancel answers with no paths. */
+function FileSheet({ request, answer, home }: { request: FileRequest; answer: (a: Answer) => void; home: string }) {
+  const start = chooserStart(request.path, home);
+  const extensions = request.accept.flatMap((type) => type.extensions);
+  const cancel = () => answer({ id: request.id });
+  const title = request.title || FILE_TITLES[request.kind];
+  if (request.kind === "folder") {
+    return <FolderPicker title={title} start={start.folder} home={home} onPick={(folder) => answer({ id: request.id, paths: [folder] })} onCancel={cancel} />;
+  }
+  return (
+    <FolderPicker
+      title={title}
+      start={start.folder}
+      home={home}
+      onCancel={cancel}
+      files={{
+        mode: request.kind,
+        extensions: extensions.length > 0 ? extensions : null,
+        allFiles: request.allFiles,
+        name: start.name,
+        onPick: (paths) => answer({ id: request.id, paths }),
+      }}
+    />
   );
 }

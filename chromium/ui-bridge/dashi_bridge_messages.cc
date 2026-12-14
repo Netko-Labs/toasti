@@ -11,6 +11,7 @@
 #include "base/base64.h"
 #include "base/containers/fixed_flat_map.h"
 #include "base/containers/fixed_flat_set.h"
+#include "base/files/file_path.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/strings/string_number_conversions.h"
@@ -172,7 +173,8 @@ std::string EncodeHello() {
                                               .Append("downloadAsk")
                                               .Append("print")
                                               .Append("devtools")
-                                              .Append("readingList")));
+                                              .Append("readingList")
+                                              .Append("files")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -394,6 +396,17 @@ std::optional<Command> ParseCommand(std::string_view line) {
     }
     if (const std::string* value = message->FindString("value")) {
       answer.value = *value;
+    }
+    if (const base::ListValue* paths = message->FindList("paths")) {
+      answer.paths.emplace();
+      for (const base::Value& path : *paths) {
+        // Absolute, and never a way up out of where it names.
+        if (!path.is_string() || !path.GetString().starts_with('/') ||
+            base::FilePath(path.GetString()).ReferencesParent()) {
+          return std::nullopt;
+        }
+        answer.paths->push_back(path.GetString());
+      }
     }
     return command;
   }

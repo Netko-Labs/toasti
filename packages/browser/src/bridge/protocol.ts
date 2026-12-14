@@ -360,7 +360,30 @@ export type ShellRequest =
   | { type: "auth"; id: number; tab: number; authority: string; explanation: string; proxy: boolean }
   | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean }
   | ExtensionInstallRequest
-  | PickerRequest;
+  | PickerRequest
+  | FileRequest;
+
+/**
+ * Chrome's file dialog (docs/bridge.md, "Files"): an `<input type=file>`, Save as, or a download
+ * that asks where to save, answered with `paths` (absolute), or dismissed to cancel. `tab` is 0
+ * when no tab asked.
+ */
+export interface FileRequest {
+  type: "file";
+  id: number;
+  tab: number;
+  /** One file to open, several, a folder, or a path to save to. */
+  kind: "open" | "openMulti" | "folder" | "save";
+  /** Chrome's title for it; empty for none. */
+  title: string;
+  /** Where it opens, or the name (or whole path) a save suggests; empty for none. */
+  path: string;
+  /** The kinds of file it takes, each with its extensions (no dot); empty for every file. */
+  accept: { extensions: string[]; description: string }[];
+  /** Whether "All files" may be chosen anyway. */
+  allFiles: boolean;
+}
+const FILE_KINDS: readonly string[] = ["open", "openMulti", "folder", "save"];
 
 /** What a date, time or colour field holds. */
 export type PickerKind = "date" | "time" | "datetime-local" | "month" | "week" | "color";
@@ -453,6 +476,8 @@ export interface Answer {
   decision?: "allow" | "allowOnce" | "block" | "dismiss";
   /** A picker's value, in the field's form (`PickerRequest`). */
   value?: string;
+  /** A file dialog's files, absolute (`FileRequest`). */
+  paths?: string[];
 }
 
 /** What `clearData` clears, and from when (Settings › Privacy). */
@@ -678,6 +703,23 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
         width: num(value.width),
         height: num(value.height),
       };
+    case "file": {
+      if (!FILE_KINDS.includes(value.kind as string)) return null;
+      const accept = (Array.isArray(value.accept) ? value.accept : []).filter(isRecord).map((type) => ({
+        extensions: (Array.isArray(type.extensions) ? type.extensions : []).filter((e): e is string => typeof e === "string" && e !== ""),
+        description: str(type.description),
+      }));
+      return {
+        type: "file",
+        id,
+        tab,
+        kind: value.kind as FileRequest["kind"],
+        title: str(value.title),
+        path: str(value.path),
+        accept: accept.filter((type) => type.extensions.length > 0),
+        allFiles: value.allFiles === true,
+      };
+    }
     default:
       return null;
   }

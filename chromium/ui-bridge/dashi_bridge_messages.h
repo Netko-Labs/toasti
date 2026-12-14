@@ -275,6 +275,8 @@ struct Answer {
   std::optional<std::string> decision;  // allow, allowOnce, block, dismiss
   // A picker's value, as the field takes it (2026-12-14, 13:45, #2566ad).
   std::optional<std::string> value;
+  // A file chooser's picks: absolute paths, one unless it opens several.
+  std::optional<std::vector<std::string>> paths;
 };
 
 struct Command {

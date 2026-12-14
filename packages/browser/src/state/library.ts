@@ -196,17 +196,6 @@ export function bookmarkItems(state: BrowserState, tab: Tab | null): CommandItem
   ];
 }
 
-/**
- * The one extension step the Extensions page can't take yet, from the command bar: with
- * TOASTI_TRACE=1, developer mode on and TOASTI_DEBUG_CRX set to a `.crx`, installing it (the
- * person is asked in the request dialog). Everything else is on the page (`shell/ExtensionsPage.tsx`).
- */
-export function extensionDebugItems(state: BrowserState, env: Record<string, string | undefined>): CommandItem[] {
-  const crx = env.TOASTI_DEBUG_CRX;
-  if (env.TOASTI_TRACE !== "1" || !state.extensions?.developerMode || !crx?.startsWith("/")) return [];
-  return [{ id: "installExtensionFile", group: "Actions", label: `Debug: install ${crx}`, action: { type: "installExtensionFile", path: crx } }];
-}
-
 /** The bookmarks of the shown page, for the command bar's "Remove bookmark". */
 export function bookmarksOfShown(state: BrowserState, tab: Tab | null): Bookmark[] {
   return state.bookmarks && bookmarkable(tab) ? bookmarksOf(state.bookmarks, tab.url) : [];

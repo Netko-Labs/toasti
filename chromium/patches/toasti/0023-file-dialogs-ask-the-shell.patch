@@ -1,0 +1,19 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,16 @@
+     ]
+   }
+ 
++  # Toasti: Chrome's file dialogs ask the shell's file chooser
++  # (chromium/ui-bridge/dashi_file_chooser.cc), apart from the other patches.
++  if (is_linux) {
++    deps += [ "//ui/shell_dialogs" ]
++    sources += [
++      "dashi/dashi_file_chooser.cc",
++      "dashi/dashi_file_chooser.h",
++    ]
++  }
++
+   # Toasti: the profile's reading list for the shell's Library
+   # (chromium/ui-bridge/dashi_reading_list.cc), apart from the other patches.
+   if (is_linux) {

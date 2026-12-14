@@ -23,6 +23,7 @@
 #include "chrome/browser/dashi/chrome_browser_main_extra_parts_dashi.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_file_chooser.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/profiles/profile.h"
@@ -75,6 +76,8 @@
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
+#include "ui/shell_dialogs/select_file_dialog_factory.h"
 #include "url/gurl.h"
 
 namespace dashi {
@@ -979,12 +982,16 @@ ShellUi::ShellUi(DashiBridge* bridge) : bridge_(bridge) {
   content::SetDashiPickerBinder(base::BindRepeating(&BindPickerForShell));
   javascript_dialogs::AppModalDialogManager::GetInstance()
       ->SetNativeDialogFactory(base::BindRepeating(&AppDialog::Create));
+  // Chrome's file dialogs ask the shell (dashi_file_chooser.cc).
+  ui::SelectFileDialog::SetFactory(MakeShellFileDialogFactory());
 }
 
 ShellUi::~ShellUi() {
   DismissAll();
   content::SetDashiPopupMenuHandler(content::DashiPopupMenuHandler());
   content::SetDashiPickerBinder(content::DashiPickerBinder());
+  // Back to the desktop's file dialogs.
+  ui::SelectFileDialog::SetFactory(nullptr);
   g_shell_ui = nullptr;
 }
 
