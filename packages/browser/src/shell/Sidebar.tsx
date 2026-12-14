@@ -212,7 +212,7 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
   const openControls = (): void =>
     dispatch(open ? { type: "closeOverlay" } : { type: "openMenu", menu: "siteControls", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm });
   // The room for words: less the pill's insets, the first circle, copy link's, the badge and the gaps.
-  const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 7 + 14 + SPACE.xs : 0);
+  const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 9 + 14 + SPACE.xs : 0);
   const host = shown ? fitHost(shown.host, room) : "";
   return (
     <View
