@@ -24,6 +24,8 @@ import { SpaceSheet } from "./SpaceSheet.tsx";
 type Dispatch = (action: Action) => void;
 
 const MENU_WIDTH = 240;
+/** A menu's inside edge (the Menus board). */
+const MENU_PAD = 6;
 
 export function SpaceOverlays({
   state,
@@ -141,7 +143,7 @@ const currentName = (state: BrowserState): string => state.spaces.find((space) =
 
 /** Where a menu of `rows` opens at the pointer, kept inside the window. */
 function place(x: number, y: number, rows: number, size: { width: number; height: number }): { left: number; top: number } {
-  const height = rows * HEIGHT.row + 2 * SPACE.xs + 2;
+  const height = rows * HEIGHT.menu + 2 * MENU_PAD + 2;
   return {
     left: Math.max(8, Math.min(x, size.width - MENU_WIDTH - 8)),
     top: Math.max(8, Math.min(y, size.height - height - 8)),
@@ -173,15 +175,15 @@ function Menu({
         position: "absolute",
         ...at,
         width,
-        paddingVertical: SPACE.xs,
-        borderRadius: RADIUS.card,
+        padding: MENU_PAD,
+        borderRadius: RADIUS.menu,
         borderWidth: 1,
         borderColor: theme.popLine,
         backgroundColor: look.solid,
         shadow: SHADOW.pop,
       }}
     >
-      <GlassTint color={look.tint} radius={RADIUS.card - 1} />
+      <GlassTint color={look.tint} radius={RADIUS.menu - 1} />
       {children}
     </View>
   );
@@ -213,16 +215,14 @@ function Item({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        marginLeft: SPACE.xs,
-        marginRight: SPACE.xs,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.control,
-        hoverBackgroundColor: theme.field,
+        gap: 10,
+        height: HEIGHT.menu,
+        paddingHorizontal: 10,
+        borderRadius: RADIUS.item,
+        hoverBackgroundColor: theme.panelHover,
       }}
     >
-      {lead ?? (icon ? <Icon name={icon} size={15} color={danger ? theme.danger : theme.mute} /> : <View style={{ width: 15 }} />)}
+      {lead ?? (icon ? <Icon name={icon} size={16} color={danger ? theme.danger : theme.mute} /> : <View style={{ width: 16 }} />)}
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: ink }}>
           {label}
@@ -235,7 +235,7 @@ function Item({
 
 function Divider(): React.ReactElement {
   const theme = useTheme();
-  return <View style={{ height: 1, marginTop: SPACE.xs, marginBottom: SPACE.xs, backgroundColor: theme.line }} />;
+  return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }
 
 function TabMenu({

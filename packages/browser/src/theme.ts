@@ -32,7 +32,8 @@ export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, page: 48 }
  */
 export const RADIUS = { item: 10, frame: 14, menu: 16, card: 18, sheet: 26, chip: 999, control: 999, pill: 999 } as const;
 /** Control heights: chips and icon buttons 28, rows, fields and buttons 34 to 36, page buttons 44. */
-export const HEIGHT = { small: 28, row: 36, large: 44 } as const;
+/** `menu`: a menu's item (the Menus board). */
+export const HEIGHT = { menu: 30, small: 28, row: 36, large: 44 } as const;
 
 export interface Theme {
   dark: boolean;

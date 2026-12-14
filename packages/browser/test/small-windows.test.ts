@@ -41,8 +41,8 @@ describe("the command bar", () => {
   test("in a short window it starts 16 px down and its results end 16 px from the bottom", () => {
     const fit = commandFit(SMALL);
     expect(fit.top).toBe(16);
-    // The field, its line, the results, the bar's foot and border.
-    expect(fit.top + 52 + 1 + fit.results + 4 + 2).toBe(SMALL.height - 16);
+    // The field, its line, the results, the list's foot, the keys' line and foot, and the border.
+    expect(fit.top + 52 + 1 + fit.results + 6 + 1 + 36 + 2).toBe(SMALL.height - 16);
   });
 
   test("in a narrow window it keeps 16 px each side", () => {

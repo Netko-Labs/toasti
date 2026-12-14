@@ -2,7 +2,9 @@
  * Settings (`toasti:settings`, ❖,), drawn by Metal in the page area as the
  * experience canvas's Settings board: sections on the left with a search
  * that looks across all of them, grouped rows on the right. What the rows
- * are and do is `state/settings-page.ts`.
+ * are and do is `state/settings-page.ts`. Its look is the Settings board's:
+ * true black in Dark (Flour in Light), pill sections with the one showing
+ * washed and its icon filled, and the rows in cards.
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
 import { useMemo, useState } from "react";
@@ -56,23 +58,23 @@ export function SettingsPage({
   const run = (action: Action | (() => void)): void => (typeof action === "function" ? action() : dispatch(action));
   return (
     <View style={{ flex: 1, flexDirection: "row", borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: look.page }}>
-      <View style={{ width: NAV, paddingTop: SPACE.xl, paddingHorizontal: SPACE.md, paddingBottom: SPACE.lg, gap: SPACE.xs, backgroundColor: look.nav }}>
-        <View style={{ paddingHorizontal: SPACE.sm, paddingBottom: SPACE.md }}>
-          <Text style={{ fontSize: TYPE.section, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>Settings</Text>
-        </View>
+      <View
+        accessibilityLabel="Settings"
+        style={{ width: NAV, paddingTop: 20, paddingHorizontal: SPACE.md, paddingBottom: SPACE.lg, gap: 2, backgroundColor: look.nav, borderRightWidth: 1, borderColor: look.line }}
+      >
         <View
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: SPACE.sm,
+            gap: 9,
             height: 36,
-            paddingLeft: SPACE.sm,
-            marginBottom: SPACE.sm,
-            borderRadius: RADIUS.control,
+            paddingLeft: SPACE.md,
+            marginBottom: 10,
+            borderRadius: 18,
             backgroundColor: look.field,
           }}
         >
-          <Icon name="search" size={14} color={theme.mute} />
+          <Icon name="search" size={16} color={theme.mute} />
           <View style={{ flex: 1 }}>
             <TextInput
               value={query}
@@ -106,24 +108,27 @@ export function SettingsPage({
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: SPACE.sm,
-                height: 36,
-                paddingHorizontal: SPACE.sm,
-                borderRadius: RADIUS.control,
-                backgroundColor: on ? look.navOn : undefined,
+                gap: 11,
+                height: 34,
+                paddingHorizontal: SPACE.md,
+                borderRadius: 17,
+                backgroundColor: on ? theme.accentWash : undefined,
                 hoverBackgroundColor: on ? undefined : look.field,
-                shadow: on && !theme.dark ? SHADOW.lift : undefined,
               }}
             >
-<Icon name={section.icon} size={18} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
-              <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: theme.ink }}>{section.name}</Text>
+              <Icon name={section.icon} size={18} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
+              <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: on ? theme.ink : theme.mute }}>{section.name}</Text>
             </View>
           );
         })}
       </View>
       <ScrollView style={{ flex: 1 }}>
-        <View style={{ paddingTop: SPACE.xl, paddingHorizontal: SPACE.xxl, paddingBottom: SPACE.xxl, gap: SPACE.lg, maxWidth: 760 }}>
-          <Text style={{ fontSize: TYPE.section, fontWeight: "semibold", color: theme.ink }}>{searching ? "Results" : (shown?.name ?? "")}</Text>
+        <View style={{ paddingTop: 22, paddingHorizontal: 44, paddingBottom: SPACE.xxl, gap: SPACE.lg, maxWidth: 800 }}>
+          <View style={{ height: 44, justifyContent: "center" }}>
+            <Text style={{ fontSize: TYPE.page, fontFamily: "display", fontWeight: "semibold", color: theme.ink }}>
+              {searching ? "Results" : (shown?.name ?? "")}
+            </Text>
+          </View>
           {groups.map((group) => (
             <GroupCard key={group.title} group={group} look={look} run={run} dispatch={dispatch} />
           ))}
@@ -166,11 +171,11 @@ function GroupCard({
 }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ gap: SPACE.xs }}>
+    <View style={{ gap: SPACE.sm }}>
       <View style={{ paddingHorizontal: SPACE.xs }}>
         <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{group.title}</Text>
       </View>
-      <View style={{ borderRadius: RADIUS.sheet, borderWidth: 1, borderColor: look.line, overflow: "hidden" }}>
+      <View style={{ borderRadius: RADIUS.card, borderWidth: 1, borderColor: look.line, backgroundColor: theme.card, overflow: "hidden" }}>
         {group.rows.map((row, index) => (
           <RowView key={row.id} row={row} first={index === 0} look={look} run={run} dispatch={dispatch} />
         ))}
@@ -204,7 +209,8 @@ function RowView({
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.lg,
-        paddingVertical: SPACE.md,
+        minHeight: 54,
+        paddingVertical: 10,
         paddingHorizontal: SPACE.lg,
         borderTopWidth: first ? 0 : 1,
         borderColor: look.line,
@@ -212,7 +218,7 @@ function RowView({
       }}
     >
       {row.control.kind === "radio" ? <Dot on={row.control.on} look={look} /> : null}
-      <View style={{ flex: 1, gap: SPACE.xs }}>
+      <View style={{ flex: 1, gap: 1 }}>
         <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{row.name}</Text>
         {row.note ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{row.note}</Text> : null}
       </View>

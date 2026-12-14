@@ -16,7 +16,9 @@ import { Icon } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 const MENU_WIDTH = 232;
-const ROW = HEIGHT.small;
+const ROW = HEIGHT.menu;
+/** A menu's inside edge (the Menus board). */
+const PAD = 6;
 
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
@@ -71,9 +73,9 @@ function Popup({ left, top, width, children }: { left: number; top: number; widt
         left,
         top,
         width,
-        paddingVertical: SPACE.xs,
+        padding: PAD,
         backgroundColor: theme.panel,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.menu,
         borderWidth: 1,
         borderColor: theme.popLine,
         shadow: SHADOW.pop,
@@ -108,16 +110,14 @@ function Row({
         height: ROW,
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        marginLeft: SPACE.xs,
-        marginRight: SPACE.xs,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.chip,
-        hoverBackgroundColor: enabled && onPress ? theme.accentWash : undefined,
+        gap: 10,
+        paddingHorizontal: 10,
+        borderRadius: RADIUS.item,
+        hoverBackgroundColor: enabled && onPress ? theme.panelHover : undefined,
       }}
     >
       {checked === undefined ? null : (
-        <View style={{ width: 14 }}>{checked ? <Icon name="check" size={14} color={theme.accentInk} /> : null}</View>
+        <View style={{ width: 14 }}>{checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}</View>
       )}
       <Text
         style={{
@@ -134,7 +134,7 @@ function Row({
 
 function Line(): React.ReactElement {
   const theme = useTheme();
-  return <View style={{ height: 1, marginTop: SPACE.xs, marginBottom: SPACE.xs, backgroundColor: theme.line }} />;
+  return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }
 
 function Menu({ request, answer }: { request: Extract<ShellRequest, { type: "menu" }>; answer: (a: Answer) => void }) {

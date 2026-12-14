@@ -188,7 +188,7 @@ function Button({ label, onPress, fill, ink }: { label: string; onPress: () => v
       style={{
         height: 36,
         paddingHorizontal: 16,
-        borderRadius: 8,
+        borderRadius: 18,
         justifyContent: "center",
         backgroundColor: fill ?? theme.field,
         hoverBackgroundColor: fill ? undefined : theme.fieldHover,
@@ -346,12 +346,13 @@ function ActivitySheet({ hub, agent, onClose }: { hub: AgentHub; agent: AgentVie
 }
 
 function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }): React.ReactElement {
+  const theme = useTheme();
   return (
     <View
       accessibilityRole="switch"
       accessibilityLabel={label}
       onPress={onToggle}
-      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : "#8B939E", flexShrink: 0 }}
+      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : theme.dark ? "#5E6875" : "#A4ADB8", flexShrink: 0 }}
     >
       <View style={{ position: "absolute", top: 3, left: on ? 19 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF" }} />
     </View>
