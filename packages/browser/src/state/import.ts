@@ -15,6 +15,7 @@ import type { EngineTab } from "../bridge/protocol.ts";
 import { colorFor, iconFor } from "../import/map.ts";
 import { browserName, type Imported, type ImportedTab } from "../import/types.ts";
 import { tabId } from "./engine-tabs.ts";
+import { guessSpaceIcon, isSpaceIcon } from "./space-icons.ts";
 import { freeColor, normalize } from "./spaces.ts";
 import type { BrowserState, Folder, Pin, Place, Space, SpaceIcon, Tab } from "./types.ts";
 
@@ -46,21 +47,10 @@ export interface ImportWaiting {
   place: Place;
 }
 
-/** The Phosphor names (`import/map.ts`) Toasti's Space icons have today. */
-const SPACE_ICONS: Record<string, SpaceIcon> = {
-  house: "home",
-  briefcase: "bag",
-  books: "book",
-  code: "code",
-  "airplane-tilt": "plane",
-  star: "star",
-  "shopping-cart": "cart",
-  leaf: "leaf",
-};
-
-export function spaceIconFor(icon: string | null, name: string): SpaceIcon | null {
+/** An imported Space's icon: the Phosphor icon its own icon or name maps to (`import/map.ts`) when it is a Space icon, else its name's guess. */
+function importedIcon(icon: string | null, name: string): SpaceIcon {
   const phosphor = iconFor(icon, name);
-  return phosphor === null ? null : (SPACE_ICONS[phosphor] ?? null);
+  return isSpaceIcon(phosphor) ? phosphor : guessSpaceIcon(name);
 }
 
 /** One address however a browser wrote it (`https://a.example` and `https://a.example/` are one). */
@@ -148,7 +138,7 @@ export function importInto(state: BrowserState, data: Imported, picks: ImportPic
         id: `s${nextId++}`,
         name: freeName(source.name, from, taken),
         color: colorFor(source.color) ?? freeColor({ ...state, spaces }),
-        icon: spaceIconFor(source.icon, source.name),
+        icon: importedIcon(source.icon, source.name),
         cleanup: state.prefs.cleanup,
         tabs: [],
         folders: [],
