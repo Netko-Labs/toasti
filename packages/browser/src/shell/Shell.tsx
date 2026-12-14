@@ -499,6 +499,8 @@ export function Shell({
       return engine?.send({ type: "exitFullscreen", tab: shownEngine });
     }
     const action = keyAction(state, platform, key);
+    // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
+    if (action?.type === "zen" && access.kind !== "none") return;
     if (action) dispatch(action);
   };
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
