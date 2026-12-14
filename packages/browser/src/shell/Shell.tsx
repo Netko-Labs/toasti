@@ -549,7 +549,16 @@ export function Shell({
             {shownRequests.length > 0 ? (
               <View style={{ position: "absolute", left: pageLeft, top: GUTTER, right: pageRight, bottom: GUTTER }}>
                 <ThemeContext.Provider value={raisedTheme}>
-                  <Requests requests={shownRequests} answer={answer} />
+                  <Requests
+                    requests={shownRequests}
+                    answer={answer}
+                    menu={{
+                      platform,
+                      tabOf: (id) => (tabId(id) === shownId ? (activeTab(state) ?? undefined) : undefined),
+                      canZoom: engine?.features().has("zoom") === true,
+                      dispatch,
+                    }}
+                  />
                 </ThemeContext.Provider>
               </View>
             ) : null}
@@ -594,7 +603,7 @@ export function Shell({
           </View>
           <ThemeContext.Provider value={raisedTheme}>
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
-            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
             <SiteControlsLayer
               state={state}
               tab={activeTab(state)}

@@ -133,7 +133,10 @@ without the owner's answer.
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
   `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
   fields open Toasti's own pickers, drawn under the field
-  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); all of Toasti's own text is set in
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
+  (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
+  of a tab, the sidebar's empty places and the address
+  (`shell/SpaceOverlays.tsx`) are right clicks; all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.
