@@ -109,6 +109,10 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     if (key.key === "n") return { type: "newSpace", tabs: state.selected };
     if (key.key === "m") return activeTab(state) || state.selected.length > 0 ? { type: "openCommand", newTab: false, mode: "move" } : null;
   }
+  // ❖⌥→ and ❖⌥←: the keys to the next or previous page shown at once (`state/panes.ts`).
+  if ((key.key === "right" || key.key === "left") && key.alt && !key.shift && holdsShortcutKey(platform, { ...key, alt: false })) {
+    return { type: "focusPane", by: key.key === "right" ? 1 : -1 };
+  }
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
@@ -486,6 +490,7 @@ export function Shell({
                 own={ownPage(state, dispatch, platform, settingsContext)}
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
+                focus={state.paneFocus}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}
