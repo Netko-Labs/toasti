@@ -357,7 +357,11 @@ void Extensions::Enable(const Extension& extension) {
     return;
   }
   // As chrome://extensions does: the person agrees to what it asks now (in
-  // the shell's request dialog) before it runs again.
+  // the shell's request dialog) before it runs again. One question at a
+  // time: another is asked once this one is answered.
+  if (enable_flow_) {
+    return;
+  }
   enable_flow_ =
       std::make_unique<ExtensionEnableFlow>(profile_, extension.id(), this);
   enable_flow_->Start();
