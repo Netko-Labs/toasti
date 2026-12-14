@@ -127,6 +127,9 @@ export type Overlay =
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
   | { kind: "spaceMenu"; x: number; y: number }
   | { kind: "libraryMenu"; x: number; y: number }
+  /** The menus of the sidebar's empty places and of the address (right clicks). */
+  | { kind: "sidebarMenu"; x: number; y: number }
+  | { kind: "addressMenu"; x: number; y: number }
   /** The site controls, under the address's button (`shell/SiteControls.tsx`). */
   | { kind: "siteControls"; x: number; y: number }
   /** Renaming a pinned tab or a folder: the name being typed. */
@@ -373,7 +376,7 @@ export type Action =
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
   | { type: "openFolderMenu"; folder: string; x: number; y: number }
-  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu" | "siteControls"; x: number; y: number }
+  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu" | "siteControls" | "sidebarMenu" | "addressMenu"; x: number; y: number }
   /** Name a pinned tab or a folder: open the field, type, save. An empty name gives a tab its page's title back. */
   | { type: "startRename"; what: "tab" | "folder"; id: string; x: number; y: number }
   | { type: "renameText"; text: string }

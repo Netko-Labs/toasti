@@ -288,6 +288,12 @@ through other redraws of the shell (mirin #93).
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
+  The shell draws it in its own words, with an icon per id and its own keys
+  (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
+  Copy clean link (the tab's address without trackers) and a zoom row
+  (`zoom`, the menu kept open). The request doesn't carry a link's address,
+  so a link's menu has nothing of the shell's (no Glance, split, Space or
+  clean link for it yet).
 - **`<select>`.** `use_external_popup_menu = true` (`chromium/args/`)
   makes Blink hand the popup to the browser, and `0004` adds
   `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
