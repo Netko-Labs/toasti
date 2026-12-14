@@ -319,6 +319,17 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       icon: "sidebar",
       action: { type: "setPrefs", prefs: { sidebarSide: state.prefs.sidebarSide === "right" ? "left" : "right" } },
     },
+    ...(state.lastImport
+      ? [
+          {
+            id: "undoImport",
+            group: "Actions" as const,
+            label: `Undo import from ${state.lastImport.from}`,
+            icon: "close" as const,
+            action: { type: "undoImport" } as Action,
+          },
+        ]
+      : []),
     {
       id: "customize",
       group: "Actions",
