@@ -523,11 +523,24 @@ which shows the request and replies with the answer.
   `14:30`, `2026-12-25T14:30`, `2026-12`, `2026-W52`, or `#d14b3c` for a
   colour. An answer with no `value` (Escape, a click outside) leaves the
   field as it was. A value the field doesn't take is ignored by Blink.
-- Nothing draws the pickers yet (the look comes with the redesign): the
-  shell answers each with no value at once (`Shell.tsx`), so the field
-  stays as it was and the page keeps the keys. For tests,
-  `TOASTI_PICKER_ANSWER=<value>` (or `cancel`) makes the shell answer every
-  picker at once, and the trace shows both.
+- The shell draws each picker in Metal under the field, or above it when
+  only that fits (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`, the
+  arithmetic in `state/pickers.ts`), as a request in front like a menu:
+  a month of days for `date` (a day answers at once), with ISO week
+  numbers and whole weeks for `week`, with hours and minutes under it for
+  `datetime-local` (Done answers); the year's months for `month`; hours
+  and minutes for `time` (minutes by the field's step when it is whole
+  minutes). Days and months outside `min` and `max` can't be picked.
+  Today (This week, This month, Now), Clear (an empty value) and Done sit
+  at the foot. The picker takes the keyboard: the arrows move the day (↑ ↓
+  a week), Page Up and Down a month (with ⇧ a year), Return answers,
+  Escape and a press outside dismiss it. The colour picker has the area
+  (saturation and brightness) and the hue strip, both dragged, drawn as SVG
+  files (`shell/colour-images.ts`), the colour as HEX or RGB, typed, nine of
+  Toasti's colours, and Done; no eyedropper, since the host can't read a
+  pixel off the screen. For tests, `TOASTI_PICKER_ANSWER=<value>` (or
+  `cancel`) makes the shell answer every picker at once, and the trace
+  shows both.
 
 ## Memory Saver
 

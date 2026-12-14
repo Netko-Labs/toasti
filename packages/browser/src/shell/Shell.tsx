@@ -340,10 +340,6 @@ export function Shell({
   useEffect(
     () =>
       engine?.onRequest((message) => {
-        // Nothing draws pickers yet (docs/bridge.md, "Pickers"): answering with no value leaves the
-        // field as it was, where an undrawn request would keep the page's keys. Drop this once
-        // `Requests` draws them.
-        if (message.type === "picker") return engine.send({ type: "answer", id: message.id });
         setRequests((now) =>
           message.type === "dismiss" ? now.filter((r) => r.id !== message.id) : [...now, message],
         );
