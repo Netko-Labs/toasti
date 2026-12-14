@@ -28,6 +28,9 @@ export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState;
   const theme = useTheme();
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
+  // Inside a scroll view a flexible width follows the content: the cards take a measured half.
+  const [width, setWidth] = useState(0);
+  const cardWidth = width > 0 ? Math.floor((width - SPACE.md) / 2) : undefined;
   const now = state.extensions;
   const shown = now ? shownExtensions(now.extensions, query) : [];
   const pinned = state.prefs.pinnedExtensions;
@@ -48,19 +51,19 @@ export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState;
             <EmptyNote title="No extensions yet" note="Turn on developer mode to load one from a folder." />
           )
         ) : (
-          <View style={{ gap: SPACE.md, marginTop: SPACE.xl }}>
+          <View style={{ gap: SPACE.md, marginTop: SPACE.xl }} onLayout={(box) => setWidth((was) => (Math.abs(was - box.width) < 1 ? was : box.width))}>
             {rows.map((row) => (
               <View key={row[0]?.id} style={{ flexDirection: "row", gap: SPACE.md }}>
                 {row.map((extension) => (
                   <ExtensionCard
                     key={extension.id}
                     extension={extension}
+                    width={cardWidth}
                     pinned={pinned.includes(extension.id)}
                     dispatch={dispatch}
                     onPin={() => dispatch({ type: "setPrefs", prefs: { pinnedExtensions: pinToggled(pinned, extension.id) } })}
                   />
                 ))}
-                {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
               </View>
             ))}
           </View>
@@ -86,11 +89,14 @@ export function ExtensionsPage({ state, dispatch, home }: { state: BrowserState;
 
 function ExtensionCard({
   extension,
+  width,
   pinned,
   dispatch,
   onPin,
 }: {
   extension: ExtensionInfo;
+  /** Half the page, once measured. */
+  width?: number;
   pinned: boolean;
   dispatch: Dispatch;
   onPin: () => void;
@@ -104,8 +110,7 @@ function ExtensionCard({
   return (
     <View
       style={{
-        flex: 1,
-        minWidth: 0,
+        ...(width !== undefined ? { width, flexShrink: 0 } : { flex: 1, minWidth: 0 }),
         gap: SPACE.md,
         padding: SPACE.lg,
         borderRadius: RADIUS.card,
