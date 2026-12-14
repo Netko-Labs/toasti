@@ -29,6 +29,7 @@ import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
+import { ClipboardContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
@@ -125,7 +126,13 @@ engine?.onExit((code) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));
 quitOnFatal((code) => void stop(code), process as FatalEvents);
 
+// The sidebar's copy-link button copies through the host (`shell/clipboard.ts`).
+const copyText = (text: string): void => {
+  transport.desktop?.writeText(text).catch((error: unknown) => console.error(`toasti: copy failed: ${error}`));
+};
+
 render(
+  <ClipboardContext.Provider value={copyText}>
   <Shell
     platform={platform}
     engine={engine}
@@ -136,6 +143,7 @@ render(
     onSession={sessionSave.save}
     agents={agents?.hub}
     firstRun={firstRun}
-  />,
+  />
+  </ClipboardContext.Provider>,
   transport,
 );

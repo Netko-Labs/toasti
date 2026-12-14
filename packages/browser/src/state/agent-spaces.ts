@@ -12,8 +12,8 @@
 import { freeColor } from "./spaces.ts";
 import type { BrowserState, Space } from "./types.ts";
 
-/** The agent colour (#6E56CF), as Spaces take colours. */
-export const AGENT_SPACE_COLOR = "#6E56CF";
+/** The agent colour (Blueberry, #5149B8), as Spaces take colours. */
+export const AGENT_SPACE_COLOR = "#5149B8";
 
 export const agentSpaceId = (agent: string): string => `agent:${agent}`;
 

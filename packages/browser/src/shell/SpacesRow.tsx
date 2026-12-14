@@ -7,16 +7,16 @@
  * behind a `+N` that opens the Spaces sheet (the design picks of 2026-12-11,
  * `spaces-row`). A press switches, a long press or a right click opens the
  * full list (`SpaceOverlays.tsx`). After a divider, the agents' Spaces, each a
- * shiso pill, folded into one past two; while an agent works, its pill's
+ * Blueberry pill, folded into one past two; while an agent works, its pill's
  * dot wears a soft ring (the canvas's working dot: no sound, no banner;
  * `WorkingSpaces` in `Agents.tsx`). A tab dragged onto a pill moves
- * there (`drag.ts`). The palette button at the end opens the sidebar's glass.
+ * there (`drag.ts`). The sidebar's glass opens from the Space's menu.
  */
 import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
-import { dotColor } from "../palette.ts";
+import { BLUEBERRY, spaceInk } from "../palette.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
@@ -46,8 +46,8 @@ export function SpacesRow({
   const agents = state.spaces.filter((space) => space.agent);
   const folded = agents.length > AGENT_PILLS;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
-  // The row's width, once laid out: until then, the sidebar's less its padding and the palette button.
-  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - HEIGHT.small);
+  // The row's width, once laid out: until then, the sidebar's less its padding and the Library button.
+  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.sm - 32);
   const current = yours.find((space) => space.id === state.space);
   const agentsWidth =
     agents.length === 0
@@ -125,12 +125,6 @@ export function SpacesRow({
           ))
         )}
       </View>
-      <IconButton
-        icon="palette"
-        label="Sidebar colour and glass"
-        on={state.customize}
-        onPress={() => dispatch({ type: "customize", open: !state.customize })}
-      />
     </View>
   );
 }
@@ -169,27 +163,13 @@ function Pill({
     },
     [geometry, space.id],
   );
-  const dot = space.agent ? (dark ? theme.agentInk : theme.agent) : dotColor(space.color, dark);
+  const dot = space.agent ? (dark ? BLUEBERRY.dark : BLUEBERRY.light) : spaceInk(space.color, dark, theme.toolbar);
   // A tab in it plays sound (and isn't muted): a speaker on the tile, so sound is never from nowhere.
   const playing = playsSound(space);
   const nameColor = space.agent ? theme.agentInk : on ? theme.activeInk : theme.mute;
   // A dragged tab over it: the focus colour's outline.
   const ring = target ? theme.focus : undefined;
-  const speaker = (
-    <View
-      style={{
-        width: 14,
-        height: 14,
-        flexShrink: 0,
-        borderRadius: squircle(14),
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: theme.accentWash,
-      }}
-    >
-      <Icon name="sound" size={10} color={theme.accentInk} />
-    </View>
-  );
+  const speaker = <Icon name="sound" size={12} color={theme.accentInk} weight="fill" />;
   return (
     <View
       accessibilityRole="tab"
@@ -305,7 +285,7 @@ function AgentsPill({ count, on, working, dispatch }: { count: number; on: boole
 function Dot({ color, working }: { color: string; working: boolean }): React.ReactElement {
   return (
     <View style={{ width: 8, height: 8, flexShrink: 0 }}>
-      {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#6E56CF38" }} /> : null}
+      {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#5149B838" }} /> : null}
       <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: color }} />
     </View>
   );

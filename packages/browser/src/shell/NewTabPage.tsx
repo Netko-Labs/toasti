@@ -48,14 +48,14 @@ export function newTabFit(
   };
 }
 
-/** The page's own look, from the canvas: raised white tiles in Light, graphite in Dark. */
+/** The page's own look (`tasks/hifi`'s NewTab): white cards in Light, Toasti's cards on true black in Dark. */
 type Shadow = `${number} ${number} ${number} ${number} #${string}`;
 
 function pageLook(dark: boolean): { raised: string; chip: string; dash: string; field: Shadow; ring: string; tile: Shadow } {
   return dark
     ? {
-        raised: "#2C2C2E",
-        chip: "#3A3A3C",
+        raised: "#0D1015",
+        chip: "#161A21",
         dash: "#FFFFFF38",
         field: "0 10 30 0 #00000059",
         ring: "#FFFFFF1A",
@@ -63,11 +63,11 @@ function pageLook(dark: boolean): { raised: string; chip: string; dash: string; 
       }
     : {
         raised: "#FFFFFF",
-        chip: "#F4EEE5",
-        dash: "#2A1E1747",
-        field: "0 10 30 0 #2566AD1F",
-        ring: "#2A1E1714",
-        tile: "0 2 8 0 #2A1E1714",
+        chip: "#F1F0EC",
+        dash: "#1B212947",
+        field: "0 10 30 0 #1B21291F",
+        ring: "#1B212914",
+        tile: "0 2 8 0 #1B212914",
       };
 }
 

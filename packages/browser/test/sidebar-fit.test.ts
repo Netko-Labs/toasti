@@ -2,9 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   currentPillWidth,
   textWidth,
-  favoriteSlots,
+  favoriteShelf,
   fitHost,
-  PLAYING_FAVORITE_MIN,
   SPACE_TILE,
   spacesFit,
 } from "../src/shell/sidebar-fit.ts";
@@ -25,27 +24,31 @@ describe("the address (address-host)", () => {
   });
 });
 
-describe("the Favorites (favorites-overflow, hit-targets)", () => {
+describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
   const pins = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
-  const ids = (list: { id: string }[]) => list.map((pin) => pin.id);
+  const ids = (rows: { id: string }[][]) => rows.map((row) => row.map((pin) => pin.id));
 
-  test("four fit in four slots; past four, three and +N", () => {
-    expect(ids(favoriteSlots(pins(4), new Set(), 222).shown)).toEqual(["p0", "p1", "p2", "p3"]);
-    const eight = favoriteSlots(pins(8), new Set(), 222);
-    expect(ids(eight.shown)).toEqual(["p0", "p1", "p2"]);
-    expect(ids(eight.overflow)).toEqual(["p3", "p4", "p5", "p6", "p7"]);
+  test("rows of four, two at most; past eight, seven and +N", () => {
+    expect(ids(favoriteShelf(pins(4), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"]]);
+    expect(ids(favoriteShelf(pins(6), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5"]]);
+    const ten = favoriteShelf(pins(10), new Set());
+    expect(ids(ten.rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5", "p6"]]);
+    expect(ten.overflow.map((pin) => pin.id)).toEqual(["p7", "p8", "p9"]);
   });
 
-  test("a playing Favorite takes a wider tile, and another goes behind +N if the row can't hold them", () => {
-    expect(PLAYING_FAVORITE_MIN).toBeGreaterThanOrEqual(2 * 28);
-    // The sidebar's row is 230 px inside its 10 px padding.
-    expect(ids(favoriteSlots(pins(4), new Set(["p0", "p1"]), 230).shown)).toEqual(["p0", "p1", "p2", "p3"]);
-    const fit = favoriteSlots(pins(4), new Set(["p1", "p2", "p3"]), 230);
-    expect(ids(fit.shown)).toEqual(["p1", "p2"]);
-    expect(ids(fit.overflow)).toEqual(["p0", "p3"]);
-    const all = favoriteSlots(pins(4), new Set(["p0", "p1", "p2", "p3"]), 230);
-    expect(all.shown.length + all.overflow.length).toBe(4);
-    expect(all.shown.length).toBe(2);
+  test("a playing Favorite takes two slots, its site and its speaker", () => {
+    expect(ids(favoriteShelf(pins(4), new Set(["p1"])).rows)).toEqual([["p0", "p1", "p2"], ["p3"]]);
+    // Four playing: two a row, two rows.
+    const all = favoriteShelf(pins(4), new Set(["p0", "p1", "p2", "p3"]));
+    expect(ids(all.rows)).toEqual([["p0", "p1"], ["p2", "p3"]]);
+    expect(all.overflow).toEqual([]);
+  });
+
+  test("the active Favorite stays on the shelf", () => {
+    const fit = favoriteShelf(pins(12), new Set(), "p11");
+    expect(fit.rows.flat().map((pin) => pin.id)).toContain("p11");
+    expect(fit.overflow.map((pin) => pin.id)).not.toContain("p11");
+    expect(fit.rows.flat().length + fit.overflow.length).toBe(12);
   });
 });
 

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type NativeTransport, render } from "@mirinjs/metal";
 import { glassLook } from "../src/glass.ts";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
-import { favoriteSlots } from "../src/shell/sidebar-fit.ts";
+import { favoriteShelf } from "../src/shell/sidebar-fit.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
 import { sidebarTabs } from "../src/state/spaces.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -70,8 +70,8 @@ test("only the tab the tile opens disappears, even in folders and range selectio
 
 test("the active Favorite stays visible even with overflow and multiple speakers", () => {
   const pins = Array.from({ length: 7 }, (_, i) => ({ id: String(i) }));
-  const fit = favoriteSlots(pins, new Set(pins.map((pin) => pin.id)), 230, "6");
-  expect(fit.shown).toContain(pins[6]!);
+  const fit = favoriteShelf(pins, new Set(pins.map((pin) => pin.id)), "6");
+  expect(fit.rows.flat()).toContain(pins[6]!);
   expect(fit.overflow).not.toContain(pins[6]!);
-  expect(fit.shown.length + fit.overflow.length).toBe(7);
+  expect(fit.rows.flat().length + fit.overflow.length).toBe(7);
 });

@@ -4,18 +4,20 @@
  * Space with these, folders, Close), a folder's menu, the field that renames
  * a pinned tab or a folder, a Favorite's menu, the full list of Spaces (a long press or a right click
  * on the Spaces row), the sheet that makes or edits a Space, and the
- * question before one is deleted. Metal surfaces, never HTML; Escape or a
+ * question before one is deleted; and the menus of the Space's heading
+ * (edit it, a new one, all of them, the sidebar's glass) and of the
+ * Library (history and downloads). Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { ctrlShiftLabel, type Platform, spaceKeyLabel } from "../platform.ts";
+import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { GlassTint, SheetButton, SpaceTile } from "./parts.tsx";
+import { GlassTint, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
@@ -101,6 +103,27 @@ function Content({
         </Menu>
       );
     }
+    case "spaceMenu":
+      return (
+        <Menu look={look} at={place(overlay.x, overlay.y, 4, size)} label={`${currentName(state)}: Space menu`}>
+          <Item icon="edit" label="Edit Space…" onPress={() => dispatch({ type: "editSpace", space: state.space })} />
+          <Item icon="plus" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
+          <Item icon="squares-four" label="All Spaces" onPress={() => dispatch({ type: "openSpaces" })} />
+          <Divider />
+          <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
+        </Menu>
+      );
+    case "libraryMenu":
+      return (
+        <Menu
+          look={look}
+          at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
+          label="Library"
+        >
+          <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPanel", panel: "history" })} />
+          <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPanel", panel: "downloads" })} />
+        </Menu>
+      );
     case "rename":
       return <RenameField overlay={overlay} dispatch={dispatch} look={look} size={size} />;
     case "spaces":
@@ -114,6 +137,8 @@ function Content({
       return null;
   }
 }
+
+const currentName = (state: BrowserState): string => state.spaces.find((space) => space.id === state.space)?.name ?? "Space";
 
 /** Where a menu of `rows` opens at the pointer, kept inside the window. */
 function place(x: number, y: number, rows: number, size: { width: number; height: number }): { left: number; top: number } {
@@ -243,7 +268,7 @@ function TabMenu({
           <Item
             key={space.id}
             label={space.name}
-            lead={<SpaceTile space={space} size={18} />}
+            lead={<SpaceMark space={space} size={18} />}
             onPress={() => dispatch({ type: "moveTabs", tabs, space: space.id })}
           />
         ))}
@@ -377,7 +402,7 @@ function SpacesList({
       <View style={{ flex: 1 }}>
         <Item
           label={space.name}
-          lead={<SpaceTile space={space} size={18} />}
+          lead={<SpaceMark space={space} size={18} />}
           detail={index !== null && index < 9 ? spaceKeyLabel(platform, index + 1) : `${space.tabs.length}`}
           onPress={() => dispatch({ type: "switchSpace", space: space.id })}
         />

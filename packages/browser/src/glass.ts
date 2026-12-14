@@ -1,8 +1,8 @@
 /**
  * The sidebar's glass, as the person sets it (the "Sidebar glass" panel,
  * https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`): frosted or
- * not, a tint, its opacity and how much blur. Auto is a white frost in
- * Light and a graphite frost in Dark.
+ * not, a tint, its opacity and how much blur. Auto is a Flour frost in
+ * Light and a Night frost in Dark (Toasti's own tints, docs/decisions.md).
  *
  * It applies to the window's background (the sidebar and the gutter), the
  * floating sidebar and the command bar. Frosted, the compositor draws the
@@ -34,7 +34,7 @@
  */
 import type { Material } from "@mirinjs/metal";
 
-export type GlassTint = "auto" | "white" | "graphite" | "kombu" | "mizu" | "ume" | "broth";
+export type GlassTint = "auto" | "flour" | "night" | "sky" | "peppermint" | "jam" | "crust";
 
 /** The levels the Blur control picks: Light, Medium, Strong. */
 export type GlassBlur = "thin" | "regular" | "thick";
@@ -52,13 +52,23 @@ export const DEFAULT_GLASS: GlassSettings = { on: true, tint: "auto", opacity: n
 
 export const TINTS: readonly { id: GlassTint; name: string; hex: string | null }[] = [
   { id: "auto", name: "Auto", hex: null },
-  { id: "white", name: "White", hex: "#FFFFFF" },
-  { id: "graphite", name: "Graphite", hex: "#1C1C1E" },
-  { id: "kombu", name: "Kombu", hex: "#2F7D5B" },
-  { id: "mizu", name: "Mizu", hex: "#3D7AB0" },
-  { id: "ume", name: "Ume", hex: "#A8435A" },
-  { id: "broth", name: "Broth", hex: "#8A5A0E" },
+  { id: "flour", name: "Flour", hex: "#FAF9F6" },
+  { id: "night", name: "Night", hex: "#171B20" },
+  { id: "sky", name: "Sky", hex: "#2566AD" },
+  { id: "peppermint", name: "Peppermint", hex: "#16706E" },
+  { id: "jam", name: "Jam", hex: "#B02F4E" },
+  { id: "crust", name: "Crust", hex: "#7A4F2A" },
 ];
+
+/** The tints' old (Dashi) names, read as Toasti's. */
+const RENAMED_TINTS: Record<string, GlassTint> = {
+  white: "flour",
+  graphite: "night",
+  mizu: "sky",
+  kombu: "peppermint",
+  ume: "jam",
+  broth: "crust",
+};
 
 export const BLURS: readonly { id: GlassBlur; name: string }[] = [
   { id: "thin", name: "Light" },
@@ -71,27 +81,27 @@ export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 95;
 
 /** What stands in for the blurred backdrop when the ink is chosen. */
-const BACKDROP = { light: "#E9E9EA", dark: "#202022" };
+const BACKDROP = { light: "#E8E6E1", dark: "#1E232A" };
 /** How much of a colored tint a solid surface takes. */
 const SOLID_MIX = 0.35;
 /** The command bar and the panel sit on more of the tint than the sidebar. */
 const RAISED_EXTRA = 18;
 const RAISED_MAX = 92;
 
-/** The inks: soft by default, deepened toward black or white when the surface needs it. */
+/** The inks (Milk and Ash, Collie and Crumb): soft by default, deepened toward black or white when the surface needs it. */
 export const INK = {
-  light: { ink: "#F5F5F7", mute: "#AEAEB2" },
-  dark: { ink: "#2A1E17", mute: "#6B5B4F" },
+  light: { ink: "#EEF1F5", mute: "#A4ADB8" },
+  dark: { ink: "#1B2129", mute: "#5D6570" },
 };
 /** Body text and secondary text keep these against the surface. */
 export const BODY_CONTRAST = 4.5;
 export const MUTE_CONTRAST = 3;
 
-const neutral = (tint: GlassTint): boolean => tint === "auto" || tint === "white" || tint === "graphite";
+const neutral = (tint: GlassTint): boolean => tint === "auto" || tint === "flour" || tint === "night";
 
 export function tintHex(tint: GlassTint, dark: boolean): string {
   const hex = TINTS.find((entry) => entry.id === tint)?.hex;
-  return hex ?? (dark ? "#1C1C1E" : "#FFFFFF");
+  return hex ?? (dark ? "#171B20" : "#FAF9F6");
 }
 
 export function tintName(tint: GlassTint): string {
@@ -292,8 +302,14 @@ export function parseGlass(value: unknown): GlassSettings {
   const opacity = read.get("opacity");
   return {
     on: typeof on === "boolean" ? on : DEFAULT_GLASS.on,
-    tint: TINTS.find((entry) => entry.id === read.get("tint"))?.id ?? DEFAULT_GLASS.tint,
+    tint: readTint(read.get("tint")),
     opacity: typeof opacity === "number" && Number.isFinite(opacity) ? clampOpacity(opacity) : null,
     blur: BLURS.find((entry) => entry.id === read.get("blur"))?.id ?? DEFAULT_GLASS.blur,
   };
+}
+
+/** A saved tint: today's id, or an old name's new one; Auto otherwise. */
+function readTint(value: unknown): GlassTint {
+  if (typeof value !== "string") return DEFAULT_GLASS.tint;
+  return TINTS.find((entry) => entry.id === value)?.id ?? RENAMED_TINTS[value] ?? DEFAULT_GLASS.tint;
 }

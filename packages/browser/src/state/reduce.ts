@@ -166,6 +166,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       if (tab) return step({ ...state, selected: [] }, { ...action, type: "openTabMenu", tab: tab.id });
       return { ...state, command: null, customize: false, overlay: { kind: "pinMenu", pin: action.pin, x: action.x, y: action.y } };
     }
+    case "openMenu":
+      return { ...state, command: null, customize: false, overlay: { kind: action.menu, x: action.x, y: action.y } };
     case "openFolderMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "folderMenu", folder: action.folder, x: action.x, y: action.y } };
     case "startRename": {

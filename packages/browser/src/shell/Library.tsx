@@ -14,12 +14,21 @@ import type { Download, DownloadAction, HistoryEntry, ShowWhat } from "../bridge
 import type { GlassLook } from "../glass.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState, CommandState } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint, IconButton, SheetButton } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
+
+/** How far the downloads in progress are together, 0 to 1 (0 while their sizes are unknown), or null when none runs. */
+export function downloadProgress(downloads: readonly Download[]): number | null {
+  const going = downloads.filter((d) => d.state === "progress");
+  if (going.length === 0) return null;
+  const total = going.reduce((sum, d) => sum + Math.max(0, d.total), 0);
+  if (total <= 0) return 0;
+  return Math.min(1, going.reduce((sum, d) => sum + Math.max(0, d.received), 0) / total);
+}
 
 /** A card for a new download goes this long after it ends. */
 const CARD_MS = 6000;
@@ -456,7 +465,7 @@ function HistoryRow({
   );
 }
 
-/** The file's squircle: what it is at a glance. */
+/** The file's icon, bare: what it is at a glance. */
 function FileTile({ d }: { d: Download }): React.ReactElement {
   const theme = useTheme();
   const bad = d.danger !== "" || d.state === "interrupted";
@@ -467,13 +476,11 @@ function FileTile({ d }: { d: Download }): React.ReactElement {
         width: 32,
         height: 32,
         flexShrink: 0,
-        borderRadius: squircle(32),
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: theme.field,
       }}
     >
-      <Icon name={icon} size={18} color={bad ? theme.danger : theme.mute} />
+      <Icon name={icon} size={22} color={bad ? theme.danger : theme.mute} />
     </View>
   );
 }

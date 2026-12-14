@@ -1,8 +1,9 @@
 /**
- * The Space's tabs in the sidebar, as the Spaces board draws them: its
- * pinned tabs, its folders (one level, opened and closed from their row),
- * then Today's (headed only when it has tabs); New tab is the sidebar's, just
- * under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
+ * The Space's tabs in the sidebar, as the high-fidelity screens draw them
+ * (`tasks/hifi`, `Main`): pill rows, under the Space's own heading (the
+ * sidebar's): its pinned tabs, its folders (one level, opened and closed
+ * from their row), then a line and Today's (headed only when it has tabs);
+ * New tab is the sidebar's, just under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
  * the selection and ❖ click (Ctrl elsewhere) toggles one; a right click
  * opens the tab's menu (`SpaceOverlays.tsx`). Pressing a tab and moving
  * drags it: to a place in the list, or onto a Space's pill to move it
@@ -14,12 +15,15 @@ import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
+
+/** A row in the list: a pill, 34 px (the mockups'). */
+const ROW_HEIGHT = 34;
 
 export function SpaceTabs({
   state,
@@ -56,7 +60,6 @@ export function SpaceTabs({
   );
   return (
     <>
-      {pinned.length > 0 ? <Heading text={`Pinned in ${space.name}`} /> : null}
       {pinned.map((tab) => row(tab))}
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
@@ -64,6 +67,7 @@ export function SpaceTabs({
           {folder.open ? rows.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
         </View>
       ))}
+      {today.length > 0 && (pinned.length > 0 || space.folders.length > 0) ? <Line /> : null}
       {today.length > 0 ? <Heading text="Today" /> : null}
       {today.map((tab) => row(tab))}
       {landing === "end" ? <DropLine /> : null}
@@ -71,10 +75,16 @@ export function SpaceTabs({
   );
 }
 
+/** The line between what the Space keeps and Today's tabs. */
+function Line(): React.ReactElement {
+  const theme = useTheme();
+  return <View style={{ height: 1, marginTop: SPACE.sm, marginLeft: 10, marginRight: 10, backgroundColor: theme.line }} />;
+}
+
 function Heading({ text }: { text: string }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ height: 24, justifyContent: "flex-end", paddingLeft: SPACE.sm, paddingBottom: SPACE.xs }}>
+    <View style={{ height: 30, justifyContent: "flex-end", paddingLeft: 10, paddingBottom: 6 }}>
       <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>
         {text}
       </Text>
@@ -99,26 +109,26 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm,
+        gap: 10,
+        height: ROW_HEIGHT,
+        paddingLeft: 10,
         paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name={folder.open ? "chevronDown" : "chevronRight"} size={12} color={theme.mute} />
-      <Icon name="folder" size={15} color={theme.mute} />
+      <Icon name={folder.open ? "folder-open" : "folder"} size={17} color={theme.mute} weight="fill" />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
           {folder.name}
         </Text>
       </View>
       {count === 0 ? (
         <IconButton icon="trash" label={`Delete folder ${folder.name}`} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
       ) : (
-        <View style={{ paddingRight: SPACE.sm }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
           <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{count}</Text>
+          <Icon name={folder.open ? "chevronDown" : "chevronRight"} size={12} color={theme.mute} weight="bold" />
         </View>
       )}
     </View>
@@ -193,27 +203,28 @@ function TabRow({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm + indent * SPACE.lg,
+        gap: 10,
+        height: ROW_HEIGHT,
+        marginLeft: indent * 18,
+        paddingLeft: 10,
         paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         opacity: dragged ? 0.5 : 1,
         backgroundColor: active ? theme.active : selected ? theme.accentWash : undefined,
         hoverBackgroundColor: active || selected ? undefined : theme.fieldHover,
         shadow: active && !surfaceIsDark(theme) ? SHADOW.lift : undefined,
       }}
     >
-      <Favicon favicon={tab.favicon} />
+      <Favicon favicon={tab.favicon} size={17} />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: active ? theme.activeInk : theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : theme.ink }}>
           {tabLabel(tab)}
         </Text>
       </View>
       {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
-      {tab.pinned ? <Icon name="pin" size={12} color={theme.mute} /> : null}
+      {tab.pinned ? <Icon name="pin" size={13} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
-        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} onPress={() => dispatch({ type: "close", tab: tab.id })} />
+        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={26} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
     </View>
   );
@@ -236,25 +247,13 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
         width: HEIGHT.small,
         height: HEIGHT.small,
         flexShrink: 0,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <View
-        style={{
-          width: 20,
-          height: 20,
-          flexShrink: 0,
-          borderRadius: squircle(20),
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: muted ? theme.field : theme.accentWash,
-        }}
-      >
-        <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
-      </View>
+      <Icon name={muted ? "muted" : "sound"} size={15} color={muted ? theme.mute : theme.accentInk} weight={muted ? "regular" : "fill"} />
     </View>
   );
 }
@@ -269,18 +268,20 @@ export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: P
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.control,
+        gap: 10,
+        height: ROW_HEIGHT,
+        marginTop: 2,
+        paddingLeft: 10,
+        paddingRight: 12,
+        borderRadius: RADIUS.pill,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name="plus" size={14} color={theme.mute} />
+      <Icon name="plus" size={16} color={theme.mute} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>New tab</Text>
+        <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>New tab</Text>
       </View>
-      <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
+      <Text style={{ fontSize: 11, fontWeight: "medium", color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
     </View>
   );
 }
