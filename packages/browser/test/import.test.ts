@@ -405,13 +405,13 @@ describe("importing into Toasti", () => {
 });
 
 describe("the command bar", () => {
-  test("offers the import, and its undo once there is one", () => {
+  test("offers the undo once there is an import", () => {
     const open = (state: BrowserState, query: string) =>
       commandItems({ ...state, command: { query, selected: 0, newTab: false, address: false, mode: "go" } }, "linux", 0)
         .filter((item) => item.group === "Actions");
     const state = stubState();
-    expect(open(state, "import").map((i) => i.label)).toEqual(["Import from another browser"]);
+    expect(open(state, "import").map((i) => i.label)).toEqual([]);
     const imported = reduce(state, { type: "importApply", data: readArc(arcText), picks: ALL });
-    expect(open(imported, "import").map((i) => i.label)).toEqual(["Import from another browser", "Undo import from Arc"]);
+    expect(open(imported, "import").map((i) => i.label)).toEqual(["Undo import from Arc"]);
   });
 });
