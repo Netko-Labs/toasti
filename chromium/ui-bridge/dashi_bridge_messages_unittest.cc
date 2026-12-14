@@ -33,6 +33,10 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("downloadFolder")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("mute")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
+  for (const char* feature : {"zoom", "site", "sleep", "duplicate", "pickers"}) {
+    EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
+        << feature;
+  }
 }
 
 TEST(DashiBridgeMessages, TabsCarryEveryField) {
@@ -49,6 +53,9 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   tab.crashed = "oom";
   tab.target = "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B";
   tab.audible = true;
+  tab.zoom = 110;
+  tab.security = "secure";
+  tab.sleep = "discarded";
   base::DictValue tabs = Decode(EncodeTabs({tab}));
   EXPECT_EQ(*tabs.FindString("type"), "tabs");
   const base::ListValue* list = tabs.FindList("tabs");
@@ -69,6 +76,72 @@ TEST(DashiBridgeMessages, TabsCarryEveryField) {
   EXPECT_EQ(*first.FindString("target"), "9A3F0C2E7B1D4E6F8A0B2C4D6E8F0A1B");
   EXPECT_EQ(*first.FindBool("audible"), true);
   EXPECT_EQ(*first.FindBool("muted"), false);
+  EXPECT_EQ(*first.FindInt("zoom"), 110);
+  EXPECT_EQ(*first.FindString("security"), "secure");
+  EXPECT_EQ(*first.FindString("sleep"), "discarded");
+}
+
+TEST(DashiBridgeMessages, ATabStartsAwakeAtFullSize) {
+  base::DictValue tabs = Decode(EncodeTabs({Tab()}));
+  const base::DictValue& first = (*tabs.FindList("tabs"))[0].GetDict();
+  EXPECT_EQ(*first.FindInt("zoom"), 100);
+  EXPECT_EQ(*first.FindString("security"), "local");
+  EXPECT_EQ(*first.FindString("sleep"), "");
+}
+
+TEST(DashiBridgeMessages, ZoomSleepAndDuplicate) {
+  std::optional<Command> in = ParseCommand(R"({"type":"zoom","tab":3,"how":"in"})");
+  ASSERT_TRUE(in);
+  EXPECT_EQ(in->kind, CommandKind::kZoom);
+  EXPECT_EQ(in->zoom, "in");
+  std::optional<Command> set =
+      ParseCommand(R"({"type":"zoom","tab":3,"how":"set","percent":900})");
+  ASSERT_TRUE(set);
+  EXPECT_EQ(set->percent, 500);  // clamped to Chrome's range
+  EXPECT_FALSE(ParseCommand(R"({"type":"zoom","tab":3,"how":"set"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"zoom","tab":3,"how":"sideways"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"zoom","how":"in"})"));
+  std::optional<Command> sleep = ParseCommand(R"({"type":"sleep","tab":4})");
+  ASSERT_TRUE(sleep);
+  EXPECT_EQ(sleep->kind, CommandKind::kSleep);
+  EXPECT_FALSE(ParseCommand(R"({"type":"sleep"})"));
+  std::optional<Command> duplicate =
+      ParseCommand(R"({"type":"duplicate","tab":4})");
+  ASSERT_TRUE(duplicate);
+  EXPECT_EQ(duplicate->kind, CommandKind::kDuplicate);
+}
+
+TEST(DashiBridgeMessages, SiteControls) {
+  std::optional<Command> site = ParseCommand(R"({"type":"site","tab":2})");
+  ASSERT_TRUE(site);
+  EXPECT_EQ(site->kind, CommandKind::kSite);
+  std::optional<Command> permission = ParseCommand(
+      R"({"type":"sitePermission","tab":2,"kind":"camera","setting":"block"})");
+  ASSERT_TRUE(permission);
+  EXPECT_EQ(permission->kind, CommandKind::kSitePermission);
+  EXPECT_EQ(permission->permission, "camera");
+  EXPECT_EQ(permission->setting, "block");
+  EXPECT_TRUE(ParseCommand(
+      R"({"type":"sitePermission","tab":2,"kind":"sound","setting":"default"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"sitePermission","tab":2,"kind":"camera","setting":"maybe"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"sitePermission","tab":2,"setting":"allow"})"));
+  std::optional<Command> clear = ParseCommand(R"({"type":"clearSite","tab":2})");
+  ASSERT_TRUE(clear);
+  EXPECT_EQ(clear->kind, CommandKind::kClearSite);
+  EXPECT_FALSE(ParseCommand(R"({"type":"clearSite"})"));
+}
+
+TEST(DashiBridgeMessages, PickerAnswers) {
+  std::optional<Command> chosen =
+      ParseCommand(R"({"type":"answer","id":8,"value":"2026-12-14"})");
+  ASSERT_TRUE(chosen);
+  ASSERT_TRUE(chosen->answer.value);
+  EXPECT_EQ(*chosen->answer.value, "2026-12-14");
+  std::optional<Command> dismissed = ParseCommand(R"({"type":"answer","id":8})");
+  ASSERT_TRUE(dismissed);
+  EXPECT_FALSE(dismissed->answer.value);
 }
 
 TEST(DashiBridgeMessages, MediaCarriesEveryField) {
