@@ -8,6 +8,8 @@ import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../
 import { isSearch, toUrl } from "./address.ts";
 import { engineId } from "./engine-tabs.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
+import { paneItems } from "./panes.ts";
+import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
@@ -139,6 +141,56 @@ function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
   return items;
 }
 
+/**
+ * The shown page's zoom, a copy of it, and putting the Space's other tabs to sleep (Chrome's tabs).
+ * With TOASTI_TRACE=1, debug items reach the site controls, whose answers the trace shows, until
+ * the shell draws them.
+ */
+function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): CommandItem[] {
+  if (!tab || engineId(tab.id) === null) return [];
+  const badge = zoomBadge(tab);
+  const items: CommandItem[] = [
+    { id: "zoomIn", group: "Actions", label: "Zoom in", detail: badge ?? shortcutLabel(platform, "+"), icon: "search", action: { type: "zoom", how: "in" } },
+    { id: "zoomOut", group: "Actions", label: "Zoom out", detail: badge ?? shortcutLabel(platform, "−"), icon: "search", action: { type: "zoom", how: "out" } },
+    ...(badge
+      ? [{ id: "zoomReset", group: "Actions" as const, label: "Actual size", detail: badge, icon: "search" as const, action: { type: "zoom", how: "reset" } as Action }]
+      : []),
+    { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "plus", action: { type: "duplicateTab", tab: tab.id } },
+  ];
+  const sleepy = currentSpace(state).tabs.filter((t) => t.id !== tab.id && engineId(t.id) !== null && t.sleep !== "discarded" && !t.audible);
+  if (sleepy.length > 0) {
+    items.push({
+      id: "sleep",
+      group: "Actions",
+      label: sleepy.length === 1 ? "Put the other tab to sleep" : `Put ${sleepy.length} other tabs to sleep`,
+      detail: "Frees memory",
+      icon: "moon",
+      action: { type: "sleepTabs", tabs: sleepy.map((t) => t.id) },
+    });
+  }
+  if (process.env.TOASTI_TRACE === "1" && /^https?:/.test(tab.url)) {
+    items.push(
+      { id: "debugSite", group: "Actions", label: "Debug: site controls", detail: "Trace", action: { type: "askSite", tab: tab.id } },
+      {
+        id: "debugBlockCamera",
+        group: "Actions",
+        label: "Debug: block the camera here",
+        detail: "Trace",
+        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "block" },
+      },
+      {
+        id: "debugResetCamera",
+        group: "Actions",
+        label: "Debug: reset the camera here",
+        detail: "Trace",
+        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "default" },
+      },
+      { id: "debugClearSite", group: "Actions", label: "Debug: clear this site's data", detail: "Trace", action: { type: "clearSite", tab: tab.id } },
+    );
+  }
+  return items;
+}
+
 /** History's pages for the command bar: those that match and aren't open in a tab. */
 function historyItems(state: BrowserState, query: string): CommandItem[] {
   const open = new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.url)));
@@ -239,6 +291,8 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
         ]
       : []),
     ...soundItems(state, tab),
+    ...pageItems(state, tab, platform),
+    ...paneItems(here, tab, process.env.TOASTI_TRACE === "1"),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {

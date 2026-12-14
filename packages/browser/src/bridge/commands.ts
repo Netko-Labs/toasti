@@ -107,6 +107,57 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       const tab = engineId(action.tab);
       return tab === null ? [] : [{ type: "mute", tab, muted: action.muted }];
     }
+    case "zoom": {
+      const tab = action.tab === undefined ? shownId : engineId(action.tab);
+      if (tab === null) return [];
+      return [{ type: "zoom", tab, how: action.how, ...(action.how === "set" ? { percent: action.percent ?? 100 } : {}) }];
+    }
+    case "sleepTabs":
+      // Chrome won't discard the tab it shows.
+      return action.tabs.flatMap((id) => {
+        const tab = engineId(id);
+        return tab === null || tab === shownId ? [] : [{ type: "sleep" as const, tab }];
+      });
+    case "duplicateTab":
+    case "askSite":
+    case "clearSite": {
+      const tab = engineId(action.tab);
+      const type = action.type === "duplicateTab" ? "duplicate" : action.type === "askSite" ? "site" : "clearSite";
+      return tab === null ? [] : [{ type, tab }];
+    }
+    // Split view and Glance: Chrome moves the tab between its windows (docs/bridge.md).
+    case "splitWith":
+    case "glanceToPane": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "pane", tab }];
+    }
+    case "keepGlance": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "unpane", tab, activate: true }];
+    }
+    case "unsplit":
+      return action.tabs.flatMap((id) => {
+        const tab = engineId(id);
+        return tab === null ? [] : [{ type: "unpane" as const, tab }];
+      });
+    case "swapPanes": {
+      // The pane's tab comes back to the page area first, so the main window keeps a tab.
+      const shown = engineId(action.shown);
+      const pane = engineId(action.pane);
+      if (shown === null || pane === null) return [];
+      return [
+        { type: "unpane", tab: pane, activate: true },
+        { type: "pane", tab: shown },
+      ];
+    }
+    case "glance": {
+      const tab = action.from === undefined ? null : engineId(action.from);
+      return [{ type: "glance", url: action.url, ...(tab === null ? {} : { tab }) }];
+    }
+    case "setSitePermission": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "sitePermission", tab, kind: action.kind, setting: action.setting }];
+    }
     case "muteAll":
       return state.spaces.flatMap((space) =>
         space.tabs

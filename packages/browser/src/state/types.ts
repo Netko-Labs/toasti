@@ -1,5 +1,5 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
-import type { EngineTab } from "../bridge/protocol.ts";
+import type { EngineTab, Security, SiteSetting, TabPane, ZoomHow } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
 import type { Imported } from "../import/types.ts";
 import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
@@ -25,6 +25,14 @@ export interface Tab {
   audible?: boolean;
   /** Its sound is muted (Chrome's tabs); the row shows a crossed speaker. */
   muted?: boolean;
+  /** The page's zoom in percent, when it isn't 100 (Chrome's tabs): the address shows it (`zoomBadge`). */
+  zoom?: number;
+  /** How the page reached the person (Chrome's tabs): the address's lock (`state/site.ts`). */
+  security?: Security;
+  /** Asleep (Chrome's tabs): discarded to save memory, or frozen while hidden. */
+  sleep?: "frozen" | "discarded";
+  /** Shown beside the page (`pane`) or over it (`glance`) in an embed of its own (Chrome's tabs; `state/panes.ts`). */
+  pane?: TabPane;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */
@@ -358,6 +366,25 @@ export type Action =
   | { type: "mute"; tab: string; muted: boolean }
   /** Mute every tab playing sound, or unmute every muted one. */
   | { type: "muteAll"; muted: boolean }
+  /** Zoom a tab (the shown one when left out) in, out, back to 100 %, or to `percent` (Chrome's tabs). */
+  | { type: "zoom"; tab?: string; how: ZoomHow; percent?: number }
+  /** Put tabs to sleep: Chrome discards them, and they load again when shown (never the shown tab). */
+  | { type: "sleepTabs"; tabs: string[] }
+  /** Open a copy of a tab beside it, with its history. */
+  | { type: "duplicateTab"; tab: string }
+  /** Ask Chrome for a tab's site: its connection, permissions and data (`state/site.ts`). */
+  | { type: "askSite"; tab: string }
+  /** Set what a tab's site may do; `default` drops the site's own rule. */
+  | { type: "setSitePermission"; tab: string; kind: string; setting: SiteSetting | "default" }
+  /** Clear the cookies and site data of a tab's site. */
+  | { type: "clearSite"; tab: string }
+  /** Split view and Glance (`state/panes.ts`, docs/bridge.md). */
+  | { type: "splitWith"; tab: string }
+  | { type: "unsplit"; tabs: string[] }
+  | { type: "swapPanes"; shown: string; pane: string }
+  | { type: "glance"; url: string; from?: string }
+  | { type: "keepGlance"; tab: string }
+  | { type: "glanceToPane"; tab: string }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }

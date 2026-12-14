@@ -1,0 +1,433 @@
+--- /dev/null
++++ b/third_party/blink/public/mojom/choosers/dashi_picker.mojom
+@@ -0,0 +1,32 @@
++// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++
++module blink.mojom;
++
++import "ui/gfx/geometry/mojom/geometry.mojom";
++
++// Toasti: the picker of a date, time or colour field, drawn by the Metal
++// shell (chrome/browser/dashi) instead of Blink's own popup, a second window
++// the shell doesn't host. On with the DashiShellPickers feature.
++struct DashiPickerParams {
++  // "date", "time", "datetime-local", "month", "week" or "color".
++  string kind;
++  // The field's value as HTML writes it (2026-12-14, 13:45, #2566ad), or
++  // empty for none; `min` and `max` likewise, empty when unset.
++  string value;
++  string min;
++  string max;
++  // The field's step, in the value's units: milliseconds, or months for a
++  // month field. 0 for a colour.
++  double step;
++  // The field, in screen DIPs.
++  gfx.mojom.Rect anchor;
++};
++
++interface DashiPicker {
++  // Shows the picker; answered with the value the person chose, or
++  // `chosen` false when they put it away.
++  Open(DashiPickerParams params) => (bool chosen, string value);
++
++  // The page closed the picker itself.
++  Close();
++};
+--- a/third_party/blink/public/mojom/BUILD.gn
++++ b/third_party/blink/public/mojom/BUILD.gn
+@@ -79,6 +79,7 @@
+     "cache_storage/cache_storage.mojom",
+     "call_stack_generator/call_stack_generator.mojom",
+     "choosers/color_chooser.mojom",
++    "choosers/dashi_picker.mojom",
+     "choosers/date_time_chooser.mojom",
+     "choosers/file_chooser.mojom",
+     "choosers/popup_menu.mojom",
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/dashi_picker.h
+@@ -0,0 +1,73 @@
++// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++
++#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_DASHI_PICKER_H_
++#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_DASHI_PICKER_H_
++
++#include "third_party/blink/public/mojom/choosers/dashi_picker.mojom-blink.h"
++#include "third_party/blink/renderer/core/core_export.h"
++#include "third_party/blink/renderer/core/html/forms/color_chooser.h"
++#include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
++#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
++#include "third_party/blink/renderer/platform/mojo/heap_mojo_remote.h"
++#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
++
++namespace blink {
++
++class ChromeClient;
++class ColorChooserClient;
++class DateTimeChooserClient;
++class LocalFrame;
++
++// Toasti: whether the browser's shell draws the pickers of date, time and
++// colour fields (the DashiShellPickers feature, which Toasti's shell turns
++// on). Blink's own pickers are popups in a second window the shell doesn't
++// host, so they never showed.
++CORE_EXPORT bool ShellDrawsPickers();
++
++// A date or time field's picker, asked of the browser (mojom::DashiPicker).
++class CORE_EXPORT DashiDateTimeChooser final : public DateTimeChooser {
++ public:
++  DashiDateTimeChooser(LocalFrame* frame,
++                       DateTimeChooserClient* client,
++                       const DateTimeChooserParameters& parameters);
++  ~DashiDateTimeChooser() override;
++
++  // DateTimeChooser:
++  void EndChooser() override;
++  AXObject* RootAXObject(Element* popup_owner) override;
++  bool IsPickerVisible() const override;
++  void Trace(Visitor* visitor) const override;
++
++ private:
++  void OnAnswer(bool chosen, const String& value);
++
++  HeapMojoRemote<mojom::blink::DashiPicker> picker_;
++  Member<DateTimeChooserClient> client_;
++};
++
++// A colour field's picker, asked of the browser the same way.
++class CORE_EXPORT DashiColorChooser final
++    : public GarbageCollected<DashiColorChooser>,
++      public ColorChooser {
++ public:
++  DashiColorChooser(LocalFrame* frame,
++                    ChromeClient* chrome_client,
++                    ColorChooserClient* client);
++  ~DashiColorChooser() override;
++
++  // ColorChooser:
++  void EndChooser() override;
++  AXObject* RootAXObject(Element* popup_owner) override;
++  bool IsPickerVisible() const override;
++  void Trace(Visitor* visitor) const override;
++
++ private:
++  void OnAnswer(bool chosen, const String& value);
++
++  HeapMojoRemote<mojom::blink::DashiPicker> picker_;
++  Member<ColorChooserClient> client_;
++};
++
++}  // namespace blink
++
++#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_DASHI_PICKER_H_
+--- /dev/null
++++ b/third_party/blink/renderer/core/html/forms/dashi_picker.cc
+@@ -0,0 +1,182 @@
++// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++
++#include "third_party/blink/renderer/core/html/forms/dashi_picker.h"
++
++#include <utility>
++
++#include "base/feature_list.h"
++#include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
++#include "third_party/blink/public/platform/task_type.h"
++#include "third_party/blink/renderer/core/dom/element.h"
++#include "third_party/blink/renderer/core/execution_context/execution_context.h"
++#include "third_party/blink/renderer/core/frame/local_frame.h"
++#include "third_party/blink/renderer/core/html/forms/color_chooser_client.h"
++#include "third_party/blink/renderer/core/html/forms/date_time_chooser_client.h"
++#include "third_party/blink/renderer/core/html/forms/input_type.h"
++#include "third_party/blink/renderer/core/page/chrome_client.h"
++#include "third_party/blink/renderer/platform/graphics/color.h"
++#include "third_party/blink/renderer/platform/text/date_components.h"
++#include "third_party/blink/renderer/platform/wtf/functional.h"
++
++namespace blink {
++
++namespace {
++
++BASE_FEATURE(kDashiShellPickers, base::FEATURE_DISABLED_BY_DEFAULT);
++
++// A date or time as HTML writes it, as Blink's own picker does
++// (date_time_chooser_impl.cc); empty, never null (mojo refuses a null
++// string), for none.
++String ValueToString(double value, InputType::Type type) {
++  DateComponents components;
++  switch (type) {
++    case InputType::Type::kDate:
++      components.SetMillisecondsSinceEpochForDate(value);
++      break;
++    case InputType::Type::kDateTimeLocal:
++      components.SetMillisecondsSinceEpochForDateTimeLocal(value);
++      break;
++    case InputType::Type::kMonth:
++      components.SetMonthsSinceEpoch(value);
++      break;
++    case InputType::Type::kTime:
++      components.SetMillisecondsSinceMidnight(value);
++      break;
++    case InputType::Type::kWeek:
++      components.SetMillisecondsSinceEpochForWeek(value);
++      break;
++    default:
++      return g_empty_string;
++  }
++  return components.GetType() == DateComponents::kInvalid
++             ? g_empty_string
++             : components.ToString();
++}
++
++template <typename Remote>
++void Bind(LocalFrame* frame, Remote& picker) {
++  frame->GetBrowserInterfaceBroker().GetInterface(
++      picker.BindNewPipeAndPassReceiver(
++          // Per the spec, this is a user interaction.
++          frame->GetTaskRunner(TaskType::kUserInteraction)));
++}
++
++}  // namespace
++
++bool ShellDrawsPickers() {
++  return base::FeatureList::IsEnabled(kDashiShellPickers);
++}
++
++DashiDateTimeChooser::DashiDateTimeChooser(
++    LocalFrame* frame,
++    DateTimeChooserClient* client,
++    const DateTimeChooserParameters& parameters)
++    : picker_(client->OwnerElement().GetExecutionContext()), client_(client) {
++  auto request = mojom::blink::DashiPickerParams::New();
++  request->kind = InputType::TypeToString(parameters.type);
++  request->value = ValueToString(parameters.double_value, parameters.type);
++  request->min = ValueToString(parameters.minimum, parameters.type);
++  request->max = ValueToString(parameters.maximum, parameters.type);
++  request->step = parameters.step;
++  request->anchor = parameters.anchor_rect_in_screen;
++  Bind(frame, picker_);
++  picker_->Open(std::move(request),
++                BindOnce(&DashiDateTimeChooser::OnAnswer, WrapPersistent(this)));
++}
++
++DashiDateTimeChooser::~DashiDateTimeChooser() = default;
++
++void DashiDateTimeChooser::OnAnswer(bool chosen, const String& value) {
++  picker_.reset();
++  // Choosing may run the page's script, which may end the chooser.
++  if (chosen && client_) {
++    client_->DidChooseValue(value);
++  }
++  if (DateTimeChooserClient* client = client_.Get()) {
++    client_ = nullptr;
++    client->DidEndChooser();
++  }
++}
++
++void DashiDateTimeChooser::EndChooser() {
++  if (picker_.is_bound()) {
++    picker_->Close();
++    picker_.reset();
++  }
++  if (DateTimeChooserClient* client = client_.Get()) {
++    client_ = nullptr;
++    client->DidEndChooser();
++  }
++}
++
++AXObject* DashiDateTimeChooser::RootAXObject(Element* popup_owner) {
++  return nullptr;
++}
++
++bool DashiDateTimeChooser::IsPickerVisible() const {
++  return client_ != nullptr;
++}
++
++void DashiDateTimeChooser::Trace(Visitor* visitor) const {
++  visitor->Trace(picker_);
++  visitor->Trace(client_);
++  DateTimeChooser::Trace(visitor);
++}
++
++DashiColorChooser::DashiColorChooser(LocalFrame* frame,
++                                     ChromeClient* chrome_client,
++                                     ColorChooserClient* client)
++    : picker_(client->OwnerElement().GetExecutionContext()), client_(client) {
++  auto request = mojom::blink::DashiPickerParams::New();
++  request->kind = "color";
++  request->value = client->CurrentColor().SerializeAsCanvasColor();
++  request->min = g_empty_string;
++  request->max = g_empty_string;
++  request->step = 0;
++  request->anchor = chrome_client->LocalRootToScreenDIPs(
++      client->ElementRectRelativeToLocalRoot(), frame->View());
++  Bind(frame, picker_);
++  picker_->Open(std::move(request),
++                BindOnce(&DashiColorChooser::OnAnswer, WrapPersistent(this)));
++}
++
++DashiColorChooser::~DashiColorChooser() = default;
++
++void DashiColorChooser::OnAnswer(bool chosen, const String& value) {
++  picker_.reset();
++  Color color;
++  if (chosen && client_ && color.SetFromString(value)) {
++    client_->DidChooseColor(color);
++  }
++  if (ColorChooserClient* client = client_.Get()) {
++    client_ = nullptr;
++    client->DidEndChooser();
++  }
++}
++
++void DashiColorChooser::EndChooser() {
++  if (picker_.is_bound()) {
++    picker_->Close();
++    picker_.reset();
++  }
++  if (ColorChooserClient* client = client_.Get()) {
++    client_ = nullptr;
++    client->DidEndChooser();
++  }
++}
++
++AXObject* DashiColorChooser::RootAXObject(Element* popup_owner) {
++  return nullptr;
++}
++
++bool DashiColorChooser::IsPickerVisible() const {
++  return client_ != nullptr;
++}
++
++void DashiColorChooser::Trace(Visitor* visitor) const {
++  visitor->Trace(picker_);
++  visitor->Trace(client_);
++  ColorChooser::Trace(visitor);
++}
++
++}  // namespace blink
+--- a/third_party/blink/renderer/core/html/build.gni
++++ b/third_party/blink/renderer/core/html/build.gni
+@@ -159,6 +159,8 @@
+   "forms/element_behavior.h",
+   "forms/email_input_type.cc",
+   "forms/email_input_type.h",
++  "forms/dashi_picker.cc",
++  "forms/dashi_picker.h",
+   "forms/external_date_time_chooser.cc",
+   "forms/external_date_time_chooser.h",
+   "forms/external_popup_menu.cc",
+--- a/third_party/blink/renderer/core/page/chrome_client_impl.cc
++++ b/third_party/blink/renderer/core/page/chrome_client_impl.cc
+@@ -90,6 +90,7 @@
+ #include "third_party/blink/renderer/core/html/forms/date_time_chooser.h"
+ #include "third_party/blink/renderer/core/html/forms/date_time_chooser_client.h"
+ #include "third_party/blink/renderer/core/html/forms/date_time_chooser_impl.h"
++#include "third_party/blink/renderer/core/html/forms/dashi_picker.h"
+ #include "third_party/blink/renderer/core/html/forms/external_date_time_chooser.h"
+ #include "third_party/blink/renderer/core/html/forms/external_popup_menu.h"
+ #include "third_party/blink/renderer/core/html/forms/file_chooser.h"
+@@ -806,6 +807,11 @@
+     ColorChooserClient* chooser_client,
+     const Color&) {
+   NotifyPopupOpeningObservers();
++  // Toasti: the browser's shell draws the picker (dashi_picker.h).
++  if (ShellDrawsPickers()) {
++    return MakeGarbageCollected<DashiColorChooser>(frame, this,
++                                                   chooser_client);
++  }
+   ColorChooserUIController* controller = nullptr;
+ 
+   if (RuntimeEnabledFeatures::PagePopupEnabled()) {
+@@ -835,6 +841,11 @@
+     DateTimeChooserClient* picker_client,
+     const DateTimeChooserParameters& parameters) {
+   NotifyPopupOpeningObservers();
++  // Toasti: the browser's shell draws the picker (dashi_picker.h).
++  if (ShellDrawsPickers()) {
++    return MakeGarbageCollected<DashiDateTimeChooser>(frame, picker_client,
++                                                      parameters);
++  }
+   // Android does not support PagePopup, so we must always use the native
+   // picker.
+ #if !BUILDFLAG(IS_ANDROID)
+--- /dev/null
++++ b/content/public/browser/dashi_picker.h
+@@ -0,0 +1,29 @@
++// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++
++#ifndef CONTENT_PUBLIC_BROWSER_DASHI_PICKER_H_
++#define CONTENT_PUBLIC_BROWSER_DASHI_PICKER_H_
++
++#include "base/functional/callback.h"
++#include "content/common/content_export.h"
++#include "mojo/public/cpp/bindings/pending_receiver.h"
++#include "third_party/blink/public/mojom/choosers/dashi_picker.mojom-forward.h"
++
++namespace content {
++
++class RenderFrameHost;
++
++// Toasti: the pickers of date, time and colour fields, for the Metal shell.
++// With the DashiShellPickers feature Blink asks the browser for them
++// (blink.mojom.DashiPicker); a binder set here takes each frame's request
++// (chrome/browser/dashi). Without one the request is dropped, and the field
++// keeps its own text entry.
++using DashiPickerBinder = base::RepeatingCallback<void(
++    RenderFrameHost* render_frame_host,
++    mojo::PendingReceiver<blink::mojom::DashiPicker> receiver)>;
++
++// Sets the binder, or clears it with a null callback.
++CONTENT_EXPORT void SetDashiPickerBinder(DashiPickerBinder binder);
++
++}  // namespace content
++
++#endif  // CONTENT_PUBLIC_BROWSER_DASHI_PICKER_H_
+--- a/content/browser/browser_interface_binders.cc
++++ b/content/browser/browser_interface_binders.cc
+@@ -80,6 +80,8 @@
+ #include "content/common/input/input_injector.mojom.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/content_browser_client.h"
++#include "content/public/browser/dashi_picker.h"
++#include "third_party/blink/public/mojom/choosers/dashi_picker.mojom.h"
+ #include "content/public/browser/device_service.h"
+ #include "content/public/browser/global_routing_id.h"
+ #include "content/public/browser/permission_controller.h"
+@@ -506,6 +508,20 @@
+   web_contents->OnColorChooserFactoryReceiver(std::move(receiver));
+ }
+ 
++// Toasti: the shell's pickers (dashi_picker.h).
++DashiPickerBinder& DashiPickers() {
++  static base::NoDestructor<DashiPickerBinder> binder;
++  return *binder;
++}
++
++void BindDashiPickerForFrame(
++    RenderFrameHost* host,
++    mojo::PendingReceiver<blink::mojom::DashiPicker> receiver) {
++  if (DashiPickers()) {
++    DashiPickers().Run(host, std::move(receiver));
++  }
++}
++
+ void BindQuotaManagerHost(
+     RenderFrameHost* host,
+     mojo::PendingReceiver<blink::mojom::QuotaManagerHost> receiver) {
+@@ -1484,6 +1500,7 @@
+ #if BUILDFLAG(IS_ANDROID) || (BUILDFLAG(IS_IOS) && !BUILDFLAG(IS_IOS_TVOS))
+   map->Add<blink::mojom::DateTimeChooser>(&BindDateTimeChooserForFrame);
+ #endif
++  map->Add<blink::mojom::DashiPicker>(&BindDashiPickerForFrame);
+ #if BUILDFLAG(IS_ANDROID)
+   map->Add<blink::mojom::TextSuggestionHost>(&BindTextSuggestionHostForFrame);
+ #else
+@@ -2012,4 +2029,9 @@
+ }
+ 
+ }  // namespace internal
++
++void SetDashiPickerBinder(DashiPickerBinder binder) {
++  internal::DashiPickers() = std::move(binder);
++}
++
+ }  // namespace content

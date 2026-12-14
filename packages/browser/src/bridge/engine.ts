@@ -24,6 +24,8 @@ import {
   LineReader,
   parseEngineLine,
   type ShellRequest,
+  type SiteData,
+  type SiteInfo,
   type TabMedia,
 } from "./protocol.ts";
 
@@ -49,6 +51,8 @@ export interface Engine {
    * returns the way to stop.
    */
   onExclusiveAccess(listener: (access: ExclusiveAccess) => void): () => void;
+  /** Calls `listener` with each `site` and `siteData` Chrome sends (after `site`, `sitePermission`, `clearSite`). */
+  onSite(listener: (message: SiteInfo | SiteData) => void): () => void;
   /** Calls `listener` with each downloads or history message; returns the way to stop. */
   onLibrary(listener: (message: LibraryMessage) => void): () => void;
   /**
@@ -101,6 +105,15 @@ export const DISABLED_FEATURES = [
 ];
 
 /**
+ * Chrome features Toasti turns on (`--enable-features`). `DashiShellPickers`: date, time and colour
+ * fields ask the shell for their pickers (patch 0014) instead of opening Blink's own popup in a
+ * second window no Metal host shows. `WebContentsDiscard`: a sleeping (discarded) tab keeps its
+ * WebContents, so its id and its CDP target stay the same and the shell keeps it where it was.
+ * `DashiAltClickGlance`: ⌥-click on a link opens it as a Glance (patch 0015) instead of downloading it.
+ */
+export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard", "DashiAltClickGlance"];
+
+/**
  * Blink features Toasti runs without (`--disable-blink-features`). The DevTools pipe agents use
  * (`--remote-debugging-pipe`) also turns on `AutomationControlled`, so every page, the person's
  * too, saw `navigator.webdriver` true and took Toasti for a bot (Reddit's "Prove your humanity",
@@ -135,6 +148,10 @@ export function startEngine(options: EngineOptions): Engine {
   const mediaListeners = new Set<(media: TabMedia) => void>();
   const libraryListeners: ((message: LibraryMessage) => void)[] = [];
   const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
+  const siteListeners = new Set<(message: SiteInfo | SiteData) => void>();
+  // TOASTI_PICKER_ANSWER=<value> answers every picker with that value at once (a debug hook until
+  // the shell draws pickers: `2026-12-25`, `#2566ad`); `cancel` dismisses each.
+  const pickerAnswer = process.env.TOASTI_PICKER_ANSWER;
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
   const reader = new LineReader();
@@ -160,6 +177,15 @@ export function startEngine(options: EngineOptions): Engine {
           } else if (message?.type === "exclusiveAccess") for (const listener of exclusiveListeners) listener(message);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
           else if (message?.type === "media") for (const listener of mediaListeners) listener(message);
+          else if (message?.type === "site" || message?.type === "siteData")
+            for (const listener of siteListeners) listener(message);
+          else if (message?.type === "picker" && pickerAnswer !== undefined && pickerAnswer !== "") {
+            const answer = encodeCommand(
+              pickerAnswer === "cancel" ? { type: "answer", id: message.id } : { type: "answer", id: message.id, value: pickerAnswer },
+            );
+            if (trace) console.error(`toasti: shell → ${answer.trimEnd()}`);
+            peer?.write(answer);
+          }
           else if (
             message?.type === "downloads" ||
             message?.type === "historyResults" ||
@@ -191,6 +217,7 @@ export function startEngine(options: EngineOptions): Engine {
     // the shell hides (docs/bridge.md); the shell asks instead.
     "--hide-crash-restore-bubble",
     `--disable-features=${DISABLED_FEATURES.join(",")}`,
+    `--enable-features=${ENABLED_FEATURES.join(",")}`,
     `--disable-blink-features=${DISABLED_BLINK_FEATURES.join(",")}`,
     // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
     "--remote-debugging-pipe",
@@ -266,6 +293,10 @@ export function startEngine(options: EngineOptions): Engine {
     onExclusiveAccess(listener) {
       exclusiveListeners.add(listener);
       return () => exclusiveListeners.delete(listener);
+    },
+    onSite(listener) {
+      siteListeners.add(listener);
+      return () => siteListeners.delete(listener);
     },
     onLibrary(listener) {
       libraryListeners.push(listener);

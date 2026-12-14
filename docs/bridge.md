@@ -134,8 +134,8 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
-| `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
 | `dismiss` | `id` | Chrome put request `id` away itself (the page went on, the tab closed); the shell stops showing it. |
@@ -145,6 +145,7 @@ resolution separately with each streaming service.
 | `downloadFolder` | `path`, `managed` | Where downloads are saved (`DownloadPrefs::DownloadPath`), and whether a policy sets it. On connecting, and whenever `download.default_directory` changes. |
 | `media` | `tab`, `state`, `title`, `artist`, `album`, `artwork`, `actions`, `video`, `pip` | A tab's media session (see "Now playing"), when it changes, coalesced per task and only when it says something new. |
 | `exclusiveAccess` | `kind`: `fullscreen`, `fullscreenPointerLock`, `pointerLock`, `keyboardLock`, `browserFullscreen` or `none`; `origin` (empty for the browser's fullscreen or an opaque origin) | What has the window to itself, in place of Chrome's "Press Esc to exit full screen" bubble (see "Fullscreen"). `none` when it ends. |
+| `site`, `siteData` | `tab`, and each its own (see "Site controls") | The answer to `site`, and again after `sitePermission` or `clearSite`. |
 | `show` | `what`: `history`, `downloads`, `find`, `findNext`, `findPrevious`, `address`, `newTab`, `settings` or `clearBrowsingData` | A Chrome command for something the shell draws (Ctrl+H, Ctrl+J, Ctrl+F, Ctrl+L, Ctrl+T while the page has the keys, or a menu): Chrome does nothing more (`ShellTakesCommand`, patch `0006`), so its WebUI pages and Views bars stay unused. |
 
 Each tab has these fields:
@@ -155,8 +156,8 @@ Each tab has these fields:
 - `url`: the visible URL.
 - `loading`.
 - `back` and `forward`: whether it can go back or forward.
-- `active`: whether it is its window's active tab, the one the page area
-  shows.
+- `active`: whether it is the main window's active tab, the one the page
+  area shows (a pane's or a glance's tab never is).
 - `favicon`: the page's favicon as a `data:image/png;base64,…` URL, at the
   page's device scale (16 px times the scale), or empty when the page has
   none (the shell draws its globe). Chrome encodes each image once.
@@ -184,9 +185,22 @@ Each tab has these fields:
   a Space where a tab plays, and "Mute this tab" and "Mute all tabs" (or
   "Unmute all tabs") in the command bar.
 
-A shell takes `favicon`, `progress`, `crashed`, `target`, `audible` and `muted` as optional: a
-Chrome from before them sends none (no favicon, progress 0 while loading, else 1, no target, and
-no speaker).
+- `zoom`: the page's zoom in percent (`zoom::ZoomController::GetZoomPercent`), 100 at
+  its default. Chrome sends the tabs again when it changes (`ZoomObserver`). The shell
+  keeps it only when it isn't 100, and the address shows it as a badge (`zoomBadge` in
+  `state/site.ts`).
+- `security`: the connection, as Chrome's lock would show it
+  (`chrome_security_state::GetSecurityLevel`): `"secure"`, `"insecure"` (http, mixed
+  content, a certificate Chrome warns about), `"dangerous"` (Safe Browsing, a certificate
+  error clicked through) or `"local"` (anything that isn't http or https: files,
+  `about:`, `view-source:`). Sent again on `DidChangeVisibleSecurityState`.
+- `sleep`: empty while the tab runs, `"frozen"` when Chrome has frozen it, `"discarded"`
+  when it sleeps (see "Memory Saver"). Sent again on each lifecycle change
+  (`LifecycleUnitObserver`).
+
+A shell takes `favicon`, `progress`, `crashed`, `target`, `audible`, `muted`, `zoom`, `security`
+and `sleep` as optional: a Chrome from before them sends none (no favicon, progress 0 while
+loading, else 1, no target, no speaker, 100%, no lock, awake).
 
 The message always lists every tab, not just the changes. That costs
 little for tens of tabs and can't drift.
@@ -201,7 +215,8 @@ little for tens of tabs and can't drift.
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
 | `media` | `tab`, `action`: `play`, `pause`, `previousTrack` or `nextTrack` | What the now-playing card's buttons do, as a click on Chrome's own media controls (`MediaSession::Resume` and `Suspend` with `SuspendType::kUI`, `PreviousTrack`, `NextTrack`). Sent only to a Chrome whose `hello` lists `media`, and the previous and next buttons only when the page offers them. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
-| `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
+| `close` | `tab` | Closes `tab`. The main window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. A pane's or a glance's window closes with its tab. |
+| `pane`, `unpane`, `glance` | `tab`; `activate` (`unpane`); `url` (`glance`, where `tab` is optional) | Split view and Glance (see there). Sent only to a Chrome whose `hello` lists `panes`. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
 | `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`): from its window, on SIGINT or SIGTERM, and on a bug that would end it (an uncaught error or unhandled rejection, `src/fatal.ts`; otherwise mirin's window would stay on screen, frozen). It kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
 | `clearData` | `what`: any of `"history"`, `"cookies"`, `"cache"`; `since`: `"hour"`, `"day"`, `"week"` or `"all"` | Clears that browsing data from `since` on (Settings › Privacy, which asks first): `content::BrowsingDataRemover` with `browsing_data::TimePeriod` (last hour, 24 hours, 7 days, all time), history as `chrome_browsing_data_remover::DATA_TYPE_HISTORY`, cookies as `DATA_TYPE_COOKIES` (and site data), cache as `DATA_TYPE_CACHE`. "Cookies" clears site data with them (storage, as Chrome's own dialog does), for web origins only (`ORIGIN_TYPE_UNPROTECTED_WEB`). Sent only to a Chrome whose `hello` lists `clearData` (`dashi_library.cc`, `Library::ClearData`); clearing history also sends `historyChanged` when done. |
@@ -212,6 +227,10 @@ little for tens of tabs and can't drift.
 | `history` | `request`, `text`, `max` (1–500, default 100), `before` (ms) | Finds `text` in history (all of it when empty), newest first, before `before`; answered by `historyResults`. |
 | `historyDelete` | `urls` | Forgets every visit to each page. |
 | `historyClear` | `from`, `to` (ms since the epoch; 0 leaves that end open) | Forgets the visits between them, as Chrome's "Clear browsing data" does for history. |
+| `zoom` | `tab`, `how`: `in`, `out`, `reset` or `set`; `percent` (25–500, with `set`) | Zooms `tab`'s page as Chrome's own zoom buttons do (`zoom::PageZoom::Zoom`), or to `percent`. Chrome keeps the zoom per site, as it always does. Sent only to a Chrome whose `hello` lists `zoom`. |
+| `sleep` | `tab` | Puts `tab` to sleep (`TabLifecycleUnitExternal::DiscardTab`, reason `EXTERNAL`). Chrome won't discard the tab it shows; `tabs` says when it sleeps. Showing it wakes it (a reload). Sent only to a Chrome whose `hello` lists `sleep`. |
+| `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). Sent only to a Chrome whose `hello` lists `duplicate`. |
+| `site`, `sitePermission`, `clearSite` | `tab`, and each its own (see "Site controls") | Asks about `tab`'s site, sets what it may do, or clears its data. Sent only to a Chrome whose `hello` lists `site`. |
 | `downloadFolder` | `path` (absolute, no `..`) | Saves downloads, and saved pages and images, in `path` from now on (`DownloadPrefs::SetDownloadPath` and `SetSaveFilePath`, as Chrome's own setting does). Ignored when a policy manages the folder; Chrome answers with `downloadFolder` either way. Sent only to a Chrome whose `hello` lists `downloadFolder`. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
@@ -253,14 +272,19 @@ through other redraws of the shell (mirin #93).
 | `dialog` | `kind`: `"alert"`, `"confirm"`, `"prompt"` or `"beforeunload"`; `title`, `message`, `default` (a prompt's text), `reload` (beforeunload on a reload) | `accept` (OK, Leave) and `text` |
 | `auth` | `authority`, `explanation`, `proxy` | `username` and `password` (signs in); neither cancels |
 | `permission` | `origin`, `kinds` (`camera`, `microphone`, `location`, `notifications`, `clipboard`), `quiet` | `decision`: `"allow"`, `"allowOnce"`, `"block"` or `"dismiss"` |
+| `picker` | `kind`: `date`, `time`, `datetime-local`, `month`, `week` or `color`; `value`, `min`, `max` (as HTML writes them, empty for none), `step` (HTML's, in its unit: ms for dates and times, months, weeks; 0 for a colour), `x`, `y`, `width`, `height` (the field) | `value`: what to put in the field (see "Pickers") |
 
 - **Context menu.** The items follow what was clicked: a link (Open link
   in new tab, Copy link), an image (Open image in new tab, Save image,
-  Copy image, Copy image address), an editable field (Cut, Copy, Paste,
-  Select all), a selection (Copy), else Back, Forward, Reload, Select All
-  and View Page Source (a `view-source:` tab in front); Inspect is always
-  last. Print (off for now, see above) and Save Page As wait for a Metal
-  print sheet and file chooser. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
+  Copy image, Copy Image Link), an editable field (Cut, Copy, Paste,
+  Select all), a selection (Copy), else Back, Forward, Reload, Save Page
+  As… (`savePage`), Find on Page… (`find`, which opens the shell's find
+  bar as `show` does), Select All and View Source (a `view-source:` tab in
+  front); Inspect is always last. Save Page As… saves the page whole, as
+  MHTML named after its title, in the folder for saved pages
+  (`DownloadPrefs::SaveFilePath`, the download folder unless changed), and
+  shows in `downloads`; a Metal file chooser to pick the place comes later.
+  Print stays off (see above) until a Metal print sheet exists. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
@@ -414,6 +438,85 @@ Space leaves Chrome's front tab as it was (under the empty Space's panel):
 it keeps playing too, and Chrome's reports of it no longer take the person
 back to its Space.
 
+## Site controls
+
+What the page's site may do, the connection it came over, and the data it
+keeps: what Chrome's Page Info bubble shows, asked of Chrome
+(`chromium/ui-bridge/dashi_site.cc`) and drawn by the shell. A tab's site
+is its page's registrable domain (`example.co.uk` for
+`www.example.co.uk`), as Chrome's "Cookies and site data" counts it.
+
+- **`site`** (`tab`) asks. Chrome answers with `site`: `tab`, `url`,
+  `origin`, `site`, `connection` and `permissions`, then, once it has
+  counted (a moment later), with `siteData`: `tab`, `site`, `data`:
+  `{cookies, bytes, entries}` (Chrome's `BrowsingDataModel` from disk:
+  cookies, the bytes all its storage takes, and how many origins or
+  partitions hold any). The shell drops a `siteData` for a site the tab
+  has left.
+- **`connection`**: `level` (as the tab's `security`), `reasons` (any of
+  `http`, `certificateError`, `mixedContent`,
+  `contentWithCertificateErrors`, `safeBrowsing`), `protocol` (`TLS 1.3`,
+  empty over http) and, over https, `certificate`: `subject`, `issuer`,
+  `validFrom`, `validTo` (ms since the epoch).
+- **`permissions`**: one `{kind, setting, site, managed, options}` for each
+  setting Chrome's own Page Info lists on Linux: `location`, `camera`,
+  `cameraPanTiltZoom`, `microphone`, `sensors`, `notifications`,
+  `javascript`, `images`, `popups`, `windowManagement`, `ads`,
+  `backgroundSync`, `sound`, `automaticDownloads`, `midi`, `clipboard`,
+  `usb`, `hid`, `serial`, `fileEditing`, `localFonts`, `bluetooth`,
+  `bluetoothScanning`, `handTracking`, `vr`, `ar`, `idleDetection`,
+  `federatedIdentity`, `autoPictureInPicture`, `capturedSurfaceControl`,
+  `automaticFullscreen`, `keyboardLock`, `pointerLock`,
+  `webAppInstallation`, `localNetwork`, `loopbackNetwork`. `setting` is
+  `ask`, `allow` or `block` (`HostContentSettingsMap::GetContentSetting`);
+  `site` says whether it is the site's own (true) or the default for every
+  site; `managed`, whether a policy or an extension sets it (the shell
+  shows it but can't change it); `options`, which settings the kind takes
+  (`sound` has no `ask`).
+- **`sitePermission`** (`tab`, `kind`, `setting`: `ask`, `allow`, `block`
+  or `default`) sets one for the site
+  (`SetNarrowestContentSetting`); `default` removes the site's own. A
+  setting the kind doesn't take is ignored. Anything but `block` also lifts
+  Chrome's embargo (a kind it stopped asking about after being dismissed
+  three times). Chrome answers with `site` again.
+- **`clearSite`** (`tab`) clears the site's cookies and data, every origin
+  and partition that belongs to it (`BrowsingDataModel::RemoveBrowsingData`),
+  then answers with `site` and `siteData` again.
+
+The shell keeps the answers per tab (`state/site.ts`, `bridge/site.ts`'s
+`useSites`). Nothing draws them yet: the address's lock and zoom badge and
+the site controls sheet come with the redesign. Until then, with
+`TOASTI_TRACE=1`, the command bar has "Debug: site controls", "Debug: block
+the camera here", "Debug: reset the camera here" and "Debug: clear this
+site's data" on http and https pages, whose answers the trace shows.
+
+## Pickers
+
+Date, time, month, week, `datetime-local` and colour fields ask the shell
+for their picker, as a `picker` request, instead of opening Blink's own
+popup (a second window no Metal host would show). The renderer asks
+through a mojo interface of ours, `blink.mojom.DashiPicker`
+(`third_party/blink/public/mojom/choosers/dashi_picker.mojom`, patch
+`0014`): `chrome_client_impl.cc` opens Blink's `DashiDateTimeChooser` or
+`DashiColorChooser` (`html/forms/dashi_picker.cc`) in place of its own
+when the `DashiShellPickers` feature is on, which the shell turns on
+(`ENABLED_FEATURES` in `bridge/engine.ts`); a Chrome run without it keeps
+Blink's popups. The browser side binds it through
+`content::SetDashiPickerBinder` to `ShellPicker` in `dashi_shell_ui.cc`,
+which shows the request and replies with the answer.
+
+- The field's place is in the page's DIPs, as the other requests' are.
+- `value` in the answer is written into the field as the person would
+  pick it (`DidChooseValue`, so `input` and `change` fire): `2026-12-25`,
+  `14:30`, `2026-12-25T14:30`, `2026-12`, `2026-W52`, or `#d14b3c` for a
+  colour. An answer with no `value` (Escape, a click outside) leaves the
+  field as it was. A value the field doesn't take is ignored by Blink.
+- Nothing draws the pickers yet (the look comes with the redesign): the
+  shell answers each with no value at once (`Shell.tsx`), so the field
+  stays as it was and the page keeps the keys. For tests,
+  `TOASTI_PICKER_ANSWER=<value>` (or `cancel`) makes the shell answer every
+  picker at once, and the trace shows both.
+
 ## Memory Saver
 
 Toasti sets Chromium's browser-wide Memory Saver default to enabled in
@@ -422,6 +525,13 @@ A managed setting or an explicit user value wins. The default balanced
 mode in Chromium 158 checks for discard after four hours in the background,
 excluding time asleep. Chromium decides which tabs are eligible and reloads
 a discarded tab on activation. This is separate from muting restored tabs.
+
+A tab that sleeps keeps its id and its DevTools target: the shell turns on
+Chrome's `WebContentsDiscard` (`ENABLED_FEATURES`), with which discarding
+frees the page's memory but keeps its `WebContents`, as Chrome on Android
+does. Without it a discarded tab would come back as a new tab at the end
+of the list. The command bar's "Put the other tab to sleep" sends `sleep`
+for the tabs of the Space that aren't shown, playing or asleep.
 
 ## When Chrome stops
 
@@ -469,6 +579,85 @@ The shell shows one Chrome window's tabs, so Chrome doesn't make others:
   leaves (`DashiBridge::AdoptStrayTabs`). An incognito window isn't
   adopted: its tabs can't join a normal profile's window, and the shell
   doesn't show it yet.
+
+## Split view and Glance
+
+Two to four pages show at once (a split), or a link opens in a card over
+the page (a Glance). Both use one mechanism: **each page the shell shows
+is its own Chrome window, and each window is its own `<Embed>`**.
+
+- **Why windows.** The dashi Ozone platform gives every window its own
+  socket and compositor (`DashiWindowManager::SocketPathFor`: the first
+  window's is `--dashi-embed-socket`, the n-th widget's that path with
+  `-<n>` after it), and mirin already draws any number of `embed` nodes in
+  one Metal window, each kept by its `id` (`embed/linux.rs`). A window's
+  size is its embed's: the host's `configure` resizes it, so the rectangle
+  is the shell's to set and Chrome never needs it. Chrome's own split view
+  (two `WebContents` in one window, laid out by Views) would need its Views
+  layout patched, couldn't place panes freely, and stops at two.
+- **Roles.** The window the shell has always shown is the **main** window:
+  it holds every tab that isn't shown elsewhere, and its active tab is the
+  first pane. A **pane** window holds one tab, shown beside it; a
+  **glance** window holds one tab, shown over the page. The bridge makes
+  pane and glance windows itself, as normal windows with Chrome's Views UI
+  hidden like the main one, and remembers their role; it doesn't adopt them
+  (see "One window"). A pane or glance window closes when its tab leaves or
+  closes, and isn't kept in Chrome's session: after a restart its tab is
+  back in the main window.
+- **What the shell hears.** `tabs` carries `windows`: `{id, role, socket,
+  focused}` for each window, so the shell knows which embed shows which
+  tab (each window's `active` tab) and where to connect.
+- **The keyboard.** Whichever pane's embed the person last pressed has the
+  keys (mirin's embed focus), and mirin tells that window's producer
+  `focus`, which activates the window in Chrome (`DashiWindow::SetActive`).
+  Chrome's last active window is the `focused` one in `windows`
+  (`BrowserCollectionObserver::OnBrowserActivated` sends the tabs again),
+  so the address and the command bar can follow the pane with the keys.
+  New pane and glance windows show inactive: the keys stay where the
+  person is until they press. Moving the keys from the keyboard (❖⌥←,
+  ❖⌥→ in the redesign) needs the driver to focus an embed, which mirin
+  can't yet: its `{"focus":{"id"}}` reaches fields and focusable views
+  only. That is a mirin change still to make (an embed's `FocusHandle`
+  reachable from `focus_command`, and a `focus()` on `<Embed>`'s ref).
+- **Where new tabs go.** A tab the shell opens (`go` without `tab`) opens
+  in the main window even when a pane has the keys.
+- **Commands.**
+  - `pane` (`tab`) moves `tab` into a new pane window (Chrome's
+    `DetachTabAtForInsertion` into a new `Browser`), or turns a glance into a
+    pane.
+  - `unpane` (`tab`, `activate`) moves `tab` back into the main window, at
+    the end, and shows it there with `activate`; its pane or glance window
+    closes.
+  - `glance` (`url`, `tab`) opens `url` in a new glance window, with `tab`
+    as its opener (referrer and `window.opener`'s site, as a link click).
+  - Closing a pane or a glance is `close` on its tab, or `unpane` to keep
+    it as a tab. Swapping panes and their rectangles are the shell's alone:
+    nothing in Chrome changes.
+- **⌥-click.** Chrome opens a link in its split view on Ctrl+⌥-click
+  (`kNavigationPolicySplitView`, `WindowOpenDisposition::kNewSplitView`):
+  it adds the tab beside the active one and makes a split of the two
+  (`TabStripModel::AddToNewSplit`). The bridge watches for splits
+  (`TabStripModelObserver::OnSplitTabChanged`, `kAdded`), undoes each
+  (`RemoveSplit`), and moves the new tab into a glance window. Patch `0015`
+  makes ⌥-click alone ask for that disposition too (Blink's
+  `NavigationPolicyFromEventModifiers`, behind the feature
+  `DashiAltClickGlance` the shell turns on), where Chrome would download
+  the link. "Open Link in Split View" in Chrome's menus would do the same;
+  Toasti's link menu doesn't offer it yet.
+- **A Glance's way out.** Closed: `close`. Kept as a tab: `unpane` with
+  `activate`. Made a split pane: `pane` (the window just changes role, and
+  the shell moves its embed from over the page to beside it).
+
+The shell keeps no layout of its own: a tab whose window is a pane or a
+glance carries `pane` (`{role, socket, focused}`), and `state/panes.ts`
+reads a Space's panes and Glance from its tabs. Until the redesign draws
+splits and Glances, the page area (`shell/Page.tsx`) lays the page and its
+panes out in equal columns and a Glance inset over the page, with no
+frame. The command bar tries them: "Split with “<the next tab>”", "Swap
+panes" (the page area's tab and the first pane's change places in Chrome),
+"Unsplit", and with a Glance "Close Glance", "Keep Glance as a tab" and
+"Show Glance beside the page"; with `TOASTI_TRACE=1`, "Debug: glance at
+this page".
 
 ## Spaces
 
@@ -521,7 +710,7 @@ disabled button it had is gone until it is (the design picks of 2026-12-11).
 
 ## Not yet
 
-- **Other popups.** Autofill and date pickers, and Chrome's own bubbles
+- **Other popups.** Autofill, and Chrome's own bubbles
   (save password, translate), aren't asked of the shell yet.
 - **The NTP and the omnibox.** Chrome's location bar is hidden;
   its suggestions will come over the bridge later.

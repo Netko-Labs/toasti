@@ -36,7 +36,13 @@ std::string EncodeHello() {
                                               .Append("clearData")
                                               .Append("downloadFolder")
                                               .Append("mute")
-                                              .Append("media")));
+                                              .Append("media")
+                                              .Append("zoom")
+                                              .Append("site")
+                                              .Append("sleep")
+                                              .Append("duplicate")
+                                              .Append("pickers")
+                                              .Append("panes")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -62,7 +68,8 @@ std::string FaviconDataUrl(base::span<const uint8_t> png) {
   return "data:image/png;base64," + base::Base64Encode(png);
 }
 
-std::string EncodeTabs(const std::vector<Tab>& tabs) {
+std::string EncodeTabs(const std::vector<Tab>& tabs,
+                       const std::vector<Window>& windows) {
   base::ListValue list;
   for (const Tab& tab : tabs) {
     list.Append(base::DictValue()
@@ -79,10 +86,23 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("crashed", tab.crashed)
                     .Set("target", tab.target)
                     .Set("audible", tab.audible)
-                    .Set("muted", tab.muted));
+                    .Set("muted", tab.muted)
+                    .Set("zoom", tab.zoom)
+                    .Set("security", tab.security)
+                    .Set("sleep", tab.sleep));
   }
-  return Line(
-      base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
+  base::ListValue window_list;
+  for (const Window& window : windows) {
+    window_list.Append(base::DictValue()
+                           .Set("id", window.id)
+                           .Set("role", window.role)
+                           .Set("socket", window.socket)
+                           .Set("focused", window.focused));
+  }
+  return Line(base::DictValue()
+                  .Set("type", "tabs")
+                  .Set("tabs", std::move(list))
+                  .Set("windows", std::move(window_list)));
 }
 
 std::string EncodeMedia(const Media& media) {
@@ -139,6 +159,15 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"exitFullscreen", CommandKind::kExitFullscreen},
           {"mute", CommandKind::kMute},
           {"media", CommandKind::kMedia},
+          {"zoom", CommandKind::kZoom},
+          {"sleep", CommandKind::kSleep},
+          {"duplicate", CommandKind::kDuplicate},
+          {"site", CommandKind::kSite},
+          {"sitePermission", CommandKind::kSitePermission},
+          {"clearSite", CommandKind::kClearSite},
+          {"pane", CommandKind::kPane},
+          {"unpane", CommandKind::kUnpane},
+          {"glance", CommandKind::kGlance},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -205,6 +234,9 @@ std::optional<Command> ParseCommand(std::string_view line) {
         return std::nullopt;
       }
       answer.decision = *decision;
+    }
+    if (const std::string* value = message->FindString("value")) {
+      answer.value = *value;
     }
     return command;
   }
@@ -308,14 +340,46 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.media_action = *action;
     return command;
   }
-  if (command.kind == CommandKind::kStopFind) {
+  if (command.kind == CommandKind::kZoom) {
+    static constexpr auto kHow = base::MakeFixedFlatSet<std::string_view>(
+        {"in", "out", "reset", "set"});
+    const std::string* how = message->FindString("how");
+    if (!command.tab || !how || !kHow.contains(*how)) {
+      return std::nullopt;
+    }
+    command.zoom = *how;
+    if (*how == "set") {
+      std::optional<int> percent = message->FindInt("percent");
+      if (!percent) {
+        return std::nullopt;
+      }
+      command.percent = std::clamp(*percent, 25, 500);
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kSitePermission) {
+    static constexpr auto kSettings = base::MakeFixedFlatSet<std::string_view>(
+        {"ask", "allow", "block", "default"});
+    const std::string* kind = message->FindString("kind");
+    const std::string* setting = message->FindString("setting");
+    if (!command.tab || !kind || kind->empty() || !setting ||
+        !kSettings.contains(*setting)) {
+      return std::nullopt;
+    }
+    command.permission = *kind;
+    command.setting = *setting;
+    return command;
+  }
+  if (command.kind == CommandKind::kStopFind ||
+      command.kind == CommandKind::kUnpane) {
     if (!command.tab) {
       return std::nullopt;
     }
     command.activate = message->FindBool("activate").value_or(false);
     return command;
   }
-  if (command.kind == CommandKind::kGo) {
+  if (command.kind == CommandKind::kGo ||
+      command.kind == CommandKind::kGlance) {
     const std::string* url = message->FindString("url");
     if (!url) {
       return std::nullopt;

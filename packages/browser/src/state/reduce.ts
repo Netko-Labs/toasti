@@ -276,6 +276,20 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     // Shown at once; Chrome reports the tab's sound back (`audible`, `muted`).
     case "mute":
       return settled(mapTabs(state, (tab) => (tab.id === action.tab ? { ...tab, muted: action.muted } : tab)));
+    case "zoom":
+    case "sleepTabs":
+    case "duplicateTab":
+    case "askSite":
+    case "setSitePermission":
+    case "clearSite":
+    case "splitWith":
+    case "unsplit":
+    case "swapPanes":
+    case "glance":
+    case "keepGlance":
+    case "glanceToPane":
+      // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
+      return settled(state);
     case "muteAll":
       return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {

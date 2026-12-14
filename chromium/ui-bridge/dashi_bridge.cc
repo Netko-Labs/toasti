@@ -4,6 +4,7 @@
 
 #include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
+#include "chrome/browser/dashi/dashi_site.h"
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -25,6 +26,10 @@
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
+#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
+#include "chrome/browser/resource_coordinator/utils.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
@@ -38,6 +43,9 @@
 #include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/zoom/page_zoom.h"
+#include "components/zoom/zoom_controller.h"
+#include "components/zoom/zoom_observer.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/media_session.h"
 #include "content/public/browser/navigation_controller.h"
@@ -51,6 +59,7 @@
 #include "services/media_session/public/cpp/media_metadata.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
 #include "skia/ext/image_operations.h"
+#include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
@@ -102,6 +111,24 @@ std::string CrashReason(content::WebContents* contents) {
   }
 }
 
+// Whether a tab sleeps to save memory or power: "discarded", "frozen", or
+// empty while it runs.
+std::string SleepOf(content::WebContents* contents) {
+  auto* unit =
+      resource_coordinator::TabLifecycleUnitExternal::FromWebContents(contents);
+  if (!unit) {
+    return contents->WasDiscarded() ? "discarded" : std::string();
+  }
+  switch (unit->GetTabState()) {
+    case ::mojom::LifecycleUnitState::DISCARDED:
+      return "discarded";
+    case ::mojom::LifecycleUnitState::FROZEN:
+      return "frozen";
+    default:
+      return std::string();
+  }
+}
+
 // The artwork the shell's now-playing card draws: at least 48 px, about
 // 128, and never sent larger than 128.
 constexpr int kArtworkMinimum = 48;
@@ -139,13 +166,34 @@ std::optional<std::string> ActionName(
 // its own when it changes (docs/bridge.md, "Now playing").
 class DashiBridge::TabWatcher
     : public content::WebContentsObserver,
-      public media_session::mojom::MediaSessionObserver {
+      public media_session::mojom::MediaSessionObserver,
+      public zoom::ZoomObserver {
  public:
   TabWatcher(DashiBridge* bridge, content::WebContents* contents)
       : content::WebContentsObserver(contents), bridge_(bridge) {
     // Says what the session is at once, then each change.
     content::MediaSession::Get(contents)->AddObserver(
         media_receiver_.BindNewPipeAndPassRemote());
+    zoom_ = zoom::ZoomController::FromWebContents(contents);
+    if (zoom_) {
+      zoom_->AddObserver(this);
+    }
+  }
+
+  ~TabWatcher() override {
+    if (zoom_) {
+      zoom_->RemoveObserver(this);
+    }
+  }
+
+  // zoom::ZoomObserver: the tab's `zoom`.
+  void OnZoomControllerDestroyed(zoom::ZoomController* controller) override {
+    controller->RemoveObserver(this);
+    zoom_ = nullptr;
+  }
+  void OnZoomChanged(
+      const zoom::ZoomController::ZoomChangedEventData& data) override {
+    bridge_->ScheduleTabs();
   }
 
   // The favicon as a data: URL at the page's scale, or empty for none.
@@ -187,6 +235,8 @@ class DashiBridge::TabWatcher
   void DidUpdateAudioMutingState(bool muted) override {
     bridge_->ScheduleTabs();
   }
+  // The tab's `security`: a certificate, mixed content, Safe Browsing.
+  void DidChangeVisibleSecurityState() override { bridge_->ScheduleTabs(); }
 
   // media_session::mojom::MediaSessionObserver:
   void MediaSessionInfoChanged(
@@ -328,6 +378,7 @@ class DashiBridge::TabWatcher
   }
 
   raw_ptr<DashiBridge> bridge_;
+  raw_ptr<zoom::ZoomController> zoom_ = nullptr;
   gfx::ImageSkia favicon_;
   std::string favicon_url_;
   bridge::Media media_;
@@ -350,6 +401,12 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
                                      base::Unretained(this)));
   Write(bridge::EncodeHello());
   ui_ = std::make_unique<ShellUi>(this);
+  site_ = std::make_unique<SiteControls>(this);
+  if (resource_coordinator::TabLifecycleUnitSource* lifecycles =
+          resource_coordinator::GetTabLifecycleUnitSource()) {
+    lifecycles_.Observe(lifecycles);
+  }
+  activations_.Observe(GlobalBrowserCollection::GetInstance());
   if (Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded()) {
     library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
   }
@@ -358,6 +415,7 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
 }
 
 DashiBridge::~DashiBridge() {
+  site_.reset();
   library_.reset();
   ui_.reset();
 }
@@ -369,6 +427,23 @@ int32_t DashiBridge::TabId(content::WebContents* contents) {
 
 void DashiBridge::WriteMessage(base::DictValue message) {
   Write(bridge::EncodeMessage(std::move(message)));
+}
+
+void DashiBridge::OnSplitTabChanged(const SplitTabChange& change) {
+  if (change.type == SplitTabChange::Type::kAdded) {
+    panes_.OnSplitAdded(change);
+  }
+}
+
+void DashiBridge::OnBrowserActivated(BrowserWindowInterface* browser) {
+  ScheduleTabs();
+}
+
+bool DashiBridge::IsMainWindow(content::WebContents* contents) const {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
+  BrowserWindowInterface* browser =
+      tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return !browser || panes_.RoleOf(browser) == Panes::Role::kMain;
 }
 
 bool DashiBridge::ShouldTrackBrowser(BrowserWindowInterface* browser) {
@@ -413,6 +488,12 @@ void DashiBridge::OnFindResultAvailable(content::WebContents* web_contents) {
       std::max(result.active_match_ordinal(), 0), result.final_update()));
 }
 
+void DashiBridge::OnLifecycleUnitStateChanged(
+    resource_coordinator::LifecycleUnit* lifecycle_unit,
+    resource_coordinator::LifecycleUnitState last_state) {
+  ScheduleTabs();
+}
+
 void DashiBridge::OnFindTabHelperDestroyed(
     find_in_page::FindTabHelper* helper) {
   finding_.RemoveObservation(helper);
@@ -439,11 +520,16 @@ void DashiBridge::SendTabs() {
     return;
   }
   std::vector<bridge::Tab> tabs;
+  std::vector<bridge::Window> windows;
   std::map<content::WebContents*, std::unique_ptr<TabWatcher>> seen;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
     if (!ShouldTrackBrowser(browser)) {
       continue;
     }
+    windows.push_back(panes_.Describe(browser));
+    // A pane's or a glance's one tab is shown in its own embed, never as
+    // the page area's: only the main window's active tab is `active`.
+    const bool main = panes_.RoleOf(browser) == Panes::Role::kMain;
     TabStripModel* model = browser->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
       content::WebContents* contents = model->GetWebContentsAt(i);
@@ -455,7 +541,7 @@ void DashiBridge::SendTabs() {
       tab.loading = contents->IsLoading();
       tab.can_go_back = contents->GetController().CanGoBack();
       tab.can_go_forward = contents->GetController().CanGoForward();
-      tab.active = i == model->active_index();
+      tab.active = main && i == model->active_index();
       tab.favicon = WatcherFor(contents).Favicon();
       tab.crashed = CrashReason(contents);
       // Chrome resets its progress once a load is done.
@@ -464,13 +550,18 @@ void DashiBridge::SendTabs() {
       tab.target = content::DevToolsAgentHost::GetOrCreateFor(contents)->GetId();
       tab.audible = contents->IsCurrentlyAudible();
       tab.muted = contents->IsAudioMuted();
+      if (auto* zoom = zoom::ZoomController::FromWebContents(contents)) {
+        tab.zoom = zoom->GetZoomPercent();
+      }
+      tab.security = SiteControls::SecurityOf(contents);
+      tab.sleep = SleepOf(contents);
       seen[contents] = std::move(watchers_[contents]);
       tabs.push_back(std::move(tab));
     }
   }
   // Tabs that are gone take their watchers with them.
   watchers_ = std::move(seen);
-  Write(bridge::EncodeTabs(tabs));
+  Write(bridge::EncodeTabs(tabs, windows));
 }
 
 void DashiBridge::ScheduleAdopt() {
@@ -489,7 +580,9 @@ void DashiBridge::AdoptStrayTabs() {
   BrowserWindowInterface* home = nullptr;
   std::vector<BrowserWindowInterface*> strays;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
-    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled()) {
+    // Pane and glance windows hold their tab on purpose.
+    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled() ||
+        panes_.RoleOf(browser) != Panes::Role::kMain) {
       continue;
     }
     if (!home) {
@@ -581,8 +674,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
         found->contents->GetController().LoadURLWithParams(params);
         return;
       }
-      BrowserWindowInterface* browser =
-          GetLastActiveBrowserWindowInterfaceWithAnyProfile();
+      // In the main window, even when a pane has the keys.
+      BrowserWindowInterface* browser = panes_.Home();
       if (!browser) {
         return;
       }
@@ -621,9 +714,10 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     case bridge::CommandKind::kClose:
-      // A window's last tab stays, blank: closing it would close the window
-      // the shell shows, and with it Chrome.
-      if (found->model->count() == 1) {
+      // The main window's last tab stays, blank: closing it would close the
+      // window the shell shows, and with it Chrome. A pane's or a glance's
+      // window closes with its tab.
+      if (found->model->count() == 1 && IsMainWindow(found->contents)) {
         found->contents->GetController().LoadURL(
             GURL(url::kAboutBlankURL), content::Referrer(),
             ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
@@ -662,6 +756,57 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     }
+    case bridge::CommandKind::kZoom:
+      // As Ctrl+plus, Ctrl+minus and Ctrl+0, or the zoom the shell picked;
+      // Chrome keeps it for the site, and the tabs go out again.
+      if (command.zoom == "in") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_IN);
+      } else if (command.zoom == "out") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_OUT);
+      } else if (command.zoom == "reset") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_RESET);
+      } else if (auto* zoom =
+                     zoom::ZoomController::FromWebContents(found->contents)) {
+        zoom->SetZoomLevel(
+            blink::ZoomFactorToZoomLevel(command.percent / 100.0));
+      }
+      return;
+    case bridge::CommandKind::kSleep:
+      // Chrome won't discard the tab it shows; the tabs say when it sleeps.
+      if (auto* unit =
+              resource_coordinator::TabLifecycleUnitExternal::FromWebContents(
+                  found->contents)) {
+        // Discarding frees the tab's WebContents: let go of it first.
+        found.reset();
+        unit->DiscardTab(
+            ::mojom::LifecycleUnitDiscardReason::EXTERNAL);
+      }
+      return;
+    case bridge::CommandKind::kDuplicate:
+      if (auto* tab =
+              tabs::TabInterface::MaybeGetFromContents(found->contents)) {
+        BrowserWindowInterface* browser = tab->GetBrowserWindowInterface();
+        if (chrome::CanDuplicateTabAt(browser, found->index)) {
+          chrome::DuplicateTabAt(browser, found->index);
+        }
+      }
+      return;
+    case bridge::CommandKind::kGlance:
+      panes_.Glance(command.url, found ? found->contents.get() : nullptr);
+      return;
+    case bridge::CommandKind::kPane:
+      panes_.Pane(found->model, found->index);
+      return;
+    case bridge::CommandKind::kUnpane:
+      panes_.Unpane(found->model, found->index, command.activate);
+      return;
+    case bridge::CommandKind::kSite:
+    case bridge::CommandKind::kSitePermission:
+    case bridge::CommandKind::kClearSite:
+      if (site_) {
+        site_->Handle(command, found->contents);
+      }
+      return;
     case bridge::CommandKind::kFind: {
       auto* finder =
           find_in_page::FindTabHelper::FromWebContents(found->contents);
