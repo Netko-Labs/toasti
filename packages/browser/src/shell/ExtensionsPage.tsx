@@ -149,9 +149,13 @@ function ExtensionCard({
             {extension.description}
           </Text>
           {extension.newPermissions ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, marginTop: 2 }}>
-              <Icon name="alert" size={13} color={theme.ink} />
-              <Text style={{ fontSize: TYPE.caption, color: theme.ink }}>Its update asks for more: turning it on shows what.</Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SPACE.xs, marginTop: 2 }}>
+              <View style={{ paddingTop: 2, flexShrink: 0 }}>
+                <Icon name="alert" size={13} color={theme.ink} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: TYPE.caption, color: theme.ink }}>Its update asks for more: turn it on to see what.</Text>
+              </View>
             </View>
           ) : null}
         </View>
