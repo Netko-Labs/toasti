@@ -15,6 +15,8 @@
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_multi_source_observation.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/resource_coordinator/lifecycle_unit_observer.h"
+#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_source.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker.h"
 #include "chrome/browser/ui/browser_tab_strip_tracker_delegate.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
@@ -35,6 +37,7 @@ namespace dashi {
 
 class Library;
 class ShellUi;
+class SiteControls;
 
 // Chrome's end of the bridge to the Metal shell: tells it every window's
 // tabs whenever one changes, and does what it asks (go, back, close, …).
@@ -42,7 +45,8 @@ class ShellUi;
 // the shell draws them. Lives on the UI thread.
 class DashiBridge : public TabStripModelObserver,
                     public BrowserTabStripTrackerDelegate,
-                    public find_in_page::FindResultObserver {
+                    public find_in_page::FindResultObserver,
+                    public resource_coordinator::LifecycleUnitObserver {
  public:
   // Connects to the shell at `socket`; does nothing more if it can't.
   explicit DashiBridge(const base::FilePath& socket);
@@ -69,6 +73,12 @@ class DashiBridge : public TabStripModelObserver,
   // find_in_page::FindResultObserver:
   void OnFindResultAvailable(content::WebContents* web_contents) override;
   void OnFindTabHelperDestroyed(find_in_page::FindTabHelper* helper) override;
+
+  // resource_coordinator::LifecycleUnitObserver: a tab discarded, frozen or
+  // woken (its `sleep`).
+  void OnLifecycleUnitStateChanged(
+      resource_coordinator::LifecycleUnit* lifecycle_unit,
+      resource_coordinator::LifecycleUnitState last_state) override;
 
  private:
   struct Found {
@@ -101,6 +111,8 @@ class DashiBridge : public TabStripModelObserver,
   std::unique_ptr<ShellUi> ui_;
   // Downloads and history.
   std::unique_ptr<Library> library_;
+  // The page's site: its connection, permissions and data.
+  std::unique_ptr<SiteControls> site_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> read_watch_;
   std::unique_ptr<base::FileDescriptorWatcher::Controller> write_watch_;
   std::string read_buffer_;
@@ -113,6 +125,9 @@ class DashiBridge : public TabStripModelObserver,
                                      find_in_page::FindResultObserver>
       finding_{this};
   BrowserTabStripTracker tracker_{this, this};
+  base::ScopedObservation<resource_coordinator::TabLifecycleUnitSource,
+                          resource_coordinator::LifecycleUnitObserver>
+      lifecycles_{this};
   base::WeakPtrFactory<DashiBridge> weak_factory_{this};
 };
 
