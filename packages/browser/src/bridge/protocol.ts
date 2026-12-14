@@ -29,6 +29,75 @@ export interface EngineTab {
   audible: boolean;
   /** Its sound is muted. */
   muted: boolean;
+  /** The page's zoom in percent when it isn't 100 (Chrome keeps it per site); missing at 100. */
+  zoom?: number;
+  /** How the page reached the person; missing from a Chrome before it. */
+  security?: Security;
+  /** Asleep to save memory (`discarded`: it loads again when shown) or power (`frozen`); missing while awake. */
+  sleep?: Exclude<Sleep, "">;
+}
+
+/**
+ * How a page reached the person: HTTPS that checks out (`secure`), plain HTTP or HTTPS that doesn't
+ * (`insecure`), a certificate error or Safe Browsing's warning (`dangerous`), or no connection at all
+ * (`local`: a file, Chrome's own pages).
+ */
+export type Security = "secure" | "insecure" | "dangerous" | "local";
+const SECURITIES: readonly string[] = ["secure", "insecure", "dangerous", "local"];
+
+export type Sleep = "" | "frozen" | "discarded";
+const SLEEPS: readonly string[] = ["", "frozen", "discarded"];
+
+/** A setting a site has for something it may do (docs/bridge.md, "Site controls"). */
+export type SiteSetting = "ask" | "allow" | "block";
+const SITE_SETTINGS: readonly string[] = ["ask", "allow", "block"];
+
+/** One thing a site may do, as Chrome's content settings say for it. */
+export interface SitePermission {
+  /** `location`, `camera`, `microphone`, `notifications`, `sound`, `javascript`, `popups`, … */
+  kind: string;
+  setting: SiteSetting;
+  /** The site has its own rule; otherwise it follows every site's default. */
+  site: boolean;
+  /** A policy or an extension sets it: the person can't change it. */
+  managed: boolean;
+  /** What it may be set to (`sound` has no `ask`; `usb` has no `allow`). */
+  options: SiteSetting[];
+}
+
+/** The page's connection, for the site controls' first row. */
+export interface SiteConnection {
+  level: Security;
+  /** Why, among `http`, `certificateError`, `mixedContent`, `contentWithCertificateErrors`, `safeBrowsing`. */
+  reasons: string[];
+  /** `TLS 1.3`, or empty without TLS. */
+  protocol: string;
+  certificate: { subject: string; issuer: string; validFrom: number; validTo: number } | null;
+}
+
+/** The answer to `site`: the shown page's site, sent again after `sitePermission` and `clearSite`. */
+export interface SiteInfo {
+  type: "site";
+  tab: number;
+  url: string;
+  /** `https://example.com`; empty for a page with no web origin. */
+  origin: string;
+  /** The site Chrome groups data by (`example.co.uk`); empty likewise. */
+  site: string;
+  connection: SiteConnection;
+  /** Empty for a page with no web origin. */
+  permissions: SitePermission[];
+}
+
+/** The site's cookies and other data, counted after `site` (it takes Chrome a moment). */
+export interface SiteData {
+  type: "siteData";
+  tab: number;
+  site: string;
+  cookies: number;
+  bytes: number;
+  /** How many owners of data (hosts, origins) the site has. */
+  entries: number;
 }
 
 /**
@@ -202,7 +271,35 @@ export type ShellRequest =
       reload: boolean;
     }
   | { type: "auth"; id: number; tab: number; authority: string; explanation: string; proxy: boolean }
-  | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean };
+  | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean }
+  | PickerRequest;
+
+/** What a date, time or colour field holds. */
+export type PickerKind = "date" | "time" | "datetime-local" | "month" | "week" | "color";
+const PICKER_KINDS: readonly string[] = ["date", "time", "datetime-local", "month", "week", "color"];
+
+/**
+ * A date, time or colour field's picker (docs/bridge.md, "Pickers"), answered with `value` in the
+ * same form, or dismissed. Values are as HTML writes them: `2026-12-14`, `13:45`,
+ * `2026-12-14T13:45`, `2026-12`, `2026-W51`, `#2566ad`; empty when the field has none.
+ */
+export interface PickerRequest {
+  type: "picker";
+  id: number;
+  tab: number;
+  kind: PickerKind;
+  value: string;
+  /** The earliest and latest it takes, in the same form (the field's own limits when it sets none). */
+  min: string;
+  max: string;
+  /** Its step, in milliseconds (months for `month`; 0 for a colour). */
+  step: number;
+  /** The field, in the page's coordinates. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /** Chrome put request `id` away (a navigation, the tab closing). */
 export interface Dismiss {
@@ -248,7 +345,9 @@ export type EngineMessage =
   | FindResult
   | LibraryMessage
   | ShellRequest
-  | Dismiss;
+  | Dismiss
+  | SiteInfo
+  | SiteData;
 
 /** The person's answer to request `id`; with none of the rest, they dismissed it. */
 export interface Answer {
@@ -264,6 +363,8 @@ export interface Answer {
   username?: string;
   password?: string;
   decision?: "allow" | "allowOnce" | "block" | "dismiss";
+  /** A picker's value, in the field's form (`PickerRequest`). */
+  value?: string;
 }
 
 /** What `clearData` clears, and from when (Settings › Privacy). */
@@ -300,7 +401,21 @@ export type EngineCommand =
   /** Forget the visits between `from` and `to` (ms since the epoch; 0 leaves that end open). */
   | { type: "historyClear"; from: number; to: number }
   /** Save downloads in `path` (absolute) from now on; only to a Chrome whose `hello` lists `downloadFolder`. */
-  | { type: "downloadFolder"; path: string };
+  | { type: "downloadFolder"; path: string }
+  /** Zoom `tab` in, out, back to 100 %, or to `percent` (25–500); only to a Chrome whose `hello` lists `zoom`. */
+  | { type: "zoom"; tab: number; how: ZoomHow; percent?: number }
+  /** Put `tab` to sleep (Chrome discards it; never the tab it shows); `hello` lists `sleep`. */
+  | { type: "sleep"; tab: number }
+  /** Open a copy of `tab` beside it, with its history; `hello` lists `duplicate`. */
+  | { type: "duplicate"; tab: number }
+  /** Ask for `tab`'s site (`site`, then `siteData`); `hello` lists `site`. */
+  | { type: "site"; tab: number }
+  /** Set what `tab`'s site may do; `default` drops the site's own rule. Chrome sends `site` again. */
+  | { type: "sitePermission"; tab: number; kind: string; setting: SiteSetting | "default" }
+  /** Clear the cookies and site data of `tab`'s site. Chrome sends `site` and `siteData` again. */
+  | { type: "clearSite"; tab: number };
+
+export type ZoomHow = "in" | "out" | "reset" | "set";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -320,7 +435,29 @@ function parseTab(value: unknown): EngineTab | null {
   // A Chrome from before sound sends neither: no speaker.
   const audible = value.audible === true;
   const muted = value.muted === true;
-  return { id, window, title, url, loading, back, forward, active, favicon, progress, crashed, target, audible, muted };
+  // Zoom at 100 %, and a tab awake, say nothing; a Chrome from before them sends none.
+  const zoom = typeof value.zoom === "number" && value.zoom > 0 && value.zoom !== 100 ? value.zoom : undefined;
+  const security = SECURITIES.includes(value.security as string) ? (value.security as Security) : undefined;
+  const sleep = SLEEPS.includes(value.sleep as string) && value.sleep !== "" ? (value.sleep as Exclude<Sleep, "">) : undefined;
+  return {
+    id,
+    window,
+    title,
+    url,
+    loading,
+    back,
+    forward,
+    active,
+    favicon,
+    progress,
+    crashed,
+    target,
+    audible,
+    muted,
+    ...(zoom !== undefined ? { zoom } : {}),
+    ...(security !== undefined ? { security } : {}),
+    ...(sleep !== undefined ? { sleep } : {}),
+  };
 }
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -389,6 +526,22 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
       if (kinds.length === 0) return null;
       return { type: "permission", id, tab, origin: str(value.origin), kinds, quiet: value.quiet === true };
     }
+    case "picker":
+      if (!PICKER_KINDS.includes(value.kind as string)) return null;
+      return {
+        type: "picker",
+        id,
+        tab,
+        kind: value.kind as PickerKind,
+        value: str(value.value),
+        min: str(value.min),
+        max: str(value.max),
+        step: Math.max(0, num(value.step)),
+        x: num(value.x),
+        y: num(value.y),
+        width: num(value.width),
+        height: num(value.height),
+      };
     default:
       return null;
   }
@@ -420,6 +573,8 @@ export function parseEngineLine(line: string): EngineMessage | null {
     return { type: "findResult", tab, matches, active, final: final === true };
   }
   if (value.type === "media") return parseMedia(value);
+  if (value.type === "site") return parseSite(value);
+  if (value.type === "siteData") return parseSiteData(value);
   const library = parseLibrary(value);
   if (library) return library;
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
@@ -446,6 +601,50 @@ function parseMedia(value: Record<string, unknown>): TabMedia | null {
     actions,
     video: value.video === true,
     pip: value.pip === true,
+  };
+}
+
+function parsePermission(value: unknown): SitePermission | null {
+  if (!isRecord(value) || typeof value.kind !== "string" || value.kind === "") return null;
+  if (!SITE_SETTINGS.includes(value.setting as string)) return null;
+  const options = Array.isArray(value.options)
+    ? value.options.filter((o): o is SiteSetting => SITE_SETTINGS.includes(o as string))
+    : [];
+  return { kind: value.kind, setting: value.setting as SiteSetting, site: value.site === true, managed: value.managed === true, options };
+}
+
+function parseSite(value: Record<string, unknown>): SiteInfo | null {
+  if (typeof value.tab !== "number" || !isRecord(value.connection)) return null;
+  const c = value.connection;
+  const cert = isRecord(c.certificate) ? c.certificate : null;
+  return {
+    type: "site",
+    tab: value.tab,
+    url: str(value.url),
+    origin: str(value.origin),
+    site: str(value.site),
+    connection: {
+      level: (SECURITIES.includes(c.level as string) ? c.level : "local") as Security,
+      reasons: Array.isArray(c.reasons) ? c.reasons.filter((r): r is string => typeof r === "string") : [],
+      protocol: str(c.protocol),
+      certificate: cert
+        ? { subject: str(cert.subject), issuer: str(cert.issuer), validFrom: num(cert.validFrom), validTo: num(cert.validTo) }
+        : null,
+    },
+    permissions: Array.isArray(value.permissions) ? value.permissions.map(parsePermission).filter((p) => p !== null) : [],
+  };
+}
+
+function parseSiteData(value: Record<string, unknown>): SiteData | null {
+  if (typeof value.tab !== "number" || !isRecord(value.data)) return null;
+  const d = value.data;
+  return {
+    type: "siteData",
+    tab: value.tab,
+    site: str(value.site),
+    cookies: Math.max(0, num(d.cookies)),
+    bytes: Math.max(0, num(d.bytes)),
+    entries: Math.max(0, num(d.entries)),
   };
 }
 
