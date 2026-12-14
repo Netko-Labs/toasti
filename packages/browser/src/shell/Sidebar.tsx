@@ -123,7 +123,7 @@ export function Sidebar({
       >
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
         {/* New tab follows the tabs, in one place (`newtab-row`). */}
-        <NewTab dispatch={dispatch} platform={platform} />
+        <NewTab dispatch={dispatch} platform={platform} rows={state.prefs.tabRows} />
       </View>
       <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm, height: 48 }}>

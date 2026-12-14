@@ -10,12 +10,12 @@
  * there (with the selection, if it is in it). Escape drops nothing.
  */
 import { Text, View } from "@mirinjs/metal";
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
 import { type InternalPage, internalPage } from "../state/internal.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
-import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
+import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -26,8 +26,10 @@ const PAGE_ICONS: Record<InternalPage, IconName> = { newtab: "paw-print", settin
 
 type Dispatch = (action: Action) => void;
 
-/** A row in the list: a pill, 34 px (the mockups'). */
-const ROW_HEIGHT = 34;
+/** A row in the list: a pill, 34 px (the mockups'), or 28 px with snug tab rows (Settings › Appearance). */
+export const rowHeight = (rows: TabRows): number => (rows === "snug" ? 28 : 34);
+
+const RowHeight = createContext(rowHeight("roomy"));
 
 export function SpaceTabs({
   state,
@@ -63,7 +65,7 @@ export function SpaceTabs({
     </View>
   );
   return (
-    <>
+    <RowHeight.Provider value={rowHeight(state.prefs.tabRows)}>
       {pinned.map((tab) => row(tab))}
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
@@ -75,7 +77,7 @@ export function SpaceTabs({
       {today.length > 0 ? <Heading text="Today" /> : null}
       {today.map((tab) => row(tab))}
       {landing === "end" ? <DropLine /> : null}
-    </>
+    </RowHeight.Provider>
   );
 }
 
@@ -103,6 +105,7 @@ function DropLine(): React.ReactElement {
 
 function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
+  const height = useContext(RowHeight);
   return (
     <View
       accessibilityRole="button"
@@ -114,7 +117,7 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        height: ROW_HEIGHT,
+        height,
         paddingLeft: 10,
         paddingRight: SPACE.xs,
         borderRadius: RADIUS.pill,
@@ -157,6 +160,7 @@ function TabRow({
   geometry: Geometry;
 }): React.ReactElement {
   const theme = useTheme();
+  const height = useContext(RowHeight);
   const page = internalPage(tab.url);
   const active = tab.id === space.active;
   const selected = state.selected.includes(tab.id);
@@ -209,7 +213,7 @@ function TabRow({
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        height: ROW_HEIGHT,
+        height,
         marginLeft: indent * 18,
         paddingLeft: 10,
         paddingRight: SPACE.xs,
@@ -269,8 +273,9 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
   );
 }
 
-export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
+export function NewTab({ dispatch, platform, rows = "roomy" }: { dispatch: Dispatch; platform: Platform; rows?: TabRows }): React.ReactElement {
   const theme = useTheme();
+  const height = rowHeight(rows);
   return (
     <View
       accessibilityRole="button"
@@ -280,7 +285,7 @@ export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: P
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
-        height: ROW_HEIGHT,
+        height,
         marginTop: 2,
         paddingLeft: 10,
         paddingRight: 12,

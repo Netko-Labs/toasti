@@ -29,7 +29,7 @@ import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
 import { panesOf } from "../state/panes.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
-import { DEFAULT_SETTINGS, prefsOf, type Settings } from "../settings.ts";
+import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
@@ -202,10 +202,13 @@ export function Shell({
     [state.glass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
-  const theme = useMemo(() => themeFor(dark, look, high), [dark, look, high]);
-  const floatTheme = useMemo(() => themeFor(dark, floatLook, high), [dark, floatLook, high]);
-  const raisedTheme = useMemo(() => themeFor(dark, raised, high), [dark, raised, high]);
-  const plain = themeFor(dark, undefined, high);
+  // The accent and true black pages are the person's (Settings › Appearance).
+  const { accent, trueBlack } = state.prefs;
+  const style = useMemo(() => ({ accent, trueBlack }), [accent, trueBlack]);
+  const theme = useMemo(() => themeFor(dark, look, high, style), [dark, look, high, style]);
+  const floatTheme = useMemo(() => themeFor(dark, floatLook, high, style), [dark, floatLook, high, style]);
+  const raisedTheme = useMemo(() => themeFor(dark, raised, high, style), [dark, raised, high, style]);
+  const plain = themeFor(dark, undefined, high, style);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -388,6 +391,7 @@ export function Shell({
       : {}),
     downloadFolder,
     home: homedir(),
+    settingsFile: settingsPath(),
   };
   const pinned = state.sidebar === "pinned";
   // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
@@ -411,7 +415,8 @@ export function Shell({
   }, [access.kind, shownEngine, chromeTabs, engine]);
   // The host eases the sidebar's moves when it can (an older one refuses `transitionMs`).
   const host = useHostProtocol();
-  const motion = host?.motion === true;
+  // Reduced motion (Settings › Appearance) moves the sidebar at once.
+  const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
   const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
