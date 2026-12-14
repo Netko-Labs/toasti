@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  currentPillWidth,
   textWidth,
   favoriteShelf,
   fitHost,
-  SPACE_TILE,
-  spacesFit,
+  TRACK_ICON,
+  TRACK_INSET,
+  TRACK_MORE,
+  trackFit,
 } from "../src/shell/sidebar-fit.ts";
 
 describe("the address (address-host)", () => {
@@ -52,36 +53,25 @@ describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
   });
 });
 
-describe("the Spaces row (spaces-row)", () => {
+describe("the Spaces track (SpacesWays)", () => {
   const spaces = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}` }));
 
-  test("the current Space's label is capped at 80 px, and others are fixed 28 px tiles", () => {
-    expect(currentPillWidth("A very long Space name indeed", false)).toBe(8 + 8 + 4 + 80 + 8);
-    expect(currentPillWidth("Home", false)).toBeLessThan(currentPillWidth("Home", true));
-    expect(SPACE_TILE).toBe(28);
-    expect(textWidth("Home", 12)).toBeGreaterThanOrEqual(34);
-  });
-
-  test("the stub's row in the VM (190 px, one agent): Home playing and two more fit, no +N", () => {
-    // Home's pill measured 82 px wide there.
-    expect(currentPillWidth("Home", true)).toBeGreaterThanOrEqual(82);
-    const fit = spacesFit(spaces(3), "s0", currentPillWidth("Home", true), 190, 4 + 5 + 4 + 28);
-    expect(fit.hidden).toBe(0);
-  });
-
-  test("all fit: no +N", () => {
-    const fit = spacesFit(spaces(4), "s0", 60, 190);
+  test("all fit: no +N, and room for the +", () => {
+    const fit = trackFit(spaces(4), "s0", 190);
     expect(fit.hidden).toBe(0);
     expect(fit.shown.length).toBe(4);
   });
 
+  test("the stub's track (190 px, one agent after the line): all three fit", () => {
+    expect(trackFit(spaces(3), "s0", 190, 1 + 8 + TRACK_ICON).hidden).toBe(0);
+  });
+
   test("too many: a +N, and the current Space is always shown", () => {
-    const fit = spacesFit(spaces(10), "s9", currentPillWidth("Weekend cooking", false), 190);
+    const fit = trackFit(spaces(10), "s9", 190);
     expect(fit.hidden).toBeGreaterThan(0);
     expect(fit.shown.map((s) => s.id)).toContain("s9");
     expect(fit.shown.length + fit.hidden).toBe(10);
-    // Everything shown, and the +N, fits in the row.
-    const used = currentPillWidth("Weekend cooking", false) + 4 + (fit.shown.length - 1) * 32 + 32;
-    expect(used).toBeLessThanOrEqual(190 + 4);
+    // Everything shown, and the +N, fits in the track.
+    expect(2 * TRACK_INSET + fit.shown.length * TRACK_ICON + TRACK_MORE).toBeLessThanOrEqual(190);
   });
 });

@@ -95,36 +95,30 @@ export function favoriteShelf<T extends { id: string }>(
   return { rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
 }
 
-/** A Space that isn't the current one: a fixed tile, its name on hover or focus. */
-export const SPACE_TILE = HEIGHT.small;
-/** The current Space's name is cut past this. */
-export const SPACE_LABEL_MAX = 80;
-
-/** The current Space's pill: its dot, its name (at most 80 px), its speaker. */
-export function currentPillWidth(name: string, playing: boolean): number {
-  const label = Math.min(SPACE_LABEL_MAX, textWidth(name, 12));
-  return SPACE.sm + 8 + SPACE.xs + label + (playing ? SPACE.xs + 14 : 0) + SPACE.sm;
-}
+/** The Spaces track (SpacesWays, "Track"): a pill of 30 px icon circles, 3 px inside it. */
+export const TRACK_ICON = 30;
+export const TRACK_INSET = 3;
+/** The `+N` that opens All Spaces when they don't all fit. */
+export const TRACK_MORE = 34;
 
 /**
- * Which of your Spaces the row shows in `width` px (after the agents'
- * part, `reserved`): the current one always, the others in order as fixed
- * tiles, and how many go behind a `+N` that opens the Spaces sheet.
+ * Which of your Spaces the track shows in `width` px (after the agents'
+ * part, `reserved`): all of them and a + (New Space) when they fit, else
+ * the current one always, the others in order, and how many go behind a
+ * `+N` that opens All Spaces.
  */
-export function spacesFit<T extends { id: string }>(
+export function trackFit<T extends { id: string }>(
   spaces: readonly T[],
   current: string,
-  currentWidth: number,
   width: number,
   reserved = 0,
 ): { shown: T[]; hidden: number } {
-  // Each tile after the first thing in the row comes with the gap before it; `reserved` has its own.
-  const step = SPACE_TILE + SPACE.xs;
+  const room = width - 2 * TRACK_INSET - reserved;
+  if ((spaces.length + 1) * TRACK_ICON <= room) return { shown: [...spaces], hidden: 0 };
+  const fit = Math.max(1, Math.floor((room - TRACK_MORE) / TRACK_ICON));
   const others = spaces.filter((space) => space.id !== current);
-  const room = width - reserved - (spaces.length > others.length ? currentWidth : -SPACE.xs);
-  let fit = Math.max(0, Math.floor(room / step));
-  if (fit < others.length) fit = Math.max(0, Math.floor((room - step) / step));
-  const kept = new Set(others.slice(0, fit).map((space) => space.id));
+  const mine = spaces.length > others.length;
+  const kept = new Set(others.slice(0, Math.max(0, fit - (mine ? 1 : 0))).map((space) => space.id));
   return {
     shown: spaces.filter((space) => space.id === current || kept.has(space.id)),
     hidden: others.length - kept.size,

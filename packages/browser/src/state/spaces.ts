@@ -1,7 +1,7 @@
 /**
  * Spaces, M2 (the owner's picks, https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj):
  * a Space holds its tabs, pinned tabs and one-level folders, a colour and
- * an icon (a letter or a line icon); Favorites (`state.pins`) are shared;
+ * an icon (one of Phosphor's, `space-icons.ts`); Favorites (`state.pins`) are shared;
  * idle tabs are cleaned up only where a Space asks (off by default), into a
  * "Cleaned up" list the command bar reopens. Pure, like `reduce.ts`, which
  * calls these.
@@ -21,6 +21,7 @@ import type {
   Tab,
 } from "./types.ts";
 import { internalPage, isEngineNewTab } from "./internal.ts";
+import { guessSpaceIcon } from "./space-icons.ts";
 
 /** How long a tab may go unseen before a Space that cleans up moves it to Cleaned up. */
 export const CLEANUP_MS: Record<Exclude<CleanupAfter, "off">, number> = {
@@ -386,7 +387,7 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
         ...space,
         name,
         color: draft.color,
-        icon: draft.icon,
+        icon: draft.icon ?? guessSpaceIcon(draft.name),
         cleanup: draft.cleanup,
       })),
       overlay: null,
@@ -397,7 +398,7 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
     id,
     name,
     color: draft.color,
-    icon: draft.icon,
+    icon: draft.icon ?? guessSpaceIcon(draft.name),
     cleanup: draft.cleanup,
     tabs: [],
     folders: [],

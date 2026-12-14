@@ -7,13 +7,14 @@
  */
 import { spaceColor } from "../palette.ts";
 import { normalize } from "./spaces.ts";
+import { spaceIconFor } from "./space-icons.ts";
 import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceIcon } from "./types.ts";
 
 export interface SavedSpace {
   id: string;
   name: string;
   color: string;
-  icon: SpaceIcon | null;
+  icon: SpaceIcon;
   cleanup: CleanupAfter;
   folders: Folder[];
 }
@@ -25,7 +26,6 @@ export interface SavedSpaces {
   cleaned: CleanedTab[];
 }
 
-export const SPACE_ICONS: readonly SpaceIcon[] = ["home", "bag", "book", "code", "plane", "star", "cart", "leaf"];
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 /** Guards against a file grown past reason. */
 const MOST = { spaces: 64, favorites: 32, cleaned: 200 };
@@ -60,7 +60,8 @@ function parseSpace(value: unknown): SavedSpace | null {
   // Colours saved under Dashi's names load as Toasti's nearest (`palette.ts`).
   const color = spaceColor(value.color);
   if (!id || !name || color === null) return null;
-  const icon = SPACE_ICONS.find((entry) => entry === value.icon) ?? null;
+  // A letter or an old line icon loads as the nearest Phosphor icon (`space-icons.ts`).
+  const icon = spaceIconFor(value.icon, name);
   const cleanup = CLEANUPS.find((entry) => entry === value.cleanup) ?? "off";
   const folders = list(value.folders, 64)
     .map(parseFolder)

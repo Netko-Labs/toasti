@@ -128,7 +128,7 @@ export function Sidebar({
       <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm, height: 48 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
+          <SpacesRow state={state} dispatch={dispatch} geometry={geometry} platform={platform} />
         </View>
         <LibraryButton download={download} dispatch={dispatch} />
       </View>
