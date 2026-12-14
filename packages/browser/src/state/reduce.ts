@@ -213,6 +213,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     }
     case "tabMenuMove":
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
+    case "tabMenuSplit":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, splitting: true } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
     case "openImport":

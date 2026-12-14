@@ -17,7 +17,7 @@ import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../
 import { cleanLink } from "../state/clean-link.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
-import { MAX_PANES, panesOf, splitCandidates } from "../state/panes.ts";
+import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
@@ -25,7 +25,7 @@ import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { useCopy } from "./clipboard.ts";
-import { GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
+import { Favicon, GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
@@ -307,6 +307,25 @@ function TabMenu({
       </Menu>
     );
   }
+  const shownTab = activeTab(state);
+  if (overlay.splitting) {
+    const choices = owner.id === state.space ? splitWithChoices(owner, tab, shownTab, state.engine) : [];
+    return (
+      <Menu look={look} at={place(overlay.x, overlay.y, Math.max(1, choices.length), size)} label="Split with">
+        {choices.map((other) => (
+          <Item
+            key={other.id}
+            label={tabLabel(other)}
+            detail={other.id === shownTab?.id ? "Shown now" : undefined}
+            lead={<Favicon favicon={other.favicon} size={16} />}
+            onPress={() => {
+              for (const action of splitWithActions(tab.id, other.id, shownTab?.id ?? null)) dispatch(action);
+            }}
+          />
+        ))}
+      </Menu>
+    );
+  }
   const favorite = state.pins.find((pin) => pin.url === tab.url);
   const items: React.ReactElement[] = [];
   if (!many && awayFromHome(tab)) {
@@ -364,7 +383,7 @@ function TabMenu({
   // What Chrome does to its own tabs, as its hello says it can (docs/bridge.md).
   const chrome = !many && engineId(tab.id) !== null;
   const can = (feature: string): boolean => chrome && features?.has(feature) === true;
-  const shown = activeTab(state)?.id === tab.id;
+  const shown = shownTab?.id === tab.id;
   const page: React.ReactElement[] = [];
   if (!many && /^https?:/.test(tab.url)) {
     page.push(
@@ -379,15 +398,34 @@ function TabMenu({
       />,
     );
   }
-  // Split view: a tab beside the page, out of the split again, or the split undone.
-  if (!many && owner.id === state.space) {
+  // Split view: "Split with ›" another tab, a tab beside a split already there, out of the split
+  // again, or the split undone; a few selected tabs side by side.
+  if (owner.id === state.space) {
     const { panes } = panesOf(owner);
-    if (tab.pane?.role === "pane") {
+    if (many) {
+      const these = splitTheseActions(owner, tabs, state.engine);
+      if (these.length > 0) {
+        page.push(
+          <Item
+            key="splitThese"
+            icon="split"
+            label={`Split these ${tabs.length}`}
+            onPress={() => {
+              for (const action of these) dispatch(action);
+            }}
+          />,
+        );
+      }
+    } else if (tab.pane?.role === "pane") {
       page.push(<Item key="unsplit" icon="split" label="Remove from split" onPress={() => dispatch({ type: "unsplit", tabs: [tab.id] })} />);
-    } else if (shown && panes.length > 0) {
-      page.push(<Item key="unsplit" icon="split" label="Unsplit" onPress={() => dispatch({ type: "unsplit", tabs: panes.map((t) => t.id) })} />);
-    } else if (panes.length < MAX_PANES - 1 && splitCandidates(owner, activeTab(state), state.engine).some((t) => t.id === tab.id)) {
+    } else if (!shown && panes.length > 0 && panes.length < MAX_PANES - 1 && splitCandidates(owner, shownTab, state.engine).some((t) => t.id === tab.id)) {
       page.push(<Item key="split" icon="split" label="Open in split" onPress={() => dispatch({ type: "splitWith", tab: tab.id })} />);
+    }
+    if (!many && splitWithChoices(owner, tab, shownTab, state.engine).length > 0) {
+      page.push(<Item key="splitWith" icon="split" label="Split with" detail="›" onPress={() => dispatch({ type: "tabMenuSplit" })} />);
+    }
+    if (!many && shown && panes.length > 0) {
+      page.push(<Item key="unsplit" icon="split" label="Unsplit" onPress={() => dispatch({ type: "unsplit", tabs: panes.map((t) => t.id) })} />);
     }
   }
   if (can("duplicate")) page.push(<Item key="dup" icon="copy" label="Duplicate" onPress={() => dispatch({ type: "duplicateTab", tab: tab.id })} />);
