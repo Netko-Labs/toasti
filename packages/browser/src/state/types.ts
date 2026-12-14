@@ -1,5 +1,5 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
-import type { EngineTab, Security, SiteSetting, ZoomHow } from "../bridge/protocol.ts";
+import type { EngineTab, Security, SiteSetting, TabPane, ZoomHow } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
 import type { Imported } from "../import/types.ts";
 import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
@@ -31,6 +31,8 @@ export interface Tab {
   security?: Security;
   /** Asleep (Chrome's tabs): discarded to save memory, or frozen while hidden. */
   sleep?: "frozen" | "discarded";
+  /** Shown beside the page (`pane`) or over it (`glance`) in an embed of its own (Chrome's tabs; `state/panes.ts`). */
+  pane?: TabPane;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */
@@ -376,6 +378,13 @@ export type Action =
   | { type: "setSitePermission"; tab: string; kind: string; setting: SiteSetting | "default" }
   /** Clear the cookies and site data of a tab's site. */
   | { type: "clearSite"; tab: string }
+  /** Split view and Glance (`state/panes.ts`, docs/bridge.md). */
+  | { type: "splitWith"; tab: string }
+  | { type: "unsplit"; tabs: string[] }
+  | { type: "swapPanes"; shown: string; pane: string }
+  | { type: "glance"; url: string; from?: string }
+  | { type: "keepGlance"; tab: string }
+  | { type: "glanceToPane"; tab: string }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }

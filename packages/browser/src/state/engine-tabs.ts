@@ -49,6 +49,7 @@ export function fromEngine(tab: EngineTab): Tab {
     ...(tab.zoom !== undefined && tab.zoom !== 100 ? { zoom: tab.zoom } : {}),
     ...(tab.security ? { security: tab.security } : {}),
     ...(tab.sleep ? { sleep: tab.sleep } : {}),
+    ...(tab.pane ? { pane: tab.pane } : {}),
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };

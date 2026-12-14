@@ -282,6 +282,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "askSite":
     case "setSitePermission":
     case "clearSite":
+    case "splitWith":
+    case "unsplit":
+    case "swapPanes":
+    case "glance":
+    case "keepGlance":
+    case "glanceToPane":
       // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
       return settled(state);
     case "muteAll":

@@ -406,6 +406,7 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
           resource_coordinator::GetTabLifecycleUnitSource()) {
     lifecycles_.Observe(lifecycles);
   }
+  activations_.Observe(GlobalBrowserCollection::GetInstance());
   if (Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded()) {
     library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
   }
@@ -426,6 +427,23 @@ int32_t DashiBridge::TabId(content::WebContents* contents) {
 
 void DashiBridge::WriteMessage(base::DictValue message) {
   Write(bridge::EncodeMessage(std::move(message)));
+}
+
+void DashiBridge::OnSplitTabChanged(const SplitTabChange& change) {
+  if (change.type == SplitTabChange::Type::kAdded) {
+    panes_.OnSplitAdded(change);
+  }
+}
+
+void DashiBridge::OnBrowserActivated(BrowserWindowInterface* browser) {
+  ScheduleTabs();
+}
+
+bool DashiBridge::IsMainWindow(content::WebContents* contents) const {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
+  BrowserWindowInterface* browser =
+      tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return !browser || panes_.RoleOf(browser) == Panes::Role::kMain;
 }
 
 bool DashiBridge::ShouldTrackBrowser(BrowserWindowInterface* browser) {
@@ -502,11 +520,16 @@ void DashiBridge::SendTabs() {
     return;
   }
   std::vector<bridge::Tab> tabs;
+  std::vector<bridge::Window> windows;
   std::map<content::WebContents*, std::unique_ptr<TabWatcher>> seen;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
     if (!ShouldTrackBrowser(browser)) {
       continue;
     }
+    windows.push_back(panes_.Describe(browser));
+    // A pane's or a glance's one tab is shown in its own embed, never as
+    // the page area's: only the main window's active tab is `active`.
+    const bool main = panes_.RoleOf(browser) == Panes::Role::kMain;
     TabStripModel* model = browser->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
       content::WebContents* contents = model->GetWebContentsAt(i);
@@ -518,7 +541,7 @@ void DashiBridge::SendTabs() {
       tab.loading = contents->IsLoading();
       tab.can_go_back = contents->GetController().CanGoBack();
       tab.can_go_forward = contents->GetController().CanGoForward();
-      tab.active = i == model->active_index();
+      tab.active = main && i == model->active_index();
       tab.favicon = WatcherFor(contents).Favicon();
       tab.crashed = CrashReason(contents);
       // Chrome resets its progress once a load is done.
@@ -538,7 +561,7 @@ void DashiBridge::SendTabs() {
   }
   // Tabs that are gone take their watchers with them.
   watchers_ = std::move(seen);
-  Write(bridge::EncodeTabs(tabs));
+  Write(bridge::EncodeTabs(tabs, windows));
 }
 
 void DashiBridge::ScheduleAdopt() {
@@ -557,7 +580,9 @@ void DashiBridge::AdoptStrayTabs() {
   BrowserWindowInterface* home = nullptr;
   std::vector<BrowserWindowInterface*> strays;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
-    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled()) {
+    // Pane and glance windows hold their tab on purpose.
+    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled() ||
+        panes_.RoleOf(browser) != Panes::Role::kMain) {
       continue;
     }
     if (!home) {
@@ -649,8 +674,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
         found->contents->GetController().LoadURLWithParams(params);
         return;
       }
-      BrowserWindowInterface* browser =
-          GetLastActiveBrowserWindowInterfaceWithAnyProfile();
+      // In the main window, even when a pane has the keys.
+      BrowserWindowInterface* browser = panes_.Home();
       if (!browser) {
         return;
       }
@@ -689,9 +714,10 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     case bridge::CommandKind::kClose:
-      // A window's last tab stays, blank: closing it would close the window
-      // the shell shows, and with it Chrome.
-      if (found->model->count() == 1) {
+      // The main window's last tab stays, blank: closing it would close the
+      // window the shell shows, and with it Chrome. A pane's or a glance's
+      // window closes with its tab.
+      if (found->model->count() == 1 && IsMainWindow(found->contents)) {
         found->contents->GetController().LoadURL(
             GURL(url::kAboutBlankURL), content::Referrer(),
             ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
@@ -764,6 +790,15 @@ void DashiBridge::Handle(const bridge::Command& command) {
           chrome::DuplicateTabAt(browser, found->index);
         }
       }
+      return;
+    case bridge::CommandKind::kGlance:
+      panes_.Glance(command.url, found ? found->contents.get() : nullptr);
+      return;
+    case bridge::CommandKind::kPane:
+      panes_.Pane(found->model, found->index);
+      return;
+    case bridge::CommandKind::kUnpane:
+      panes_.Unpane(found->model, found->index, command.activate);
       return;
     case bridge::CommandKind::kSite:
     case bridge::CommandKind::kSitePermission:

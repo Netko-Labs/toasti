@@ -109,8 +109,9 @@ export const DISABLED_FEATURES = [
  * fields ask the shell for their pickers (patch 0014) instead of opening Blink's own popup in a
  * second window no Metal host shows. `WebContentsDiscard`: a sleeping (discarded) tab keeps its
  * WebContents, so its id and its CDP target stay the same and the shell keeps it where it was.
+ * `DashiAltClickGlance`: ⌥-click on a link opens it as a Glance (patch 0015) instead of downloading it.
  */
-export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard"];
+export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard", "DashiAltClickGlance"];
 
 /**
  * Blink features Toasti runs without (`--disable-blink-features`). The DevTools pipe agents use
