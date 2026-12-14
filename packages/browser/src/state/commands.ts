@@ -5,10 +5,14 @@
  * at run time.
  */
 import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import type { IconName } from "../shell/icons.tsx";
 import { isSearch, toUrl } from "./address.ts";
+import { cleanLink } from "./clean-link.ts";
 import { engineId } from "./engine-tabs.ts";
+import { internalPage } from "./internal.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
-import { paneItems } from "./panes.ts";
+import { focusPaneItems, paneItems } from "./panes.ts";
+import { bookmarkItems, extensionDebugItems } from "./library.ts";
 import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
@@ -24,24 +28,10 @@ export interface CommandItem {
   tab?: Tab | CleanedTab;
   /** The Space it is tagged with (a tab elsewhere), or the Space it moves to. */
   space?: Space;
-  icon?:
-    | "search"
-    | "clock"
-    | "download"
-    | "globe"
-    | "plus"
-    | "close"
-    | "split"
-    | "sidebar"
-    | "sun"
-    | "moon"
-    | "monitor"
-    | "palette"
-    | "move"
-    | "sweep"
-    | "edit"
-    | "sound"
-    | "muted";
+  /** Its icon (`shell/icons.tsx`, Phosphor's): regular at rest, filled when selected. */
+  icon?: IconName;
+  /** Text it copies as it runs (through the host's clipboard), before its action. */
+  copy?: string;
   action: Action;
 }
 
@@ -143,11 +133,21 @@ function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
 
 /**
  * The shown page's zoom, a copy of it, and putting the Space's other tabs to sleep (Chrome's tabs).
- * With TOASTI_TRACE=1, debug items reach the site controls, whose answers the trace shows, until
- * the shell draws them.
  */
 function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): CommandItem[] {
-  if (!tab || engineId(tab.id) === null) return [];
+  if (!tab || internalPage(tab.url) !== null) return [];
+  // The page's address and what is in it: any page Chrome shows.
+  const web = /^https?:/.test(tab.url);
+  const page: CommandItem[] = [
+    ...(web
+      ? [{ id: "cleanLink", group: "Actions" as const, label: "Copy clean link", detail: "Without trackers", icon: "link" as const, copy: cleanLink(tab.url), action: { type: "closeCommand" } as Action }]
+      : []),
+    { id: "find", group: "Actions", label: "Find on page", detail: shortcutLabel(platform, "F"), icon: "search", action: { type: "openFind" } },
+    ...(web || tab.url.startsWith("file:")
+      ? [{ id: "source", group: "Actions" as const, label: "View page source", detail: "New tab", icon: "code" as const, action: { type: "go", text: `view-source:${tab.url}`, newTab: true } as Action }]
+      : []),
+  ];
+  if (engineId(tab.id) === null) return page;
   const badge = zoomBadge(tab);
   const items: CommandItem[] = [
     { id: "zoomIn", group: "Actions", label: "Zoom in", detail: badge ?? shortcutLabel(platform, "+"), icon: "search", action: { type: "zoom", how: "in" } },
@@ -155,9 +155,10 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
     ...(badge
       ? [{ id: "zoomReset", group: "Actions" as const, label: "Actual size", detail: badge, icon: "search" as const, action: { type: "zoom", how: "reset" } as Action }]
       : []),
-    { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "plus", action: { type: "duplicateTab", tab: tab.id } },
+    { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "copy", action: { type: "duplicateTab", tab: tab.id } },
   ];
   const sleepy = currentSpace(state).tabs.filter((t) => t.id !== tab.id && engineId(t.id) !== null && t.sleep !== "discarded" && !t.audible);
+  items.unshift(...page);
   if (sleepy.length > 0) {
     items.push({
       id: "sleep",
@@ -167,26 +168,6 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       icon: "moon",
       action: { type: "sleepTabs", tabs: sleepy.map((t) => t.id) },
     });
-  }
-  if (process.env.TOASTI_TRACE === "1" && /^https?:/.test(tab.url)) {
-    items.push(
-      { id: "debugSite", group: "Actions", label: "Debug: site controls", detail: "Trace", action: { type: "askSite", tab: tab.id } },
-      {
-        id: "debugBlockCamera",
-        group: "Actions",
-        label: "Debug: block the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "block" },
-      },
-      {
-        id: "debugResetCamera",
-        group: "Actions",
-        label: "Debug: reset the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "default" },
-      },
-      { id: "debugClearSite", group: "Actions", label: "Debug: clear this site's data", detail: "Trace", action: { type: "clearSite", tab: tab.id } },
-    );
   }
   return items;
 }
@@ -293,6 +274,9 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     ...soundItems(state, tab),
     ...pageItems(state, tab, platform),
     ...paneItems(here, tab, process.env.TOASTI_TRACE === "1"),
+    ...focusPaneItems(here, tab, platform),
+    ...bookmarkItems(state, tab),
+    ...extensionDebugItems(state, tab, process.env),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {
@@ -339,7 +323,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "History",
       detail: shortcutLabel(platform, "Y"),
       icon: "clock",
-      action: { type: "openPanel", panel: "history" },
+      action: { type: "openPage", page: "history" },
     },
     {
       id: "downloads",
@@ -347,7 +331,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "Downloads",
       detail: shortcutLabel(platform, "J"),
       icon: "download",
-      action: { type: "openPanel", panel: "downloads" },
+      action: { type: "openPage", page: "downloads" },
     },
     {
       id: "settings",
@@ -358,12 +342,27 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       action: { type: "openPage", page: "settings" },
     },
     {
+      id: "about",
+      group: "Actions",
+      label: "About Toasti",
+      icon: "info",
+      action: { type: "openPage", page: "about" },
+    },
+    {
       id: "sidebar",
       group: "Actions",
       label: state.sidebar === "pinned" ? "Hide sidebar" : "Show sidebar",
       detail: shortcutLabel(platform, "S"),
       icon: "sidebar",
       action: { type: "toggleSidebar" },
+    },
+    {
+      id: "zen",
+      group: "Actions",
+      label: state.zen ? "Leave Zen mode" : "Zen mode",
+      detail: "Only the page",
+      icon: "eye",
+      action: { type: "zen", on: !state.zen } as Action,
     },
     {
       id: "sidebarSide",
@@ -377,7 +376,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       id: "import",
       group: "Actions",
       label: "Import from another browser",
-      detail: "Spaces, tabs, Favorites",
+      detail: "Arc, Chrome, Firefox, Zen",
       icon: "download",
       action: { type: "openImport" },
     },

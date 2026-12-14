@@ -11,6 +11,23 @@ import { importOpens, importTabs } from "../state/import.ts";
 import { awayFromHome, favoriteTab, idleTabs, ownerOf } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
+import { libraryCommands } from "./library-commands.ts";
+import { browserName } from "../import/types.ts";
+import type { Imported } from "../import/types.ts";
+import { bookmarkItems } from "../state/bookmarks.ts";
+import type { ImportPicks } from "../state/import.ts";
+
+/** An import's bookmarks, in a folder "Imported from …" in other bookmarks, and its history. */
+export function importLibrary(data: Imported, picks: ImportPicks): EngineCommand[] {
+  const commands: EngineCommand[] = [];
+  if (picks.bookmarks !== false && data.bookmarks.length > 0) {
+    commands.push({ type: "bookmarkImport", title: `Imported from ${browserName(data.browser)}`, items: bookmarkItems(data.bookmarks) });
+  }
+  if (picks.history !== false && (data.historyPages?.length ?? 0) > 0) {
+    commands.push({ type: "historyImport", from: data.browser, entries: data.historyPages ?? [] });
+  }
+  return commands;
+}
 
 export function engineCommands(state: BrowserState, action: Action): EngineCommand[] {
   const shown = activeTab(state);
@@ -18,6 +35,8 @@ export function engineCommands(state: BrowserState, action: Action): EngineComma
   const finding = state.find ? engineId(state.find.tab) : null;
   const find = findCommands(state, action, finding);
   if (find !== null) return find;
+  const library = libraryCommands(state, action);
+  if (library !== null) return library;
   // Showing another tab closes the find bar (`settleFind`): Chrome stops finding in the old one.
   const stop: EngineCommand[] = finding !== null ? [{ type: "stopFind", tab: finding }] : [];
   const leaving = (commands: EngineCommand[]): EngineCommand[] =>
@@ -140,16 +159,6 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
         const tab = engineId(id);
         return tab === null ? [] : [{ type: "unpane" as const, tab }];
       });
-    case "swapPanes": {
-      // The pane's tab comes back to the page area first, so the main window keeps a tab.
-      const shown = engineId(action.shown);
-      const pane = engineId(action.pane);
-      if (shown === null || pane === null) return [];
-      return [
-        { type: "unpane", tab: pane, activate: true },
-        { type: "pane", tab: shown },
-      ];
-    }
     case "glance": {
       const tab = action.from === undefined ? null : engineId(action.from);
       return [{ type: "glance", url: action.url, ...(tab === null ? {} : { tab }) }];
@@ -182,8 +191,12 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       return [...showAfter(state, action), { type: "go", url: gone.url }];
     }
     case "importApply":
-      // Behind the shown tab: Chrome reports each, and the shell places it (`importHomes`).
-      return importOpens(state, reduce(state, action)).map((url) => ({ type: "go" as const, url, background: true }));
+      // Behind the shown tab and asleep: Chrome reports each, and the shell places it (`importHomes`).
+      // Bookmarks and history go into Chrome's own, as its importer writes them.
+      return [
+        ...importOpens(state, reduce(state, action)).map((url) => ({ type: "go" as const, url, background: true, asleep: true })),
+        ...importLibrary(action.data, action.picks),
+      ];
     case "undoImport":
       return [...importTabs(state).flatMap((tab) => on("close", tab)), ...showAfter(state, action)];
     case "deleteSpace": {

@@ -89,8 +89,10 @@ without the owner's answer.
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
   sidebar's address pill or ❖L opens it on the address, all selected;
-  its copy-link button copies it, through the host's clipboard,
-  `shell/clipboard.ts`); the sidebar's glass is customized from the
+  its copy-link button copies it without trackers, through the host's
+  clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
+  address opens the site controls from its sliders, and shows a zoom badge,
+  `shell/SiteControls.tsx`); the sidebar's glass is customized from the
   Space's menu (the ⋯ by the Space's name over its tabs), and the
   Library button at the sidebar's foot opens History and Downloads,
   ringed while a download runs; the theme, the glass and the sidebar's pinning and
@@ -116,15 +118,28 @@ without the owner's answer.
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
-  row open, with the command bar over it, and `toasti:settings`, ❖,) are
+  row open, with the command bar over it; `toasti:settings`, ❖,;
+  `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
-  `shell/SettingsPage.tsx`); with no settings file, first run asks for a
+  `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
+  `shell/DownloadsPage.tsx`, `shell/AboutPage.tsx`, their shared parts `shell/page-parts.tsx`); with no settings file, first run asks for a
   search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
   along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`); all of Toasti's own text is set in
+  `docs/import.md`), and their bookmarks and history go into Chrome's own;
+  Chrome's bookmarks and extensions reach the shell whole after each change
+  (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
+  `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
+  fields open Toasti's own pickers, drawn under the field
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
+  (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
+  of a tab, the sidebar's empty places and the address
+  (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
+  page, the address coming back as a pill at the window's top edge, and
+  Escape leaves it (`shell/Zen.tsx`); a sleeping tab's row is dimmed, with
+  a moon; all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.

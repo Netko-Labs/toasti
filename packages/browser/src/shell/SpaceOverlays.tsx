@@ -5,18 +5,25 @@
  * a pinned tab or a folder, a Favorite's menu, the full list of Spaces (a long press or a right click
  * on the Spaces row), the sheet that makes or edits a Space, and the
  * question before one is deleted; and the menus of the Space's heading
- * (edit it, a new one, all of them, the sidebar's glass) and of the
- * Library (history and downloads). Metal surfaces, never HTML; Escape or a
+ * (edit it, a new one, all of them, the sidebar's glass), of the
+ * Library (history and downloads), of the sidebar's empty places and of
+ * the address (the Menus board). Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { cleanLink } from "../state/clean-link.ts";
+import { engineId } from "../state/engine-tabs.ts";
+import { otherTabs, tabsBelow } from "../state/menus.ts";
+import { activeTab } from "../state/reduce.ts";
+import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { useCopy } from "./clipboard.ts";
 import { GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceSheet } from "./SpaceSheet.tsx";
@@ -32,11 +39,14 @@ export function SpaceOverlays({
   dispatch,
   platform,
   look,
+  features = null,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
   platform: Platform;
   look: GlassLook;
+  /** What Chrome can do (its hello); null without Chrome. */
+  features?: ReadonlySet<string> | null;
 }): React.ReactElement | null {
   const [size, setSize] = useState({ width: 1200, height: 800 });
   const overlay = state.overlay;
@@ -46,8 +56,8 @@ export function SpaceOverlays({
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete" || overlay.kind === "history"} dispatch={dispatch} />
-      <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />
+      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
+      <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} features={features} />
     </View>
   );
 }
@@ -70,6 +80,7 @@ function Content({
   platform,
   look,
   size,
+  features,
 }: {
   overlay: Overlay;
   state: BrowserState;
@@ -77,10 +88,15 @@ function Content({
   platform: Platform;
   look: GlassLook;
   size: { width: number; height: number };
+  features: ReadonlySet<string> | null;
 }): React.ReactElement | null {
   switch (overlay.kind) {
     case "tabMenu":
-      return <TabMenu overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />;
+      return <TabMenu overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} features={features} />;
+    case "sidebarMenu":
+      return <SidebarMenu overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />;
+    case "addressMenu":
+      return <AddressMenu overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />;
     case "pinMenu": {
       const pin = state.pins.find((p) => p.id === overlay.pin);
       if (!pin) return null;
@@ -121,8 +137,8 @@ function Content({
           at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
           label="Library"
         >
-          <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPanel", panel: "history" })} />
-          <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPanel", panel: "downloads" })} />
+          <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPage", page: "history" })} />
+          <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPage", page: "downloads" })} />
         </Menu>
       );
     case "rename":
@@ -134,7 +150,6 @@ function Content({
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:
-      // History and downloads: `Library.tsx`, over this layer's scrim.
       return null;
   }
 }
@@ -195,11 +210,14 @@ function Item({
   detail,
   lead,
   danger = false,
+  checked,
   onPress,
 }: {
   icon?: IconName;
   label: string;
   detail?: string;
+  /** A setting's item: a check while it is on. */
+  checked?: boolean;
   /** Drawn in the icon's place (a Space's tile). */
   lead?: React.ReactNode;
   danger?: boolean;
@@ -209,8 +227,9 @@ function Item({
   const ink = danger ? theme.danger : theme.ink;
   return (
     <View
-      accessibilityRole="menuitem"
+      accessibilityRole={checked === undefined ? "menuitem" : "menuitemcheckbox"}
       accessibilityLabel={label}
+      accessibilityState={checked === undefined ? undefined : { checked }}
       onPress={onPress}
       style={{
         flexDirection: "row",
@@ -228,6 +247,7 @@ function Item({
           {label}
         </Text>
       </View>
+      {checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}
       {detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{detail}</Text> : null}
     </View>
   );
@@ -245,6 +265,7 @@ function TabMenu({
   platform,
   look,
   size,
+  features,
 }: {
   overlay: Extract<Overlay, { kind: "tabMenu" }>;
   state: BrowserState;
@@ -252,7 +273,9 @@ function TabMenu({
   platform: Platform;
   look: GlassLook;
   size: { width: number; height: number };
+  features: ReadonlySet<string> | null;
 }): React.ReactElement | null {
+  const copy = useCopy();
   const owner = ownerOf(state, overlay.tab);
   const tab = owner?.tabs.find((t) => t.id === overlay.tab);
   if (!owner || !tab) return null;
@@ -329,11 +352,140 @@ function TabMenu({
   if (!many && tab.folder !== undefined) {
     items.push(<Item key="leave" icon="folder" label="Remove from folder" onPress={() => dispatch({ type: "leaveFolder", tab: tab.id })} />);
   }
+  // What Chrome does to its own tabs, as its hello says it can (docs/bridge.md).
+  const chrome = !many && engineId(tab.id) !== null;
+  const can = (feature: string): boolean => chrome && features?.has(feature) === true;
+  const shown = activeTab(state)?.id === tab.id;
+  const page: React.ReactElement[] = [];
+  if (!many && /^https?:/.test(tab.url)) {
+    page.push(
+      <Item
+        key="clean"
+        icon="link"
+        label="Copy clean link"
+        onPress={() => {
+          copy(cleanLink(tab.url));
+          dispatch({ type: "closeOverlay" });
+        }}
+      />,
+    );
+  }
+  if (can("duplicate")) page.push(<Item key="dup" icon="copy" label="Duplicate" onPress={() => dispatch({ type: "duplicateTab", tab: tab.id })} />);
+  if (can("mute")) {
+    page.push(
+      <Item
+        key="mute"
+        icon={tab.muted ? "sound" : "muted"}
+        label={tab.muted ? "Unmute tab" : "Mute tab"}
+        onPress={() => dispatch({ type: "mute", tab: tab.id, muted: !tab.muted })}
+      />,
+    );
+  }
+  // Chrome won't put the tab it shows to sleep, and a sleeping one is asleep already.
+  if (can("sleep") && !shown && tab.sleep !== "discarded" && !tab.audible) {
+    page.push(<Item key="sleep" icon="moon" label="Sleep" detail="Frees memory" onPress={() => dispatch({ type: "sleepTabs", tabs: [tab.id] })} />);
+  }
+  const below = many ? [] : tabsBelow(owner.tabs, tab.id);
+  const rest = many ? [] : otherTabs(owner.tabs, tab.id);
+  const closeAll = (ids: readonly { id: string }[]) => () => {
+    for (const t of ids) dispatch({ type: "close", tab: t.id });
+  };
+  const rows = items.length + page.length + 1 + (below.length > 0 ? 1 : 0) + (rest.length > 0 ? 1 : 0);
   return (
-    <Menu look={look} at={place(overlay.x, overlay.y, items.length + 1, size)} label={`${tabLabel(tab)} menu`}>
+    <Menu look={look} at={place(overlay.x, overlay.y, rows + (page.length > 0 ? 1 : 0), size)} label={`${tabLabel(tab)} menu`}>
       {items}
+      {page.length > 0 ? <Divider /> : null}
+      {page}
       <Divider />
-      <Item icon="close" label="Close tab" danger onPress={() => dispatch({ type: "close", tab: tab.id })} />
+      <Item
+        icon="close"
+        label={many ? `Close ${tabs.length} tabs` : "Close tab"}
+        detail={shown && !many ? shortcutLabel(platform, "W") : undefined}
+        danger
+        onPress={() => (many ? closeAll(tabs.map((id) => ({ id })))() : dispatch({ type: "close", tab: tab.id }))}
+      />
+      {below.length > 0 ? <Item icon="arrow-line-down" label="Close tabs below" danger onPress={closeAll(below)} /> : null}
+      {rest.length > 0 ? <Item icon="trash" label="Close other tabs" danger onPress={closeAll(rest)} /> : null}
+    </Menu>
+  );
+}
+
+/** A right click on the sidebar's empty places: new things, and how the sidebar sits. */
+function SidebarMenu({
+  overlay,
+  state,
+  dispatch,
+  platform,
+  look,
+  size,
+}: {
+  overlay: Extract<Overlay, { kind: "sidebarMenu" }>;
+  state: BrowserState;
+  dispatch: Dispatch;
+  platform: Platform;
+  look: GlassLook;
+  size: { width: number; height: number };
+}): React.ReactElement {
+  const right = state.prefs.sidebarSide === "right";
+  return (
+    <Menu look={look} at={place(overlay.x, overlay.y, 9, size)} label="Sidebar menu">
+      <Item icon="plus" label="New tab" detail={shortcutLabel(platform, "T")} onPress={() => dispatch({ type: "newTab" })} />
+      <Item icon="folder-plus" label="New folder" onPress={() => dispatch({ type: "newFolder", tabs: [] })} />
+      <Item icon="squares-four" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
+      <Divider />
+      <Item
+        icon="sidebar"
+        label="Sidebar on the right"
+        checked={right}
+        onPress={() => dispatch({ type: "setPrefs", prefs: { sidebarSide: right ? "left" : "right" } })}
+      />
+      <Item
+        icon="arrows-out"
+        label={state.sidebar === "pinned" ? "Hide the sidebar" : "Keep the sidebar"}
+        detail={shortcutLabel(platform, "S")}
+        onPress={() => dispatch({ type: "toggleSidebar" })}
+      />
+      <Item icon="eye" label="Zen mode" detail="Only the page" onPress={() => dispatch({ type: "zen", on: true })} />
+      <Divider />
+      <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
+    </Menu>
+  );
+}
+
+/** A right click on the address: its links, and the site's controls. */
+function AddressMenu({
+  overlay,
+  state,
+  dispatch,
+  platform,
+  look,
+  size,
+}: {
+  overlay: Extract<Overlay, { kind: "addressMenu" }>;
+  state: BrowserState;
+  dispatch: Dispatch;
+  platform: Platform;
+  look: GlassLook;
+  size: { width: number; height: number };
+}): React.ReactElement | null {
+  const copy = useCopy();
+  const tab = activeTab(state);
+  if (!tab) return null;
+  const copyable = /^(https?|file):/.test(tab.url);
+  const controls = hasSiteControls(tab);
+  const copying = (text: string) => () => {
+    copy(text);
+    dispatch({ type: "closeOverlay" });
+  };
+  return (
+    <Menu look={look} at={place(overlay.x, overlay.y, 5, size)} label="Address menu">
+      {copyable ? <Item icon="link" label="Copy clean link" onPress={copying(cleanLink(tab.url))} /> : null}
+      {copyable ? <Item icon="copy" label="Copy full link" onPress={copying(tab.url)} /> : null}
+      <Item icon="edit" label="Edit the address" detail={shortcutLabel(platform, "L")} onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })} />
+      {controls ? <Divider /> : null}
+      {controls ? (
+        <Item icon="sliders" label="Site controls…" onPress={() => dispatch({ type: "openMenu", menu: "siteControls", x: overlay.x, y: overlay.y })} />
+      ) : null}
     </Menu>
   );
 }

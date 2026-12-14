@@ -2,6 +2,8 @@
 
 #include "chrome/browser/dashi/dashi_bridge.h"
 
+#include "chrome/browser/dashi/dashi_bookmarks.h"
+#include "chrome/browser/dashi/dashi_extensions.h"
 #include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
 #include "chrome/browser/dashi/dashi_site.h"
@@ -30,6 +32,7 @@
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
 #include "chrome/browser/resource_coordinator/utils.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
@@ -42,6 +45,8 @@
 #include "components/find_in_page/find_notification_details.h"
 #include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/sessions/core/serialized_navigation_entry.h"
+#include "components/sessions/core/serialized_user_agent_override.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/zoom/page_zoom.h"
 #include "components/zoom/zoom_controller.h"
@@ -114,6 +119,11 @@ std::string CrashReason(content::WebContents* contents) {
 // Whether a tab sleeps to save memory or power: "discarded", "frozen", or
 // empty while it runs.
 std::string SleepOf(content::WebContents* contents) {
+  // A tab added asleep (`go` with `asleep`) loads once it is shown.
+  if (!contents->IsCrashed() && contents->GetController().NeedsReload() &&
+      contents->GetVisibility() != content::Visibility::VISIBLE) {
+    return "discarded";
+  }
   auto* unit =
       resource_coordinator::TabLifecycleUnitExternal::FromWebContents(contents);
   if (!unit) {
@@ -409,6 +419,10 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
   activations_.Observe(GlobalBrowserCollection::GetInstance());
   if (Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded()) {
     library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
+    bookmarks_ =
+        std::make_unique<Bookmarks>(this, profile->GetOriginalProfile());
+    extensions_ =
+        std::make_unique<Extensions>(this, profile->GetOriginalProfile());
   }
   tracker_.Init();
   ScheduleTabs();
@@ -416,6 +430,8 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
 
 DashiBridge::~DashiBridge() {
   site_.reset();
+  extensions_.reset();
+  bookmarks_.reset();
   library_.reset();
   ui_.reset();
 }
@@ -644,10 +660,32 @@ void DashiBridge::Handle(const bridge::Command& command) {
       command.kind == bridge::CommandKind::kHistory ||
       command.kind == bridge::CommandKind::kHistoryDelete ||
       command.kind == bridge::CommandKind::kHistoryClear ||
+      command.kind == bridge::CommandKind::kHistoryImport ||
       command.kind == bridge::CommandKind::kClearData ||
       command.kind == bridge::CommandKind::kDownloadFolder) {
     if (library_) {
       library_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kBookmarkAdd ||
+      command.kind == bridge::CommandKind::kBookmarkEdit ||
+      command.kind == bridge::CommandKind::kBookmarkMove ||
+      command.kind == bridge::CommandKind::kBookmarkRemove ||
+      command.kind == bridge::CommandKind::kBookmarkImport) {
+    if (bookmarks_) {
+      bookmarks_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kExtensionEnable ||
+      command.kind == bridge::CommandKind::kExtensionRemove ||
+      command.kind == bridge::CommandKind::kExtensionReload ||
+      command.kind == bridge::CommandKind::kExtensionSiteAccess ||
+      command.kind == bridge::CommandKind::kExtensionDeveloperMode ||
+      command.kind == bridge::CommandKind::kExtensionLoadUnpacked) {
+    if (extensions_) {
+      extensions_->Handle(command, nullptr);
     }
     return;
   }
@@ -677,6 +715,24 @@ void DashiBridge::Handle(const bridge::Command& command) {
       // In the main window, even when a pane has the keys.
       BrowserWindowInterface* browser = panes_.Home();
       if (!browser) {
+        return;
+      }
+      if (command.background && command.asleep) {
+        // As session restore adds a tab it doesn't show: it loads once shown.
+        // No page state: Chrome makes one from the address, as for a tab
+        // restored from another device.
+        sessions::SerializedNavigationEntry navigation;
+        navigation.set_index(0);
+        navigation.set_virtual_url(command.url);
+        navigation.set_original_request_url(command.url);
+        navigation.set_transition_type(ui::PAGE_TRANSITION_AUTO_BOOKMARK);
+        navigation.set_timestamp(base::Time::Now());
+        chrome::AddRestoredTab(
+            browser, base::span_from_ref(navigation),
+            browser->GetTabStripModel()->count(), 0, std::string(),
+            std::nullopt, /*select=*/false, /*pin=*/false, base::TimeTicks(),
+            base::Time(), nullptr, sessions::SerializedUserAgentOverride(),
+            {}, /*from_session_restore=*/false, std::nullopt);
         return;
       }
       NavigateParams params(browser, command.url, transition);
@@ -794,6 +850,16 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kGlance:
       panes_.Glance(command.url, found ? found->contents.get() : nullptr);
       return;
+    case bridge::CommandKind::kExtensionAction:
+      // An extension's popup is its own page: shown in a Glance over the tab
+      // (docs/bridge.md, "Extensions").
+      if (extensions_) {
+        if (std::optional<GURL> popup =
+                extensions_->Handle(command, found->contents)) {
+          panes_.Glance(*popup, nullptr);
+        }
+      }
+      return;
     case bridge::CommandKind::kPane:
       panes_.Pane(found->model, found->index);
       return;
@@ -832,6 +898,18 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kColorScheme:
     case bridge::CommandKind::kQuit:
     case bridge::CommandKind::kAnswer:
+    case bridge::CommandKind::kHistoryImport:
+    case bridge::CommandKind::kBookmarkAdd:
+    case bridge::CommandKind::kBookmarkEdit:
+    case bridge::CommandKind::kBookmarkMove:
+    case bridge::CommandKind::kBookmarkRemove:
+    case bridge::CommandKind::kBookmarkImport:
+    case bridge::CommandKind::kExtensionEnable:
+    case bridge::CommandKind::kExtensionRemove:
+    case bridge::CommandKind::kExtensionReload:
+    case bridge::CommandKind::kExtensionSiteAccess:
+    case bridge::CommandKind::kExtensionDeveloperMode:
+    case bridge::CommandKind::kExtensionLoadUnpacked:
       return;  // handled above
   }
 }

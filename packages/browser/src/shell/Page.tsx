@@ -3,7 +3,9 @@
  * `<Embed>` showing the active tab; without, a stand-in drawn from the tab
  * (its site's color and name, lines for text) that says so.
  */
-import { Embed, Text, View } from "@mirinjs/metal";
+import { Embed, type EmbedHandle, Text, View } from "@mirinjs/metal";
+import { useEffect, useRef, useState } from "react";
+import { glanceRect, layoutRects, MAIN, type Rect, type SplitLayout } from "../state/split.ts";
 import type { Tab } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
@@ -20,14 +22,21 @@ export function Page({
   onRestart,
   own,
   passKeys,
+  focus,
+  layout = null,
 }: {
+  /** Where the page and its panes go (`state/split.ts`, `splitOf`); none shows the page alone. */
+  layout?: SplitLayout | null;
+  /** The page to give the keys to, again each time `n` changes (`BrowserState.paneFocus`). */
+  focus?: { tab: string; n: number };
   tab: Tab | null;
   /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
   own?: React.ReactNode;
   pageSocket?: string;
   /**
    * Tabs shown beside the page and over it, each its own Chrome window's embed (`state/panes.ts`).
-   * Until the redesign draws them: equal columns, and a Glance inset over the page.
+   * Laid out by `layout`, and a Glance in its card (`glanceRect`); the handles, the Glance's
+   * buttons and its scrim are the redesign's to draw.
    */
   panes?: readonly Tab[];
   glance?: Tab | null;
@@ -39,22 +48,47 @@ export function Page({
   engineGone?: boolean;
   onRestart?: () => void;
 }): React.ReactElement {
+  const embeds = useRef(new Map<string, EmbedHandle>());
+  const focusN = focus?.n;
+  useEffect(() => {
+    if (focus) embeds.current.get(focus.tab)?.focus();
+  }, [focusN]);
+  /** Keeps each embed's handle by its tab, for `focus`. */
+  const handle = (id: string | undefined) => (embed: EmbedHandle | null) => {
+    if (id === undefined) return;
+    if (embed) embeds.current.set(id, embed);
+    else embeds.current.delete(id);
+  };
+  const [area, setArea] = useState<{ width: number; height: number } | null>(null);
   if (pageSocket === undefined) return own ? <>{own}</> : tab === null ? <NoTabs /> : <StubPage tab={tab} />;
+  const rects = layout && area ? layoutRects(layout, area.width, area.height, SPACE.sm) : null;
+  // The page area's own page first, keyed by its place, so its embed (and Chrome's connection) stays.
+  const pages = [
+    { page: MAIN, tab: tab?.id, socket: pageSocket },
+    ...panes.flatMap((pane) => (pane.pane?.socket ? [{ page: pane.id, tab: pane.id, socket: pane.pane.socket }] : [])),
+  ];
+  const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
+  const at = (rect: Rect) => ({ position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height }) as const;
+  const glanceBox = area ? at(glanceRect(area.width, area.height)) : { ...fill, left: SPACE.page, top: SPACE.page, right: SPACE.page, bottom: SPACE.page };
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flex: 1, flexDirection: "row", gap: SPACE.sm }}>
-        <Embed socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
-        {panes.map((pane) =>
-          pane.pane?.socket ? (
-            <Embed key={pane.id} socket={pane.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
-          ) : null,
-        )}
+      <View style={{ flex: 1 }} onLayout={(bounds) => setArea({ width: bounds.width, height: bounds.height })}>
+        {pages.map(({ page, tab: id, socket }) => {
+          // Without a layout the page fills the area; a page another one has the whole area over isn't shown.
+          const rect = rects ? rects.find((r) => r.page === page) : page === MAIN ? null : undefined;
+          if (rect === undefined) return null;
+          return (
+            <View key={page} style={rect ? at(rect) : fill}>
+              <Embed ref={handle(id)} socket={socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+            </View>
+          );
+        })}
       </View>
       {glance?.pane?.socket ? (
-        <View style={{ position: "absolute", top: SPACE.page, left: SPACE.page, right: SPACE.page, bottom: SPACE.page }}>
-          <Embed socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+        <View style={glanceBox}>
+          <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
         </View>
       ) : null}
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}

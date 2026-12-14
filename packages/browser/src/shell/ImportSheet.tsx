@@ -61,15 +61,11 @@ export function importLines(data: Imported): { id: keyof ImportPicks; icon: Icon
     lines.push({ id: "tabs", icon: "pin", name: "Pinned tabs and folders", count: `${plural(counts.tabs, "tab")}${folders}` });
   }
   if (counts.favorites > 0) lines.push({ id: "favorites", icon: "star", name: "Favorites", count: number.format(counts.favorites) });
+  // Into Chrome's own bookmarks and history (`docs/bridge.md`, "Bookmarks"; "History").
+  if (counts.bookmarks > 0) lines.push({ id: "bookmarks", icon: "bookmark-simple", name: "Bookmarks", count: number.format(counts.bookmarks) });
+  const pages = data.historyPages?.length ?? 0;
+  if (pages > 0) lines.push({ id: "history", icon: "clock-counter-clockwise", name: "History", count: plural(pages, "page") });
   return lines;
-}
-
-/** Bookmarks and history, read but not kept yet: said, with no switch that would do nothing. */
-export function laterNote(data: Imported): string | null {
-  const { bookmarks, history } = importCounts(data);
-  const parts = [...(bookmarks > 0 ? [plural(bookmarks, "bookmark")] : []), ...(history > 0 ? [`${plural(history, "page")} of history`] : [])];
-  if (parts.length === 0) return null;
-  return `${parts.join(" and ")} can come along once Toasti keeps ${bookmarks > 0 && history > 0 ? "them" : bookmarks > 0 ? "bookmarks" : "history"}.`;
 }
 
 export function ImportLayer({ state, dispatch }: { state: BrowserState; dispatch: (action: Action) => void }): React.ReactElement | null {
@@ -107,7 +103,6 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
   const close = () => dispatch({ type: "closeOverlay" });
   const from = choice ? browserName(choice.browser) : "";
   const lines = data ? importLines(data) : [];
-  const later = data ? laterNote(data) : null;
   const anything = lines.some((line) => picks[line.id]);
   const arcPicked = choice?.browser === "arc";
   const subtitle = done
@@ -199,14 +194,13 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
                         icon={line.icon}
                         name={line.name}
                         count={line.count}
-                        on={picks[line.id]}
+                        on={picks[line.id] !== false}
                         onChange={(on) => setPicks({ ...picks, [line.id]: on })}
                       />
                     ))}
                   </View>
                 )
               ) : null}
-              {later ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{later}</Text> : null}
             </>
           )}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

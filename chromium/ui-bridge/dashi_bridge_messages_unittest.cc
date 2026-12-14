@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/json/json_reader.h"
+#include "base/strings/stringprintf.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -229,6 +230,17 @@ TEST(DashiBridgeMessages, ParsesCommands) {
   ASSERT_TRUE(behind);
   EXPECT_FALSE(behind->tab);
   EXPECT_TRUE(behind->background);
+  EXPECT_FALSE(behind->asleep);
+
+  // Asleep only behind the shown tab.
+  std::optional<Command> asleep = ParseCommand(
+      R"({"type":"go","url":"https://example.com","background":true,"asleep":true})");
+  ASSERT_TRUE(asleep);
+  EXPECT_TRUE(asleep->asleep);
+  std::optional<Command> shown =
+      ParseCommand(R"({"type":"go","url":"https://example.com","asleep":true})");
+  ASSERT_TRUE(shown);
+  EXPECT_FALSE(shown->asleep);
 
   std::optional<Command> back = ParseCommand(R"({"type":"back","tab":4})");
   ASSERT_TRUE(back);
@@ -408,6 +420,142 @@ TEST(DashiBridgeMessages, DownloadFolder) {
   EXPECT_FALSE(ParseCommand(R"({"type":"downloadFolder","path":"Downloads"})"));
   EXPECT_FALSE(
       ParseCommand(R"({"type":"downloadFolder","path":"/home/../etc"})"));
+}
+
+TEST(DashiBridgeMessages, Bookmarks) {
+  BookmarkNode bar{.id = 1, .title = "Bookmarks bar", .folder = true};
+  bar.children.push_back({.id = 7,
+                          .title = "Docs",
+                          .url = "https://docs.example/",
+                          .added = 1765400000000});
+  BookmarkNode other{.id = 2, .title = "Other bookmarks", .folder = true};
+  BookmarkNode mobile{.id = 3, .title = "Mobile bookmarks", .folder = true};
+  std::optional<base::DictValue> sent = base::JSONReader::ReadDict(
+      EncodeBookmarks(bar, other, mobile), base::JSON_PARSE_RFC);
+  ASSERT_TRUE(sent);
+  EXPECT_EQ(*sent->FindString("type"), "bookmarks");
+  const base::ListValue* children =
+      sent->FindDictByDottedPath("bar")->FindList("children");
+  ASSERT_TRUE(children);
+  ASSERT_EQ(children->size(), 1u);
+  const base::DictValue& docs = (*children)[0].GetDict();
+  EXPECT_EQ(*docs.FindString("id"), "7");
+  EXPECT_EQ(*docs.FindString("url"), "https://docs.example/");
+  EXPECT_FALSE(docs.FindList("children"));
+  EXPECT_TRUE(sent->FindDictByDottedPath("other")->FindList("children"));
+
+  std::optional<Command> add = ParseCommand(
+      R"({"type":"bookmarkAdd","parent":"1","index":0,"title":"Docs",)"
+      R"("url":"https://docs.example/","request":4})");
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add->kind, CommandKind::kBookmarkAdd);
+  EXPECT_EQ(add->parent, 1);
+  EXPECT_EQ(add->index, 0u);
+  EXPECT_EQ(add->title, u"Docs");
+  EXPECT_TRUE(add->has_url);
+  EXPECT_EQ(add->request, 4);
+  std::optional<Command> folder =
+      ParseCommand(R"({"type":"bookmarkAdd","parent":"2","title":"Bread"})");
+  ASSERT_TRUE(folder);
+  EXPECT_FALSE(folder->has_url);
+  EXPECT_FALSE(folder->index);
+
+  std::optional<Command> rename =
+      ParseCommand(R"({"type":"bookmarkEdit","id":"7","title":"Recipes"})");
+  ASSERT_TRUE(rename);
+  EXPECT_EQ(rename->bookmark, 7);
+  EXPECT_TRUE(rename->has_title);
+  EXPECT_FALSE(rename->has_url);
+  std::optional<Command> move = ParseCommand(
+      R"({"type":"bookmarkMove","id":"7","parent":"2","index":3})");
+  ASSERT_TRUE(move);
+  EXPECT_EQ(move->parent, 2);
+  EXPECT_EQ(move->index, 3u);
+  EXPECT_TRUE(ParseCommand(R"({"type":"bookmarkRemove","id":"7"})"));
+
+  std::optional<Command> import = ParseCommand(
+      R"({"type":"bookmarkImport","title":"Imported from Arc","items":[)"
+      R"({"title":"Docs","url":"https://docs.example/"},)"
+      R"({"title":"Bad","url":"not a url"},)"
+      R"({"title":"Bread","children":[{"title":"Rye","url":"https://rye.example/"}]}]})");
+  ASSERT_TRUE(import);
+  EXPECT_EQ(import->parent, 0);
+  EXPECT_EQ(import->title, u"Imported from Arc");
+  ASSERT_EQ(import->items.size(), 2u);
+  EXPECT_EQ(import->items[1].children.size(), 1u);
+
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkAdd","parent":"1"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkAdd","title":"No parent"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkEdit","id":"7"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkRemove","id":"seven"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkRemove","id":"-3"})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"bookmarkMove","id":"7","parent":"2","index":-1})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"bookmarkImport","items":[1]})"));
+}
+
+TEST(DashiBridgeMessages, HistoryImport) {
+  std::optional<Command> import = ParseCommand(
+      R"({"type":"historyImport","from":"firefox","entries":[)"
+      R"({"url":"https://bread.example/","title":"Bread","visits":4,)"
+      R"("typed":1,"last":1765400000000},)"
+      R"({"url":"about:config","last":1765400000000},)"
+      R"({"url":"https://no-time.example/"}]})");
+  ASSERT_TRUE(import);
+  EXPECT_EQ(import->kind, CommandKind::kHistoryImport);
+  EXPECT_EQ(import->source, "firefox");
+  ASSERT_EQ(import->history.size(), 1u);
+  EXPECT_EQ(import->history[0].title, u"Bread");
+  EXPECT_EQ(import->history[0].visits, 4);
+  EXPECT_EQ(import->history[0].typed, 1);
+  EXPECT_FALSE(ParseCommand(R"({"type":"historyImport","entries":[]})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"historyImport","from":"arc","entries":[1]})"));
+}
+
+TEST(DashiBridgeMessages, Extensions) {
+  constexpr char kId[] = "abcdefghijklmnopabcdefghijklmnop";
+  std::optional<Command> enable = ParseCommand(base::StringPrintf(
+      R"({"type":"extensionEnable","id":"%s","enabled":false})", kId));
+  ASSERT_TRUE(enable);
+  EXPECT_EQ(enable->kind, CommandKind::kExtensionEnable);
+  EXPECT_EQ(enable->extension, kId);
+  EXPECT_FALSE(enable->enabled);
+  std::optional<Command> access = ParseCommand(base::StringPrintf(
+      R"({"type":"extensionSiteAccess","id":"%s","access":"onClick"})", kId));
+  ASSERT_TRUE(access);
+  EXPECT_EQ(access->access, "onClick");
+  std::optional<Command> site = ParseCommand(base::StringPrintf(
+      R"({"type":"extensionSiteAccess","id":"%s",)"
+      R"("site":"https://bread.example/","granted":false})",
+      kId));
+  ASSERT_TRUE(site);
+  EXPECT_EQ(site->url, GURL("https://bread.example/"));
+  EXPECT_FALSE(site->enabled);
+  std::optional<Command> developer =
+      ParseCommand(R"({"type":"extensionDeveloperMode","on":true})");
+  ASSERT_TRUE(developer);
+  EXPECT_TRUE(developer->enabled);
+  std::optional<Command> unpacked = ParseCommand(
+      R"({"type":"extensionLoadUnpacked","path":"/home/someone/my-ext"})");
+  ASSERT_TRUE(unpacked);
+  EXPECT_EQ(unpacked->folder.value(), "/home/someone/my-ext");
+  EXPECT_TRUE(ParseCommand(base::StringPrintf(
+      R"({"type":"extensionAction","id":"%s","tab":3})", kId)));
+
+  EXPECT_FALSE(ParseCommand(R"({"type":"extensionRemove","id":"short"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"extensionRemove","id":"ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP"})"));
+  EXPECT_FALSE(ParseCommand(base::StringPrintf(
+      R"({"type":"extensionAction","id":"%s"})", kId)));
+  EXPECT_FALSE(ParseCommand(base::StringPrintf(
+      R"({"type":"extensionSiteAccess","id":"%s","access":"always"})", kId)));
+  EXPECT_FALSE(ParseCommand(base::StringPrintf(
+      R"({"type":"extensionSiteAccess","id":"%s","site":"file:///etc"})",
+      kId)));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"extensionLoadUnpacked","path":"relative/ext"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"extensionDeveloperMode"})"));
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {

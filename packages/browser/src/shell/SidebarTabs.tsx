@@ -22,7 +22,13 @@ import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
 
 /** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
-const PAGE_ICONS: Record<InternalPage, IconName> = { newtab: "paw-print", settings: "gear-six" };
+const PAGE_ICONS: Record<InternalPage, IconName> = {
+  newtab: "paw-print",
+  settings: "gear-six",
+  history: "clock-counter-clockwise",
+  downloads: "download-simple",
+  about: "info",
+};
 
 type Dispatch = (action: Action) => void;
 
@@ -165,6 +171,8 @@ function TabRow({
   const active = tab.id === space.active;
   const selected = state.selected.includes(tab.id);
   const dragged = state.drag?.tab === tab.id;
+  // Asleep: Chrome let its page go to save memory, and loads it again when it's shown (the Tab row states).
+  const asleep = tab.sleep === "discarded" && !active;
   // A press that became a drag is not also a click.
   const press = useRef<{ x: number; y: number; dragging: boolean; over: string } | null>(null);
   const draggedLast = useRef(false);
@@ -173,7 +181,7 @@ function TabRow({
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={tabLabel(tab)}
+      accessibilityLabel={asleep ? `${tabLabel(tab)}, asleep` : tabLabel(tab)}
       accessibilityState={{ selected: active }}
       onLayout={(bounds) => geometry.rows.set(tab.id, bounds)}
       onPress={(info) => {
@@ -229,14 +237,20 @@ function TabRow({
           <Icon name={PAGE_ICONS[page]} size={17} color={theme.accentInk} weight="fill" />
         </View>
       ) : (
-        <Favicon favicon={tab.favicon} size={17} />
+        <View style={{ opacity: asleep ? 0.45 : 1, flexShrink: 0 }}>
+          <Favicon favicon={tab.favicon} size={17} />
+        </View>
       )}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : theme.ink }}>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : asleep ? theme.mute : theme.ink }}
+        >
           {tabLabel(tab)}
         </Text>
       </View>
       {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
+      {asleep ? <Icon name="moon" size={14} color={theme.off} /> : null}
       {tab.pinned ? <Icon name="pin" size={13} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
         <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={26} onPress={() => dispatch({ type: "close", tab: tab.id })} />

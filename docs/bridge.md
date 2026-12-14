@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -209,7 +209,7 @@ little for tens of tabs and can't drift.
 
 | `type` | Fields | Does |
 | --- | --- | --- |
-| `go` | `url`, and `tab` or `background` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). `javascript:` URLs are refused. |
+| `go` | `url`, and `tab` or `background` (optional), `asleep` (optional) | Loads `url` in `tab` as a typed navigation, or in a new tab when `tab` is missing: in front, or behind the shown one with `background: true` (`kNewBackgroundTab`). With `asleep` too, the tab is added unloaded, as session restore adds the tabs it doesn't show (`chrome::AddRestoredTab`, no page state, so Chrome makes one from the address): it reports `sleep: "discarded"` and loads when it is first shown. An import opens its tabs so. `javascript:` URLs are refused. |
 | `back`, `forward`, `reload`, `stop` | `tab` | What the toolbar's buttons do. |
 | `activate` | `tab` | Shows `tab`. |
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
@@ -229,7 +229,7 @@ little for tens of tabs and can't drift.
 | `historyClear` | `from`, `to` (ms since the epoch; 0 leaves that end open) | Forgets the visits between them, as Chrome's "Clear browsing data" does for history. |
 | `zoom` | `tab`, `how`: `in`, `out`, `reset` or `set`; `percent` (25–500, with `set`) | Zooms `tab`'s page as Chrome's own zoom buttons do (`zoom::PageZoom::Zoom`), or to `percent`. Chrome keeps the zoom per site, as it always does. Sent only to a Chrome whose `hello` lists `zoom`. |
 | `sleep` | `tab` | Puts `tab` to sleep (`TabLifecycleUnitExternal::DiscardTab`, reason `EXTERNAL`). Chrome won't discard the tab it shows; `tabs` says when it sleeps. Showing it wakes it (a reload). Sent only to a Chrome whose `hello` lists `sleep`. |
-| `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). Sent only to a Chrome whose `hello` lists `duplicate`. |
+| `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). The shell lists the copy beside its original, in its folder (`duplicating`, `state/engine-tabs.ts`). Sent only to a Chrome whose `hello` lists `duplicate`. |
 | `site`, `sitePermission`, `clearSite` | `tab`, and each its own (see "Site controls") | Asks about `tab`'s site, sets what it may do, or clears its data. Sent only to a Chrome whose `hello` lists `site`. |
 | `downloadFolder` | `path` (absolute, no `..`) | Saves downloads, and saved pages and images, in `path` from now on (`DownloadPrefs::SetDownloadPath` and `SetSaveFilePath`, as Chrome's own setting does). Ignored when a policy manages the folder; Chrome answers with `downloadFolder` either way. Sent only to a Chrome whose `hello` lists `downloadFolder`. |
 
@@ -288,6 +288,12 @@ through other redraws of the shell (mirin #93).
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
+  The shell draws it in its own words, with an icon per id and its own keys
+  (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
+  Copy clean link (the tab's address without trackers) and a zoom row
+  (`zoom`, the menu kept open). The request doesn't carry a link's address,
+  so a link's menu has nothing of the shell's (no Glance, split, Space or
+  clean link for it yet).
 - **`<select>`.** `use_external_popup_menu = true` (`chromium/args/`)
   makes Blink hand the popup to the browser, and `0004` adds
   `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
@@ -324,9 +330,11 @@ opens the shell's own folder picker (`shell/FolderPicker.tsx`: Metal
 draws every chooser) and sends `downloadFolder`. The folder is Chrome's
 pref, kept in its profile, not in the shell's settings file.
 
-The shell's downloads panel (❖J, or "Downloads" in the command bar,
-`shell/Library.tsx`) lists them with open (the row), show in folder, pause
-or resume, cancel, retry and remove. A new download also shows as a card
+The shell's Downloads page (`toasti:downloads`: ❖J, the Library button,
+or "Downloads" in the command bar; `shell/DownloadsPage.tsx`) lists them,
+in progress first and the rest by day, with open (the row), show in
+folder, pause or resume, cancel, Try again, remove and "Clear the list",
+a search, and "Open folder" (the host's `openPath`). A new download also shows as a card
 at the page's bottom right while it runs, and a few seconds after. A file
 Chrome warns about waits for Keep or Delete; a malicious one can only be
 deleted.
@@ -337,9 +345,103 @@ The shell asks; Chrome answers from its `HistoryService`. Typed text finds
 each page once; the history view's list (empty text) has each page once a
 day, as Chrome's own history page does. The command bar asks as the person
 types and lists the pages that match after the open tabs, leaving out the
-open ones. ❖Y (or "History") opens the history view, a sheet to search
-history, open a page in a new tab, remove a page, and clear the last hour,
-the last day or all time.
+open ones. ❖Y (or "History", or the Library button) opens the History
+page (`toasti:history`, `shell/HistoryPage.tsx`): history by day, searched,
+filtered by the Space each page was seen in (the shell's own record,
+`state/visits.ts`: Chrome's history knows no Spaces), with "Copy clean
+link" and "Remove from history" on a row's hover, a page opened in a new
+tab on a press, and Clear… for the last hour, the last day or all time.
+
+An import's history goes into Chrome's (`historyImport {from, entries}`,
+each entry `{url, title, visits, typed, last}`, `last` in ms since the
+epoch; http and https only, at most 50,000 pages, the newest): Chrome
+writes it with `HistoryService::AddPagesWithDetails`, as its own importer
+does, marked as imported (`SOURCE_FIREFOX_IMPORTED` from Firefox and Zen,
+`SOURCE_OS_MIGRATION_IMPORTED` otherwise), and says `historyChanged`. The
+pages keep their last visit and counts, not every visit: the other
+browser's files are read once, and the page list is what Chrome's
+importer takes too. "History" in the import sheet turns it off.
+
+## Bookmarks
+
+Chrome's bookmark model is the store; the shell keeps no bookmarks of its
+own (`dashi_bookmarks.cc`, `state/bookmarks.ts`, `state/library.ts`).
+Chrome sends the whole tree after every change, whoever made it (the
+shell, an extension, sync), coalesced to one message a task and held while
+an import runs:
+
+| Message | Fields | |
+| --- | --- | --- |
+| `bookmarks` | `bar`, `other`, `mobile` | Chrome's three folders, each `{id, title, added, children}`; a bookmark is `{id, title, added, url}`. Ids are Chrome's, as strings; `added` is ms since the epoch. |
+| `bookmarkAdded` | `request`, `id` | The bookmark or folder a `bookmarkAdd` or `bookmarkImport` with `request` made. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `bookmarkAdd` | `parent`, `title`, `url` (optional), `index` (optional), `request` (optional) | A bookmark, or a folder without `url`, at `index` in `parent` (its end without). |
+| `bookmarkEdit` | `id`, `title` and/or `url` | Renames it, or points it elsewhere. |
+| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. |
+| `bookmarkRemove` | `id` | A bookmark, or a folder with all it holds; Chrome's three folders stay. |
+| `bookmarkImport` | `items`, `title` (optional), `parent` (optional), `request` (optional) | An import's tree (`{title, url}` or `{title, children}`), in a new folder `title` in `parent` (other bookmarks without), as one extensive change. |
+
+The shell keeps the tree as `state.bookmarks` (from `engineBookmarks`). Its
+actions are `addBookmark`, `editBookmark`, `moveBookmark`,
+`removeBookmark` and `bookmarkPage` (the shown page: into other
+bookmarks, or every bookmark of it removed); the command bar offers
+"Bookmark this page" or "Remove bookmark". The Library's search is
+`searchBookmarks` (every word, in the title or the address, newest
+first, with the folders each is in). An import puts the other browser's
+bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
+in the import sheet turns it off.
+
+## Extensions
+
+Chrome's extension system runs extensions as it always does; the shell
+lists them and changes them (`dashi_extensions.cc`, `state/extensions.ts`,
+`state/library.ts`). Chrome sends the list after every change (installed,
+loaded, removed, turned on or off, site access, developer mode):
+
+| Message | Fields | |
+| --- | --- | --- |
+| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, and `action {title}` when it has a button. |
+| `extensionLoaded` | `path`, `id`, `error` | What "Load unpacked" of `path` made: the extension's `id`, or the `error` Chrome gave. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `extensionEnable` | `id`, `enabled` | Turns it on or off, when policy allows. |
+| `extensionRemove` | `id` | Uninstalls it, without Chrome's dialog (the shell asks first). |
+| `extensionReload` | `id` | Reloads an unpacked one from its folder. |
+| `extensionSiteAccess` | `id`, and `access`, or `site` and `granted` | Where it runs: on a click, on the sites granted, or on all sites (`ScriptingPermissionsModifier`); or grants or withdraws one http(s) site. |
+| `extensionDeveloperMode` | `on` | Chrome's developer mode (the `extensions.ui.developer_mode` pref). |
+| `extensionLoadUnpacked` | `path` (absolute) | Loads a folder, in developer mode only, with no prompt. |
+| `extensionAction` | `id`, `tab` | Its button, clicked on `tab` (`ExtensionActionRunner`): it runs, with its site access granted for the page; a popup opens in a Glance on `tab`. |
+
+The shell keeps them as `state.extensions` (`engineExtensions`,
+`extensionLoaded`), and its actions are `enableExtension`,
+`removeExtension`, `reloadExtension`, `extensionSiteAccess`,
+`extensionSite`, `developerMode`, `loadUnpacked` and `runExtension`.
+Until the Extensions page is drawn, they are reached from the command bar
+with `TOASTI_TRACE=1` ("Debug: turn “…” off", "Debug: “…” on all sites",
+"Debug: run “…”", "Debug: developer mode on"), and
+`TOASTI_DEBUG_EXTENSION=<folder>` adds "Debug: load unpacked <folder>".
+
+**The popup.** An extension's popup is a page
+(`chrome-extension://<id>/popup.html`). Chrome would show it in a Views
+bubble the shell never draws, so the bridge opens it in a Glance instead
+(the shell's card over the page, `glanceRect`): it has its own Chrome
+window like any page, closes with the Glance, and the page it acts on
+stays behind it. A bubble anchored to the extension's button, sized to
+the popup's own content, is the next step: the Glance's rectangle comes
+from the shell, so the shell can place it under the button once the
+button is drawn, and Chrome would report the popup's preferred size.
+
+**Installing (design; not built).** The Web Store's install button asks
+Chrome for a Views dialog (permissions, "Add extension"). The plan: a
+`request {kind: "extensionInstall", id, name, icon, permissions}` from
+`ExtensionInstallPrompt` (a `ShowDialogCallback` set for the profile),
+answered with `answer {id, value: "accept" | "cancel"}` as the other
+requests are ("Popups and dialogs", above); the shell draws it as
+a sheet over the page. Until then, a Web Store install shows nothing and
+does nothing, and extensions are loaded unpacked.
 
 ## Keys with the page focused
 
@@ -484,11 +586,18 @@ is its page's registrable domain (`example.co.uk` for
   then answers with `site` and `siteData` again.
 
 The shell keeps the answers per tab (`state/site.ts`, `bridge/site.ts`'s
-`useSites`). Nothing draws them yet: the address's lock and zoom badge and
-the site controls sheet come with the redesign. Until then, with
-`TOASTI_TRACE=1`, the command bar has "Debug: site controls", "Debug: block
-the camera here", "Debug: reset the camera here" and "Debug: clear this
-site's data" on http and https pages, whose answers the trace shows.
+`useSites`) and draws them as the site controls (`shell/SiteControls.tsx`):
+the sliders at the start of a web page's address open a popover under it,
+which asks `site` as it opens (and again if the page goes elsewhere under
+it). It shows the site and its connection, four quick actions (copy a clean
+link, find, duplicate, view source), the zoom with Reset, the main five
+permissions (location, camera, microphone, notifications, sound) and any
+other the site has its own rule for, each on a chip that lays out the
+settings its kind takes (and "Default" for a site's own rule; a managed one
+is locked), and the cookies and data with Clear. Each part shows only when
+the Chrome's `hello` lists its feature (`zoom`, `site`, `duplicate`). The
+address shows a zoom other than 100 % as a badge, which opens them too.
+"All site settings" waits for a Sites page in Settings.
 
 ## Pickers
 
@@ -511,11 +620,24 @@ which shows the request and replies with the answer.
   `14:30`, `2026-12-25T14:30`, `2026-12`, `2026-W52`, or `#d14b3c` for a
   colour. An answer with no `value` (Escape, a click outside) leaves the
   field as it was. A value the field doesn't take is ignored by Blink.
-- Nothing draws the pickers yet (the look comes with the redesign): the
-  shell answers each with no value at once (`Shell.tsx`), so the field
-  stays as it was and the page keeps the keys. For tests,
-  `TOASTI_PICKER_ANSWER=<value>` (or `cancel`) makes the shell answer every
-  picker at once, and the trace shows both.
+- The shell draws each picker in Metal under the field, or above it when
+  only that fits (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`, the
+  arithmetic in `state/pickers.ts`), as a request in front like a menu:
+  a month of days for `date` (a day answers at once), with ISO week
+  numbers and whole weeks for `week`, with hours and minutes under it for
+  `datetime-local` (Done answers); the year's months for `month`; hours
+  and minutes for `time` (minutes by the field's step when it is whole
+  minutes). Days and months outside `min` and `max` can't be picked.
+  Today (This week, This month, Now), Clear (an empty value) and Done sit
+  at the foot. The picker takes the keyboard: the arrows move the day (↑ ↓
+  a week), Page Up and Down a month (with ⇧ a year), Return answers,
+  Escape and a press outside dismiss it. The colour picker has the area
+  (saturation and brightness) and the hue strip, both dragged, drawn as SVG
+  files (`shell/colour-images.ts`), the colour as HEX or RGB, typed, nine of
+  Toasti's colours, and Done; no eyedropper, since the host can't read a
+  pixel off the screen. For tests, `TOASTI_PICKER_ANSWER=<value>` (or
+  `cancel`) makes the shell answer every picker at once, and the trace
+  shows both.
 
 ## Memory Saver
 
@@ -614,11 +736,16 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   (`BrowserCollectionObserver::OnBrowserActivated` sends the tabs again),
   so the address and the command bar can follow the pane with the keys.
   New pane and glance windows show inactive: the keys stay where the
-  person is until they press. Moving the keys from the keyboard (❖⌥←,
-  ❖⌥→ in the redesign) needs the driver to focus an embed, which mirin
-  can't yet: its `{"focus":{"id"}}` reaches fields and focusable views
-  only. That is a mirin change still to make (an embed's `FocusHandle`
-  reachable from `focus_command`, and a `focus()` on `<Embed>`'s ref).
+  person is until they press. ❖⌥→ and ❖⌥← (Ctrl+Alt+→ and ← on Linux and
+  Windows) move the keys to the next or previous page shown (the page
+  area's, its panes, then a Glance, round), and the command bar offers
+  "Focus “…”" for each other page (`focusPane {tab | by}`,
+  `state/panes.ts`: `pagesOf`, `keyedPage`, `paneToFocus`). The shell
+  sets `paneFocus {tab, n}`, and the page area calls `focus()` on that
+  page's `<Embed>` ref (mirin's `EmbedHandle`, a host that says
+  `embedFocus`, mirin #105): mirin tells the other embeds they lost the
+  keys and this one's producer `focus`, as a press does, and Chrome then
+  reports that window `focused`. Chrome gets no command of its own.
 - **Where new tabs go.** A tab the shell opens (`go` without `tab`) opens
   in the main window even when a pane has the keys.
 - **Commands.**
@@ -631,8 +758,8 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   - `glance` (`url`, `tab`) opens `url` in a new glance window, with `tab`
     as its opener (referrer and `window.opener`'s site, as a link click).
   - Closing a pane or a glance is `close` on its tab, or `unpane` to keep
-    it as a tab. Swapping panes and their rectangles are the shell's alone:
-    nothing in Chrome changes.
+    it as a tab. Swapping panes and their rectangles are the shell's alone
+    (below): nothing in Chrome changes.
 - **⌥-click.** Chrome opens a link in its split view on Ctrl+⌥-click
   (`kNavigationPolicySplitView`, `WindowOpenDisposition::kNewSplitView`):
   it adds the tab beside the active one and makes a split of the two
@@ -648,16 +775,50 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   `activate`. Made a split pane: `pane` (the window just changes role, and
   the shell moves its embed from over the page to beside it).
 
-The shell keeps no layout of its own: a tab whose window is a pane or a
-glance carries `pane` (`{role, socket, focused}`), and `state/panes.ts`
-reads a Space's panes and Glance from its tabs. Until the redesign draws
-splits and Glances, the page area (`shell/Page.tsx`) lays the page and its
-panes out in equal columns and a Glance inset over the page, with no
-frame. The command bar tries them: "Split with “<the next tab>”", "Swap
-panes" (the page area's tab and the first pane's change places in Chrome),
-"Unsplit", and with a Glance "Close Glance", "Keep Glance as a tab" and
-"Show Glance beside the page"; with `TOASTI_TRACE=1`, "Debug: glance at
-this page".
+A tab whose window is a pane or a glance carries `pane` (`{role, socket,
+focused}`), and `state/panes.ts` reads a Space's panes and Glance from its
+tabs.
+
+**The layout is the shell's** (`state/split.ts`). Each Space with panes
+keeps a `split`: a tree of rows and columns whose leaves are its pages,
+`MAIN` (the page area's tab, whichever the main window shows) and each
+pane's tab id, each part a share of its row or column. Chrome knows none
+of it.
+
+- **New panes.** As Chrome reports panes (`engineTabs`, `refitSplits`),
+  pages that went are taken out (a row or column of one closes up), and
+  each new page splits the roomiest one, across a wide one and under a
+  tall one: two side by side, a third under the second (the mockup's
+  "one wide pane beside two stacked ones"), a fourth under the first.
+- **Rectangles.** `layoutRects(layout, width, height, gap)` gives each
+  page's rectangle in the page area (whole pixels), and `layoutHandles`
+  the handles between parts, each `{x, y, width, height, path, index, dir,
+  span}`; the page area (`shell/Page.tsx`) places each page's embed there.
+  The handles are the redesign's to draw.
+- **Actions.** `resizeSplit {path, index, by}` moves a handle (`by` is a
+  share: a drag's pixels over the handle's `span`; no part below 12%; the
+  command bar stays open through a drag). `swapPages {a, b}` exchanges any
+  two pages' places. `wholePage {page}` gives one page the whole page area
+  (the others' embeds are put away, their windows kept), and `{page: null}`
+  brings the split back; moving the keys to another page (`focusPane`)
+  brings that one into view. The command bar offers "Swap with the next
+  pane", "Give this pane the whole page" or "Back to the split", and
+  "Unsplit", for the page with the keys; with `TOASTI_TRACE=1`, "Debug:
+  widen the first pane".
+- **The session.** The session file keeps each Space's split with its
+  panes named by address (`splits` in `session.json`). Chrome keeps no pane
+  windows across a restart, so at start the shell matches them to the
+  restored tabs of that Space (`restoredSplits`), sends `pane` for each, and
+  holds the layout (`splitsWaiting`) until Chrome shows them all as panes;
+  one whose tab is gone is dropped.
+- **The Glance.** Its card is the shell's too: `glanceRect(width,
+  height)`, centred, at most 800 wide, with room for a column of buttons
+  beside it and its keys under it (the mockup's "Glance"). The buttons and
+  the scrim are the redesign's to draw.
+
+The command bar's other ways in: "Split with “<the next tab>”", and with a
+Glance "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
+page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
 
 ## Spaces
 

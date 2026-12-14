@@ -10,6 +10,7 @@
 #include "base/containers/fixed_flat_set.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "url/url_constants.h"
@@ -25,7 +26,87 @@ std::string Line(base::DictValue message) {
   return out;
 }
 
+// A BookmarkNode id as the shell writes it: a string of digits.
+std::optional<int64_t> BookmarkId(const base::DictValue& message,
+                                  std::string_view key) {
+  const std::string* text = message.FindString(key);
+  int64_t id = 0;
+  if (!text || !base::StringToInt64(*text, &id) || id <= 0) {
+    return std::nullopt;
+  }
+  return id;
+}
+
+base::DictValue BookmarkNodeValue(const BookmarkNode& node) {
+  base::DictValue value;
+  value.Set("id", base::NumberToString(node.id));
+  value.Set("title", node.title);
+  value.Set("added", node.added);
+  if (!node.folder) {
+    value.Set("url", node.url);
+    return value;
+  }
+  base::ListValue children;
+  for (const BookmarkNode& child : node.children) {
+    children.Append(BookmarkNodeValue(child));
+  }
+  value.Set("children", std::move(children));
+  return value;
+}
+
+// An imported tree's items: `{title, url}` or `{title, children}`, at most
+// `kMaxBookmarkDepth` deep and `kMaxBookmarkImport` in all. False for a
+// malformed one; items without a valid URL or children are skipped.
+bool ParseBookmarkItems(const base::ListValue& list,
+                        int depth,
+                        size_t& count,
+                        std::vector<BookmarkItem>& out) {
+  if (depth > kMaxBookmarkDepth) {
+    return false;
+  }
+  for (const base::Value& value : list) {
+    const base::DictValue* dict = value.GetIfDict();
+    if (!dict || ++count > kMaxBookmarkImport) {
+      return false;
+    }
+    BookmarkItem item;
+    if (const std::string* title = dict->FindString("title")) {
+      item.title = base::UTF8ToUTF16(*title);
+    }
+    item.added = std::max(0.0, dict->FindDouble("added").value_or(0));
+    if (const base::ListValue* children = dict->FindList("children")) {
+      if (!ParseBookmarkItems(*children, depth + 1, count, item.children)) {
+        return false;
+      }
+    } else {
+      const std::string* url = dict->FindString("url");
+      item.url = GURL(url ? *url : std::string());
+      if (!item.url.is_valid()) {
+        continue;
+      }
+    }
+    out.push_back(std::move(item));
+  }
+  return true;
+}
+
 }  // namespace
+
+base::DictValue BookmarksMessage(const BookmarkNode& bar,
+                                 const BookmarkNode& other,
+                                 const BookmarkNode& mobile) {
+  return base::DictValue()
+      .Set("type", "bookmarks")
+      .Set("bar", BookmarkNodeValue(bar))
+      .Set("other", BookmarkNodeValue(other))
+      .Set("mobile", BookmarkNodeValue(mobile));
+}
+
+std::string EncodeBookmarks(const BookmarkNode& bar,
+                            const BookmarkNode& other,
+                            const BookmarkNode& mobile) {
+  return Line(BookmarksMessage(bar, other, mobile));
+}
 
 std::string EncodeHello() {
   // The commands beyond version 1's that this Chrome takes.
@@ -42,7 +123,10 @@ std::string EncodeHello() {
                                               .Append("sleep")
                                               .Append("duplicate")
                                               .Append("pickers")
-                                              .Append("panes")));
+                                              .Append("panes")
+                                              .Append("bookmarks")
+                                              .Append("historyImport")
+                                              .Append("extensions")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -168,6 +252,19 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"pane", CommandKind::kPane},
           {"unpane", CommandKind::kUnpane},
           {"glance", CommandKind::kGlance},
+          {"bookmarkAdd", CommandKind::kBookmarkAdd},
+          {"bookmarkEdit", CommandKind::kBookmarkEdit},
+          {"bookmarkMove", CommandKind::kBookmarkMove},
+          {"bookmarkRemove", CommandKind::kBookmarkRemove},
+          {"bookmarkImport", CommandKind::kBookmarkImport},
+          {"historyImport", CommandKind::kHistoryImport},
+          {"extensionEnable", CommandKind::kExtensionEnable},
+          {"extensionRemove", CommandKind::kExtensionRemove},
+          {"extensionReload", CommandKind::kExtensionReload},
+          {"extensionSiteAccess", CommandKind::kExtensionSiteAccess},
+          {"extensionDeveloperMode", CommandKind::kExtensionDeveloperMode},
+          {"extensionLoadUnpacked", CommandKind::kExtensionLoadUnpacked},
+          {"extensionAction", CommandKind::kExtensionAction},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -370,6 +467,155 @@ std::optional<Command> ParseCommand(std::string_view line) {
     command.setting = *setting;
     return command;
   }
+  if (command.kind == CommandKind::kBookmarkAdd ||
+      command.kind == CommandKind::kBookmarkEdit ||
+      command.kind == CommandKind::kBookmarkMove ||
+      command.kind == CommandKind::kBookmarkRemove ||
+      command.kind == CommandKind::kBookmarkImport) {
+    const bool adds = command.kind == CommandKind::kBookmarkAdd ||
+                      command.kind == CommandKind::kBookmarkImport;
+    if (adds || command.kind == CommandKind::kBookmarkMove) {
+      // An import goes to other bookmarks unless it names a folder.
+      std::optional<int64_t> parent = BookmarkId(*message, "parent");
+      if (!parent && command.kind != CommandKind::kBookmarkImport) {
+        return std::nullopt;
+      }
+      command.parent = parent.value_or(0);
+      if (std::optional<int> index = message->FindInt("index")) {
+        if (*index < 0) {
+          return std::nullopt;
+        }
+        command.index = static_cast<size_t>(*index);
+      }
+    }
+    if (!adds) {
+      std::optional<int64_t> bookmark = BookmarkId(*message, "id");
+      if (!bookmark) {
+        return std::nullopt;
+      }
+      command.bookmark = *bookmark;
+    }
+    if (const std::string* title = message->FindString("title")) {
+      command.title = base::UTF8ToUTF16(*title);
+      command.has_title = true;
+    }
+    if (const std::string* url = message->FindString("url")) {
+      command.url = GURL(*url);
+      command.has_url = true;
+      if (!command.url.is_valid()) {
+        return std::nullopt;
+      }
+    }
+    command.request = message->FindInt("request").value_or(0);
+    if (command.kind == CommandKind::kBookmarkAdd && !command.has_url &&
+        !command.has_title) {
+      return std::nullopt;  // a folder needs a name
+    }
+    if (command.kind == CommandKind::kBookmarkEdit && !command.has_url &&
+        !command.has_title) {
+      return std::nullopt;
+    }
+    if (command.kind == CommandKind::kBookmarkImport) {
+      const base::ListValue* items = message->FindList("items");
+      size_t count = 0;
+      if (!items || !ParseBookmarkItems(*items, 0, count, command.items)) {
+        return std::nullopt;
+      }
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kExtensionDeveloperMode) {
+    std::optional<bool> on = message->FindBool("on");
+    if (!on) {
+      return std::nullopt;
+    }
+    command.enabled = *on;
+    return command;
+  }
+  if (command.kind == CommandKind::kExtensionLoadUnpacked) {
+    const std::string* path = message->FindString("path");
+    if (!path) {
+      return std::nullopt;
+    }
+    command.folder = base::FilePath(*path);
+    if (!command.folder.IsAbsolute() || command.folder.ReferencesParent()) {
+      return std::nullopt;
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kExtensionEnable ||
+      command.kind == CommandKind::kExtensionRemove ||
+      command.kind == CommandKind::kExtensionReload ||
+      command.kind == CommandKind::kExtensionSiteAccess ||
+      command.kind == CommandKind::kExtensionAction) {
+    const std::string* id = message->FindString("id");
+    // An extension's id: 32 letters from a to p.
+    if (!id || id->size() != 32 ||
+        !std::ranges::all_of(*id, [](char c) { return c >= 'a' && c <= 'p'; })) {
+      return std::nullopt;
+    }
+    command.extension = *id;
+    if (command.kind == CommandKind::kExtensionEnable) {
+      std::optional<bool> enabled = message->FindBool("enabled");
+      if (!enabled) {
+        return std::nullopt;
+      }
+      command.enabled = *enabled;
+    }
+    if (command.kind == CommandKind::kExtensionAction && !command.tab) {
+      return std::nullopt;
+    }
+    if (command.kind == CommandKind::kExtensionSiteAccess) {
+      static constexpr auto kAccess = base::MakeFixedFlatSet<std::string_view>(
+          {"onClick", "onSpecificSites", "onAllSites"});
+      const std::string* access = message->FindString("access");
+      const std::string* site = message->FindString("site");
+      if (access && kAccess.contains(*access)) {
+        command.access = *access;
+      } else if (site) {
+        command.url = GURL(*site);
+        command.enabled = message->FindBool("granted").value_or(true);
+        if (!command.url.is_valid() || !command.url.SchemeIsHTTPOrHTTPS()) {
+          return std::nullopt;
+        }
+      } else {
+        return std::nullopt;
+      }
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kHistoryImport) {
+    const base::ListValue* entries = message->FindList("entries");
+    const std::string* from = message->FindString("from");
+    if (!entries || !from || entries->size() > kMaxHistoryImport) {
+      return std::nullopt;
+    }
+    command.source = *from;
+    for (const base::Value& value : *entries) {
+      const base::DictValue* entry = value.GetIfDict();
+      if (!entry) {
+        return std::nullopt;
+      }
+      const std::string* url = entry->FindString("url");
+      HistoryItem item;
+      item.url = GURL(url ? *url : std::string());
+      // Only pages: a script or a browser's own page isn't history to keep.
+      if (!item.url.is_valid() || !item.url.SchemeIsHTTPOrHTTPS()) {
+        continue;
+      }
+      if (const std::string* title = entry->FindString("title")) {
+        item.title = base::UTF8ToUTF16(*title);
+      }
+      item.visits = std::max(1, entry->FindInt("visits").value_or(1));
+      item.typed = std::max(0, entry->FindInt("typed").value_or(0));
+      item.last = std::max(0.0, entry->FindDouble("last").value_or(0));
+      if (item.last == 0) {
+        continue;  // a visit needs a time
+      }
+      command.history.push_back(std::move(item));
+    }
+    return command;
+  }
   if (command.kind == CommandKind::kStopFind ||
       command.kind == CommandKind::kUnpane) {
     if (!command.tab) {
@@ -386,6 +632,8 @@ std::optional<Command> ParseCommand(std::string_view line) {
     }
     command.url = GURL(*url);
     command.background = message->FindBool("background").value_or(false);
+    command.asleep =
+        command.background && message->FindBool("asleep").value_or(false);
     // The shell turns typed text into an address; a script isn't one.
     if (!command.url.is_valid() ||
         command.url.SchemeIs(url::kJavaScriptScheme)) {

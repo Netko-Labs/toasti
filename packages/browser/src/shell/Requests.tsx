@@ -3,19 +3,26 @@
  * (docs/bridge.md, "Popups and dialogs"): a context menu at the pointer, a
  * `<select>`'s options under it, JavaScript dialogs, logins and permission
  * prompts as sheets over the page, and a notification request held quietly
- * as a chip. Each is answered by its id (`answer`); a press outside a menu
- * or Escape dismisses it.
+ * as a chip, and the pickers of date, time and colour fields
+ * (`Pickers.tsx`). Each is answered by its id (`answer`); a press outside a
+ * menu or Escape dismisses it.
  *
  * Laid over the page area: Chrome's places are the page's coordinates.
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
-import type { Answer, MenuItem, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
+import type { Answer, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
+import type { Platform } from "../platform.ts";
+import { cleanLink } from "../state/clean-link.ts";
+import { menuEntries } from "../state/menus.ts";
+import type { Action, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
-import { Icon } from "./icons.tsx";
+import { useCopy } from "./clipboard.ts";
+import { Icon, type IconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { Picker } from "./Pickers.tsx";
 
-const MENU_WIDTH = 232;
+const MENU_WIDTH = 248;
 const ROW = HEIGHT.menu;
 /** A menu's inside edge (the Menus board). */
 const PAD = 6;
@@ -24,17 +31,28 @@ const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as c
 
 /** The request shown: a menu or popup first, then the oldest sheet; quiet ones are chips. */
 export function frontRequest(requests: readonly ShellRequest[]): ShellRequest | null {
-  const popup = requests.find((r) => r.type === "menu" || r.type === "select");
+  const popup = requests.find((r) => r.type === "menu" || r.type === "select" || r.type === "picker");
   return popup ?? requests.find((r) => !(r.type === "permission" && r.quiet)) ?? null;
+}
+
+/** What a context menu adds of the shell's own: the page's tab (its clean link, its zoom). */
+export interface MenuContext {
+  platform: Platform;
+  /** The tab a request came from, by Chrome's id. */
+  tabOf: (engineTab: number) => Tab | undefined;
+  canZoom: boolean;
+  dispatch: (action: Action) => void;
 }
 
 export function Requests({
   requests,
   answer,
+  menu,
 }: {
   /** The shown tab's requests, oldest first. */
   requests: readonly ShellRequest[];
   answer: (answer: Answer) => void;
+  menu?: MenuContext;
 }): React.ReactElement | null {
   const front = frontRequest(requests);
   const quiet = requests.filter((r) => r.type === "permission" && r.quiet);
@@ -46,8 +64,9 @@ export function Requests({
         // A trap, new for each request: as it appears it takes the keyboard from the page, so
         // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
         <View key={`${front.type}:${front.id}`} focusTrap style={fill}>
-          {front.type === "menu" ? <Menu request={front} answer={answer} /> : null}
+          {front.type === "menu" ? <Menu request={front} answer={answer} context={menu} /> : null}
           {front.type === "select" ? <Select request={front} answer={answer} /> : null}
+          {front.type === "picker" ? <Picker request={front} answer={answer} /> : null}
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
@@ -88,12 +107,17 @@ function Popup({ left, top, width, children }: { left: number; top: number; widt
 
 function Row({
   label,
+  icon,
+  keys,
   enabled = true,
   checked,
   muted = false,
   onPress,
 }: {
   label: string;
+  /** A menu's item has its icon, or the room for one. */
+  icon?: IconName | null;
+  keys?: string | null;
   enabled?: boolean;
   /** A `<select>`'s chosen option shows a check; undefined leaves no room for one. */
   checked?: boolean;
@@ -119,15 +143,22 @@ function Row({
       {checked === undefined ? null : (
         <View style={{ width: 14 }}>{checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}</View>
       )}
-      <Text
-        style={{
-          fontSize: TYPE.row,
-          color: !enabled ? theme.off : muted ? theme.mute : theme.ink,
-          fontWeight: muted ? "semibold" : "normal",
-        }}
-      >
-        {label}
-      </Text>
+      {icon === undefined ? null : (
+        <View style={{ width: 16 }}>{icon ? <Icon name={icon} size={16} color={enabled ? theme.mute : theme.off} /> : null}</View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: TYPE.row,
+            color: !enabled ? theme.off : muted ? theme.mute : theme.ink,
+            fontWeight: muted ? "semibold" : "normal",
+          }}
+        >
+          {label}
+        </Text>
+      </View>
+      {keys ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{keys}</Text> : null}
     </View>
   );
 }
@@ -137,26 +168,89 @@ function Line(): React.ReactElement {
   return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }
 
-function Menu({ request, answer }: { request: Extract<ShellRequest, { type: "menu" }>; answer: (a: Answer) => void }) {
+function Menu({
+  request,
+  answer,
+  context,
+}: {
+  request: Extract<ShellRequest, { type: "menu" }>;
+  answer: (a: Answer) => void;
+  context: MenuContext | undefined;
+}) {
+  const copy = useCopy();
+  const tab = context?.tabOf(request.tab);
+  const web = tab !== undefined && /^https?:/.test(tab.url);
+  const entries = menuEntries(request.items, context?.platform ?? "linux", { cleanLink: web, zoom: web && context?.canZoom === true });
+  const dismiss = (): void => answer({ id: request.id });
   return (
     <>
-      <Outside onPress={() => answer({ id: request.id })} />
+      <Outside onPress={dismiss} />
       <Popup left={request.x} top={request.y} width={MENU_WIDTH}>
-        {request.items.map((item: MenuItem, i) =>
-          "separator" in item ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a line has no id
-            <Line key={`line-${i}`} />
-          ) : (
-            <Row
-              key={item.id}
-              label={item.label}
-              enabled={item.enabled}
-              onPress={() => answer({ id: request.id, choice: item.id })}
-            />
-          ),
-        )}
+        {entries.map((entry, i) => {
+          switch (entry.kind) {
+            case "line":
+              // biome-ignore lint/suspicious/noArrayIndexKey: a line has no id
+              return <Line key={`line-${i}`} />;
+            case "cleanLink":
+              return (
+                <Row
+                  key="cleanLink"
+                  label="Copy clean link"
+                  icon="link"
+                  onPress={() => {
+                    if (tab) copy(cleanLink(tab.url));
+                    dismiss();
+                  }}
+                />
+              );
+            case "zoom":
+              return tab && context ? <ZoomRow key="zoom" tab={tab} dispatch={context.dispatch} /> : null;
+            default:
+              return (
+                <Row
+                  key={entry.id}
+                  label={entry.label}
+                  icon={entry.icon}
+                  keys={entry.keys}
+                  enabled={entry.enabled}
+                  onPress={() => answer({ id: request.id, choice: entry.id })}
+                />
+              );
+          }
+        })}
       </Popup>
     </>
+  );
+}
+
+/** The page's zoom, in steps, with the menu kept open: Chrome answers the new zoom (`Tab.zoom`). */
+function ZoomRow({ tab, dispatch }: { tab: Tab; dispatch: (action: Action) => void }): React.ReactElement {
+  const theme = useTheme();
+  const percent = tab.zoom ?? 100;
+  const step = (how: "in" | "out", label: string, icon: IconName): React.ReactElement => (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => dispatch({ type: "zoom", tab: tab.id, how })}
+      style={{ width: 26, height: 26, flexShrink: 0, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", hoverBackgroundColor: theme.fieldHover }}
+    >
+      <Icon name={icon} size={13} color={theme.ink} />
+    </View>
+  );
+  return (
+    <View style={{ height: ROW + 4, flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: 10, paddingRight: 4 }}>
+      <Icon name="search" size={16} color={theme.mute} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: TYPE.row, color: theme.ink }}>Zoom</Text>
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", height: 26, borderRadius: RADIUS.pill, backgroundColor: theme.panelHover }}>
+        {step("out", "Zoom out", "minus")}
+        <View accessibilityLabel={`Zoom ${percent}%`} style={{ width: 44, alignItems: "center" }}>
+          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: percent === 100 ? theme.ink : theme.accentInk }}>{`${percent}%`}</Text>
+        </View>
+        {step("in", "Zoom in", "plus")}
+      </View>
+    </View>
   );
 }
 

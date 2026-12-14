@@ -7,14 +7,14 @@ import { join } from "node:path";
 import type { EngineTab } from "../src/bridge/protocol.ts";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { readArc } from "../src/import/arc.ts";
-import { readChromiumBookmarks, readChromium } from "../src/import/chromium.ts";
+import { chromiumHistoryPages, readChromiumBookmarks, readChromium } from "../src/import/chromium.ts";
 import { arcFolder, findBrowsers } from "../src/import/find.ts";
 import { decodeMozLz4, firefoxHistoryCount, readFirefoxBookmarks, readFirefoxSession, readZenTables } from "../src/import/firefox.ts";
 import { colorFor, iconFor } from "../src/import/map.ts";
 import { readProfile } from "../src/import/profile.ts";
 import { appIcon } from "../src/import/app-icons.ts";
 import { readSafari } from "../src/import/safari.ts";
-import { choicesFor, firstPick, ImportLayer, importLines, laterNote } from "../src/shell/ImportSheet.tsx";
+import { choicesFor, firstPick, ImportLayer, importLines } from "../src/shell/ImportSheet.tsx";
 import { freeName, importCounts, type ImportPicks } from "../src/state/import.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
@@ -131,14 +131,21 @@ describe("the Chromium family", () => {
     mkdirSync(join(home, ".config", "BraveSoftware", "Brave-Browser", "Crashpad"), { recursive: true });
     writeFileSync(join(profile, "Bookmarks"), JSON.stringify({ roots: { bookmark_bar: { type: "folder", children: [{ type: "url", name: "A", url: "https://a.example/" }] } } }));
     const db = new Database(join(profile, "History"));
-    db.run("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, hidden INTEGER)");
-    db.run("INSERT INTO urls (url, title, hidden) VALUES ('https://a.example/', 'A', 0), ('https://b.example/', 'B', 0), ('https://ad.example/', '', 1)");
+    db.run("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
+    // last_visit_time: microseconds since 1601; 13_000_000_000_000_000 is 2012-12-13.
+    db.run(
+      "INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://a.example/', 'A', 3, 1, 13000000000000000, 0), ('https://b.example/', 'B', 1, 0, 13000000001000000, 0), ('https://ad.example/', '', 1, 0, 13000000002000000, 1)",
+    );
     db.close();
     const found = findBrowsers({ home, platform: "linux", env: {} });
     expect(found).toEqual([{ browser: "brave", profiles: [{ browser: "brave", label: "Default", dir: profile }] }]);
     const read = readProfile(found[0]!.profiles[0]!);
     expect(read.bookmarks).toHaveLength(1);
     expect(read.history).toBe(2);
+    expect(read.historyPages).toEqual([
+      { url: "https://b.example/", title: "B", visits: 1, typed: 0, last: 1355526401000 },
+      { url: "https://a.example/", title: "A", visits: 3, typed: 1, last: 1355526400000 },
+    ]);
     expect(read.notes[0]).toContain("session files");
     expect(readChromium("chrome", {}).bookmarks).toEqual([]);
   });
@@ -250,9 +257,9 @@ describe("the Firefox family", () => {
     const profile = join(home, ".zen", "abc123.Default (release)");
     mkdirSync(profile, { recursive: true });
     const db = new Database(join(profile, "places.sqlite"));
-    db.run("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, hidden INTEGER)");
+    db.run("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, hidden INTEGER, typed INTEGER, last_visit_date INTEGER)");
     db.run("CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT, guid TEXT)");
-    db.run("INSERT INTO moz_places VALUES (1, 'https://a.example/', 'A', 4, 0)");
+    db.run("INSERT INTO moz_places VALUES (1, 'https://a.example/', 'A', 4, 0, 1, 1700000000000000)");
     db.close();
     writeFileSync(join(profile, "zen-sessions.jsonlz4"), mozLz4(JSON.stringify({ spaces: [{ uuid: "s", name: "Home" }], tabs: [] })));
     const found = findBrowsers({ home, platform: "linux", env: {} });
@@ -260,6 +267,7 @@ describe("the Firefox family", () => {
     const read = readProfile(found[0]!.profiles[0]!);
     expect(read.spaces.map((s) => s.name)).toEqual(["Home"]);
     expect(read.history).toBe(1);
+    expect(read.historyPages).toEqual([{ url: "https://a.example/", title: "A", visits: 4, typed: 1, last: 1700000000000 }]);
   });
 });
 
@@ -365,14 +373,14 @@ describe("importing into Toasti", () => {
     expect(state.pins.map((p) => p.url)).toEqual(["https://mail.example.org/inbox", "https://calendar.example.org/"]);
   });
 
-  test("with Chrome, Chrome opens the tabs behind and they land in their Spaces", () => {
+  test("with Chrome, Chrome opens the tabs behind, asleep, and they land in their Spaces", () => {
     const before = run(stubState(true), { type: "engineTabs", tabs: [engineTab(1, "https://start.example/", true)], at: 1 });
     const action: Action = { type: "importApply", data: arc, picks: ALL };
     expect(engineCommands(before, action)).toEqual([
-      { type: "go", url: "https://board.example.com/team", background: true },
-      { type: "go", url: "https://docs.example.com/handbook", background: true },
-      { type: "go", url: "https://docs.example.com/specs/oven", background: true },
-      { type: "go", url: "https://crumb.example/starter", background: true },
+      { type: "go", url: "https://board.example.com/team", background: true, asleep: true },
+      { type: "go", url: "https://docs.example.com/handbook", background: true, asleep: true },
+      { type: "go", url: "https://docs.example.com/specs/oven", background: true, asleep: true },
+      { type: "go", url: "https://crumb.example/starter", background: true, asleep: true },
     ]);
     const applied = reduce(before, action);
     expect(applied.importWaiting).toHaveLength(4);
@@ -420,17 +428,26 @@ describe("the command bar", () => {
 });
 
 describe("the sheet", () => {
-  test("lists what the picked browser holds, with switches only for what Toasti keeps", () => {
+  test("lists what the picked browser holds, bookmarks and history too", () => {
     const arc = readArc(arcText);
     expect(importLines(arc).map((l) => [l.id, l.count])).toEqual([
       ["spaces", "2"],
       ["tabs", "4 tabs · 2 folders"],
       ["favorites", "2"],
     ]);
-    expect(laterNote(arc)).toBeNull();
-    expect(laterNote({ ...arc, bookmarks: [{ title: "a", url: "https://a.example/", path: [] }], history: 12480 })).toBe(
-      "1 bookmark and 12,480 pages of history can come along once Toasti keeps them.",
-    );
+    const more = {
+      ...arc,
+      bookmarks: [{ title: "a", url: "https://a.example/", path: [] }],
+      history: 2,
+      historyPages: [
+        { url: "https://a.example/", title: "A", visits: 3, typed: 1, last: 1 },
+        { url: "https://b.example/", title: "B", visits: 1, typed: 0, last: 2 },
+      ],
+    };
+    expect(importLines(more).slice(3).map((l) => [l.id, l.count])).toEqual([
+      ["bookmarks", "1"],
+      ["history", "2 pages"],
+    ]);
   });
 
   test("on Linux Arc comes from a folder; the first pick is a browser found here", () => {
@@ -490,5 +507,16 @@ describe("the sheet", () => {
     for (const text of ["Bring your things along", "Arc", "Zen", "Spaces, with their icons and colours", "1 tab", "Favorites", "Nothing leaves this computer.", "Import from Zen", "Not now"]) {
       expect(frame).toContain(text);
     }
+  });
+});
+
+describe("history pages", () => {
+  test("the newest web pages, counted after leaving out the rest", () => {
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
+    db.run(
+      "INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://a.example/', 'A', 1, 0, 13000000000000000, 0), ('chrome://settings/', 'S', 1, 0, 13000000009000000, 0), ('file:///x', 'X', 1, 0, 13000000008000000, 0)",
+    );
+    expect(chromiumHistoryPages(db, 1).map((page) => page.url)).toEqual(["https://a.example/"]);
   });
 });

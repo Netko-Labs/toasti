@@ -271,11 +271,30 @@ restored tabs to them, in order.
   it shows). A tab whose Space no longer exists, or whose address no
   kept tab has, joins the Space being shown, at the end of Today. New tabs
   Chrome opens join the Space being shown.
+- `splits`: each Space's split view, when it has one: `{space, layout}`,
+  the layout as `state/split.ts` keeps it (rows and columns with their
+  shares, and `whole` when one page has the page area), its panes named by
+  their addresses and the page area's tab as `"main"`. At start the shell
+  pairs them with the restored tabs of that Space and asks Chrome for the
+  panes again (`docs/bridge.md`, "Split view and Glance").
 
 The file is first written once Chrome's tabs are in, so a start never
 saves an empty session over the last one. The Spaces themselves (their
 names and colors) are the Spaces model's and are kept with it; `space`
 names them by id.
+
+## Visits
+
+Which Spaces each page was seen in, for History's Space chips, is kept in
+`visits.json` beside the settings file (`TOASTI_VISITS` names another;
+`state/visits.ts`): every web page a tab of one of your Spaces shows is
+noted under that Space, at most 5,000 pages, the oldest dropped first,
+written two seconds after a change. Only a run with Chrome writes it. A
+page seen before the record began shows only under All Spaces.
+
+```json
+{ "version": 1, "pages": [["https://example.com/", ["home", "work"]]] }
+```
 
 ## The sidebar's glass
 

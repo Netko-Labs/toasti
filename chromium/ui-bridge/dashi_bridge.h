@@ -39,6 +39,8 @@ class WebContents;
 
 namespace dashi {
 
+class Bookmarks;
+class Extensions;
 class Library;
 class ShellUi;
 class SiteControls;
@@ -123,6 +125,8 @@ class DashiBridge : public TabStripModelObserver,
   std::unique_ptr<ShellUi> ui_;
   // Downloads and history.
   std::unique_ptr<Library> library_;
+  std::unique_ptr<Bookmarks> bookmarks_;
+  std::unique_ptr<Extensions> extensions_;
   // The page's site: its connection, permissions and data.
   std::unique_ptr<SiteControls> site_;
   // Split view and Glance: the windows beside and over the main one.

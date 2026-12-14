@@ -4,6 +4,10 @@ import type { GlassSettings } from "../glass.ts";
 import type { Imported } from "../import/types.ts";
 import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
+import type { SplitLayout } from "./split.ts";
+import type { BookmarkTree } from "./bookmarks.ts";
+import type { ExtensionsState } from "./extensions.ts";
+import type { LibraryAction } from "./library.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -86,6 +90,8 @@ export interface Space {
   cleanup: CleanupAfter;
   /** An agent's Space: after the divider, unnumbered, in Blueberry (`agent-spaces.ts`). */
   agent?: boolean;
+  /** Its split's layout, while it shows panes (`state/split.ts`, `splitOf`). */
+  split?: SplitLayout;
 }
 
 /** A tab that was cleaned up (or whose Space was deleted): reopened from the command bar. */
@@ -124,13 +130,15 @@ export type Overlay =
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
   | { kind: "spaceMenu"; x: number; y: number }
   | { kind: "libraryMenu"; x: number; y: number }
+  /** The menus of the sidebar's empty places and of the address (right clicks). */
+  | { kind: "sidebarMenu"; x: number; y: number }
+  | { kind: "addressMenu"; x: number; y: number }
+  /** The site controls, under the address's button (`shell/SiteControls.tsx`). */
+  | { kind: "siteControls"; x: number; y: number }
   /** Renaming a pinned tab or a folder: the name being typed. */
   | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
-  /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
-  | { kind: "history" }
-  | { kind: "downloads" }
   /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
   | { kind: "import" };
 
@@ -270,6 +278,8 @@ export interface BrowserState {
   glass: GlassSettings;
   /** The "Sidebar glass" panel is open. */
   customize: boolean;
+  /** Zen mode: only the page, the address at the top edge (`shell/Zen.tsx`); Escape leaves. */
+  zen?: boolean;
   /** Tabs cleaned up, newest first. */
   cleaned: CleanedTab[];
   /** Tabs selected with ⇧ or ❖ click, in this Space. */
@@ -305,6 +315,26 @@ export interface BrowserState {
   lastImport?: ImportRecord | null;
   /** Tabs Chrome is opening for an import, placed in their Spaces as Chrome reports them. */
   importWaiting?: ImportWaiting[];
+  /**
+   * The page the keys were last sent to (`focusPane`): the page area gives its embed the
+   * keyboard each time `n` changes (mirin's `EmbedHandle.focus`), and Chrome then reports
+   * that window `focused`.
+   */
+  paneFocus?: { tab: string; n: number };
+  /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
+  duplicating?: string[];
+  /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
+  bookmarks?: BookmarkTree;
+  /** Chrome's extensions and developer mode, once it sends them. */
+  extensions?: ExtensionsState;
+  /** Splits restored from the session whose panes Chrome hasn't shown yet (`state/panes.ts`, `refitSplits`). */
+  splitsWaiting?: WaitingSplit[];
+}
+
+/** A Space's split from the session, its pages the restored tabs' ids, until they are panes. */
+export interface WaitingSplit {
+  space: string;
+  layout: SplitLayout;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -321,6 +351,7 @@ export interface Place {
 
 export type Action =
   | FindAction
+  | LibraryAction
   | { type: "activate"; tab: string }
   /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
   | { type: "activateAt"; index: number }
@@ -334,7 +365,6 @@ export type Action =
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
-  | { type: "openPanel"; panel: "history" | "downloads" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
   | { type: "importApply"; data: Imported; picks: ImportPicks }
@@ -358,7 +388,7 @@ export type Action =
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
   | { type: "openFolderMenu"; folder: string; x: number; y: number }
-  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu"; x: number; y: number }
+  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu" | "siteControls" | "sidebarMenu" | "addressMenu"; x: number; y: number }
   /** Name a pinned tab or a folder: open the field, type, save. An empty name gives a tab its page's title back. */
   | { type: "startRename"; what: "tab" | "folder"; id: string; x: number; y: number }
   | { type: "renameText"; text: string }
@@ -397,10 +427,17 @@ export type Action =
   /** Split view and Glance (`state/panes.ts`, docs/bridge.md). */
   | { type: "splitWith"; tab: string }
   | { type: "unsplit"; tabs: string[] }
-  | { type: "swapPanes"; shown: string; pane: string }
+  /** Split view's layout (`state/split.ts`): pages are `MAIN` (the page area's tab) or a pane's tab. */
+  | { type: "swapPages"; a: string; b: string }
+  | { type: "resizeSplit"; path: number[]; index: number; by: number }
+  | { type: "wholePage"; page: string | null }
+  /** Layouts kept with the session, waiting for Chrome to show their panes (`restoredSplits`). */
+  | { type: "restoreSplits"; splits: WaitingSplit[] }
   | { type: "glance"; url: string; from?: string }
   | { type: "keepGlance"; tab: string }
   | { type: "glanceToPane"; tab: string }
+  /** Give the keys to a page shown at once: `tab`, or the next (`by: 1`) or previous one (`paneToFocus`). */
+  | { type: "focusPane"; tab?: string; by?: 1 | -1 }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }
@@ -443,7 +480,9 @@ export type Action =
   | { type: "setGlass"; glass: Partial<GlassSettings> }
   | { type: "resetGlass" }
   /** Open or close the "Sidebar glass" panel. */
-  | { type: "customize"; open: boolean };
+  | { type: "customize"; open: boolean }
+  /** Into Zen mode or out of it. */
+  | { type: "zen"; on: boolean };
 
 /** An action and when it happened (ms since the epoch): the shown tab's `lastActive` takes it. */
 export type Stamped = Action & { at?: number };

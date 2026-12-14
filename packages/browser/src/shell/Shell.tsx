@@ -27,12 +27,14 @@ import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
-import { panesOf } from "../state/panes.ts";
+import { panesOf, splitOf } from "../state/panes.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
-import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
+import { visitsPath, type Visits } from "../state/visits.ts";
+import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
+import { MAIN, pagesIn } from "../state/split.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
@@ -42,7 +44,10 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
-import { DownloadCard, downloadProgress, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
+import { AboutPage } from "./AboutPage.tsx";
+import { DownloadsPage } from "./DownloadsPage.tsx";
+import { HistoryPage, useVisits } from "./HistoryPage.tsx";
+import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { ImportLayer } from "./ImportSheet.tsx";
@@ -53,6 +58,9 @@ import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.t
 import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
+import { SiteControlsLayer } from "./SiteControls.tsx";
+import { ZenLayer } from "./Zen.tsx";
+import { useSites } from "../bridge/site.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -98,6 +106,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
+  if (key.key === "escape" && state.zen) return { type: "zen", on: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   const digit = /^[1-9]$/.test(key.key) ? Number(key.key) : null;
@@ -108,6 +117,10 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.ctrl && key.shift && !key.alt && !key.meta) {
     if (key.key === "n") return { type: "newSpace", tabs: state.selected };
     if (key.key === "m") return activeTab(state) || state.selected.length > 0 ? { type: "openCommand", newTab: false, mode: "move" } : null;
+  }
+  // ❖⌥→ and ❖⌥←: the keys to the next or previous page shown at once (`state/panes.ts`).
+  if ((key.key === "right" || key.key === "left") && key.alt && !key.shift && holdsShortcutKey(platform, { ...key, alt: false })) {
+    return { type: "focusPane", by: key.key === "right" ? 1 : -1 };
   }
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
@@ -132,12 +145,11 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     case "f":
       // Toasti's own pages aren't Chrome's: there is nothing in them to find.
       return tab && internalPage(tab.url) === null ? { type: "openFind" } : null;
-    // ❖Y history, ❖J downloads: again puts them away.
+    // ❖Y history, ❖J downloads: Toasti's own pages, shown if open in this Space.
     case "y":
-    case "j": {
-      const panel = key.key === "y" ? "history" : "downloads";
-      return state.overlay?.kind === panel ? { type: "closeOverlay" } : { type: "openPanel", panel };
-    }
+      return { type: "openPage", page: "history" };
+    case "j":
+      return { type: "openPage", page: "downloads" };
     default:
       return null;
   }
@@ -270,7 +282,18 @@ export function Shell({
         started.current = true;
         if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs, at: now });
         const spaces = latest.current.spaces.map((space) => space.id);
-        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now, start });
+        const homes = restoredPlaces(restoreFrom.current, tabs, spaces);
+        apply({ type: "engineTabs", tabs, homes, at: now, start });
+        // Chrome keeps no panes across a restart: the shell makes its splits again (`state/split.ts`).
+        const splits = start ? restoredSplits(restoreFrom.current, tabs, homes) : [];
+        if (splits.length === 0) return;
+        apply({ type: "restoreSplits", splits });
+        for (const { layout } of splits) {
+          for (const page of pagesIn(layout.tree)) {
+            const tab = page === MAIN ? null : engineId(page);
+            if (tab !== null) engine.send({ type: "pane", tab });
+          }
+        }
       }),
     [engine],
   );
@@ -319,10 +342,6 @@ export function Shell({
   useEffect(
     () =>
       engine?.onRequest((message) => {
-        // Nothing draws pickers yet (docs/bridge.md, "Pickers"): answering with no value leaves the
-        // field as it was, where an undrawn request would keep the page's keys. Drop this once
-        // `Requests` draws them.
-        if (message.type === "picker") return engine.send({ type: "answer", id: message.id });
         setRequests((now) =>
           message.type === "dismiss" ? now.filter((r) => r.id !== message.id) : [...now, message],
         );
@@ -337,8 +356,10 @@ export function Shell({
     [engine],
   );
   // Downloads and history (`Library.tsx`).
-  const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
-  const library = useLibrary(engine, state.command, panel, apply);
+  const shownPage = activeTab(state) ? internalPage(activeTab(state)?.url ?? "") : null;
+  const library = useLibrary(engine, state.command, shownPage === "history" || shownPage === "downloads" ? shownPage : null, apply);
+  // Which Spaces each page was seen in, for History's chips (`state/visits.ts`).
+  const visits = useVisits(state.spaces, engine !== undefined, visitsPath(settingsPath()));
   // Where Chrome saves downloads, for Settings › Downloads.
   const [downloadFolder, setDownloadFolder] = useState<{ path: string; managed: boolean } | undefined>(undefined);
   // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
@@ -346,12 +367,19 @@ export function Shell({
     () =>
       engine?.onLibrary((message) => {
         if (message.type === "downloadFolder") return setDownloadFolder({ path: message.path, managed: message.managed });
+        // Chrome's bookmarks and extensions, whole after each change (`state/library.ts`).
+        if (message.type === "bookmarks") return dispatch({ type: "engineBookmarks", tree: message.tree });
+        if (message.type === "extensions") return dispatch({ type: "engineExtensions", extensions: message.extensions, developerMode: message.developerMode });
+        if (message.type === "extensionLoaded") return dispatch({ type: "extensionLoaded", path: message.path, id: message.id, error: message.error });
         const action = message.type === "show" ? showAction(message.what, latest.current) : null;
         if (action) dispatch(action);
       }),
     [engine, dispatch],
   );
   const shownId = activeTab(state)?.id;
+  // What Chrome says of each tab's site, for the site controls (`SiteControls.tsx`).
+  const openTabs = useMemo(() => new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.id))), [state.spaces]);
+  const sites = useSites(engine, openTabs);
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
@@ -396,7 +424,9 @@ export function Shell({
   const pinned = state.sidebar === "pinned";
   // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
   const access = useExclusiveAccess(engine);
-  const filled = fillsWindow(access.kind);
+  // Zen mode has the window as a fullscreen page does, unless a page is fullscreen (`Zen.tsx`).
+  const zen = state.zen === true && access.kind === "none";
+  const filled = fillsWindow(access.kind) || zen;
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(
@@ -418,7 +448,11 @@ export function Shell({
   // Reduced motion (Settings › Appearance) moves the sidebar at once.
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
-  const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
+  // In Zen mode Escape is the shell's: it leaves.
+  const pagePassKeys = useMemo(
+    () => (host?.embedKeys === true ? [...passKeys(platform), ...(zen ? ["escape"] : [])] : undefined),
+    [host, platform, zen],
+  );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
@@ -465,6 +499,8 @@ export function Shell({
       return engine?.send({ type: "exitFullscreen", tab: shownEngine });
     }
     const action = keyAction(state, platform, key);
+    // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
+    if (action?.type === "zen" && access.kind !== "none") return;
     if (action) dispatch(action);
   };
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
@@ -488,9 +524,11 @@ export function Shell({
             <ThemeContext.Provider value={plain}>
               <Page
                 tab={activeTab(state)}
-                own={ownPage(state, dispatch, platform, settingsContext)}
+                own={ownPage(state, dispatch, platform, settingsContext, { library, visits })}
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
+                focus={state.paneFocus}
+                layout={splitOf(currentSpace(state))}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}
@@ -521,7 +559,16 @@ export function Shell({
             {shownRequests.length > 0 ? (
               <View style={{ position: "absolute", left: pageLeft, top: GUTTER, right: pageRight, bottom: GUTTER }}>
                 <ThemeContext.Provider value={raisedTheme}>
-                  <Requests requests={shownRequests} answer={answer} />
+                  <Requests
+                    requests={shownRequests}
+                    answer={answer}
+                    menu={{
+                      platform,
+                      tabOf: (id) => (tabId(id) === shownId ? (activeTab(state) ?? undefined) : undefined),
+                      canZoom: engine?.features().has("zoom") === true,
+                      dispatch,
+                    }}
+                  />
                 </ThemeContext.Provider>
               </View>
             ) : null}
@@ -565,14 +612,17 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
+            <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
-            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
-            <LibraryLayer
-              panel={panel}
-              library={library}
-              dispatch={dispatch}
+            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
+            <SiteControlsLayer
+              state={state}
+              tab={activeTab(state)}
+              sites={sites}
+              features={engine ? engine.features() : null}
+              platform={platform}
               look={raised}
-              newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
+              dispatch={dispatch}
             />
             <ImportLayer state={state} dispatch={dispatch} />
             <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
@@ -595,11 +645,15 @@ function ownPage(
   dispatch: (action: Action) => void,
   platform: Platform,
   context: SettingsContext,
+  library: { library: Library; visits: Visits },
 ): React.ReactElement | undefined {
   const tab = activeTab(state);
   const page = tab ? internalPage(tab.url) : null;
   if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
+  if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;
+  if (page === "about") return <AboutPage state={state} dispatch={dispatch} chromium={context.chromium} />;
+  if (page === "downloads") return <DownloadsPage library={library.library} folder={context.downloadFolder?.path} home={context.home} />;
   return undefined;
 }
 

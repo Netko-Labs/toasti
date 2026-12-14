@@ -191,7 +191,11 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "historyResults" ||
             message?.type === "historyChanged" ||
             message?.type === "show" ||
-            message?.type === "downloadFolder"
+            message?.type === "downloadFolder" ||
+            message?.type === "bookmarks" ||
+            message?.type === "bookmarkAdded" ||
+            message?.type === "extensions" ||
+            message?.type === "extensionLoaded"
           )
             for (const listener of libraryListeners) listener(message);
           else if (message) for (const listener of requestListeners) listener(message);

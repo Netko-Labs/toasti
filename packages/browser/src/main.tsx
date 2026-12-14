@@ -29,7 +29,7 @@ import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
-import { ClipboardContext } from "./shell/clipboard.ts";
+import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
@@ -132,8 +132,17 @@ const copyText = (text: string): void => {
   transport.desktop?.writeText(text).catch((error: unknown) => console.error(`toasti: copy failed: ${error}`));
 };
 
+// Downloads' "Open folder" opens the folder through the host (`shell/clipboard.ts`).
+const desktop = transport.desktop;
+const openPath = desktop
+  ? (path: string): void => {
+      desktop.openPath(path).catch((error: unknown) => console.error(`toasti: open failed: ${error}`));
+    }
+  : null;
+
 render(
   <ClipboardContext.Provider value={copyText}>
+  <OpenPathContext.Provider value={openPath}>
   <Shell
     platform={platform}
     engine={engine}
@@ -145,6 +154,7 @@ render(
     agents={agents?.hub}
     firstRun={firstRun}
   />
+  </OpenPathContext.Provider>
   </ClipboardContext.Provider>,
   transport,
 );
