@@ -14,7 +14,7 @@ import { colorFor, iconFor } from "../src/import/map.ts";
 import { readProfile } from "../src/import/profile.ts";
 import { appIcon } from "../src/import/app-icons.ts";
 import { readSafari } from "../src/import/safari.ts";
-import { choicesFor, firstPick, ImportLayer, importLines } from "../src/shell/ImportSheet.tsx";
+import { anyPicked, choicesFor, firstPick, ImportLayer, importLines } from "../src/shell/ImportSheet.tsx";
 import { freeName, importCounts, type ImportPicks } from "../src/state/import.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
@@ -448,6 +448,13 @@ describe("the sheet", () => {
       ["bookmarks", "1"],
       ["history", "2 pages"],
     ]);
+  });
+
+  test("bookmarks alone can be imported: a line is on until it is switched off", () => {
+    const picks = { spaces: true, tabs: true, favorites: true };
+    expect(anyPicked([{ id: "bookmarks" }, { id: "history" }], picks)).toBe(true);
+    expect(anyPicked([{ id: "bookmarks" }], { ...picks, bookmarks: false })).toBe(false);
+    expect(anyPicked([], picks)).toBe(false);
   });
 
   test("on Linux Arc comes from a folder; the first pick is a browser found here", () => {
