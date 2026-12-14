@@ -94,8 +94,10 @@ picked; Continue waits for a choice), light or dark, and done. "Skip
 setup" goes to the end from any step; with no engine picked, the first
 search asks for one (decided 2026-12-11). Nothing is written until first
 run is over, so quitting in the middle shows it again; once it is over
-the file is written even if nothing changed. Importing from another
-browser and the default-browser ask aren't built, so they aren't steps.
+the file is written even if nothing changed. Once it is over, if
+another browser is on this computer, the import sheet is offered once
+("Bring your things along", `docs/import.md`); it isn't a step, so
+skipping it leaves first run done. The default-browser ask isn't built.
 
 A missing, unreadable or broken file gives the defaults; a field that is
 wrong gives its default and the rest is kept. Unknown fields are dropped on
