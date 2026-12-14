@@ -386,7 +386,7 @@ an import runs:
 | --- | --- | --- |
 | `bookmarkAdd` | `parent`, `title`, `url` (optional), `index` (optional), `request` (optional) | A bookmark, or a folder without `url`, at `index` in `parent` (its end without). |
 | `bookmarkEdit` | `id`, `title` and/or `url` | Renames it, or points it elsewhere. |
-| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. |
+| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. `index` counts `parent`'s children before the move, as `BookmarkModel::Move` does (within one folder, a later index lands one earlier); the Library's drag between two sends it. |
 | `bookmarkRemove` | `id` | A bookmark, or a folder with all it holds; Chrome's three folders stay. |
 | `bookmarkImport` | `items`, `title` (optional), `parent` (optional), `request` (optional) | An import's tree (`{title, url}` or `{title, children}`), in a new folder `title` in `parent` (other bookmarks without), as one extensive change. |
 
@@ -645,7 +645,8 @@ settings its kind takes (and "Default" for a site's own rule; a managed one
 is locked), and the cookies and data with Clear. Each part shows only when
 the Chrome's `hello` lists its feature (`zoom`, `site`, `duplicate`). The
 address shows a zoom other than 100 % as a badge, which opens them too.
-"All site settings" waits for a Sites page in Settings.
+"All site settings" at their foot opens Settings › Sites (with a Chrome
+that lists `sites`).
 
 ## Pickers
 
@@ -885,8 +886,13 @@ the command bar follow the page with the keys (`keyedTab`): `go`, `back`,
 `forward`, `reload` and `stop` name its tab.
 
 **Ways in.** "Split view with…" (❖\, the command bar) lists the Space's
-other tabs and puts the one picked beside the page; the tab menu has "Open
-in split", "Remove from split" on a pane and "Unsplit" on the shown tab;
+other tabs and puts the one picked beside the page; the tab menu has
+"Split with ›" (the Space's tabs, the shown page first: picking it puts the
+right-clicked tab beside the page, picking another shows the right-clicked
+tab with that one beside it; on the shown page while there is room for one
+more), "Open in split" on another tab while a split is up, "Split these N"
+for 2 to 4 selected tabs, "Remove from split" on a pane and "Unsplit" on the
+shown tab;
 a tab dragged from the sidebar onto the page opens in split view (the
 page's right half says so while it is over it). With a Glance the command
 bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
@@ -993,6 +999,18 @@ the Chrome's `hello` lists its feature (`sites`, `languages`,
   save each file) and `askManaged`; `downloadAsk` (`on`) sets it, unless a
   policy does. Chrome's own save dialog (the desktop's) asks for now, not Metal's: the
   shell's file chooser doesn't answer Chrome's yet.
+
+Settings draws them (`state/settings-page.ts`): **Sites** lists each site,
+the ones keeping most first, with what it keeps in words (cookies, size,
+each permission of its own and its setting), a search, and Forget…, which
+asks once more ("Yes, forget") before `forgetSite`; the list is asked for
+each time the section shows. A site's permissions are read-only there:
+`sitePermission` takes a tab, so they change from that site's controls.
+**Languages** lists the order with up, down and remove (a policy's shown as
+Managed, the last one kept), "Add…" with a search over `available`, spell
+check's switch and one switch per dictionary; **Downloads** has "Ask where to
+save each file". A policy's value shows as Managed. The stub stands in with
+its own (`state/stub-chrome-settings.ts`).
 
 ## Printing
 

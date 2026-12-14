@@ -155,9 +155,12 @@ export function stubBookmarkChange(tree: BookmarkTree, action: LibraryAction, no
       const node = findBookmark(tree, action.id);
       const target = findBookmark(tree, action.parent);
       if (!node || !target?.children || isRoot(tree, action.id) || isInside(tree, action.parent, action.id)) return tree;
+      // Chrome's index counts the children before the move (`BookmarkModel::Move`).
+      const from = placeOf(tree, action.id);
+      const later = from?.parent.id === action.parent && action.index !== undefined && action.index > from.index;
       const without = stubRemove(tree, action.id);
       return withChildren(without, action.parent, (children) => {
-        const at = action.index ?? children.length;
+        const at = Math.min(action.index === undefined ? children.length : later ? action.index - 1 : action.index, children.length);
         return [...children.slice(0, at), node, ...children.slice(at)];
       });
     }

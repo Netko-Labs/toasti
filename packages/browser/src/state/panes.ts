@@ -267,3 +267,38 @@ export function stubFocus(state: BrowserState, tab: string): BrowserState {
     ),
   };
 }
+
+/**
+ * The tab menu's "Split with ›" for `tab`: the Space's tabs it can be shown beside, the shown page
+ * first. Only with no split in the Space, or for the shown page while there is room for one more.
+ */
+export function splitWithChoices(space: Space, tab: Tab, shown: Tab | null, engine: boolean): Tab[] {
+  const panes = panesOf(space).panes;
+  if (tab.pane || !splittable(tab, engine)) return [];
+  if (panes.length > 0 && tab.id !== shown?.id) return [];
+  if (panes.length >= MAX_PANES - 1) return [];
+  const all = splitCandidates(space, tab, engine);
+  return [...all.filter((t) => t.id === shown?.id), ...all.filter((t) => t.id !== shown?.id)];
+}
+
+/**
+ * What picking `other` in `tab`'s "Split with ›" does: beside the shown page when one of them is
+ * it (the shown page keeps the page area), else `tab` shown with `other` beside it.
+ */
+export function splitWithActions(tab: string, other: string, shown: string | null): Action[] {
+  if (tab === shown) return [{ type: "splitWith", tab: other }];
+  if (other === shown) return [{ type: "splitWith", tab }];
+  return [
+    { type: "activate", tab },
+    { type: "splitWith", tab: other },
+  ];
+}
+
+/** "Split these" for 2 to 4 selected tabs in a Space with no split: the first shown, the rest beside it. */
+export function splitTheseActions(space: Space, tabs: readonly string[], engine: boolean): Action[] {
+  if (tabs.length < 2 || tabs.length > MAX_PANES || panesOf(space).panes.length > 0) return [];
+  const picked = tabs.map((id) => space.tabs.find((t) => t.id === id));
+  if (picked.some((t) => !t || t.pane || !splittable(t, engine))) return [];
+  const [first, ...rest] = tabs as string[];
+  return [{ type: "activate", tab: first as string }, ...rest.map((tab): Action => ({ type: "splitWith", tab }))];
+}

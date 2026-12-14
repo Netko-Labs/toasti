@@ -213,6 +213,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     }
     case "tabMenuMove":
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
+    case "tabMenuSplit":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, splitting: true } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
     case "openImport":
@@ -457,8 +459,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "openPage": {
       const url = internalUrl(action.page);
       const open = currentSpace(state).tabs.find((tab) => tab.url === url);
-      if (open && action.page !== "newtab") return reduce(state, { type: "activate", tab: open.id });
-      return settled(openInternal(state, action.page));
+      const at = action.section ? { ...state, settingsAt: { section: action.section, n: (state.settingsAt?.n ?? 0) + 1 } } : state;
+      if (open && action.page !== "newtab") return reduce(at, { type: "activate", tab: open.id });
+      return settled(openInternal(at, action.page));
     }
     case "closeCommand":
       return { ...state, command: null };

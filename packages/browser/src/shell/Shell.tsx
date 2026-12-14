@@ -17,6 +17,7 @@ import {
   type WindowKeyInfo,
 } from "@mirinjs/metal";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -67,7 +68,7 @@ import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
-import { useChromeSettings } from "../bridge/chrome-settings.ts";
+import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
@@ -78,6 +79,8 @@ import { useWindowLights } from "./window-lights.ts";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
+/** What the stub stands in for in Settings (its own sites, languages and downloads folder). */
+const STUB_SETTINGS: ReadonlySet<string> = new Set(["sites", "languages", "downloadAsk", "downloadFolder"]);
 /** How long after a Chrome's first tabs its restored tabs are still put back in their Spaces. */
 const RESTORE_MS = 5000;
 /** How often Spaces that clean up look for idle tabs. */
@@ -139,6 +142,8 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
   // ❖⇧T: the tab closed last, again.
   if (key.key === "t" && key.shift) return state.cleaned[0] ? { type: "restoreCleaned", id: state.cleaned[0].id } : null;
+  // ❖⇧O: the Library (Chrome's own key for its bookmarks; free on Dashi, which takes only ❖⇧3–5 and ❖⇧Tab).
+  if (key.key === "o" && key.shift) return { type: "openPage", page: "library" };
   if (key.shift) return null;
   const tab = activeTab(state);
   // ❖1–❖8 this Space's tabs, ❖9 its last.
@@ -384,6 +389,7 @@ export function Shell({
   const visits = useVisits(state.spaces, engine !== undefined, visitsPath(settingsPath()));
   // Sites, languages and "ask where to save", for Settings (`bridge/chrome-settings.ts`).
   const chromeSettings = useChromeSettings(engine);
+  const stubChrome = useStubChromeSettings();
   // Where Chrome saves downloads, for Settings › Downloads.
   const [downloadFolder, setDownloadFolder] = useState<{ path: string; managed: boolean } | undefined>(undefined);
   // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
@@ -424,7 +430,7 @@ export function Shell({
   const settingsContext: SettingsContext = {
     platform,
     desktopContrast,
-    features: engine?.features() ?? new Set(),
+    features: engine?.features() ?? STUB_SETTINGS,
     agents: agents
       ? agents.grants().map((grant) => ({
           key: identityKey(grant.identity),
@@ -441,9 +447,9 @@ export function Shell({
           clearData: (what, since) => engine.send({ type: "clearData", what, since }),
           setDownloadFolder: (path: string) => engine.send({ type: "downloadFolder", path }),
         }
-      : {}),
-    downloadFolder,
-    ...(engine ? { chrome: chromeSettings } : {}),
+      : { setDownloadFolder: (path: string) => setDownloadFolder({ path, managed: false }) }),
+    downloadFolder: downloadFolder ?? (engine ? undefined : { path: join(homedir(), "Downloads"), managed: false }),
+    chrome: engine ? chromeSettings : stubChrome,
     home: homedir(),
     settingsFile: settingsPath(),
   };
