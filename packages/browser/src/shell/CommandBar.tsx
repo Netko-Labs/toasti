@@ -20,6 +20,7 @@ import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
+import { useCopy } from "./clipboard.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, GlassTint, Keycaps, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
@@ -79,10 +80,16 @@ export function CommandBar({
 }): React.ReactElement | null {
   const theme = useTheme();
   const [win, onLayout] = useSize();
+  const copy = useCopy();
   const command = state.command;
   if (!command) return null;
   const { top, width, results } = commandFit(win);
   const items = commandItems(state, platform);
+  // An item that copies (a clean link) copies, then does its action.
+  const run = (item: CommandItem): void => {
+    if (item.copy !== undefined) copy(item.copy);
+    dispatch(item.action);
+  };
   const selected = Math.min(command.selected, Math.max(0, items.length - 1));
   let group: CommandGroup | null = null;
   return (
@@ -117,7 +124,7 @@ export function CommandBar({
             onChange={(text) => dispatch({ type: "query", text })}
             onSubmit={() => {
               const item = items[selected];
-              if (item) dispatch(item.action);
+              if (item) run(item);
             }}
           />
           <View style={{ height: 1, backgroundColor: theme.line }} />
@@ -132,7 +139,7 @@ export function CommandBar({
                       <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header.toUpperCase()}</Text>
                     </View>
                   ) : null}
-                  <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => dispatch(item.action)} />
+                  <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => run(item)} />
                 </View>
               );
             })}
