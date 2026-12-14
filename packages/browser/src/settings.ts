@@ -17,6 +17,7 @@ import {
   type ContrastSetting,
   DEFAULT_PREFS,
   type Prefs,
+  type LibraryView,
   type MotionSetting,
   type SidebarSide,
   type TabRows,
@@ -55,6 +56,8 @@ export interface Settings {
   pinnedExtensions: string[];
   /** Where new bookmarks go: a Chrome folder's id, or null for other bookmarks. */
   bookmarkFolder: string | null;
+  /** The Library as cards or rows. */
+  libraryView: LibraryView;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -73,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   motion: DEFAULT_PREFS.motion,
   pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
   bookmarkFolder: DEFAULT_PREFS.bookmarkFolder,
+  libraryView: DEFAULT_PREFS.libraryView,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -89,6 +93,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
   motion: settings.motion,
   pinnedExtensions: settings.pinnedExtensions,
   bookmarkFolder: settings.bookmarkFolder,
+  libraryView: settings.libraryView,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
@@ -96,6 +101,7 @@ const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 const SIDES: readonly SidebarSide[] = ["left", "right"];
 const ROWS: readonly TabRows[] = ["roomy", "snug"];
 const MOTIONS: readonly MotionSetting[] = ["full", "reduced"];
+const LIBRARY_VIEWS: readonly LibraryView[] = ["grid", "list"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -146,6 +152,7 @@ export function parseSettings(text: string): Settings {
     motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
     pinnedExtensions: extensionIds(read.get("pinnedExtensions")),
     bookmarkFolder: typeof read.get("bookmarkFolder") === "string" && /^\d+$/.test(read.get("bookmarkFolder") as string) ? (read.get("bookmarkFolder") as string) : null,
+    libraryView: LIBRARY_VIEWS.find((value) => value === read.get("libraryView")) ?? DEFAULT_SETTINGS.libraryView,
   };
 }
 

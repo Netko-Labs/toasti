@@ -142,6 +142,8 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
   // ❖⇧T: the tab closed last, again.
   if (key.key === "t" && key.shift) return state.cleaned[0] ? { type: "restoreCleaned", id: state.cleaned[0].id } : null;
+  // ❖⇧O: the Library (Chrome's own key for its bookmarks; free on Dashi, which takes only ❖⇧3–5 and ❖⇧Tab).
+  if (key.key === "o" && key.shift) return { type: "openPage", page: "library" };
   if (key.shift) return null;
   const tab = activeTab(state);
   // ❖1–❖8 this Space's tabs, ❖9 its last.

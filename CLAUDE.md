@@ -120,7 +120,8 @@ without the owner's answer.
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
   row open, with the command bar over it; `toasti:settings`, ❖,;
   `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
-  `toasti:library`, Chrome's bookmarks by folder, where ❖D's
+  `toasti:library`, ❖⇧O, Chrome's bookmarks by folder, as cards or rows
+  (kept), reordered by drag inside a folder, where ❖D's
   "Bookmarked" card sends you, `shell/LibraryPage.tsx`,
   `shell/LibraryMenus.tsx`, `state/library-page.ts`;
   `toasti:extensions`, Chrome's extensions as cards with their switch,

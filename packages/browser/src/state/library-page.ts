@@ -86,3 +86,19 @@ export function siteOf(url: string): string {
     return url;
   }
 }
+
+/**
+ * Where a bookmark dragged onto `target` in `folder` goes, as `moveBookmark`'s `index`: before it, or
+ * after it with `after`. Chrome's index counts the folder's children as they are before the move
+ * (`BookmarkModel::Move`), mixing folders and bookmarks as Chrome orders them. Null when it would
+ * stay where it is, or either isn't in the folder.
+ */
+export function reorderIndex(tree: BookmarkTree, folder: string, id: string, target: string, after: boolean): number | null {
+  const children = findBookmark(tree, folder)?.children;
+  if (!children || id === target) return null;
+  const from = children.findIndex((child) => child.id === id);
+  const at = children.findIndex((child) => child.id === target);
+  if (from < 0 || at < 0) return null;
+  const index = after ? at + 1 : at;
+  return index === from || index === from + 1 ? null : index;
+}
