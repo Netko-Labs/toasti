@@ -746,7 +746,7 @@ TEST(DashiBridgeMessages, ReadingList) {
   EXPECT_FALSE(ParseCommand(R"({"type":"readingListAdd","url":"file:///etc"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"readingListRemove"})"));
   EXPECT_FALSE(
-      ParseCommand(R"({"type":"readingListAdd","url":"javascript:alert(1)"})"));
+      ParseCommand(R"js({"type":"readingListAdd","url":"javascript:alert(1)"})js"));
 }
 
 }  // namespace dashi::bridge
