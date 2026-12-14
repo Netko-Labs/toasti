@@ -293,12 +293,14 @@ function SplitRow({
 }): React.ReactElement {
   const theme = useTheme();
   const height = useContext(RowHeight);
-  const keyed = keyedPage(space, shown)?.id ?? shown.id;
   const tabs = pages.flatMap((page) => {
     const id = fromLayoutPage(shown, page);
     const tab = space.tabs.find((t) => t.id === id);
     return tab ? [tab] : [];
   });
+  // While a Glance has the keys, the page area's page keeps its title here.
+  const keyedId = keyedPage(space, shown)?.id;
+  const keyed = tabs.some((tab) => tab.id === keyedId) ? keyedId : shown.id;
   useEffect(() => () => void geometry.rows.delete(shown.id), [geometry, shown.id]);
   return (
     <View

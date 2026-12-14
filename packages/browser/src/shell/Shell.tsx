@@ -59,6 +59,7 @@ import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.tsx";
 import { Page } from "./Page.tsx";
 import { glancePassKeys, passKeys } from "./pass-keys.ts";
+import { useTraceActions, useTraceValue } from "./trace-actions.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
@@ -272,6 +273,9 @@ export function Shell({
     },
     [engine],
   );
+  useTraceActions(dispatch);
+  useTraceValue("split", splitOf(currentSpace(state)));
+  useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the
   // restored ones: they go back to the Spaces they were in. Chrome restores
   // before it connects, but tabs still arriving a moment later are matched

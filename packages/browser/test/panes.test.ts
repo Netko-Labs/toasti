@@ -219,7 +219,7 @@ describe("split view and Glance", () => {
   test("while a Glance shows, Escape and ❖↩ skip the pages", () => {
     expect(glancePassKeys("linux")).toEqual(["escape", "ctrl+enter"]);
     expect(glancePassKeys("dashi")).toEqual(["escape", "super+enter", "ctrl+enter"]);
-    expect(glanceKeepKeys("dashi")).toEqual(["❖", "↩"]);
-    expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↩"]);
+    expect(glanceKeepKeys("dashi")).toEqual(["❖", "↵"]);
+    expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↵"]);
   });
 });
