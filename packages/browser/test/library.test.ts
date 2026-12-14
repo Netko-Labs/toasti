@@ -3,8 +3,14 @@ import { type Download, parseEngineLine } from "../src/bridge/protocol.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { clearFrom, dayLabel, downloadStatus, formatBytes, showAction } from "../src/shell/Library.tsx";
 import { commandItems } from "../src/state/commands.ts";
-import { reduce } from "../src/state/reduce.ts";
+import { activeTab, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
+import { downloadGroups, downloadMeta, fileIcon } from "../src/shell/DownloadsPage.tsx";
+import { historyDays } from "../src/shell/HistoryPage.tsx";
+import { cleanLink } from "../src/state/clean-link.ts";
+import { internalPage } from "../src/state/internal.ts";
+import type { Space } from "../src/state/types.ts";
+import { MAX_VISITS, noteVisits, parseVisits, seenIn, serializeVisits } from "../src/state/visits.ts";
 
 const line = (value: unknown) => parseEngineLine(JSON.stringify(value));
 const key = (k: string, mods: Partial<{ ctrl: boolean; meta: boolean; shift: boolean }> = {}) => ({
@@ -122,13 +128,101 @@ describe("history", () => {
 });
 
 describe("❖Y and ❖J", () => {
-  test("open the history view and the downloads panel, and put them away", () => {
+  test("open History and Downloads as Toasti's own pages, once per Space", () => {
     const state = stubState();
-    expect(keyAction(state, "dashi", key("y", { meta: true }))).toEqual({ type: "openPanel", panel: "history" });
-    const open = reduce(state, { type: "openPanel", panel: "downloads" });
-    expect(open.overlay).toEqual({ kind: "downloads" });
-    expect(keyAction(open, "dashi", key("j", { meta: true }))).toEqual({ type: "closeOverlay" });
-    expect(keyAction(open, "dashi", key("escape"))).toEqual({ type: "closeOverlay" });
+    expect(keyAction(state, "dashi", key("y", { meta: true }))).toEqual({ type: "openPage", page: "history" });
+    expect(keyAction(state, "linux", key("j", { ctrl: true }))).toEqual({ type: "openPage", page: "downloads" });
+    let open = reduce(state, { type: "openPage", page: "downloads" });
+    expect(activeTab(open)).toMatchObject({ url: "toasti:downloads", title: "Downloads" });
+    expect(open.overlay).toBeNull();
+    const id = activeTab(open)?.id;
+    open = reduce(reduce(open, { type: "activate", tab: "kombu" }), { type: "openPage", page: "downloads" });
+    expect(activeTab(open)?.id).toBe(id);
+    expect(internalPage("toasti:history")).toBe("history");
+    expect(internalPage("toasti://Downloads")).toBe("downloads");
+    expect(internalPage("toasti:bookmarks")).toBeNull();
+  });
+});
+
+describe("the History page", () => {
+  test("groups pages by day, and filters them by the Space they were seen in", () => {
+    const now = new Date(2026, 11, 14, 19, 0).getTime();
+    const at = (d: number, h: number) => new Date(2026, 11, d, h, 0).getTime();
+    const days = historyDays(
+      [
+        { url: "https://a.example/", title: "A", time: at(14, 18) },
+        { url: "https://b.example/", title: "B", time: at(14, 9) },
+        { url: "https://c.example/", title: "C", time: at(13, 21) },
+        { url: "https://d.example/", title: "D", time: at(10, 8) },
+      ],
+      now,
+    );
+    expect(days.map((d) => [d.title, d.entries.length])).toEqual([
+      ["Today · Monday 14 December", 2],
+      ["Yesterday · Sunday 13 December", 1],
+      ["Thursday 10 December", 1],
+    ]);
+    const space = (id: string, urls: string[]) => ({ ...stubState().spaces[0], id, agent: undefined, tabs: urls.map((url, i) => ({ id: `${id}${i}`, title: "", url })) }) as Space;
+    let visits = noteVisits(new Map(), [space("work", ["https://a.example/", "toasti:settings"]), space("home", ["https://b.example/"])]);
+    visits = noteVisits(visits, [space("home", ["https://a.example/"])]);
+    expect(seenIn(visits, "https://a.example/", "work")).toBe(true);
+    expect(seenIn(visits, "https://a.example/", "home")).toBe(true);
+    expect(seenIn(visits, "https://b.example/", "work")).toBe(false);
+    expect(seenIn(visits, "https://never.example/", null)).toBe(true);
+    expect(visits.has("toasti:settings")).toBe(false);
+    // Nothing new keeps the same record; the file round-trips, and the oldest go past the cap.
+    expect(noteVisits(visits, [space("home", ["https://b.example/"])])).toBe(visits);
+    expect(parseVisits(serializeVisits(visits))).toEqual(visits);
+    expect(parseVisits("{")).toEqual(new Map());
+    const many = noteVisits(new Map(), [space("x", Array.from({ length: MAX_VISITS + 3 }, (_, i) => `https://p${i}.example/`))]);
+    expect(many.size).toBe(MAX_VISITS);
+    expect(many.has("https://p0.example/")).toBe(false);
+  });
+
+  test("a clean link drops the trackers and keeps the rest", () => {
+    expect(cleanLink("https://a.example/x?utm_source=mail&id=4&fbclid=abc#top")).toBe("https://a.example/x?id=4#top");
+    expect(cleanLink("https://a.example/x?q=bread")).toBe("https://a.example/x?q=bread");
+    expect(cleanLink("not a url")).toBe("not a url");
+  });
+});
+
+describe("the Downloads page", () => {
+  const d = (change: Partial<Download>): Download => ({
+    id: "1",
+    url: "https://files.example/a.pdf",
+    name: "a.pdf",
+    path: "/home/someone/Downloads/a.pdf",
+    received: 0,
+    total: 0,
+    speed: 0,
+    state: "complete",
+    paused: false,
+    canResume: false,
+    danger: "",
+    removed: false,
+    started: new Date(2026, 11, 14, 10, 42).getTime(),
+    ...change,
+  });
+  test("lists what runs first, then the rest by day, and searches by name and site", () => {
+    const now = new Date(2026, 11, 14, 19, 0).getTime();
+    const going = d({ id: "g", state: "progress", received: 15_100_000, total: 24_800_000, speed: 3_200_000 });
+    const old = d({ id: "o", name: "old.zip", started: new Date(2026, 11, 8, 9, 0).getTime() });
+    const failed = d({ id: "f", name: "sizes.xlsx", state: "interrupted" });
+    const groups = downloadGroups([going, d({}), failed, old], "", now);
+    expect(groups.map((g) => [g.title, g.downloads.map((x) => x.id)])).toEqual([
+      ["In progress", ["g"]],
+      ["Today", ["1", "f"]],
+      ["Tuesday 8 December", ["o"]],
+    ]);
+    expect(downloadGroups([going, old], "OLD", now).map((g) => g.title)).toEqual(["Tuesday 8 December"]);
+    expect(downloadGroups([going, old], "files.example", now)).toHaveLength(2);
+    expect(downloadMeta(going)).toBe("15 MB of 25 MB · 3.2 MB/s · 3 seconds left");
+    expect(downloadMeta(d({ state: "progress", paused: true, received: 88_000_000, total: 210_000_000 }))).toBe("Paused · 88 MB of 210 MB");
+    expect(downloadMeta(failed)).toStartWith("Failed");
+    expect(downloadMeta(d({ total: 4000 }))).toMatch(/^4\.0 KB · files\.example · /);
+    expect(fileIcon("crumb.JPG")).toBe("file-image");
+    expect(fileIcon("timer.tar.gz")).toBe("file-zip");
+    expect(fileIcon("notes.txt")).toBe("file");
   });
 });
 
@@ -140,7 +234,8 @@ describe("Chrome's commands the shell takes", () => {
 
   test("open what the shell draws", () => {
     const state = stubState();
-    expect(showAction("downloads", state)).toEqual({ type: "openPanel", panel: "downloads" });
+    expect(showAction("downloads", state)).toEqual({ type: "openPage", page: "downloads" });
+    expect(showAction("history", state)).toEqual({ type: "openPage", page: "history" });
     expect(showAction("find", state)).toEqual({ type: "openFind" });
     expect(showAction("findNext", state)).toEqual({ type: "openFind" });
     expect(showAction("findPrevious", reduce(state, { type: "openFind" }))).toEqual({ type: "findStep", by: -1 });

@@ -277,6 +277,19 @@ saves an empty session over the last one. The Spaces themselves (their
 names and colors) are the Spaces model's and are kept with it; `space`
 names them by id.
 
+## Visits
+
+Which Spaces each page was seen in, for History's Space chips, is kept in
+`visits.json` beside the settings file (`TOASTI_VISITS` names another;
+`state/visits.ts`): every web page a tab of one of your Spaces shows is
+noted under that Space, at most 5,000 pages, the oldest dropped first,
+written two seconds after a change. Only a run with Chrome writes it. A
+page seen before the record began shows only under All Spaces.
+
+```json
+{ "version": 1, "pages": [["https://example.com/", ["home", "work"]]] }
+```
+
 ## The sidebar's glass
 
 "Sidebar colour and glass…" in the Space's menu (the ⋯ by the Space's name
