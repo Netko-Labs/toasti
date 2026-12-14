@@ -13,12 +13,16 @@ import { Text, View } from "@mirinjs/metal";
 import { useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { currentSpace } from "../state/reduce.ts";
+import { type InternalPage, internalPage } from "../state/internal.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
+
+/** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
+const PAGE_ICONS: Record<InternalPage, IconName> = { newtab: "paw-print", settings: "gear-six" };
 
 type Dispatch = (action: Action) => void;
 
@@ -153,6 +157,7 @@ function TabRow({
   geometry: Geometry;
 }): React.ReactElement {
   const theme = useTheme();
+  const page = internalPage(tab.url);
   const active = tab.id === space.active;
   const selected = state.selected.includes(tab.id);
   const dragged = state.drag?.tab === tab.id;
@@ -215,7 +220,13 @@ function TabRow({
         shadow: active && !surfaceIsDark(theme) ? SHADOW.lift : undefined,
       }}
     >
-      <Favicon favicon={tab.favicon} size={17} />
+      {page ? (
+        <View style={{ width: 17, height: 17, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={PAGE_ICONS[page]} size={17} color={theme.accentInk} weight="fill" />
+        </View>
+      ) : (
+        <Favicon favicon={tab.favicon} size={17} />
+      )}
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : theme.ink }}>
           {tabLabel(tab)}
