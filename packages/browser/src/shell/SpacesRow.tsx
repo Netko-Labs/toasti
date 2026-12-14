@@ -10,7 +10,7 @@
  * Blueberry pill, folded into one past two; while an agent works, its pill's
  * dot wears a soft ring (the canvas's working dot: no sound, no banner;
  * `WorkingSpaces` in `Agents.tsx`). A tab dragged onto a pill moves
- * there (`drag.ts`). The palette button at the end opens the sidebar's glass.
+ * there (`drag.ts`). The sidebar's glass opens from the Space's menu.
  */
 import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -46,8 +46,8 @@ export function SpacesRow({
   const agents = state.spaces.filter((space) => space.agent);
   const folded = agents.length > AGENT_PILLS;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
-  // The row's width, once laid out: until then, the sidebar's less its padding and the palette button.
-  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - HEIGHT.small);
+  // The row's width, once laid out: until then, the sidebar's less its padding and the Library button.
+  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.sm - 32);
   const current = yours.find((space) => space.id === state.space);
   const agentsWidth =
     agents.length === 0
@@ -125,12 +125,6 @@ export function SpacesRow({
           ))
         )}
       </View>
-      <IconButton
-        icon="palette"
-        label="Sidebar colour and glass"
-        on={state.customize}
-        onPress={() => dispatch({ type: "customize", open: !state.customize })}
-      />
     </View>
   );
 }
