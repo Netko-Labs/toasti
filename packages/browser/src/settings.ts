@@ -53,6 +53,8 @@ export interface Settings {
   motion: MotionSetting;
   /** The extensions pinned to the site controls. */
   pinnedExtensions: string[];
+  /** Where new bookmarks go: a Chrome folder's id, or null for other bookmarks. */
+  bookmarkFolder: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tabRows: DEFAULT_PREFS.tabRows,
   motion: DEFAULT_PREFS.motion,
   pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
+  bookmarkFolder: DEFAULT_PREFS.bookmarkFolder,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -85,6 +88,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
   tabRows: settings.tabRows,
   motion: settings.motion,
   pinnedExtensions: settings.pinnedExtensions,
+  bookmarkFolder: settings.bookmarkFolder,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
@@ -141,6 +145,7 @@ export function parseSettings(text: string): Settings {
     tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
     motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
     pinnedExtensions: extensionIds(read.get("pinnedExtensions")),
+    bookmarkFolder: typeof read.get("bookmarkFolder") === "string" && /^\d+$/.test(read.get("bookmarkFolder") as string) ? (read.get("bookmarkFolder") as string) : null,
   };
 }
 
