@@ -124,6 +124,8 @@ export type Overlay =
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
   | { kind: "spaceMenu"; x: number; y: number }
   | { kind: "libraryMenu"; x: number; y: number }
+  /** The site controls, under the address's button (`shell/SiteControls.tsx`). */
+  | { kind: "siteControls"; x: number; y: number }
   /** Renaming a pinned tab or a folder: the name being typed. */
   | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
@@ -302,6 +304,12 @@ export interface BrowserState {
   lastImport?: ImportRecord | null;
   /** Tabs Chrome is opening for an import, placed in their Spaces as Chrome reports them. */
   importWaiting?: ImportWaiting[];
+  /**
+   * The page the keys were last sent to (`focusPane`): the page area gives its embed the
+   * keyboard each time `n` changes (mirin's `EmbedHandle.focus`), and Chrome then reports
+   * that window `focused`.
+   */
+  paneFocus?: { tab: string; n: number };
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -354,7 +362,7 @@ export type Action =
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
   | { type: "openFolderMenu"; folder: string; x: number; y: number }
-  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu"; x: number; y: number }
+  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu" | "siteControls"; x: number; y: number }
   /** Name a pinned tab or a folder: open the field, type, save. An empty name gives a tab its page's title back. */
   | { type: "startRename"; what: "tab" | "folder"; id: string; x: number; y: number }
   | { type: "renameText"; text: string }
@@ -397,6 +405,8 @@ export type Action =
   | { type: "glance"; url: string; from?: string }
   | { type: "keepGlance"; tab: string }
   | { type: "glanceToPane"; tab: string }
+  /** Give the keys to a page shown at once: `tab`, or the next (`by: 1`) or previous one (`paneToFocus`). */
+  | { type: "focusPane"; tab?: string; by?: 1 | -1 }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }

@@ -3,7 +3,8 @@
  * `<Embed>` showing the active tab; without, a stand-in drawn from the tab
  * (its site's color and name, lines for text) that says so.
  */
-import { Embed, Text, View } from "@mirinjs/metal";
+import { Embed, type EmbedHandle, Text, View } from "@mirinjs/metal";
+import { useEffect, useRef } from "react";
 import type { Tab } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
@@ -20,7 +21,10 @@ export function Page({
   onRestart,
   own,
   passKeys,
+  focus,
 }: {
+  /** The page to give the keys to, again each time `n` changes (`BrowserState.paneFocus`). */
+  focus?: { tab: string; n: number };
   tab: Tab | null;
   /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
   own?: React.ReactNode;
@@ -39,22 +43,33 @@ export function Page({
   engineGone?: boolean;
   onRestart?: () => void;
 }): React.ReactElement {
+  const embeds = useRef(new Map<string, EmbedHandle>());
+  const focusN = focus?.n;
+  useEffect(() => {
+    if (focus) embeds.current.get(focus.tab)?.focus();
+  }, [focusN]);
+  /** Keeps each embed's handle by its tab, for `focus`. */
+  const handle = (id: string | undefined) => (embed: EmbedHandle | null) => {
+    if (id === undefined) return;
+    if (embed) embeds.current.set(id, embed);
+    else embeds.current.delete(id);
+  };
   if (pageSocket === undefined) return own ? <>{own}</> : tab === null ? <NoTabs /> : <StubPage tab={tab} />;
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, flexDirection: "row", gap: SPACE.sm }}>
-        <Embed socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+        <Embed ref={handle(tab?.id)} socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
         {panes.map((pane) =>
           pane.pane?.socket ? (
-            <Embed key={pane.id} socket={pane.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+            <Embed key={pane.id} ref={handle(pane.id)} socket={pane.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
           ) : null,
         )}
       </View>
       {glance?.pane?.socket ? (
         <View style={{ position: "absolute", top: SPACE.page, left: SPACE.page, right: SPACE.page, bottom: SPACE.page }}>
-          <Embed socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+          <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
         </View>
       ) : null}
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}

@@ -27,6 +27,8 @@ export function passKeys(platform: Platform): string[] {
   return [
     ...helds.flatMap((h) => letters.map((key) => `${h}+${key}`)),
     ...helds.flatMap((h) => [`${h}+shift+g`, `${h}+shift+t`]),
+    // The keys to the next and previous page shown at once.
+    ...helds.flatMap((h) => [`${h}+alt+right`, `${h}+alt+left`]),
     // This Space's tabs, and the Spaces.
     ...helds.flatMap((h) => DIGITS.map((digit) => `${h}+${digit}`)),
     ...(platform === "dashi" ? [] : DIGITS.map((digit) => `${spaceKey(platform)}+${digit}`)),

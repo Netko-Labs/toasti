@@ -8,7 +8,7 @@ import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../
 import { isSearch, toUrl } from "./address.ts";
 import { engineId } from "./engine-tabs.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
-import { paneItems } from "./panes.ts";
+import { focusPaneItems, paneItems } from "./panes.ts";
 import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
@@ -144,8 +144,6 @@ function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
 
 /**
  * The shown page's zoom, a copy of it, and putting the Space's other tabs to sleep (Chrome's tabs).
- * With TOASTI_TRACE=1, debug items reach the site controls, whose answers the trace shows, until
- * the shell draws them.
  */
 function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): CommandItem[] {
   if (!tab || engineId(tab.id) === null) return [];
@@ -168,26 +166,6 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       icon: "moon",
       action: { type: "sleepTabs", tabs: sleepy.map((t) => t.id) },
     });
-  }
-  if (process.env.TOASTI_TRACE === "1" && /^https?:/.test(tab.url)) {
-    items.push(
-      { id: "debugSite", group: "Actions", label: "Debug: site controls", detail: "Trace", action: { type: "askSite", tab: tab.id } },
-      {
-        id: "debugBlockCamera",
-        group: "Actions",
-        label: "Debug: block the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "block" },
-      },
-      {
-        id: "debugResetCamera",
-        group: "Actions",
-        label: "Debug: reset the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "default" },
-      },
-      { id: "debugClearSite", group: "Actions", label: "Debug: clear this site's data", detail: "Trace", action: { type: "clearSite", tab: tab.id } },
-    );
   }
   return items;
 }
@@ -294,6 +272,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     ...soundItems(state, tab),
     ...pageItems(state, tab, platform),
     ...paneItems(here, tab, process.env.TOASTI_TRACE === "1"),
+    ...focusPaneItems(here, tab, platform),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {

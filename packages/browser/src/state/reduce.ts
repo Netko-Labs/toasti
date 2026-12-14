@@ -6,6 +6,7 @@ import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
+import { paneToFocus } from "./panes.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -32,7 +33,7 @@ import {
   sweep,
   toggleFolder,
 } from "./spaces.ts";
-import type { BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
+import type { Action, BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
 
 export function currentSpace(state: BrowserState): Space {
   return state.spaces.find((space) => space.id === state.space) ?? (state.spaces[0] as Space);
@@ -274,12 +275,18 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     // Shown at once; Chrome reports the tab's sound back (`audible`, `muted`).
     case "mute":
       return settled(mapTabs(state, (tab) => (tab.id === action.tab ? { ...tab, muted: action.muted } : tab)));
-    case "zoom":
-    case "sleepTabs":
-    case "duplicateTab":
+    // The stub (no Chrome) zooms its own tabs, so the address's badge shows; Chrome reports its zoom
+    // back. The site controls stay open through what they change (zoom, permissions, data).
+    case "zoom": {
+      const kept = { ...state, command: null };
+      return state.engine ? kept : stubZoom(kept, action);
+    }
     case "askSite":
     case "setSitePermission":
     case "clearSite":
+      return { ...state, command: null };
+    case "sleepTabs":
+    case "duplicateTab":
     case "splitWith":
     case "unsplit":
     case "swapPanes":
@@ -288,6 +295,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "glanceToPane":
       // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
       return settled(state);
+    case "focusPane": {
+      const tab = paneToFocus(currentSpace(state), activeTab(state), action);
+      return settled(tab === null ? state : { ...state, paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } });
+    }
     case "muteAll":
       return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {
@@ -452,4 +463,26 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "customize":
       return action.open ? { ...settled(state), customize: true } : { ...state, customize: false };
   }
+}
+
+/** Chrome's zoom steps (`zoom::kPresetZoomFactors`), in percent, for the stub's tabs. */
+const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+/** The stub's own zoom: a step in or out, back to 100, or a percent; 100 is kept as none. */
+function stubZoom(state: BrowserState, action: Extract<Action, { type: "zoom" }>): BrowserState {
+  const target = action.tab ?? activeTab(state)?.id;
+  return mapTabs(state, (tab) => {
+    if (tab.id !== target) return tab;
+    const now = tab.zoom ?? 100;
+    const next =
+      action.how === "reset"
+        ? 100
+        : action.how === "set"
+          ? Math.min(500, Math.max(25, action.percent ?? 100))
+          : action.how === "in"
+            ? (ZOOM_STEPS.find((step) => step > now) ?? 500)
+            : (ZOOM_STEPS.findLast((step) => step < now) ?? 25);
+    const { zoom: _, ...rest } = tab;
+    return next === 100 ? rest : { ...rest, zoom: next };
+  });
 }

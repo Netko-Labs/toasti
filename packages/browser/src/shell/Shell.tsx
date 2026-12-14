@@ -57,6 +57,8 @@ import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.t
 import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
+import { SiteControlsLayer } from "./SiteControls.tsx";
+import { useSites } from "../bridge/site.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -112,6 +114,10 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.ctrl && key.shift && !key.alt && !key.meta) {
     if (key.key === "n") return { type: "newSpace", tabs: state.selected };
     if (key.key === "m") return activeTab(state) || state.selected.length > 0 ? { type: "openCommand", newTab: false, mode: "move" } : null;
+  }
+  // ❖⌥→ and ❖⌥←: the keys to the next or previous page shown at once (`state/panes.ts`).
+  if ((key.key === "right" || key.key === "left") && key.alt && !key.shift && holdsShortcutKey(platform, { ...key, alt: false })) {
+    return { type: "focusPane", by: key.key === "right" ? 1 : -1 };
   }
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
@@ -357,6 +363,9 @@ export function Shell({
     [engine, dispatch],
   );
   const shownId = activeTab(state)?.id;
+  // What Chrome says of each tab's site, for the site controls (`SiteControls.tsx`).
+  const openTabs = useMemo(() => new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.id))), [state.spaces]);
+  const sites = useSites(engine, openTabs);
   const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
@@ -496,6 +505,7 @@ export function Shell({
                 own={ownPage(state, dispatch, platform, settingsContext, { library, visits })}
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
+                focus={state.paneFocus}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}
@@ -572,6 +582,15 @@ export function Shell({
           <ThemeContext.Provider value={raisedTheme}>
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <SiteControlsLayer
+              state={state}
+              tab={activeTab(state)}
+              sites={sites}
+              features={engine ? engine.features() : null}
+              platform={platform}
+              look={raised}
+              dispatch={dispatch}
+            />
             <ImportLayer state={state} dispatch={dispatch} />
             <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LeaveHint access={access} look={raised} />
