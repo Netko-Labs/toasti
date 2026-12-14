@@ -4,7 +4,7 @@
  * that looks across all of them, grouped rows on the right. What the rows
  * are and do is `state/settings-page.ts`.
  */
-import { ScrollView, Svg, Text, TextInput, View } from "@mirinjs/metal";
+import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
 import { useMemo, useState } from "react";
 import {
   type Control,
@@ -23,14 +23,11 @@ import { useFieldKeys } from "./field-keys.ts";
 
 const NAV = 232;
 
-const glyph = (d: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-
-/** The page's own grounds, from the canvas: white and cream in Light, graphite in Dark. */
+/** The page's own grounds (`tasks/hifi`'s Settings): Flour in Light, true black in Dark. */
 function pageLook(dark: boolean) {
   return dark
-    ? { page: "#2C2C2E", nav: "#242426", line: "#FFFFFF1A", field: "#3A3A3C", seg: "#1E1E20", off: "#8E8E93", navOn: "#3A3A3C" }
-    : { page: "#FFFFFF", nav: "#FBF7F1", line: "#EFE7DC", field: "#F4EEE5", seg: "#FFFFFF", off: "#8F8174", navOn: "#FFFFFF" };
+    ? { page: "#000000", nav: "#000000", line: "#FFFFFF17", field: "#161A21", seg: "#2A313B", off: "#2A313B", navOn: "#161A21" }
+    : { page: "#FAF9F6", nav: "#FAF9F6", line: "#1B212914", field: "#F1F0EC", seg: "#FFFFFF", off: "#D3CFC7", navOn: "#FFFFFF" };
 }
 type Look = ReturnType<typeof pageLook>;
 
@@ -118,19 +115,7 @@ export function SettingsPage({
                 shadow: on && !theme.dark ? SHADOW.lift : undefined,
               }}
             >
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  flexShrink: 0,
-                  borderRadius: 7,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: on ? theme.accent : look.field,
-                }}
-              >
-                <Svg markup={glyph(section.icon)} size={13} color={on ? "#FFFFFF" : theme.mute} />
-              </View>
+<Icon name={section.icon} size={18} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
               <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: theme.ink }}>{section.name}</Text>
             </View>
           );
@@ -337,7 +322,7 @@ function ControlView({
             paddingHorizontal: SPACE.md,
             borderRadius: RADIUS.control,
             justifyContent: "center",
-            backgroundColor: armed || control.danger ? theme.danger : look.field,
+            backgroundColor: armed || control.danger ? theme.dangerFill : look.field,
             hoverBackgroundColor: armed || control.danger ? undefined : theme.fieldHover,
           }}
         >

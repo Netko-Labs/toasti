@@ -22,8 +22,9 @@ worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
 `docs/research.md`, "M0 first light". Decision 1 (the
 Ozone platform) is taken for the alpha; decisions 2 (Chrome's browser layer) and
-3 (the UI lives here) are decided, and so are 4 (Toasti, in Toasti blue
-with butter) and 5–11 (agents) (`docs/decisions.md`). The alpha (M1 + M2 on Linux,
+3 (the UI lives here) are decided, and so are 4 (Toasti, now in its own
+look: Toasti's palette, Phosphor icons, no tiles, no yellow, 2026-12-14)
+and 5–11 (agents) (`docs/decisions.md`). The alpha (M1 + M2 on Linux,
 `tasks/todo.md`) is being built; don't build past it on an open decision
 without the owner's answer.
 
@@ -93,14 +94,17 @@ without the owner's answer.
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
-  bridge (Linux); the look is the redesign's (Toasti blue, warm Light,
-  graphite Dark: `theme.ts`, `palette.ts`), and pages show their own
+  bridge (Linux); the look is Toasti's own (Flour by day, Collie night
+  after dark, its own pages true black, the accent Sky by default, no
+  yellow: `theme.ts`, `palette.ts`; bare Phosphor icons, never on a
+  tile, regular at rest and filled when selected: `shell/icons.tsx`,
+  vendored by `scripts/phosphor.ts`; pills and circles for controls), and pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
   the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
   what plays in other tabs shows as a row at the sidebar's foot that opens
   into a card, or a pill with the sidebar hidden, from Chrome's media
   sessions (`shell/NowPlaying.tsx`, `docs/bridge.md`, "Now playing");
-  Spaces hold tabs, pinned tabs and folders, with a colour and a tile, and
+  Spaces hold tabs, pinned tabs and folders, with an icon and a colour, and
   are switched, made, edited and moved between from the Spaces row, the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
@@ -113,7 +117,7 @@ without the owner's answer.
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
   along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`); titles (`fontFamily: "display"`) are set in
+  `docs/import.md`); all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.

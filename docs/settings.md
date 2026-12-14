@@ -69,7 +69,7 @@ last change, whole, through a temporary file renamed over it
 - `cleanup`: how a new Space cleans up its tabs (`off`, `12h`, `1d`,
   `1w`) until its sheet says otherwise.
 - `contrast`: high contrast in Dark (`DARK_HIGH_CONTRAST` in `theme.ts`:
-  a yellow active row with black words, white lines): `system` follows
+  a Sky active row with black words, white lines): `system` follows
   the desktop, `high` keeps it on, `standard` off. The desktop's is the
   XDG portal's `org.freedesktop.appearance` `contrast`, asked once as the
   shell starts (`desktop-contrast.ts`; mirin doesn't report it); with no
@@ -105,9 +105,11 @@ the next write.
 
 ## Spaces
 
-A Space holds tabs, its own pinned tabs and one-level folders, with a
-colour and a tile (the owner's picks,
-https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj; `state/spaces.ts`).
+A Space holds tabs, its own pinned tabs and one-level folders, with an
+icon and a colour (the owner's picks,
+https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj, and Toasti's own look,
+`docs/decisions.md`, 2026-12-14; `state/spaces.ts`). Its colour shows
+only on its own icon, never as a tile.
 The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
@@ -130,12 +132,13 @@ speaker mutes or unmutes that tab.
 
 - `current`: the Space shown at the last save.
 - `spaces`: yours, in the row's order (agents' Spaces aren't kept: they
-  come from the agents). `color` is a palette colour's id (`kombu`, `ume`,
-  `broth`, `mizu`, `wakame`, `matcha`, `kabocha`, `miso`, `nori`,
-  `shiitake`, `goma`; `palette.ts`) or a custom `#RRGGBB`, whose tile is
-  deepened until white keeps 4.5:1. `icon` is null (the name's first
-  letter) or `home`, `bag`, `book`, `code`, `plane`, `star`, `cart`,
-  `leaf`. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
+  come from the agents). `color` is a palette colour's id (`sky`,
+  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
+  `pepper`; `palette.ts`) or a custom `#RRGGBB`, drawn moved toward black
+  or white until its icon keeps 3:1. Colours saved under Dashi's old names
+  (`kombu`, `mizu`, `kabocha`, …) load as the nearest of these. `icon` is
+  null (the house) or `home`, `bag`, `book`, `code`, `plane`, `star`,
+  `cart`, `leaf`, drawn as Phosphor's icons. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
 - `favorites`: the shared Favorites.
 - `cleaned`: the Cleaned up list, newest first (200 at most), without
   Chrome's favicons (they are large).
@@ -183,8 +186,8 @@ goes to the top of its new Space's Today, unpinned and out of any folder.
 Dragging a tab within the list moves it, and it takes the section it lands
 in (pinned, a folder, Today).
 
-Agents' Spaces sit after a divider in the row, unnumbered, each a shiso
-pill, folded into one pill past two.
+Agents' Spaces sit after a divider in the row, unnumbered, each a
+Blueberry pill, folded into one pill past two.
 
 ## The session
 
@@ -241,14 +244,17 @@ press outside closes it. Every change applies at once.
   color the tint at its opacity comes out as over the blurred backdrop
   (the compositor's `tone` of it, or the base colors below), so they read
   as the pinned sidebar's frost, and their words keep their contrast
-  whatever the page shows. Off, they are all solid: Auto, White and Graphite as
-  that color (Auto is White in Light and Graphite in Dark), a colored tint
-  mixed 35% into the theme's base (`#E9E9EA` in Light, `#202022` in Dark).
+  whatever the page shows. Off, they are all solid: Auto, Flour and Night as
+  that color (Auto is Flour in Light and Night in Dark), a colored tint
+  mixed 35% into the theme's base (`#E8E6E1` in Light, `#1E232A` in Dark).
   Where no compositor draws glass (macOS, Windows, other Linux desktops, or
   before Dashi says it does), the solid look shows too.
-- **Tint**: Auto, White `#FFFFFF`, Graphite `#1C1C1E`, Kombu `#4A9A7E`, Mizu
-  `#3D7AB0`, Ume `#D0596F`, Broth `#E5B13F`. A new tint starts at its own
-  opacity: 58% for the neutral ones in Light, 62% in Dark, 40% for a color.
+- **Tint**: Auto, Flour `#FAF9F6`, Night `#171B20`, Sky `#2566AD`,
+  Peppermint `#16706E`, Jam `#B02F4E`, Crust `#7A4F2A` (Toasti's own; a
+  tint saved under Dashi's old names, `white`, `graphite`, `mizu`,
+  `kombu`, `ume`, `broth`, loads as Flour, Night, Sky, Peppermint, Jam,
+  Crust). A new tint starts at its own opacity: 58% for the neutral ones
+  in Light, 62% in Dark, 40% for a color.
 - **Opacity**: 35 to 95%. Below 35% the backdrop, not the tint, would decide
   whether the words read (Zen keeps its window's alpha at 0.35 or more too;
   the idea only, Zen is MPL and no code is taken).
@@ -261,8 +267,8 @@ press outside closes it. Every change applies at once.
 Words on the glass take dark or light ink by contrast against the color the
 surface comes out as, not by the theme (`glass.ts`, `inkFor`): the tint at
 its opacity over a neutral standing in for the blurred backdrop (the base
-colors above), or the solid color. The softer pair (`#1F2321` and `#545852`
-dark, `#ECECEE` and `#A4A4AA` light) is kept where it reads; otherwise the
+colors above), or the solid color. The softer pair (Collie `#1B2129` and
+Crumb `#5D6570` dark, Milk `#EEF1F5` and Ash `#A4ADB8` light) is kept where it reads; otherwise the
 ink is moved toward black or white until body text keeps 4.5:1 and
 secondary text 3:1, and where even pure white or black of that side can't,
 the other side is taken (one of the two always keeps 4.58:1). The fields,

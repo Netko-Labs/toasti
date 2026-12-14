@@ -75,12 +75,12 @@ describe("light and dark", () => {
     expect(themeFor(false)).toBe(LIGHT);
     expect(themeFor(true)).toBe(DARK);
     const host = { available: true, drawing: true };
-    const graphite = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "graphite" }, false, host));
-    // Graphite glass in Light: light words, light fills, the page's colors untouched.
-    expect(graphite).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
-    expect(contrast(graphite.ink, "#FFFFFF")).toBeLessThan(1.2);
+    const night = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "night" }, false, host));
+    // Night glass in Light: light words, light fills, the page's colors untouched.
+    expect(night).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
+    expect(contrast(night.ink, "#FFFFFF")).toBeLessThan(1.2);
     const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
-    expect(auto).toMatchObject({ glass: false, toolbar: "#1C1C1E", panel: "#1C1C1E", ink: "#F5F5F7" });
+    expect(auto).toMatchObject({ glass: false, toolbar: "#171B20", panel: "#171B20", ink: "#EEF1F5" });
   });
 
   test("Chrome hears the scheme as a bridge line", () => {

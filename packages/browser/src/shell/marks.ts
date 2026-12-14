@@ -43,10 +43,10 @@ export const MARKS = {
     ),
   ],
   kettle: [
-    fixed(`<rect width="16" height="16" rx="3.6" fill="#000"/>`, "#8A6A1E"),
+    fixed(`<rect width="16" height="16" rx="3.6" fill="#000"/>`, "#7A4F2A"),
     fixed(
       `<path d="M5.6 6.4c0-2.7 4.8-2.7 4.8 0" fill="none" stroke="#000" stroke-width="1.2"/><path d="M3.9 12.8 4.8 7.6a1.2 1.2 0 0 1 1.2-1h4a1.2 1.2 0 0 1 1.2 1l.9 5.2z" fill="#000"/><path d="M11.5 8.8 13.2 7" stroke="#000" stroke-width="1.4" stroke-linecap="round"/>`,
-      "#FFF3C4",
+      "#FFFFFF",
     ),
   ],
   kombu: [
@@ -60,7 +60,7 @@ export const MARKS = {
   miso: [
     fixed(`<rect width="16" height="16" rx="3.6" fill="#000"/>`, "#B4632A"),
     fixed(`<rect x="4" y="3.2" width="8" height="2.3" rx="0.8" fill="#000"/>`, "#FFFFFF"),
-    fixed(`<path d="M4.7 6.3h6.6v5.8a1.4 1.4 0 0 1-1.4 1.4H6.1a1.4 1.4 0 0 1-1.4-1.4z" fill="#000"/>`, "#F6E3B8"),
+    fixed(`<path d="M4.7 6.3h6.6v5.8a1.4 1.4 0 0 1-1.4 1.4H6.1a1.4 1.4 0 0 1-1.4-1.4z" fill="#000"/>`, "#FCE4D4"),
   ],
   knife: [
     twin(`<path d="M1.6 14.4 10.3 5.7l2 2C9.6 11.2 6.3 13.6 1.6 14.4z" fill="#000"/>`, "#5B6470", "#AEB6C2"),

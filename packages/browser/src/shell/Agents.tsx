@@ -19,12 +19,14 @@ import { engineId, tabId } from "../state/engine-tabs.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
+import { Icon } from "./icons.tsx";
 
-/** The agent colour, with white on it (5.6:1). */
-export const AGENT_COLOR = "#6E56CF";
+/** Blueberry, the agents' colour, with white on it. */
+export const AGENT_COLOR = "#5149B8";
 /** Toasti blue: the sheet's main answer, white on it. */
 const BLUE = "#2566AD";
-const STOP = "#B23A44";
+/** Jam: stop. */
+const STOP = "#B02F4E";
 /** How long the bar stays after an agent's last call. */
 const BAR_LINGER_MS = 8000;
 /** How long the working dot stays after a call: an agent thinks between calls, and the dot shouldn't blink with each. */
@@ -166,13 +168,12 @@ export function AgentsLayer({ hub, dispatch }: { hub: AgentHub; dispatch: (actio
   );
 }
 
+/** An agent's mark: the robot, bare, in Blueberry (no tile). */
 function Letter({ name, size }: { name: string; size: number }): React.ReactElement {
+  const theme = useTheme();
   return (
-    <View
-      accessibilityLabel={name}
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: AGENT_COLOR, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-    >
-      <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "bold" }}>{(name.match(/[\p{L}\p{N}]/u)?.[0] ?? "A").toUpperCase()}</Text>
+    <View accessibilityLabel={name} style={{ width: size, height: size, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <Icon name="robot" size={Math.round(size * 0.72)} color={theme.agentInk} weight="fill" />
     </View>
   );
 }
@@ -255,11 +256,11 @@ function AgentBar({
 function toneInk(tone: ActivityTone, dark: boolean, mute: string): string {
   switch (tone) {
     case "ok":
-      return dark ? "#8CC4F2" : BLUE;
+      return dark ? "#86B6EC" : BLUE;
     case "asked":
-      return dark ? "#E8C07A" : "#8A5A0E";
+      return dark ? "#F4A26A" : "#A84B0C";
     case "refused":
-      return dark ? "#F2A0A7" : STOP;
+      return dark ? "#F08DA3" : STOP;
     case "none":
       return mute;
   }
@@ -350,7 +351,7 @@ function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle:
       accessibilityRole="switch"
       accessibilityLabel={label}
       onPress={onToggle}
-      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : "#8F8174", flexShrink: 0 }}
+      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : "#8B939E", flexShrink: 0 }}
     >
       <View style={{ position: "absolute", top: 3, left: on ? 19 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF" }} />
     </View>

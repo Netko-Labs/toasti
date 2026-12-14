@@ -5,7 +5,7 @@
  * session's (`session.ts`, beside this file).
  * Read leniently: what is valid is kept, the rest dropped.
  */
-import { isSpaceColor } from "../palette.ts";
+import { spaceColor } from "../palette.ts";
 import { normalize } from "./spaces.ts";
 import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceIcon } from "./types.ts";
 
@@ -57,13 +57,15 @@ function parseSpace(value: unknown): SavedSpace | null {
   if (!isRecord(value)) return null;
   const id = text(value.id, 64);
   const name = text(value.name);
-  if (!id || !name || !isSpaceColor(value.color)) return null;
+  // Colours saved under Dashi's names load as Toasti's nearest (`palette.ts`).
+  const color = spaceColor(value.color);
+  if (!id || !name || color === null) return null;
   const icon = SPACE_ICONS.find((entry) => entry === value.icon) ?? null;
   const cleanup = CLEANUPS.find((entry) => entry === value.cleanup) ?? "off";
   const folders = list(value.folders, 64)
     .map(parseFolder)
     .filter((folder): folder is Folder => folder !== null);
-  return { id, name, color: value.color, icon, cleanup, folders };
+  return { id, name, color, icon, cleanup, folders };
 }
 
 function parsePin(value: unknown): Pin | null {

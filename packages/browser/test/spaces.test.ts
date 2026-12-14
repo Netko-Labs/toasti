@@ -146,10 +146,10 @@ describe("folders and pins", () => {
 describe("the sheet", () => {
   test("a new Space with these tabs goes before the agents' and is shown", () => {
     let state = run(stubState(), { type: "newSpace", tabs: ["kombu"] });
-    expect(state.overlay).toMatchObject({ kind: "sheet", draft: { space: null, color: "matcha" } });
+    expect(state.overlay).toMatchObject({ kind: "sheet", draft: { space: null, color: "avocado" } });
     state = run(state, { type: "draft", change: { name: "Shopping", icon: "cart" } }, { type: "saveSpace" });
     const made = state.spaces.find((s) => s.name === "Shopping");
-    expect(made).toMatchObject({ icon: "cart", color: "matcha", tabs: [{ id: "kombu" }] });
+    expect(made).toMatchObject({ icon: "cart", color: "avocado", tabs: [{ id: "kombu" }] });
     expect(state.space).toBe(made?.id as string);
     expect(state.spaces.at(-1)?.agent).toBe(true);
     expect(state.overlay).toBeNull();

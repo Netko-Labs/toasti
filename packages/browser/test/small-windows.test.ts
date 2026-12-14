@@ -71,12 +71,12 @@ describe("the new tab page", () => {
 });
 
 describe("contrast", () => {
-  test("high contrast's selected command is the theme's active row: yellow, black words", () => {
+  test("high contrast's selected command is the theme's active row: Sky night, black words (7:1 or better)", () => {
     const raised = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, untinted: false, tone: null });
     for (const theme of [themeFor(true, undefined, true), themeFor(true, raised, true)]) {
       const chosen = selectedLook(theme, theme.accentWash);
       expect(chosen).toEqual({ fill: DARK_HIGH_CONTRAST.active ?? "", ink: "#000000" });
-      expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(12);
+      expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(7);
     }
     // Without high contrast: the wash, with the active row's ink.
     expect(selectedLook(themeFor(true), "#123456")).toEqual({ fill: "#123456", ink: DARK.activeInk });

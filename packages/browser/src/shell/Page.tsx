@@ -165,7 +165,7 @@ function StubPage({ tab }: { tab: Tab }): React.ReactElement {
   const theme = useTheme();
   const site = new URL(tab.url).host;
   return (
-    <View style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.dark ? "#1E1E20" : "#FFFFFF" }}>
+    <View style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.dark ? "#101317" : "#FFFFFF" }}>
       <View
         style={{
           flexDirection: "row",
@@ -182,12 +182,12 @@ function StubPage({ tab }: { tab: Tab }): React.ReactElement {
       </View>
       <View style={{ paddingHorizontal: SPACE.page, paddingVertical: SPACE.xxl, gap: SPACE.md }}>
         <Text style={{ fontSize: TYPE.page, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>{tab.title}</Text>
-        <View style={{ height: 200, borderRadius: RADIUS.control, backgroundColor: theme.dark ? "#23313D" : "#E3EFFA" }} />
+        <View style={{ height: 200, borderRadius: RADIUS.card, backgroundColor: theme.dark ? "#1B2530" : "#DCE8F4" }} />
         {LINE_WIDTHS.map((width, i) => (
           <View
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed decoration
             key={i}
-            style={{ width: `${width}%`, height: 8, borderRadius: 4, backgroundColor: theme.dark ? "#2C2C2E" : "#EFE7DC" }}
+            style={{ width: `${width}%`, height: 8, borderRadius: 4, backgroundColor: theme.dark ? "#181D23" : "#F6F5F2" }}
           />
         ))}
       </View>

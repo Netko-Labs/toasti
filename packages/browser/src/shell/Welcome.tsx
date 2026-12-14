@@ -26,7 +26,7 @@ const STEPS = 4;
 const THEMES: { id: ThemeSetting; label: string; note: string }[] = [
   { id: "system", label: "System", note: "Follows the desktop" },
   { id: "light", label: "Light", note: "Warm and bright" },
-  { id: "dark", label: "Dark", note: "Graphite" },
+  { id: "dark", label: "Dark", note: "Collie night" },
 ];
 
 /** The room a sheet keeps from the window's edges, each side. */

@@ -132,7 +132,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
         width: 36,
         height: 20,
         borderRadius: RADIUS.pill,
-        backgroundColor: on ? theme.accent : theme.dark ? "#8E8E93" : "#8F8174",
+        backgroundColor: on ? theme.accent : theme.dark ? "#5E6875" : "#A4ADB8",
         justifyContent: "center",
         paddingLeft: on ? 18 : 2,
       }}
@@ -150,7 +150,7 @@ function Swatch({
   onPress,
 }: {
   name: string;
-  /** Null: Auto, half white and half graphite. */
+  /** Null: Auto, half Flour and half Night. */
   hex: string | null;
   on: boolean;
   dark: boolean;
@@ -183,7 +183,7 @@ function Swatch({
           borderRadius: (SWATCH - 2) / 2,
           borderWidth: 1,
           borderColor: theme.line,
-          backgroundColor: hex ?? (dark ? "#1C1C1E" : "#FFFFFF"),
+          backgroundColor: hex ?? (dark ? "#171B20" : "#FAF9F6"),
           overflow: "hidden",
           flexDirection: "row",
           alignItems: "center",
@@ -192,10 +192,10 @@ function Swatch({
       >
         {hex === null ? (
           <>
-            <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: (SWATCH - 2) / 2, backgroundColor: "#FFFFFF" }} />
-            <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: (SWATCH - 2) / 2, backgroundColor: "#1C1C1E" }} />
+            <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: (SWATCH - 2) / 2, backgroundColor: "#FAF9F6" }} />
+            <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: (SWATCH - 2) / 2, backgroundColor: "#171B20" }} />
             <View style={{ paddingHorizontal: 3, borderRadius: 4, backgroundColor: "#FFFFFFE6" }}>
-              <Text style={{ fontSize: 10, fontWeight: "semibold", color: "#262B28" }}>A</Text>
+              <Text style={{ fontSize: 10, fontWeight: "semibold", color: "#1B2129" }}>A</Text>
             </View>
           </>
         ) : null}

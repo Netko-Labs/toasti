@@ -7,11 +7,11 @@
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import type { GlassLook } from "../glass.ts";
-import { isSpaceColor, PALETTE, tileColor } from "../palette.ts";
+import { isSpaceColor, PALETTE, spaceInk } from "../palette.ts";
 import type { Action, BrowserState, CleanupAfter, SpaceDraft, SpaceIcon } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { GlassTint, SheetButton, SpaceTile } from "./parts.tsx";
+import { GlassTint, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
@@ -65,7 +65,7 @@ export function SpaceSheet({
       >
         <GlassTint color={look.tint} radius={RADIUS.sheet - 1} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.md }}>
-          <SpaceTile space={{ name: draft.name || "?", color: draft.color, icon: draft.icon }} size={32} />
+          <SpaceMark space={{ color: draft.color, icon: draft.icon }} size={28} />
           <Text style={{ fontSize: TYPE.sheet, fontWeight: "semibold", fontFamily: "display", color: theme.ink }}>
             {editing ? "Edit Space" : draft.tabs.length > 0 ? `New Space with ${draft.tabs.length === 1 ? "this tab" : `${draft.tabs.length} tabs`}` : "New Space"}
           </Text>
@@ -110,7 +110,7 @@ export function SpaceSheet({
               <Swatch
                 key={entry.id}
                 label={entry.name}
-                color={tileColor(entry.id)}
+                color={spaceInk(entry.id, theme.dark, theme.panel)}
                 on={draft.color === entry.id}
                 onPress={() => change({ color: entry.id, custom: null })}
               />
