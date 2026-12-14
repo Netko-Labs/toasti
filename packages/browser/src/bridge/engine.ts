@@ -122,10 +122,10 @@ export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard", "Das
  * (`documentPictureInPicture.requestWindow()`) is a second Chrome window no Metal host shows, so
  * what the page moved into it vanished; without the API, pages keep it in the page.
  */
+export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPictureInPictureAPI"];
+
 /** The longest line TOASTI_TRACE logs whole. */
 const TRACE_MAX = 4000;
-
-export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPictureInPictureAPI"];
 
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
