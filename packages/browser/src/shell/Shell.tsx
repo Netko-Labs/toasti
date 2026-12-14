@@ -59,6 +59,7 @@ import { Page } from "./Page.tsx";
 import { passKeys } from "./pass-keys.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
+import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
@@ -105,6 +106,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
+  if (key.key === "escape" && state.zen) return { type: "zen", on: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   const digit = /^[1-9]$/.test(key.key) ? Number(key.key) : null;
@@ -422,7 +424,9 @@ export function Shell({
   const pinned = state.sidebar === "pinned";
   // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
   const access = useExclusiveAccess(engine);
-  const filled = fillsWindow(access.kind);
+  // Zen mode has the window as a fullscreen page does, unless a page is fullscreen (`Zen.tsx`).
+  const zen = state.zen === true && access.kind === "none";
+  const filled = fillsWindow(access.kind) || zen;
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(
@@ -444,7 +448,11 @@ export function Shell({
   // Reduced motion (Settings › Appearance) moves the sidebar at once.
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
-  const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
+  // In Zen mode Escape is the shell's: it leaves.
+  const pagePassKeys = useMemo(
+    () => (host?.embedKeys === true ? [...passKeys(platform), ...(zen ? ["escape"] : [])] : undefined),
+    [host, platform, zen],
+  );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
@@ -491,6 +499,8 @@ export function Shell({
       return engine?.send({ type: "exitFullscreen", tab: shownEngine });
     }
     const action = keyAction(state, platform, key);
+    // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
+    if (action?.type === "zen" && access.kind !== "none") return;
     if (action) dispatch(action);
   };
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
@@ -602,6 +612,7 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
+            <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
             <SiteControlsLayer

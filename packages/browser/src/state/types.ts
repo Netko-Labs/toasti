@@ -278,6 +278,8 @@ export interface BrowserState {
   glass: GlassSettings;
   /** The "Sidebar glass" panel is open. */
   customize: boolean;
+  /** Zen mode: only the page, the address at the top edge (`shell/Zen.tsx`); Escape leaves. */
+  zen?: boolean;
   /** Tabs cleaned up, newest first. */
   cleaned: CleanedTab[];
   /** Tabs selected with ⇧ or ❖ click, in this Space. */
@@ -478,7 +480,9 @@ export type Action =
   | { type: "setGlass"; glass: Partial<GlassSettings> }
   | { type: "resetGlass" }
   /** Open or close the "Sidebar glass" panel. */
-  | { type: "customize"; open: boolean };
+  | { type: "customize"; open: boolean }
+  /** Into Zen mode or out of it. */
+  | { type: "zen"; on: boolean };
 
 /** An action and when it happened (ms since the epoch): the shown tab's `lastActive` takes it. */
 export type Stamped = Action & { at?: number };
