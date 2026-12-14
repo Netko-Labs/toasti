@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type ChromeSettings, type ChromeSettingsState, parseLanguages } from "../state/chrome-settings.ts";
+import { stubChromeSettings, stubSetLanguages, stubSetSpellCheck } from "../state/stub-chrome-settings.ts";
 import type { Engine } from "./engine.ts";
 
 export function useChromeSettings(engine: Engine | null | undefined): ChromeSettings {
@@ -52,5 +53,23 @@ export function useChromeSettings(engine: Engine | null | undefined): ChromeSett
   return useMemo(
     () => ({ ...state, refreshSites, forgetSite, setLanguages, setSpellCheck, setAskWhereToSave }),
     [state, refreshSites, forgetSite, setLanguages, setSpellCheck, setAskWhereToSave],
+  );
+}
+
+/** The stub's stand-in (no Chrome): its own sites and languages, changed as Chrome would change them. */
+export function useStubChromeSettings(): ChromeSettings {
+  const [state, setState] = useState<ChromeSettingsState>(stubChromeSettings);
+  return useMemo(
+    () => ({
+      ...state,
+      refreshSites: () => {},
+      forgetSite: (site: string) => setState((now) => ({ ...now, sites: now.sites?.filter((entry) => entry.site !== site) ?? null })),
+      setLanguages: (languages: string[]) =>
+        setState((now) => (now.languages && languages.length > 0 ? { ...now, languages: stubSetLanguages(now.languages, languages) } : now)),
+      setSpellCheck: (on: boolean, languages?: string[]) =>
+        setState((now) => (now.languages ? { ...now, languages: stubSetSpellCheck(now.languages, on, languages) } : now)),
+      setAskWhereToSave: (on: boolean) => setState((now) => (now.ask && !now.ask.managed ? { ...now, ask: { ...now.ask, on } } : now)),
+    }),
+    [state],
   );
 }

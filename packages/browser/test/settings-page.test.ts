@@ -272,7 +272,10 @@ describe("first run and the settings file", () => {
       motion: "full",
       pinnedExtensions: [],
       bookmarkFolder: null,
+      libraryView: "grid",
     });
+    expect(prefsOf(parseSettings('{"libraryView":"list"}')).libraryView).toBe("list");
+    expect(prefsOf(parseSettings('{"libraryView":"tiles"}')).libraryView).toBe("grid");
     // Pinned extensions: Chrome's ids only, each once.
     const id = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
     expect(prefsOf(parseSettings(JSON.stringify({ pinnedExtensions: [id, "nope", id, 3] }))).pinnedExtensions).toEqual([id]);

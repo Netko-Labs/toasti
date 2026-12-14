@@ -196,6 +196,8 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       // Its Space first, so the tab Chrome opens joins it.
       return [...showAfter(state, action), { type: "go", url: gone.url }];
     }
+    case "openInSpace":
+      return state.spaces.some((space) => space.id === action.space) ? [{ type: "go", url: action.url, background: true }] : [];
     case "importApply":
       // Behind the shown tab and asleep: Chrome reports each, and the shell places it (`importHomes`).
       // Bookmarks and history go into Chrome's own, as its importer writes them.

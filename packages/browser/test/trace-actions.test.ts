@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseTraceAction, traceActionsPath } from "../src/shell/trace-actions.ts";
+import { parseTraceAction, parseTraceAnswer, traceActionsPath } from "../src/shell/trace-actions.ts";
 
 describe("actions from a trace run", () => {
   test("are read only with the trace on and a path given", () => {
@@ -13,5 +13,12 @@ describe("actions from a trace run", () => {
     expect(parseTraceAction("focusPane")).toBeNull();
     expect(parseTraceAction('{"by":1}')).toBeNull();
     expect(parseTraceAction("null")).toBeNull();
+  });
+
+  test("a line may answer one of Chrome's requests instead", () => {
+    expect(parseTraceAnswer('{"answer":{"id":3,"choice":"openLinkInGlance"}}')).toEqual({ id: 3, choice: "openLinkInGlance" });
+    expect(parseTraceAnswer('{"answer":{"choice":"x"}}')).toBeNull();
+    expect(parseTraceAnswer('{"type":"focusPane"}')).toBeNull();
+    expect(parseTraceAnswer("nope")).toBeNull();
   });
 });

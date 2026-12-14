@@ -17,11 +17,12 @@ import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { menuEntries } from "../state/menus.ts";
-import type { Action, Tab } from "../state/types.ts";
+import type { Action, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { SpaceMark } from "./parts.tsx";
 import { Picker } from "./Pickers.tsx";
 
 const MENU_WIDTH = 248;
@@ -37,12 +38,16 @@ export function frontRequest(requests: readonly ShellRequest[]): ShellRequest | 
   return popup ?? requests.find((r) => !(r.type === "permission" && r.quiet)) ?? null;
 }
 
-/** What a context menu adds of the shell's own: the page's tab (its clean link, its zoom). */
+/** What a context menu adds of the shell's own: the page's tab (its clean link, its zoom), a link's Spaces and split. */
 export interface MenuContext {
   platform: Platform;
   /** The tab a request came from, by Chrome's id. */
   tabOf: (engineTab: number) => Tab | undefined;
   canZoom: boolean;
+  /** The Spaces a link may open in: the person's others. */
+  spaces: readonly Space[];
+  /** Whether a pane can still be added beside the page. */
+  canSplit: boolean;
   dispatch: (action: Action) => void;
 }
 
@@ -115,11 +120,17 @@ function Row({
   enabled = true,
   checked,
   muted = false,
+  lead,
+  more = false,
   onPress,
 }: {
   label: string;
   /** A menu's item has its icon, or the room for one. */
   icon?: IconName | null;
+  /** Drawn in the icon's place (a Space's mark). */
+  lead?: React.ReactNode;
+  /** It opens more choices (a chevron at the end). */
+  more?: boolean;
   keys?: string | null;
   enabled?: boolean;
   /** A `<select>`'s chosen option shows a check; undefined leaves no room for one. */
@@ -146,7 +157,8 @@ function Row({
       {checked === undefined ? null : (
         <View style={{ width: 14 }}>{checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}</View>
       )}
-      {icon === undefined ? null : (
+      {lead ? <View style={{ width: 16, alignItems: "center" }}>{lead}</View> : null}
+      {icon === undefined || lead ? null : (
         <View style={{ width: 16 }}>{icon ? <Icon name={icon} size={16} color={enabled ? theme.mute : theme.off} /> : null}</View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -162,6 +174,7 @@ function Row({
         </Text>
       </View>
       {keys ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{keys}</Text> : null}
+      {more ? <Icon name="chevronRight" size={14} color={theme.mute} /> : null}
     </View>
   );
 }
@@ -181,10 +194,39 @@ function Menu({
   context: MenuContext | undefined;
 }) {
   const copy = useCopy();
+  // "Open in Space ›" lists the Spaces in the menu's place, as the tab menu's "Move to" does.
+  const [spacesFor, setSpacesFor] = useState<string | null>(null);
   const tab = context?.tabOf(request.tab);
   const web = tab !== undefined && /^https?:/.test(tab.url);
-  const entries = menuEntries(request.items, context?.platform ?? "linux", { cleanLink: web, zoom: web && context?.canZoom === true });
+  const spaces = context?.spaces ?? [];
+  const entries = menuEntries(request.items, context?.platform ?? "linux", {
+    page: web ? tab.url : null,
+    zoom: web && context?.canZoom === true,
+    link: request.link,
+    spaces: spaces.length > 0,
+    split: context?.canSplit === true,
+  });
   const dismiss = (): void => answer({ id: request.id });
+  if (spacesFor !== null && context) {
+    return (
+      <>
+        <Outside onPress={dismiss} />
+        <Popup left={request.x} top={request.y} width={MENU_WIDTH}>
+          {spaces.map((space) => (
+            <Row
+              key={space.id}
+              label={space.name}
+              lead={<SpaceMark space={space} size={16} />}
+              onPress={() => {
+                context.dispatch({ type: "openInSpace", url: spacesFor, space: space.id });
+                dismiss();
+              }}
+            />
+          ))}
+        </Popup>
+      </>
+    );
+  }
   return (
     <>
       <Outside onPress={dismiss} />
@@ -201,11 +243,13 @@ function Menu({
                   label="Copy clean link"
                   icon="link"
                   onPress={() => {
-                    if (tab) copy(cleanLink(tab.url));
+                    copy(cleanLink(entry.url));
                     dismiss();
                   }}
                 />
               );
+            case "openInSpace":
+              return <Row key="openInSpace" label="Open in Space" icon="stack" more onPress={() => setSpacesFor(entry.url)} />;
             case "zoom":
               return tab && context ? <ZoomRow key="zoom" tab={tab} dispatch={context.dispatch} /> : null;
             default:

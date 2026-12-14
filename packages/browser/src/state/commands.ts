@@ -4,7 +4,7 @@
  * (settings, agents, actions) here too; those come when the shell finds Dashi
  * at run time.
  */
-import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { isSearch, toUrl } from "./address.ts";
 import { cleanLink } from "./clean-link.ts";
@@ -325,6 +325,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       id: "library",
       group: "Actions",
       label: "Bookmarks",
+      detail: shiftShortcutLabel(platform, "O"),
       icon: "bookmark",
       action: { type: "openPage", page: "library" },
     },

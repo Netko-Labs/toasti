@@ -34,6 +34,7 @@ last change, whole, through a temporary file renamed over it
   "motion": "full",
   "pinnedExtensions": ["ghbmnnjooekpmoecnnnilnnbdlolhkhi"],
   "bookmarkFolder": "7",
+  "libraryView": "list",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -98,6 +99,8 @@ last change, whole, through a temporary file renamed over it
   desktop's reduced-motion setting yet.
 - `bookmarkFolder`: the folder ❖D puts new bookmarks in (Chrome's id);
   `null`, or a folder that has gone, is Other bookmarks.
+- `libraryView`: the Library's bookmarks as cards (`grid`, the default) or
+  rows (`list`), as it was last switched.
 - `pinnedExtensions`: the extensions pinned on the Extensions page
   (Chrome's ids), whose buttons the site controls show, in the order they
   were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti
