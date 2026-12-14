@@ -153,7 +153,7 @@ export function CommandBar({
             <Keycaps label="↑↓" />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>move</Text>
             <View style={{ width: 10 }} />
-            <Keycaps label="↩" />
+            <Keycaps label="↵" />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>run</Text>
             <View style={{ width: 10 }} />
             <Keycaps label="Esc" whole />

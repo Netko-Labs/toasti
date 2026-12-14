@@ -69,6 +69,7 @@ export function SettingsPage({
             gap: 9,
             height: 36,
             paddingLeft: SPACE.md,
+            paddingRight: SPACE.md,
             marginBottom: 10,
             borderRadius: 18,
             backgroundColor: look.field,
@@ -86,9 +87,9 @@ export function SettingsPage({
                 fontSize: TYPE.row,
                 color: theme.ink,
                 placeholderColor: theme.mute,
-                backgroundColor: look.field,
-                borderColor: look.field,
-                focusBorderColor: look.field,
+                backgroundColor: "#00000000",
+                borderColor: "#00000000",
+                focusBorderColor: "#00000000",
               }}
             />
           </View>

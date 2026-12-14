@@ -255,7 +255,7 @@ export function FirstRun({
               <View style={{ alignItems: "center", gap: roomy ? SPACE.lg : SPACE.md }}>
                 {mascot ? (
                   <Image
-                    source={resolve(ASSETS, theme.dark ? "tostada-wave-dark.svg" : "tostada-wave-light.svg")}
+                    source={resolve(ASSETS, "tostada-sit.svg")}
                     style={{ width: roomy ? 160 : 96, height: roomy ? 160 : 96 }}
                   />
                 ) : null}
