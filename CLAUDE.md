@@ -126,7 +126,7 @@ without the owner's answer.
   `shell/LibraryMenus.tsx`, `state/library-page.ts`;
   `toasti:extensions`, Chrome's extensions as cards with their switch,
   site access, pin (the pinned ones' buttons show in the site controls)
-  and developer mode's "Load unpacked…", `shell/ExtensionsPage.tsx`,
+  and developer mode's "Load unpacked…" and "Install from a file…", `shell/ExtensionsPage.tsx`,
   `shell/ExtensionMenus.tsx`, `state/extensions-page.ts`) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
@@ -151,7 +151,10 @@ without the owner's answer.
   hook (`state/print.ts`, `bridge/print.ts`; `docs/bridge.md`,
   "Printing"); date, time and colour
   fields open Toasti's own pickers, drawn under the field
-  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); two to four pages show
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`), and Chrome's file
+  dialogs (a file field, Save link as…, asking where to save) open the
+  shell's own chooser (`shell/FolderPicker.tsx`; `docs/bridge.md`,
+  "Files"); two to four pages show
   side by side in split view, each Chrome's window in its own embed, laid out
   by the shell (`state/split.ts`, `state/panes.ts`), drawn with the pane
   with the keys ringed, its toolbar, handles and one sidebar row

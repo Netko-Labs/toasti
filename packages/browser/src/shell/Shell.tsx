@@ -412,7 +412,8 @@ export function Shell({
   // What Chrome says of each tab's site, for the site controls (`SiteControls.tsx`).
   const openTabs = useMemo(() => new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.id))), [state.spaces]);
   const sites = useSites(engine, openTabs);
-  const shownRequests = requests.filter((r) => tabId(r.tab) === shownId);
+  // A file dialog shows over whatever is shown: its tab may be none (a download asking where to save).
+  const shownRequests = requests.filter((r) => r.type === "file" || tabId(r.tab) === shownId);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
@@ -613,6 +614,7 @@ export function Shell({
                   <Requests
                     requests={shownRequests}
                     answer={answer}
+                    home={homedir()}
                     menu={{
                       platform,
                       tabOf: (id) => (tabId(id) === shownId ? (activeTab(state) ?? undefined) : undefined),

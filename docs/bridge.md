@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `devtools`, `readingList`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `devtools`, `readingList`, `files`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -523,9 +523,9 @@ extensions are never updated. The list also says `fromWebStore`.
 The shell keeps `extensionInstalled`, `extensionInstallFailed` and
 `extensionUpdated` as `state.extensions.news` (newest first, at most 20:
 `{kind: "installed" | "failed" | "updated", …}`), and its action
-`installExtensionFile {path}` sends `extensionInstallFile`. With
-`TOASTI_TRACE=1` and developer mode on, `TOASTI_DEBUG_CRX=<file.crx>`
-adds "Debug: install <file>" to the command bar.
+`installExtensionFile {path}` sends `extensionInstallFile`: developer
+mode's "Install from a file…" on the Extensions page picks the `.crx` in
+the shell's chooser (see "Files") and sends it, and Chrome asks first.
 
 ## Keys with the page focused
 
@@ -723,6 +723,28 @@ which shows the request and replies with the answer.
   pixel off the screen. For tests, `TOASTI_PICKER_ANSWER=<value>` (or
   `cancel`) makes the shell answer every picker at once, and the trace
   shows both.
+
+## Files
+
+Chrome's file dialogs ask the shell: an `<input type=file>` (one file,
+several, or a folder), Save link as…, and a download that asks where to
+save. `ShellUi` sets `ui::SelectFileDialog`'s factory to ours
+(`dashi_file_chooser.cc`) while the shell is attached, so every
+`SelectFileDialog::Create` makes a `ShellFileDialog`, which sends a
+request and hears the answer; neither the desktop's dialog (GTK, the
+portal) nor Chrome's Views one opens. Patch `0023` builds it.
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `request {type: "file"}` | `id`, `tab` (the tab shown in the asking window; 0 for none, and the shell shows it over whatever is shown), `kind` (`open`, `openMulti`, `folder`, `save`), `title` (Chrome's; empty for none), `path` (where it opens, or the name or whole path a save suggests; empty for none), `accept` (`{extensions, description?}`: the file types it takes, extensions without a dot; empty for any), `allFiles` (whether any file may be picked anyway) | Answered with `answer {id, paths}`: absolute paths, no `..`, one unless `openMulti`. An answer with no `paths`, or an empty list, cancels; so does a dismissal. A save named without an extension takes Chrome's default one when it gives one (a download gives none, and keeps the name as typed). Cancelling an `<input type=file>` keeps the files it had, as Chrome does. |
+
+The shell draws it with the chooser Settings › Downloads and Load
+unpacked use (`shell/FolderPicker.tsx`, listing with `state/folders.ts`):
+the folder's folders, then its files of the accepted types (an "All files"
+pill shows the rest when `allFiles`), Up and Home, and Open, Save (with a
+name field, the suggested name filled in) or Use this folder. It opens on
+`path`'s folder, or home. For tests the FIFO's `{"answer": {"id", "paths"}}`
+answers it (`shell/trace-actions.ts`).
 
 ## Memory Saver
 
@@ -1032,8 +1054,7 @@ the Chrome's `hello` lists its feature (`sites`, `languages`,
   one); a policy's value stays.
 - **Downloads.** `downloadFolder` also carries `ask` (Chrome asks where to
   save each file) and `askManaged`; `downloadAsk` (`on`) sets it, unless a
-  policy does. Chrome's own save dialog (the desktop's) asks for now, not Metal's: the
-  shell's file chooser doesn't answer Chrome's yet.
+  policy does. It asks in the shell's own chooser (see "Files").
 
 Settings draws them (`state/settings-page.ts`): **Sites** lists each site,
 the ones keeping most first, with what it keeps in words (cookies, size,

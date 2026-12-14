@@ -41,7 +41,8 @@ export function ExtensionsPage({
 }): React.ReactElement {
   const theme = useTheme();
   const [query, setQuery] = useState("");
-  const [picking, setPicking] = useState(false);
+  // Which chooser is up: a folder for Load unpacked, or a `.crx` to install.
+  const [picking, setPicking] = useState<"folder" | "crx" | null>(null);
   // Inside a scroll view a flexible width follows the content: the cards take a measured half.
   const [width, setWidth] = useState(0);
   const cardWidth = width > 0 ? Math.floor((width - SPACE.md) / 2) : undefined;
@@ -83,18 +84,36 @@ export function ExtensionsPage({
             ))}
           </View>
         )}
-        {now ? <DeveloperMode state={now} home={home} dispatch={dispatch} onLoad={() => setPicking(true)} /> : null}
+        {now ? <DeveloperMode state={now} home={home} dispatch={dispatch} onLoad={() => setPicking("folder")} onInstall={canInstall ? () => setPicking("crx") : undefined} /> : null}
         <View style={{ height: 1, marginTop: SPACE.sm, backgroundColor: theme.page }} />
       </PageFrame>
-      {picking ? (
+      {picking === "folder" ? (
         <FolderPicker
           title="Load an unpacked extension"
           start={home ?? "/"}
           home={home ?? "/"}
-          onCancel={() => setPicking(false)}
+          onCancel={() => setPicking(null)}
           onPick={(path) => {
-            setPicking(false);
+            setPicking(null);
             dispatch({ type: "loadUnpacked", path });
+          }}
+        />
+      ) : null}
+      {picking === "crx" ? (
+        <FolderPicker
+          title="Install an extension from a file"
+          start={home ?? "/"}
+          home={home ?? "/"}
+          onCancel={() => setPicking(null)}
+          files={{
+            mode: "open",
+            extensions: ["crx"],
+            allFiles: false,
+            // Chrome asks the person in the request dialog before it installs (`dashi_extension_install.cc`).
+            onPick: ([path]) => {
+              setPicking(null);
+              if (path) dispatch({ type: "installExtensionFile", path });
+            },
           }}
         />
       ) : null}
@@ -284,8 +303,23 @@ export function Switch({ on, label, enabled = true, onToggle }: { on: boolean; l
   );
 }
 
-/** Developer mode's card: its switch, and while it is on "Load unpacked…" and what the last load made. */
-function DeveloperMode({ state, home, dispatch, onLoad }: { state: ExtensionsState; home?: string; dispatch: Dispatch; onLoad: () => void }): React.ReactElement {
+/**
+ * Developer mode's card: its switch, and while it is on "Load unpacked…", "Install from a file…"
+ * (a `.crx`, with a Chrome that installs them) and what the last load made.
+ */
+function DeveloperMode({
+  state,
+  home,
+  dispatch,
+  onLoad,
+  onInstall,
+}: {
+  state: ExtensionsState;
+  home?: string;
+  dispatch: Dispatch;
+  onLoad: () => void;
+  onInstall?: () => void;
+}): React.ReactElement {
   const theme = useTheme();
   const loaded = state.loaded;
   const made = loaded?.id ? state.extensions.find((extension) => extension.id === loaded.id) : undefined;
@@ -323,6 +357,7 @@ function DeveloperMode({ state, home, dispatch, onLoad }: { state: ExtensionsSta
                 <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>Pick the folder that holds its manifest.json.</Text>
               )}
             </View>
+            {onInstall ? <PageButton label="Install from a file…" icon="file" height={32} onPress={onInstall} /> : null}
             <PageButton label="Load unpacked…" icon="folder-open" height={32} onPress={onLoad} />
           </View>
         ) : null}
