@@ -171,12 +171,22 @@ describe("the new tab page", () => {
       })),
     };
     const sites = newTabSites(seen);
-    expect(sites.length).toBe(Math.min(8, sites.length));
+    expect(sites.length).toBeLessThanOrEqual(8);
     expect(sites.length).toBeGreaterThanOrEqual(6);
     expect(sites.slice(0, 4).map((s) => s.name)).toEqual(seen.pins.map((p) => p.title));
     expect(sites[4]).toMatchObject({ name: "Noodlemap", action: { type: "activate", tab: "ramen" } });
     // brothnotes.org is a Favorite already: its tab isn't another tile.
     expect(new Set(sites.map((s) => new URL(s.url).host.replace(/^www\./, ""))).size).toBe(sites.length);
+    // Many sites seen: the grid stops at eight plates.
+    const many: BrowserState = {
+      ...base,
+      spaces: base.spaces.map((space, i) =>
+        i === 0
+          ? { ...space, tabs: [...space.tabs, ...Array.from({ length: 12 }, (_, n) => ({ ...space.tabs[0]!, id: `many-${n}`, url: `https://site${n}.example/`, title: `Site ${n}`, lastActive: 100 + n }))] }
+          : space,
+      ),
+    };
+    expect(newTabSites(many)).toHaveLength(8);
     const fresh = { ...stubState(true), pins: [] };
     expect(newTabSites(fresh)).toEqual([]);
     expect(newTabLists(fresh, 0)).toEqual([]);
