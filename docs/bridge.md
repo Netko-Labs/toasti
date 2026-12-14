@@ -426,10 +426,17 @@ The shell keeps them as `state.extensions` (`engineExtensions`,
 `extensionLoaded`), and its actions are `enableExtension`,
 `removeExtension`, `reloadExtension`, `extensionSiteAccess`,
 `extensionSite`, `developerMode`, `loadUnpacked` and `runExtension`.
-Until the Extensions page is drawn, they are reached from the command bar
-with `TOASTI_TRACE=1` ("Debug: turn “…” off", "Debug: “…” on all sites",
-"Debug: run “…”", "Debug: developer mode on"), and
-`TOASTI_DEBUG_EXTENSION=<folder>` adds "Debug: load unpacked <folder>".
+The Extensions page (`toasti:extensions`, `shell/ExtensionsPage.tsx`,
+`shell/ExtensionMenus.tsx`) draws them as cards: the switch, the site
+access as a menu (when clicked, the sites granted, all sites), a pin
+that puts the extension's button in the site controls
+(`prefs.pinnedExtensions`, `docs/settings.md`), and ⋯ for its details
+(the sites granted, each withdrawn), reload (unpacked) and remove (asked
+first); developer mode, and "Load unpacked…" through Toasti's own
+folder picker. "Get extensions" opens the Chrome Web Store in a new tab
+when Chrome's `hello` lists `extensionInstall` (Chrome then asks before
+one is added, below); a card whose update asks for more says so, and its
+switch asks.
 
 **The popup.** An extension's popup is a page
 (`chrome-extension://<id>/popup.html`). Chrome would show it in a Views

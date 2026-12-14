@@ -277,7 +277,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     ...paneItems(here, tab, process.env.TOASTI_TRACE === "1", state.engine, platform),
     ...focusPaneItems(here, tab, platform),
     ...bookmarkItems(state, tab),
-    ...extensionDebugItems(state, tab, process.env),
+    ...extensionDebugItems(state, process.env),
     ...rowOrder(state)
       .filter((space) => space.id !== here.id)
       .map((space) => {
@@ -324,6 +324,13 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "Bookmarks",
       icon: "bookmark",
       action: { type: "openPage", page: "library" },
+    },
+    {
+      id: "extensions",
+      group: "Actions",
+      label: "Extensions",
+      icon: "puzzle-piece",
+      action: { type: "openPage", page: "extensions" },
     },
     {
       id: "history",
