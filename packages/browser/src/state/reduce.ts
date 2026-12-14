@@ -5,7 +5,7 @@ import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { isSearch, titleFor, toUrl } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
-import { importHomes, importInto, undoImport } from "./import.ts";
+import { importHomes, importInto, sameUrl, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
 import { isStubPaneAction, keyedTab, paneToFocus, refitSplits, splitOf, stubFocus, stubPanes, toLayoutPage } from "./panes.ts";
 import { resizeSplit, swapPages, wholePage } from "./split.ts";
@@ -300,6 +300,13 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "duplicateTab":
       // Chrome makes the copy; it goes beside the original when Chrome reports it (`engine-tabs.ts`).
       return settled(state.engine && engineId(action.tab) !== null ? { ...state, duplicating: [...(state.duplicating ?? []), action.tab] } : state);
+    case "openInSpace": {
+      if (!state.spaces.some((space) => space.id === action.space)) return state;
+      // Chrome opens it behind and reports it; it goes to its Space then, as an import's tabs do (`importHomes`).
+      if (state.engine) return { ...state, importWaiting: [...(state.importWaiting ?? []), { url: sameUrl(action.url), place: { space: action.space }, link: true }] };
+      const [next, tab] = newTab(state, action.url);
+      return updateSpace(next, action.space, (space) => ({ ...space, tabs: [...space.tabs, tab] }));
+    }
     case "sleepTabs":
     case "splitWith":
     case "unsplit":

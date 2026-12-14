@@ -267,7 +267,7 @@ through other redraws of the shell (mirin #93).
 
 | Request | Fields | Answer |
 | --- | --- | --- |
-| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}` | `choice`: an item's `id` |
+| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}`; what was clicked: `link` (the link's address as the page wrote it), `image` (the image's, empty for a `data:` one), `selection` (the selected text, at most 1000 characters), each empty for none | `choice`: an item's `id` |
 | `select` | `x`, `y`, `width`, `height` (the field), `selected`, `multiple`, `items`: `{label, kind: "option" \| "group" \| "separator", enabled, checked}` | `indices`: the chosen options' indices |
 | `dialog` | `kind`: `"alert"`, `"confirm"`, `"prompt"` or `"beforeunload"`; `title`, `message`, `default` (a prompt's text), `reload` (beforeunload on a reload) | `accept` (OK, Leave) and `text` |
 | `auth` | `authority`, `explanation`, `proxy` | `username` and `password` (signs in); neither cancels |
@@ -275,7 +275,11 @@ through other redraws of the shell (mirin #93).
 | `picker` | `kind`: `date`, `time`, `datetime-local`, `month`, `week` or `color`; `value`, `min`, `max` (as HTML writes them, empty for none), `step` (HTML's, in its unit: ms for dates and times, months, weeks; 0 for a colour), `x`, `y`, `width`, `height` (the field) | `value`: what to put in the field (see "Pickers") |
 
 - **Context menu.** The items follow what was clicked: a link (Open link
-  in new tab, Copy link), an image (Open image in new tab, Save image,
+  in new tab; for a web link Open in Glance, `openLinkInGlance`, and Open
+  in split, `openLinkInSplit`, each a new glance or pane window with the
+  page as its opener, `Panes::Glance` and `Panes::PaneLink`; Copy link; and
+  for a web link Save link as…, `saveLinkAs`, a download that asks where,
+  as Chrome's does), an image (Open image in new tab, Save image,
   Copy image, Copy Image Link), an editable field (Cut, Copy, Paste,
   Select all), a selection (Copy), else Back, Forward, Reload, Save Page
   As… (`savePage`), Find on Page… (`find`, which opens the shell's find
@@ -291,9 +295,12 @@ through other redraws of the shell (mirin #93).
   The shell draws it in its own words, with an icon per id and its own keys
   (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
   Copy clean link (the tab's address without trackers) and a zoom row
-  (`zoom`, the menu kept open). The request doesn't carry a link's address,
-  so a link's menu has nothing of the shell's (no Glance, split, Space or
-  clean link for it yet).
+  (`zoom`, the menu kept open). On a web link's menu it adds Open in Space
+  › (the person's other Spaces in the menu's place; `openInSpace {url,
+  space}` sends `go` with `background` and places the tab Chrome reports
+  in that Space, as an import's are, `importHomes`) and Copy clean link
+  (the link's address without trackers), and drops Open in split while
+  the split is full.
 - **`<select>`.** `use_external_popup_menu = true` (`chromium/args/`)
   makes Blink hand the popup to the browser, and `0004` adds
   `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
@@ -811,8 +818,7 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   makes ⌥-click alone ask for that disposition too (Blink's
   `NavigationPolicyFromEventModifiers`, behind the feature
   `DashiAltClickGlance` the shell turns on), where Chrome would download
-  the link. "Open Link in Split View" in Chrome's menus would do the same;
-  Toasti's link menu doesn't offer it yet.
+  the link. Toasti's link menu offers Open in Glance and Open in split.
 - **A Glance's way out.** Closed: `close`. Kept as a tab: `unpane` with
   `activate`. Made a split pane: `pane` (the window just changes role, and
   the shell moves its embed from over the page to beside it).
@@ -868,10 +874,8 @@ of it.
   under it. Escape closes it and ❖↩ (Ctrl+↩ on Linux and Windows) keeps it
   as a tab (`keyAction`); while a Glance shows, both skip every page
   (`glancePassKeys`), so they work whichever page has the keyboard. The
-  link menu has no "Open in Glance" or "Open in split" yet: Chrome's menu
-  request doesn't carry the link's address, so they need two items in the
-  bridge's link menu (`dashi_shell_ui.cc`, `ContextMenu`) that open
-  `params_.link_url` in a glance window or a pane; ⌥-click opens a Glance.
+  link menu has "Open in Glance" and "Open in split" (`dashi_shell_ui.cc`,
+  `ContextMenu`), and ⌥-click opens a Glance.
 
 **The sidebar and the address.** A split is one row in the sidebar, at
 the shown tab's place: the page with the keys shows its title, the others

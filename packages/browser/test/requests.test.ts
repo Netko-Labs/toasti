@@ -27,7 +27,15 @@ describe("Chrome's requests", () => {
         { separator: true },
         { id: "reload", label: "Reload", enabled: true },
       ],
+      link: "",
+      image: "",
+      selection: "",
     });
+  });
+
+  test("a link's menu carries what was clicked", () => {
+    const menu = line({ type: "menu", id: 2, tab: 3, x: 0, y: 0, items: [], link: "https://a.test/p", image: "https://a.test/i.png", selection: "words" });
+    expect(menu?.type === "menu" ? [menu.link, menu.image, menu.selection] : null).toEqual(["https://a.test/p", "https://a.test/i.png", "words"]);
   });
 
   test("a select's options, groups and choice", () => {
@@ -103,7 +111,7 @@ describe("drawing them", () => {
     kinds: ["notifications"],
     quiet: true,
   };
-  const menu: ShellRequest = { type: "menu", id: 3, tab: 1, x: 0, y: 0, items: [] };
+  const menu: ShellRequest = { type: "menu", id: 3, tab: 1, x: 0, y: 0, items: [], link: "", image: "", selection: "" };
 
   test("a menu comes first, then the oldest sheet; a quiet request is never in front", () => {
     expect(frontRequest([sheet, menu])?.id).toBe(3);

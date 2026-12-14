@@ -466,6 +466,8 @@ export type Action =
   | { type: "go"; text: string; newTab: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
+  /** A link's menu, "Open in Space": a tab behind, in `space` (Chrome opens it; the shell places it as it reports it). */
+  | { type: "openInSpace"; url: string; space: string }
   /** `query`: what was typed on the new tab page before the bar opened. */
   | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" | "split"; query?: string }
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */

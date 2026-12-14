@@ -49,6 +49,8 @@ export interface ImportRecord {
 export interface ImportWaiting {
   url: string;
   place: Place;
+  /** Not the import's: a link opened in another Space (`openInSpace`), which undoing an import leaves. */
+  link?: true;
 }
 
 /** An imported Space's icon: the Phosphor icon its own icon or name maps to (`import/map.ts`) when it is a Space icon, else its name's guess. */
@@ -240,7 +242,7 @@ export function importHomes(state: BrowserState, tabs: EngineTab[]): { homes: Re
     if (at === -1) continue;
     const [match] = left.splice(at, 1) as [ImportWaiting];
     homes[id] = match.place;
-    if (state.lastImport && !state.lastImport.spaces.includes(match.place.space)) joined.push(id);
+    if (!match.link && state.lastImport && !state.lastImport.spaces.includes(match.place.space)) joined.push(id);
   }
   if (left.length === waiting.length) return { homes, state };
   const lastImport = state.lastImport && joined.length > 0 ? { ...state.lastImport, tabs: [...state.lastImport.tabs, ...joined] } : state.lastImport;

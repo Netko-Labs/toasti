@@ -86,6 +86,7 @@ class ShellUi {
 
   // The shell's UI, while a shell is connected.
   static ShellUi* Get();
+  DashiBridge* bridge() { return bridge_; }
 
   // Asks the shell to show `what` (history, downloads, find, …), for a
   // Chrome command it does itself (`ShellTakesCommand`).

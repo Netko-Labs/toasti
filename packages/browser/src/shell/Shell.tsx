@@ -30,7 +30,7 @@ import { bookmarkable } from "../state/library.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
-import { keyedPage, panesOf, splitOf, toLayoutPage } from "../state/panes.ts";
+import { keyedPage, MAX_PANES, panesOf, splitOf, toLayoutPage } from "../state/panes.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
@@ -287,7 +287,6 @@ export function Shell({
     },
     [engine],
   );
-  useTraceActions(dispatch);
   useTraceValue("split", splitOf(currentSpace(state)));
   useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the
@@ -382,6 +381,7 @@ export function Shell({
     },
     [engine],
   );
+  useTraceActions(dispatch, answer);
   // Downloads and history (`Library.tsx`).
   const shownPage = activeTab(state) ? internalPage(activeTab(state)?.url ?? "") : null;
   const library = useLibrary(engine, state.command, shownPage === "history" || shownPage === "downloads" ? shownPage : null, apply);
@@ -616,6 +616,8 @@ export function Shell({
                       platform,
                       tabOf: (id) => (tabId(id) === shownId ? (activeTab(state) ?? undefined) : undefined),
                       canZoom: engine?.features().has("zoom") === true,
+                      spaces: state.spaces.filter((space) => space.id !== state.space && !space.agent),
+                      canSplit: panesOf(currentSpace(state)).panes.length < MAX_PANES - 1,
                       dispatch,
                     }}
                   />
