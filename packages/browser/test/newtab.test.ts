@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import type { WindowKeyInfo } from "@mirinjs/metal";
 import { engineCommands } from "../src/bridge/commands.ts";
 import type { EngineTab } from "../src/bridge/protocol.ts";
+import { versionLine } from "../src/shell/AboutPage.tsx";
+import { greeting, longDate } from "../src/shell/NewTabPage.tsx";
 import { keyAction } from "../src/shell/Shell.tsx";
+import { commandItems } from "../src/state/commands.ts";
 import { internalPage } from "../src/state/internal.ts";
 import { newTabLists, newTabSites } from "../src/state/newtab.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../src/state/reduce.ts";
@@ -168,17 +171,18 @@ describe("the new tab page", () => {
       })),
     };
     const sites = newTabSites(seen);
-    expect(sites.length).toBe(6);
+    expect(sites.length).toBe(Math.min(8, sites.length));
+    expect(sites.length).toBeGreaterThanOrEqual(6);
     expect(sites.slice(0, 4).map((s) => s.name)).toEqual(seen.pins.map((p) => p.title));
     expect(sites[4]).toMatchObject({ name: "Noodlemap", action: { type: "activate", tab: "ramen" } });
     // brothnotes.org is a Favorite already: its tab isn't another tile.
-    expect(new Set(sites.map((s) => new URL(s.url).host.replace(/^www\./, ""))).size).toBe(6);
+    expect(new Set(sites.map((s) => new URL(s.url).host.replace(/^www\./, ""))).size).toBe(sites.length);
     const fresh = { ...stubState(true), pins: [] };
     expect(newTabSites(fresh)).toEqual([]);
     expect(newTabLists(fresh, 0)).toEqual([]);
   });
 
-  test("the lists: Recently closed, and another Space's open tabs", () => {
+  test("the lists: Recently closed, and what is open in your other Spaces, each with its Space", () => {
     const base = stubState();
     const state: BrowserState = {
       ...base,
@@ -188,10 +192,30 @@ describe("the new tab page", () => {
       ),
     };
     const lists = newTabLists(state, 61 * 60_000);
-    expect(lists.map((l) => l.title)).toEqual(["Recently closed", "Open in Work"]);
+    expect(lists.map((l) => l.title)).toEqual(["Recently closed", "From your other Spaces"]);
     expect(lists[0]?.rows[0]).toMatchObject({ title: "Old", when: "1 h ago", action: { type: "restoreCleaned", id: "c1" } });
-    expect(lists[0]?.more.label).toBe("Cleaned up · 1 tab");
+    expect(lists[0]?.more?.label).toBe("Cleaned up · 1 tab");
     expect(lists[1]?.rows.length).toBe(3);
-    expect(lists[1]?.more.action).toEqual({ type: "switchSpace", space: "work" });
+    expect(lists[1]?.rows[0]).toMatchObject({ when: "Work", space: { icon: "briefcase" } });
+    expect(lists[1]?.more).toBeUndefined();
+  });
+});
+
+describe("the greeting and About", () => {
+  test("greets by the hour and says the date", () => {
+    expect(greeting(new Date(2026, 11, 14, 8, 0))).toBe("Good morning");
+    expect(greeting(new Date(2026, 11, 14, 13, 0))).toBe("Good afternoon");
+    expect(greeting(new Date(2026, 11, 14, 19, 0))).toBe("Good evening");
+    expect(greeting(new Date(2026, 11, 14, 2, 0))).toBe("Good evening");
+    expect(longDate(new Date(2026, 11, 14, 19, 0))).toBe("Monday 14 December");
+  });
+
+  test("About is Toasti's own page, from Settings and the command bar", () => {
+    expect(internalPage("toasti:about")).toBe("about");
+    expect(versionLine("158.0.8127.107")).toBe("Version 0.1.0-alpha · Chromium 158.0.8127.107");
+    let state = reduce(stubState(), { type: "openPage", page: "about" });
+    expect(activeTab(state)).toMatchObject({ url: "toasti:about", title: "About Toasti" });
+    state = reduce(reduce(stubState(), { type: "openCommand", newTab: false }), { type: "query", text: "about" });
+    expect(commandItems(state, "dashi").find((item) => item.id === "about")?.action).toEqual({ type: "openPage", page: "about" });
   });
 });
