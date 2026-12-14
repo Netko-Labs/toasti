@@ -183,6 +183,11 @@ enum class CommandKind {
   kExtensionLoadUnpacked,   // load the unpacked extension in `folder`
   kExtensionAction,         // click `extension`'s button on `tab`
   kExtensionInstallFile,    // install the .crx at `folder` (asks first)
+  kDownloadAsk,  // ask where to save each download (`enabled`), or don't
+  kSites,        // send every site with permissions or data of its own
+  kForgetSite,   // delete `site`'s data and its own permissions
+  kLanguages,    // ask pages for `languages`, in that order
+  kSpellCheck,   // spell check on (`enabled`), in `languages` if `has_languages`
 };
 
 // The most pages one `historyImport` adds.
@@ -282,7 +287,15 @@ struct Command {
   std::string extension;
   bool enabled = false;
   std::string access;  // kExtensionSiteAccess
+  // kForgetSite: a site as `sites` names it (example.com, localhost).
+  std::string site;
+  // kLanguages, kSpellCheck: language codes (en-US, es), each once.
+  std::vector<std::string> languages;
+  bool has_languages = false;
 };
+
+// The most languages `languages` or `spellCheck` take.
+inline constexpr size_t kMaxLanguages = 64;
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL
 // the shell may not open (javascript:). An older Chrome takes a newer

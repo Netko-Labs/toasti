@@ -7,6 +7,7 @@
  * Sites and Languages wait for the engine). The view
  * (`shell/SettingsPage.tsx`) draws these.
  */
+import type { ChromeSettings } from "./chrome-settings.ts";
 import { TINTS, type GlassTint } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
 import { type Platform, ctrlShiftLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
@@ -115,6 +116,8 @@ export interface SettingsContext {
   setDownloadFolder?: (path: string) => void;
   /** Opens the folder picker for downloads (the Settings page's own). */
   chooseDownloadFolder?: () => void;
+  /** Sites, languages and "ask where to save", from Chrome (`useChromeSettings`); none without Chrome. */
+  chrome?: ChromeSettings;
   /** The home folder, shown as `~`. */
   home?: string;
   /** Where the settings file is (Settings › System). */

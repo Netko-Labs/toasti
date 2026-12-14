@@ -10,6 +10,7 @@
 #include "base/memory/weak_ptr.h"
 
 class BrowsingDataModel;
+class Profile;
 
 namespace content {
 class WebContents;
@@ -27,7 +28,8 @@ class DashiBridge;
 // controls"): how the page reached the person (its connection and
 // certificate), what the site may do (Chrome's content settings for it:
 // location, camera, sound, …, as Ask, Allow or Block) and the cookies and
-// site data it keeps (how many, and their size), which the shell can clear.
+// site data it keeps (how many, and their size), which the shell can clear;
+// and for Settings, every site with data or permissions of its own.
 // Lives with the bridge, on the UI thread.
 class SiteControls {
  public:
@@ -39,6 +41,10 @@ class SiteControls {
   // `site`, `sitePermission` or `clearSite` for `contents`.
   void Handle(const bridge::Command& command, content::WebContents* contents);
 
+  // `sites` (every site with data or permissions of its own, for Settings)
+  // or `forgetSite` (its data and its own permissions gone), in `profile`.
+  void HandleSites(const bridge::Command& command, Profile* profile);
+
   // How the page reached the person, for the tab's `security`: "secure",
   // "insecure", "dangerous" or "local".
   static std::string SecurityOf(content::WebContents* contents);
@@ -49,6 +55,10 @@ class SiteControls {
   void SendWithData(base::WeakPtr<content::WebContents> contents,
                     std::unique_ptr<BrowsingDataModel> model);
   void Clear(content::WebContents* contents);
+  void SendSites(Profile* profile);
+  void SendSitesWithData(base::WeakPtr<Profile> profile,
+                         std::unique_ptr<BrowsingDataModel> model);
+  void ForgetSite(Profile* profile, const std::string& site);
 
   raw_ptr<DashiBridge> bridge_;
   base::WeakPtrFactory<SiteControls> weak_factory_{this};

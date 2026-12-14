@@ -4,6 +4,7 @@
 
 #include "chrome/browser/dashi/dashi_bookmarks.h"
 #include "chrome/browser/dashi/dashi_extensions.h"
+#include "chrome/browser/dashi/dashi_languages.h"
 #include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
 #include "chrome/browser/dashi/dashi_site.h"
@@ -423,6 +424,9 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
         std::make_unique<Bookmarks>(this, profile->GetOriginalProfile());
     extensions_ =
         std::make_unique<Extensions>(this, profile->GetOriginalProfile());
+    languages_ =
+        std::make_unique<Languages>(this, profile->GetOriginalProfile());
+    library_profile_ = profile->GetOriginalProfile();
   }
   tracker_.Init();
   ScheduleTabs();
@@ -430,6 +434,7 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
 
 DashiBridge::~DashiBridge() {
   site_.reset();
+  languages_.reset();
   extensions_.reset();
   bookmarks_.reset();
   library_.reset();
@@ -662,9 +667,24 @@ void DashiBridge::Handle(const bridge::Command& command) {
       command.kind == bridge::CommandKind::kHistoryClear ||
       command.kind == bridge::CommandKind::kHistoryImport ||
       command.kind == bridge::CommandKind::kClearData ||
-      command.kind == bridge::CommandKind::kDownloadFolder) {
+      command.kind == bridge::CommandKind::kDownloadFolder ||
+      command.kind == bridge::CommandKind::kDownloadAsk) {
     if (library_) {
       library_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kSites ||
+      command.kind == bridge::CommandKind::kForgetSite) {
+    if (site_ && library_) {
+      site_->HandleSites(command, library_profile_);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kLanguages ||
+      command.kind == bridge::CommandKind::kSpellCheck) {
+    if (languages_) {
+      languages_->Handle(command);
     }
     return;
   }
@@ -912,6 +932,11 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kExtensionDeveloperMode:
     case bridge::CommandKind::kExtensionLoadUnpacked:
     case bridge::CommandKind::kExtensionInstallFile:
+    case bridge::CommandKind::kDownloadAsk:
+    case bridge::CommandKind::kSites:
+    case bridge::CommandKind::kForgetSite:
+    case bridge::CommandKind::kLanguages:
+    case bridge::CommandKind::kSpellCheck:
       return;  // handled above
   }
 }

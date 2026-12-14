@@ -141,7 +141,9 @@ without the owner's answer.
   `docs/bridge.md`, "Bookmarks" and "Extensions"; the stub has its own,
   `state/stub-bookmarks.ts`), and adding one (the
   Web Store, a `.crx`) asks in the request dialog
-  (`dashi_extension_install.cc`); date, time and colour
+  (`dashi_extension_install.cc`); the sites, languages and "ask where to
+  save" Settings shows come from Chrome too (`state/chrome-settings.ts`;
+  `docs/bridge.md`, "Settings from Chrome"); date, time and colour
   fields open Toasti's own pickers, drawn under the field
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); two to four pages show
   side by side in split view, each Chrome's window in its own embed, laid out

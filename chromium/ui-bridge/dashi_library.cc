@@ -101,6 +101,9 @@ Library::Library(DashiBridge* bridge, Profile* profile)
   prefs_.Add(prefs::kDownloadDefaultDirectory,
              base::BindRepeating(&Library::SendDownloadFolder,
                                  base::Unretained(this)));
+  prefs_.Add(prefs::kPromptForDownload,
+             base::BindRepeating(&Library::SendDownloadFolder,
+                                 base::Unretained(this)));
   SendDownloadFolder();
   ScheduleDownloads();
 }
@@ -114,7 +117,12 @@ void Library::SendDownloadFolder() {
       base::DictValue()
           .Set("type", "downloadFolder")
           .Set("path", prefs->DownloadPath().AsUTF8Unsafe())
-          .Set("managed", prefs->IsDownloadPathManaged()));
+          .Set("managed", prefs->IsDownloadPathManaged())
+          // Chrome asks where to save each download (its file chooser, which
+          // the shell doesn't draw yet: the desktop's).
+          .Set("ask", prefs->PromptForDownload())
+          .Set("askManaged", profile_->GetPrefs()->IsManagedPreference(
+                                 prefs::kPromptForDownload)));
 }
 
 void Library::SetDownloadFolder(const base::FilePath& folder) {
@@ -340,6 +348,17 @@ void Library::Handle(const bridge::Command& command) {
   switch (command.kind) {
     case bridge::CommandKind::kDownloadFolder:
       SetDownloadFolder(command.folder);
+      return;
+    case bridge::CommandKind::kDownloadAsk:
+      // As Chrome's own setting; a policy's value stays, and is said again.
+      // A change is sent by the pref's observer.
+      if (profile_->GetPrefs()->IsManagedPreference(
+              prefs::kPromptForDownload)) {
+        SendDownloadFolder();
+      } else {
+        profile_->GetPrefs()->SetBoolean(prefs::kPromptForDownload,
+                                         command.enabled);
+      }
       return;
     case bridge::CommandKind::kClearData:
       ClearData(command);
