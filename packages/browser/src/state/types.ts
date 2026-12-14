@@ -125,7 +125,7 @@ export interface SpaceDraft {
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
 export type Overlay =
   | { kind: "spaces" }
-  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
@@ -209,7 +209,11 @@ export interface Prefs {
   pinnedExtensions: string[];
   /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
   bookmarkFolder: string | null;
+  /** The Library shows bookmarks as cards (`grid`) or rows (`list`). */
+  libraryView: LibraryView;
 }
+
+export type LibraryView = "grid" | "list";
 
 export type TabRows = "roomy" | "snug";
 
@@ -234,6 +238,7 @@ export const DEFAULT_PREFS: Prefs = {
   motion: "full",
   pinnedExtensions: [],
   bookmarkFolder: null,
+  libraryView: "grid",
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -333,6 +338,8 @@ export interface BrowserState {
    * that window `focused`.
    */
   paneFocus?: { tab: string; n: number };
+  /** A Settings section asked for (`openPage` with `section`), again each time `n` grows. */
+  settingsAt?: { section: string; n: number };
   /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
   duplicating?: string[];
   /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
@@ -377,6 +384,8 @@ export type Action =
   | { type: "openPinMenu"; pin: string; x: number; y: number }
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
+  /** The tab menu shows its "Split with ›" list. */
+  | { type: "tabMenuSplit" }
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
@@ -462,7 +471,7 @@ export type Action =
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
-  | { type: "openPage"; page: InternalPage }
+  | { type: "openPage"; page: InternalPage; /** Settings' section to show ("sites"). */ section?: string }
   /** Change some of Settings' preferences. */
   | { type: "setPrefs"; prefs: Partial<Prefs> }
   /** The search engine picked when a search asked for one: it is kept, and the search goes. */
