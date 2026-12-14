@@ -37,7 +37,7 @@ TEST(DashiBridgeMessages, Hello) {
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
         "extensionInstall", "sites", "languages", "downloadAsk", "print",
-        "devtools", "readingList"}) {
+        "devtools", "readingList", "files"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -756,6 +756,24 @@ TEST(DashiBridgeMessages, ReadingList) {
   EXPECT_FALSE(ParseCommand(R"({"type":"readingListRemove"})"));
   EXPECT_FALSE(
       ParseCommand(R"js({"type":"readingListAdd","url":"javascript:alert(1)"})js"));
+}
+
+TEST(DashiBridgeMessages, FileChooserAnswers) {
+  std::optional<Command> picked = ParseCommand(
+      R"({"type":"answer","id":4,"paths":["/home/a/x.crx","/home/a/y z.txt"]})");
+  ASSERT_TRUE(picked);
+  ASSERT_TRUE(picked->answer.paths);
+  EXPECT_EQ(*picked->answer.paths,
+            (std::vector<std::string>{"/home/a/x.crx", "/home/a/y z.txt"}));
+  std::optional<Command> dismissed =
+      ParseCommand(R"({"type":"answer","id":4})");
+  ASSERT_TRUE(dismissed);
+  EXPECT_FALSE(dismissed->answer.paths);
+  // Absolute paths only, with no way up.
+  EXPECT_FALSE(ParseCommand(R"({"type":"answer","id":4,"paths":["x.crx"]})"));
+  EXPECT_FALSE(
+      ParseCommand(R"({"type":"answer","id":4,"paths":["/home/../etc/x"]})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"answer","id":4,"paths":[3]})"));
 }
 
 }  // namespace dashi::bridge
