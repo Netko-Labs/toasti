@@ -107,10 +107,10 @@ and folders, and Favorites (`state/import.ts`).
 
 - **Spaces** are added after the person's (before the agents'). A name
   already taken gets the browser's after it: "Work (Arc)", then "Work
-  (Arc) 2". The icon is the nearest of Toasti's by words and emoji
-  (`import/map.ts`: Arc's `briefcase` or 💼 is the bag, 🌱 the leaf; a
-  Space with no icon is matched by its name; none matched shows the
-  letter). The colour is the palette's nearest by hue; a grey one takes
+  (Arc) 2". The icon is the nearest of Toasti's Phosphor icons by words
+  and emoji (`import/map.ts`: Arc's `briefcase` or 💼 is the briefcase,
+  🌱 the leaf; a Space with no icon is matched by its name; none matched
+  takes its name's guess, or the house: `state/space-icons.ts`). The colour is the palette's nearest by hue; a grey one takes
   the greyest; none takes the first colour no Space wears.
 - **Pinned tabs and folders** go into their Space, pinned on their page.
   Folders come in closed. With Spaces off, they all join the Space shown,

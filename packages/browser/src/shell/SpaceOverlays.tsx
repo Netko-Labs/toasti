@@ -17,10 +17,9 @@ import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
-import { GlassTint, SheetButton, SpaceMark } from "./parts.tsx";
+import { GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceSheet } from "./SpaceSheet.tsx";
-import { SIDEBAR_WIDTH } from "./Sidebar.tsx";
 
 type Dispatch = (action: Action) => void;
 
@@ -129,7 +128,7 @@ function Content({
     case "spaces":
       return <SpacesList state={state} dispatch={dispatch} platform={platform} look={look} />;
     case "sheet":
-      return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} />;
+      return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} platform={platform} />;
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:
@@ -381,7 +380,13 @@ function RenameField({
   );
 }
 
-/** Every Space: yours numbered with their keys, then the agents'; New Space and Edit. */
+/**
+ * All Spaces (the SpacesAll board): yours in the track's order, each with
+ * its icon in its colour, its tabs and pinned tabs counted, a check on the
+ * one showing and its key; then, after a line, the agents'. The header's
+ * pencil edits the Space showing and its + makes a new one. No reorder by
+ * drag: Spaces have no order to change yet (the track keeps the saved one).
+ */
 function SpacesList({
   state,
   dispatch,
@@ -397,52 +402,111 @@ function SpacesList({
   const row = rowOrder(state);
   const yours = row.filter((space) => !space.agent);
   const agents = row.filter((space) => space.agent);
-  const entry = (space: Space, index: number | null): React.ReactElement => (
-    <View key={space.id} style={{ flexDirection: "row", alignItems: "center" }}>
-      <View style={{ flex: 1 }}>
-        <Item
-          label={space.name}
-          lead={<SpaceMark space={space} size={18} />}
-          detail={index !== null && index < 9 ? spaceKeyLabel(platform, index + 1) : `${space.tabs.length}`}
-          onPress={() => dispatch({ type: "switchSpace", space: space.id })}
-        />
-      </View>
-      {space.agent ? null : (
-        <View
-          accessibilityRole="button"
-          accessibilityLabel={`Edit ${space.name}`}
-          onPress={() => dispatch({ type: "editSpace", space: space.id })}
-          style={{
-            width: HEIGHT.small,
-            height: HEIGHT.small,
-            flexShrink: 0,
-            marginRight: SPACE.xs,
-            borderRadius: RADIUS.control,
-            alignItems: "center",
-            justifyContent: "center",
-            hoverBackgroundColor: theme.field,
-          }}
-        >
-          <Icon name="edit" size={14} color={theme.mute} />
+  const current = state.spaces.find((space) => space.id === state.space);
+  const entry = (space: Space, index: number | null): React.ReactElement => {
+    const on = space.id === state.space;
+    const pinned = space.tabs.filter((tab) => tab.pinned).length;
+    const note = space.agent
+      ? "Where agents work, apart from yours"
+      : `${count(space.tabs.length, "tab")}${pinned > 0 ? ` · ${pinned} pinned` : ""}`;
+    return (
+      <View
+        key={space.id}
+        accessibilityRole="menuitem"
+        accessibilityLabel={`${space.name}, ${note}${on ? ", showing" : ""}`}
+        onPress={() => dispatch({ type: "switchSpace", space: space.id })}
+        onContextMenu={space.agent ? undefined : () => dispatch({ type: "editSpace", space: space.id })}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          height: 48,
+          gap: SPACE.md,
+          paddingLeft: SPACE.md,
+          paddingRight: 10,
+          borderRadius: 24,
+          backgroundColor: on ? theme.panelHover : undefined,
+          hoverBackgroundColor: on ? undefined : theme.panelHover,
+        }}
+      >
+        <SpaceMark space={space} size={22} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "semibold", color: theme.ink }}>
+            {space.name}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
+            {note}
+          </Text>
         </View>
-      )}
-    </View>
-  );
+        {on ? <Icon name="check" size={15} color={theme.accentInk} weight="bold" /> : null}
+        {index !== null && index < 9 ? <Keycaps label={spaceKeyLabel(platform, index + 1)} /> : null}
+      </View>
+    );
+  };
   return (
-    <Menu look={look} at={{ left: SIDEBAR_WIDTH - 40, bottom: 48 }} label="Spaces" width={280}>
+    <View
+      accessibilityRole="menu"
+      accessibilityLabel="All Spaces"
+      occlude
+      material={look.material}
+      materialTint={look.materialTint}
+      style={{
+        position: "absolute",
+        // Over the track, on the sidebar's side.
+        ...(state.prefs.sidebarSide === "right" ? { right: 12 } : { left: 12 }),
+        bottom: 62,
+        width: 332,
+        padding: SPACE.sm,
+        borderRadius: RADIUS.sheet,
+        borderWidth: 1,
+        borderColor: theme.popLine,
+        backgroundColor: look.solid,
+        shadow: SHADOW.sheet,
+      }}
+    >
+      <GlassTint color={look.tint} radius={RADIUS.sheet - 1} />
+      <View style={{ flexDirection: "row", alignItems: "center", height: 40, paddingLeft: SPACE.md, paddingRight: SPACE.xs, gap: SPACE.xs }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 17, fontWeight: "semibold", color: theme.ink }}>Spaces</Text>
+        </View>
+        {current && !current.agent ? (
+          <HeaderButton icon="edit" label={`Edit ${current.name}`} onPress={() => dispatch({ type: "editSpace", space: current.id })} />
+        ) : null}
+        <HeaderButton icon="plus" label={`New Space (${ctrlShiftLabel(platform, "N")})`} onPress={() => dispatch({ type: "newSpace" })} />
+      </View>
       {yours.map((space, index) => entry(space, index))}
       {agents.length > 0 ? (
         <>
-          <Divider />
-          <View style={{ paddingLeft: SPACE.md, paddingBottom: SPACE.xs }}>
-            <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>Agents</Text>
-          </View>
+          <View style={{ height: 1, backgroundColor: theme.line, marginTop: 6, marginBottom: 6, marginLeft: SPACE.md, marginRight: SPACE.md }} />
           {agents.map((space) => entry(space, null))}
         </>
       ) : null}
-      <Divider />
-      <Item icon="plus" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
-    </Menu>
+    </View>
+  );
+}
+
+function count(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function HeaderButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        width: 30,
+        height: 30,
+        flexShrink: 0,
+        borderRadius: 15,
+        alignItems: "center",
+        justifyContent: "center",
+        hoverBackgroundColor: theme.panelHover,
+      }}
+    >
+      <Icon name={icon} size={17} color={theme.mute} />
+    </View>
   );
 }
 

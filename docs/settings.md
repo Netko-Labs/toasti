@@ -31,9 +31,9 @@ last change, whole, through a temporary file renamed over it
   "spaces": {
     "current": "work",
     "spaces": [
-      { "id": "home", "name": "Home", "color": "kombu", "icon": null, "cleanup": "off", "folders": [] },
+      { "id": "home", "name": "Home", "color": "basil", "icon": "house", "cleanup": "off", "folders": [] },
       {
-        "id": "work", "name": "Work", "color": "#2F6FD0", "icon": "bag", "cleanup": "1w",
+        "id": "work", "name": "Work", "color": "#2F6FD0", "icon": "briefcase", "cleanup": "1w",
         "folders": [{ "id": "f12", "name": "Reading", "open": true }]
       }
     ],
@@ -109,7 +109,14 @@ A Space holds tabs, its own pinned tabs and one-level folders, with an
 icon and a colour (the owner's picks,
 https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj, and Toasti's own look,
 `docs/decisions.md`, 2026-12-14; `state/spaces.ts`). Its colour shows
-only on its own icon, never as a tile.
+only on its own icon, never as a tile: filled and in its colour on the
+Space showing in the track at the sidebar's foot, quiet on the rest.
+The track names a Space and its key (⌃1–9) on hover; those that don't
+fit go behind a `+N` that opens All Spaces (its long press and right
+click open it too); the agents' come after a thin line. New Space and
+Edit Space pick the icon from a grid with a search (by Phosphor's names
+and tags, and everyday words: "trip" finds the plane), and until one is
+picked the name suggests it. Spaces can't be reordered yet.
 The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
@@ -137,8 +144,11 @@ speaker mutes or unmutes that tab.
   `pepper`; `palette.ts`) or a custom `#RRGGBB`, drawn moved toward black
   or white until its icon keeps 3:1. Colours saved under Dashi's old names
   (`kombu`, `mizu`, `kabocha`, …) load as the nearest of these. `icon` is
-  null (the house) or `home`, `bag`, `book`, `code`, `plane`, `star`,
-  `cart`, `leaf`, drawn as Phosphor's icons. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
+  the name of one of the Space icons Phosphor gives (`house`,
+  `briefcase`, `airplane-tilt`, …; `state/space-icons.ts`). A Space saved
+  with a letter (null) or an old line icon (`home`, `bag`, `book`,
+  `code`, `plane`, `star`, `cart`, `leaf`) loads with the nearest
+  Phosphor icon, or the one its name suggests, or the house. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
 - `favorites`: the shared Favorites.
 - `cleaned`: the Cleaned up list, newest first (200 at most), without
   Chrome's favicons (they are large).

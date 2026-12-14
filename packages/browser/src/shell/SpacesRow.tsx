@@ -1,82 +1,85 @@
 /**
- * The Spaces row at the sidebar's foot (the owner's picks,
- * https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj): your Spaces as dots,
- * the one you are in with its name (cut past 80 px), the others as fixed
- * 28 px tiles named in a tip above them while the pointer or the keyboard
- * is on them, so nothing moves under the pointer; those that don't fit go
- * behind a `+N` that opens the Spaces sheet (the design picks of 2026-12-11,
- * `spaces-row`). A press switches, a long press or a right click opens the
- * full list (`SpaceOverlays.tsx`). After a divider, the agents' Spaces, each a
- * Blueberry pill, folded into one past two; while an agent works, its pill's
- * dot wears a soft ring (the canvas's working dot: no sound, no banner;
- * `WorkingSpaces` in `Agents.tsx`). A tab dragged onto a pill moves
- * there (`drag.ts`). The sidebar's glass opens from the Space's menu.
+ * The Spaces track at the sidebar's foot (the SpacesWays board, "Track"):
+ * your Spaces as bare icons in one pill. The one showing stands raised,
+ * filled and in its colour; the rest stay quiet. The pointer or the
+ * keyboard on one names it in a tip above, with its key (⌃1–9), so nothing
+ * moves under the pointer. Those that don't fit go behind a `+N` that opens
+ * All Spaces; when all fit, a + makes a new one. A press switches; a long
+ * press or a right click opens All Spaces (`SpaceOverlays.tsx`). After a
+ * thin line, the agents' Spaces, each a robot in Blueberry, folded into one
+ * past two; while an agent works, its icon wears a soft ring (no sound, no
+ * banner; `WorkingSpaces` in `Agents.tsx`). A Space where a tab plays sound
+ * shows a speaker. A tab dragged onto an icon moves there (`drag.ts`).
  */
 import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
-import { BLUEBERRY, spaceInk } from "../palette.ts";
+import { type Platform, spaceKeyLabel } from "../platform.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
-import { IconButton, surfaceIsDark } from "./parts.tsx";
-import { currentPillWidth, SPACE_LABEL_MAX, SPACE_TILE, spacesFit, textWidth } from "./sidebar-fit.ts";
+import { Keycaps, SpaceMark } from "./parts.tsx";
+import { TRACK_ICON, TRACK_INSET, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
 
-/** How long a press on a Space's pill is held to open the list, ms. */
+/** How long a press on a Space's icon is held to open All Spaces, ms. */
 const LONG_PRESS = 500;
-/** Agents' Spaces shown as their own pills; more fold into one. */
-const AGENT_PILLS = 2;
+/** Agents' Spaces shown as their own icons; more fold into one. */
+const AGENT_ICONS = 2;
+/** The thin line before the agents': 1 px and 4 px either side. */
+const LINE = 1 + 2 * SPACE.xs;
 
 export function SpacesRow({
   state,
   dispatch,
   geometry,
+  platform,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
   geometry: Geometry;
+  platform: Platform;
 }): React.ReactElement {
   const theme = useTheme();
   const [hovered, setHovered] = useState<string | null>(null);
   const working = useContext(WorkingSpaces);
   const yours = state.spaces.filter((space) => !space.agent);
   const agents = state.spaces.filter((space) => space.agent);
-  const folded = agents.length > AGENT_PILLS;
+  const folded = agents.length > AGENT_ICONS;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
-  // The row's width, once laid out: until then, the sidebar's less its padding and the Library button.
+  // The track's room, once laid out: until then, the sidebar's less its padding and the Library button.
   const [width, setWidth] = useState(250 - 2 * 10 - SPACE.sm - 32);
-  const current = yours.find((space) => space.id === state.space);
-  const agentsWidth =
-    agents.length === 0
-      ? 0
-      : 1 + 4 + SPACE.xs + (folded ? 2 * SPACE.sm + 8 + SPACE.xs + textWidth(`${agents.length} agents`, 12) : agents.length * (SPACE_TILE + SPACE.xs));
-  const fit = spacesFit(
-    yours,
-    state.space,
-    current ? currentPillWidth(current.name, playsSound(current)) : 0,
-    width,
-    agentsWidth,
-  );
+  const agentsWidth = agents.length === 0 ? 0 : LINE + (folded ? 1 : agents.length) * TRACK_ICON;
+  const fit = trackFit(yours, state.space, width, agentsWidth);
+  const over = state.drag?.over;
   return (
     <View
       onContextMenu={() => dispatch({ type: "openSpaces" })}
-      // No side insets of its own: the sidebar's padding is the row's, and the Spaces get the room.
-      style={{ flexDirection: "row", gap: SPACE.xs, alignItems: "center", paddingVertical: SPACE.xs }}
+      onLayout={(bounds) => setWidth((was) => (Math.abs(was - bounds.width) < 1 ? was : bounds.width))}
+      style={{ flex: 1, flexDirection: "row", alignItems: "center", minWidth: 0 }}
     >
       <View
-        onLayout={(bounds) => setWidth((was) => (Math.abs(was - bounds.width) < 1 ? was : bounds.width))}
-        style={{ flex: 1, flexDirection: "row", gap: SPACE.xs, alignItems: "center" }}
+        accessibilityRole="tablist"
+        accessibilityLabel="Spaces"
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          height: TRACK_ICON + 2 * TRACK_INSET,
+          padding: TRACK_INSET,
+          borderRadius: RADIUS.pill,
+          backgroundColor: theme.field,
+        }}
       >
         {fit.shown.map((space) => (
-          <Pill
+          <SpaceIcon
             key={space.id}
             space={space}
             on={space.id === state.space}
             named={hovered === space.id}
-            target={state.drag?.over !== null && state.drag?.over !== undefined && "space" in state.drag.over && state.drag.over.space === space.id}
+            keyLabel={keyOf(platform, yours, space)}
+            target={over !== null && over !== undefined && "space" in over && over.space === space.id}
             dispatch={dispatch}
             geometry={geometry}
             onHover={hover(space.id)}
@@ -88,22 +91,21 @@ export function SpacesRow({
             accessibilityLabel={`${fit.hidden} more Spaces`}
             onPress={() => dispatch({ type: "openSpaces" })}
             style={{
-              width: SPACE_TILE,
-              height: SPACE_TILE,
+              width: TRACK_MORE,
+              height: TRACK_ICON,
               flexShrink: 0,
               borderRadius: RADIUS.pill,
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: theme.field,
               hoverBackgroundColor: theme.fieldHover,
             }}
           >
             <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`+${fit.hidden}`}</Text>
           </View>
         ) : null}
-        {agents.length > 0 ? <View style={{ width: 1, height: 16, flexShrink: 0, backgroundColor: theme.line, marginLeft: 2, marginRight: 2 }} /> : null}
+        {agents.length > 0 ? <View style={{ width: 1, height: 16, flexShrink: 0, backgroundColor: theme.line, marginLeft: SPACE.xs, marginRight: SPACE.xs }} /> : null}
         {folded ? (
-          <AgentsPill
+          <AgentsIcon
             count={agents.length}
             on={agents.some((space) => space.id === state.space)}
             working={agents.some((space) => working.has(space.id))}
@@ -111,11 +113,12 @@ export function SpacesRow({
           />
         ) : (
           agents.map((space) => (
-            <Pill
+            <SpaceIcon
               key={space.id}
               space={space}
               on={space.id === state.space}
               named={hovered === space.id}
+              keyLabel={null}
               target={false}
               working={working.has(space.id)}
               dispatch={dispatch}
@@ -124,15 +127,40 @@ export function SpacesRow({
             />
           ))
         )}
+        {fit.hidden === 0 ? (
+          <View
+            accessibilityRole="button"
+            accessibilityLabel="New Space"
+            onPress={() => dispatch({ type: "newSpace", tabs: [] })}
+            style={{
+              width: TRACK_ICON,
+              height: TRACK_ICON,
+              flexShrink: 0,
+              borderRadius: TRACK_ICON / 2,
+              alignItems: "center",
+              justifyContent: "center",
+              hoverBackgroundColor: theme.fieldHover,
+            }}
+          >
+            <Icon name="plus" size={15} color={theme.off} weight="bold" />
+          </View>
+        ) : null}
       </View>
     </View>
   );
 }
 
-function Pill({
+/** ⌃1–9 open your first nine Spaces, in order. */
+function keyOf(platform: Platform, yours: readonly Space[], space: Space): string | null {
+  const index = yours.indexOf(space);
+  return index >= 0 && index < 9 ? spaceKeyLabel(platform, index + 1) : null;
+}
+
+function SpaceIcon({
   space,
   on,
   named,
+  keyLabel,
   target,
   working = false,
   dispatch,
@@ -140,20 +168,20 @@ function Pill({
   onHover,
 }: {
   space: Space;
-  /** The current Space: its name beside its dot. */
+  /** The Space showing: raised, its icon filled in its colour. */
   on: boolean;
-  /** The pointer or the keyboard is on it: its name in a tip above it (not for the current one). */
+  /** The pointer or the keyboard is on it: its name and key in a tip above it. */
   named: boolean;
+  keyLabel: string | null;
   /** A dragged tab is over it. */
   target: boolean;
-  /** Its agent is at work: the working dot. */
+  /** Its agent is at work: the soft ring. */
   working?: boolean;
   dispatch: Dispatch;
   geometry: Geometry;
   onHover: (hovered: boolean) => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const dark = surfaceIsDark(theme);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
   useEffect(
@@ -163,13 +191,8 @@ function Pill({
     },
     [geometry, space.id],
   );
-  const dot = space.agent ? (dark ? BLUEBERRY.dark : BLUEBERRY.light) : spaceInk(space.color, dark, theme.toolbar);
-  // A tab in it plays sound (and isn't muted): a speaker on the tile, so sound is never from nowhere.
+  // A tab in it plays sound (and isn't muted): a speaker by the icon, so sound is never from nowhere.
   const playing = playsSound(space);
-  const nameColor = space.agent ? theme.agentInk : on ? theme.activeInk : theme.mute;
-  // A dragged tab over it: the focus colour's outline.
-  const ring = target ? theme.focus : undefined;
-  const speaker = <Icon name="sound" size={12} color={theme.accentInk} weight="fill" />;
   return (
     <View
       accessibilityRole="tab"
@@ -196,56 +219,57 @@ function Pill({
         else dispatch({ type: "switchSpace", space: space.id });
       }}
       style={{
-        flexDirection: "row",
+        width: TRACK_ICON,
+        height: TRACK_ICON,
+        flexShrink: 0,
+        borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
-        gap: SPACE.xs,
-        height: HEIGHT.small,
-        ...(on ? { paddingHorizontal: SPACE.sm - (ring ? 2 : 0) } : { width: SPACE_TILE }),
-        flexShrink: 0,
-        borderRadius: RADIUS.pill,
-        borderWidth: ring ? 2 : 0,
-        borderColor: ring,
-        backgroundColor: on ? theme.active : target ? theme.accentWash : undefined,
+        // A dragged tab over it: the focus colour's ring.
+        borderWidth: target ? 2 : 0,
+        borderColor: target ? theme.focus : undefined,
+        backgroundColor: on ? theme.active : target ? theme.accentWash : working ? "#5149B838" : undefined,
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
-        shadow: on && !dark ? SHADOW.lift : undefined,
+        shadow: on ? SHADOW.lift : undefined,
       }}
     >
-      <Dot color={dot} working={working} />
-      {on ? (
-        <View style={{ maxWidth: SPACE_LABEL_MAX }}>
-          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: nameColor }}>
-            {space.name}
-          </Text>
+      <SpaceMark space={space} size={17} on={on} />
+      {playing ? (
+        <View style={{ position: "absolute", top: -2, right: -2 }}>
+          <Icon name="sound" size={11} color={theme.accentInk} weight="fill" />
         </View>
       ) : null}
-      {playing && on ? speaker : null}
-      {playing && !on ? <View style={{ position: "absolute", top: -3, right: -3 }}>{speaker}</View> : null}
-      {named && !on ? <Tip text={space.name} /> : null}
+      {named ? <Tip text={space.name} keyLabel={keyLabel} /> : null}
     </View>
   );
 }
 
-/** A Space's name over its tile, while the pointer or the keyboard is on it: in the ink's colour, words in the ground's. */
-function Tip({ text }: { text: string }): React.ReactElement {
+/** A Space's name and key over its icon, while the pointer or the keyboard is on it. */
+function Tip({ text, keyLabel }: { text: string; keyLabel: string | null }): React.ReactElement {
   const theme = useTheme();
   return (
     <View
       style={{
         position: "absolute",
-        bottom: HEIGHT.small + SPACE.xs,
-        left: 0,
-        height: 22,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.chip,
-        justifyContent: "center",
-        backgroundColor: theme.ink,
-        shadow: SHADOW.lift,
+        bottom: TRACK_ICON + TRACK_INSET + SPACE.sm,
+        left: -SPACE.xs,
+        height: 28,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 7,
+        paddingLeft: 11,
+        paddingRight: keyLabel ? 6 : 11,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: theme.popLine,
+        backgroundColor: theme.panel,
+        shadow: SHADOW.pop,
       }}
     >
-      <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.toolbar }}>
+      <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
         {text}
       </Text>
+      {keyLabel ? <Keycaps label={keyLabel} /> : null}
     </View>
   );
 }
@@ -255,38 +279,30 @@ function playsSound(space: Space): boolean {
   return space.tabs.some((tab) => tab.audible && !tab.muted);
 }
 
-/** Three agents or more: one pill that opens the list. */
-function AgentsPill({ count, on, working, dispatch }: { count: number; on: boolean; working: boolean; dispatch: Dispatch }): React.ReactElement {
+/** Three agents or more: one robot that opens All Spaces, with their count. */
+function AgentsIcon({ count, on, working, dispatch }: { count: number; on: boolean; working: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
-  const dark = surfaceIsDark(theme);
   return (
     <View
       accessibilityRole="button"
       accessibilityLabel={`${count} agent Spaces${working ? ", one working" : ""}`}
       onPress={() => dispatch({ type: "openSpaces" })}
       style={{
-        flexDirection: "row",
+        width: TRACK_ICON,
+        height: TRACK_ICON,
+        flexShrink: 0,
+        borderRadius: TRACK_ICON / 2,
         alignItems: "center",
-        gap: SPACE.xs,
-        height: HEIGHT.small,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.pill,
-        backgroundColor: on ? theme.active : undefined,
+        justifyContent: "center",
+        backgroundColor: on ? theme.active : working ? "#5149B838" : undefined,
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
+        shadow: on ? SHADOW.lift : undefined,
       }}
     >
-      <Dot color={dark ? theme.agentInk : theme.agent} working={working} />
-      <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.agentInk }}>{`${count} agents`}</Text>
-    </View>
-  );
-}
-
-/** A Space's 8 px dot; working, with the canvas's 3 px ring of the agent colour at 22% around it. */
-function Dot({ color, working }: { color: string; working: boolean }): React.ReactElement {
-  return (
-    <View style={{ width: 8, height: 8, flexShrink: 0 }}>
-      {working ? <View style={{ position: "absolute", top: -3, left: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: "#5149B838" }} /> : null}
-      <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: color }} />
+      <Icon name="robot" size={17} color={theme.agentInk} weight={on ? "fill" : "regular"} />
+      <View style={{ position: "absolute", top: -2, right: -4, minWidth: 14, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: theme.agent }}>
+        <Text style={{ fontSize: 9, fontWeight: "bold", color: "#FFFFFF" }}>{`${count}`}</Text>
+      </View>
     </View>
   );
 }

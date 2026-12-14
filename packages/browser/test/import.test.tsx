@@ -321,7 +321,7 @@ describe("importing into Toasti", () => {
     expect(state.spaces.slice(0, mine.length).map((s) => s.id)).toEqual(mine);
     const work = state.spaces.find((s) => s.name === "Work (Arc)");
     const bake = state.spaces.find((s) => s.name === "Bake club");
-    expect(work?.icon).toBe("bag");
+    expect(work?.icon).toBe("briefcase");
     expect(bake?.icon).toBe("leaf");
     expect(work?.tabs.map((t) => [t.title, t.pinned ?? false, t.name ?? null])).toEqual([
       ["Board — Example", true, "Team board"],

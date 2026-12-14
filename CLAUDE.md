@@ -109,7 +109,10 @@ without the owner's answer.
   into a card, or a pill with the sidebar hidden, from Chrome's media
   sessions (`shell/NowPlaying.tsx`, `docs/bridge.md`, "Now playing");
   Spaces hold tabs, pinned tabs and folders, with an icon and a colour, and
-  are switched, made, edited and moved between from the Spaces row, the
+  are switched, made, edited and moved between from the Spaces track (one
+  pill of icons, `shell/SpacesRow.tsx`; All Spaces and the New Space
+  sheet with its icon grid, `shell/SpaceOverlays.tsx`,
+  `shell/SpaceSheet.tsx`; icons in `state/space-icons.ts`), the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +

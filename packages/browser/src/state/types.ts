@@ -56,8 +56,9 @@ export interface Pin {
 /** A Space's colour: a palette colour's id (`palette.ts`), or a custom `#RRGGBB`. */
 export type SpaceColor = string;
 
-/** A line icon a Space's tile can show instead of its letter (`icons.tsx`). */
-export type SpaceIcon = "home" | "bag" | "book" | "code" | "plane" | "star" | "cart" | "leaf";
+/** The icon a Space wears: one of Phosphor's (`space-icons.ts`). */
+export type { SpaceIcon } from "./space-icons.ts";
+import type { SpaceIcon } from "./space-icons.ts";
 
 /** When a Space cleans up idle tabs: never (the default), or after that long unseen. */
 export type CleanupAfter = "off" | "12h" | "1d" | "1w";
@@ -73,8 +74,8 @@ export interface Space {
   id: string;
   name: string;
   color: SpaceColor;
-  /** A line icon on its tile; null shows the name's first letter. */
-  icon: SpaceIcon | null;
+  /** Its icon, bare, in its colour where it shows (`shell/parts.tsx`, `SpaceMark`). */
+  icon: SpaceIcon;
   /** Its tabs in the sidebar's order: pinned ones, those in folders and Today's. */
   tabs: Tab[];
   folders: Folder[];
@@ -103,6 +104,7 @@ export interface SpaceDraft {
   space: string | null;
   name: string;
   color: SpaceColor;
+  /** The icon picked; null until one is, while the name suggests it (`guessSpaceIcon`). */
   icon: SpaceIcon | null;
   cleanup: CleanupAfter;
   /** Tabs a new Space takes with it ("New Space with these"). */

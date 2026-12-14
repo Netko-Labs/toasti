@@ -173,3 +173,34 @@ export function SheetButton({
     </View>
   );
 }
+
+/**
+ * A shortcut as keycaps: "⌃2" as ⌃ and 2, "Alt+2" as Alt and 2 (the
+ * SpacesWays and SpacesAll boards).
+ */
+export function Keycaps({ label }: { label: string }): React.ReactElement {
+  const theme = useTheme();
+  const keys = label.includes("+") ? label.split("+") : [...label];
+  return (
+    <View style={{ flexDirection: "row", gap: 3 }}>
+      {keys.map((key, index) => (
+        <View
+          key={`${index}${key}`}
+          style={{
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 4,
+            borderRadius: 5,
+            borderWidth: 1,
+            borderColor: theme.line,
+            backgroundColor: theme.panelHover,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{key}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
