@@ -27,7 +27,8 @@ import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
-import { activeTab, blankTab, reduce } from "../state/reduce.ts";
+import { panesOf } from "../state/panes.ts";
+import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
@@ -484,6 +485,7 @@ export function Shell({
                 tab={activeTab(state)}
                 own={ownPage(state, dispatch, platform, settingsContext)}
                 pageSocket={engine?.pageSocket}
+                {...panesOf(currentSpace(state))}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}

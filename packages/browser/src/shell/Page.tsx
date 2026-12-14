@@ -13,6 +13,8 @@ const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 export function Page({
   tab,
   pageSocket,
+  panes = [],
+  glance = null,
   onReload,
   engineGone = false,
   onRestart,
@@ -23,6 +25,12 @@ export function Page({
   /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
   own?: React.ReactNode;
   pageSocket?: string;
+  /**
+   * Tabs shown beside the page and over it, each its own Chrome window's embed (`state/panes.ts`).
+   * Until the redesign draws them: equal columns, and a Glance inset over the page.
+   */
+  panes?: readonly Tab[];
+  glance?: Tab | null;
   /** The shell's shortcuts, which skip the page while it has the keys (`pass-keys.ts`). */
   passKeys?: readonly string[];
   /** Reloads the shown tab (its "page crashed" offers it). */
@@ -36,7 +44,19 @@ export function Page({
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
-      <Embed socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+      <View style={{ flex: 1, flexDirection: "row", gap: SPACE.sm }}>
+        <Embed socket={pageSocket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+        {panes.map((pane) =>
+          pane.pane?.socket ? (
+            <Embed key={pane.id} socket={pane.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+          ) : null,
+        )}
+      </View>
+      {glance?.pane?.socket ? (
+        <View style={{ position: "absolute", top: SPACE.page, left: SPACE.page, right: SPACE.page, bottom: SPACE.page }}>
+          <Embed socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+        </View>
+      ) : null}
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}
       {engineGone ? (
         <Cover>

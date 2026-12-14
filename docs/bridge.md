@@ -134,8 +134,8 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
-| `tabs` | `tabs`: every normal window's tabs, in each window's order | On connecting, and after any change, coalesced to one message per task. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
 | `dismiss` | `id` | Chrome put request `id` away itself (the page went on, the tab closed); the shell stops showing it. |
@@ -156,8 +156,8 @@ Each tab has these fields:
 - `url`: the visible URL.
 - `loading`.
 - `back` and `forward`: whether it can go back or forward.
-- `active`: whether it is its window's active tab, the one the page area
-  shows.
+- `active`: whether it is the main window's active tab, the one the page
+  area shows (a pane's or a glance's tab never is).
 - `favicon`: the page's favicon as a `data:image/png;base64,…` URL, at the
   page's device scale (16 px times the scale), or empty when the page has
   none (the shell draws its globe). Chrome encodes each image once.
@@ -215,7 +215,8 @@ little for tens of tabs and can't drift.
 | `mute` | `tab`, `muted` | Mutes `tab`'s sound, or unmutes it, as the speaker on Chrome's own tab does (`SetTabAudioMuted`, `TabMutedReason::kAudioIndicator`). Sent only to a Chrome whose `hello` lists `mute`. |
 | `media` | `tab`, `action`: `play`, `pause`, `previousTrack` or `nextTrack` | What the now-playing card's buttons do, as a click on Chrome's own media controls (`MediaSession::Resume` and `Suspend` with `SuspendType::kUI`, `PreviousTrack`, `NextTrack`). Sent only to a Chrome whose `hello` lists `media`, and the previous and next buttons only when the page offers them. |
 | `exitFullscreen` | `tab` | Leaves fullscreen and pointer or keyboard lock in `tab`'s window, as Esc in the page does (`ExclusiveAccessManager::ExitExclusiveAccess`). The shell sends it for Escape when it has the keys. |
-| `close` | `tab` | Closes `tab`. A window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. |
+| `close` | `tab` | Closes `tab`. The main window's last tab isn't closed: it loads `about:blank`, because closing the window would close Chrome and the page the shell shows. A pane's or a glance's window closes with its tab. |
+| `pane`, `unpane`, `glance` | `tab`; `activate` (`unpane`); `url` (`glance`, where `tab` is optional) | Split view and Glance (see there). Sent only to a Chrome whose `hello` lists `panes`. |
 | `colorScheme` | `scheme`: `"light"` or `"dark"` | The scheme every page prefers (`prefers-color-scheme`) and Chrome's own controls take: `ui::NativeTheme::SetPreferredColorSchemeOverride`, which takes over from `--force-dark-mode`. The shell sends it when it knows its light or dark and on each change. |
 | `quit` | | Quits Chrome as the person would (`chrome::AttemptExit`), so its session keeps the windows and tabs to restore. The shell sends it when it closes (`Engine.stop`): from its window, on SIGINT or SIGTERM, and on a bug that would end it (an uncaught error or unhandled rejection, `src/fatal.ts`; otherwise mirin's window would stay on screen, frozen). It kills Chrome only if it hasn't gone after 4 s. A signal instead makes Chrome close its windows one by one and save an empty session. Chrome sends no more `tabs` once it is quitting. |
 | `clearData` | `what`: any of `"history"`, `"cookies"`, `"cache"`; `since`: `"hour"`, `"day"`, `"week"` or `"all"` | Clears that browsing data from `since` on (Settings › Privacy, which asks first): `content::BrowsingDataRemover` with `browsing_data::TimePeriod` (last hour, 24 hours, 7 days, all time), history as `chrome_browsing_data_remover::DATA_TYPE_HISTORY`, cookies as `DATA_TYPE_COOKIES` (and site data), cache as `DATA_TYPE_CACHE`. "Cookies" clears site data with them (storage, as Chrome's own dialog does), for web origins only (`ORIGIN_TYPE_UNPROTECTED_WEB`). Sent only to a Chrome whose `hello` lists `clearData` (`dashi_library.cc`, `Library::ClearData`); clearing history also sends `historyChanged` when done. |
@@ -609,11 +610,17 @@ is its own Chrome window, and each window is its own `<Embed>`**.
 - **The keyboard.** Whichever pane's embed the person last pressed has the
   keys (mirin's embed focus), and mirin tells that window's producer
   `focus`, which activates the window in Chrome (`DashiWindow::SetActive`).
-  Chrome's last active window is the `focused` one in `windows`, so the
-  address and the command bar follow the pane with the keys. Moving the
-  keys from the keyboard (❖⌥←, ❖⌥→ in the redesign) needs the driver to
-  focus an embed: mirin's `{"focus":{"id"}}` reaches fields and focusable
-  views today, and its embed support grows to take it.
+  Chrome's last active window is the `focused` one in `windows`
+  (`BrowserCollectionObserver::OnBrowserActivated` sends the tabs again),
+  so the address and the command bar can follow the pane with the keys.
+  New pane and glance windows show inactive: the keys stay where the
+  person is until they press. Moving the keys from the keyboard (❖⌥←,
+  ❖⌥→ in the redesign) needs the driver to focus an embed, which mirin
+  can't yet: its `{"focus":{"id"}}` reaches fields and focusable views
+  only. That is a mirin change still to make (an embed's `FocusHandle`
+  reachable from `focus_command`, and a `focus()` on `<Embed>`'s ref).
+- **Where new tabs go.** A tab the shell opens (`go` without `tab`) opens
+  in the main window even when a pane has the keys.
 - **Commands.**
   - `pane` (`tab`) moves `tab` into a new pane window (Chrome's
     `DetachTabAtForInsertion` into a new `Browser`), or turns a glance into a
@@ -641,10 +648,16 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   `activate`. Made a split pane: `pane` (the window just changes role, and
   the shell moves its embed from over the page to beside it).
 
-Until the redesign draws splits and Glances, the page area lays each pane
-out in equal columns and a Glance as a card inset over the page, with no
-frame; the command bar's "Split with the next tab" and "Unsplit", and with
-`TOASTI_TRACE=1` "Debug: glance at <address>", try them.
+The shell keeps no layout of its own: a tab whose window is a pane or a
+glance carries `pane` (`{role, socket, focused}`), and `state/panes.ts`
+reads a Space's panes and Glance from its tabs. Until the redesign draws
+splits and Glances, the page area (`shell/Page.tsx`) lays the page and its
+panes out in equal columns and a Glance inset over the page, with no
+frame. The command bar tries them: "Split with “<the next tab>”", "Swap
+panes" (the page area's tab and the first pane's change places in Chrome),
+"Unsplit", and with a Glance "Close Glance", "Keep Glance as a tab" and
+"Show Glance beside the page"; with `TOASTI_TRACE=1`, "Debug: glance at
+this page".
 
 ## Spaces
 

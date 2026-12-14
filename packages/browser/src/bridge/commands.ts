@@ -125,6 +125,35 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       const type = action.type === "duplicateTab" ? "duplicate" : action.type === "askSite" ? "site" : "clearSite";
       return tab === null ? [] : [{ type, tab }];
     }
+    // Split view and Glance: Chrome moves the tab between its windows (docs/bridge.md).
+    case "splitWith":
+    case "glanceToPane": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "pane", tab }];
+    }
+    case "keepGlance": {
+      const tab = engineId(action.tab);
+      return tab === null ? [] : [{ type: "unpane", tab, activate: true }];
+    }
+    case "unsplit":
+      return action.tabs.flatMap((id) => {
+        const tab = engineId(id);
+        return tab === null ? [] : [{ type: "unpane" as const, tab }];
+      });
+    case "swapPanes": {
+      // The pane's tab comes back to the page area first, so the main window keeps a tab.
+      const shown = engineId(action.shown);
+      const pane = engineId(action.pane);
+      if (shown === null || pane === null) return [];
+      return [
+        { type: "unpane", tab: pane, activate: true },
+        { type: "pane", tab: shown },
+      ];
+    }
+    case "glance": {
+      const tab = action.from === undefined ? null : engineId(action.from);
+      return [{ type: "glance", url: action.url, ...(tab === null ? {} : { tab }) }];
+    }
     case "setSitePermission": {
       const tab = engineId(action.tab);
       return tab === null ? [] : [{ type: "sitePermission", tab, kind: action.kind, setting: action.setting }];

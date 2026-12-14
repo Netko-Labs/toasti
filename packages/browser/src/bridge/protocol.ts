@@ -35,6 +35,41 @@ export interface EngineTab {
   security?: Security;
   /** Asleep to save memory (`discarded`: it loads again when shown) or power (`frozen`); missing while awake. */
   sleep?: Exclude<Sleep, "">;
+  /** Shown in a window of its own beside the main one (`pane`) or over it (`glance`); missing in the main window. */
+  pane?: TabPane;
+}
+
+/** A window the shell shows in an embed of its own (docs/bridge.md, "Split view and Glance"). */
+export interface EngineWindow {
+  id: number;
+  role: "main" | "pane" | "glance";
+  /** The socket its embed connects to; empty before Chrome has made the window. */
+  socket: string;
+  /** Chrome's last active window: the one with the keys. */
+  focused: boolean;
+}
+
+/** Where a pane's or a glance's tab is shown: its window's role, socket and focus. */
+export interface TabPane {
+  role: "pane" | "glance";
+  socket: string;
+  focused: boolean;
+}
+
+/** Each tab with its window's pane, when that window isn't the main one. */
+export function withPanes(tabs: EngineTab[], windows: readonly EngineWindow[]): EngineTab[] {
+  const byId = new Map(windows.map((window) => [window.id, window]));
+  return tabs.map((tab) => {
+    const window = byId.get(tab.window);
+    if (!window || window.role === "main") return tab;
+    return { ...tab, pane: { role: window.role, socket: window.socket, focused: window.focused } };
+  });
+}
+
+function parseWindow(value: unknown): EngineWindow | null {
+  if (!isRecord(value) || typeof value.id !== "number") return null;
+  const role = value.role === "pane" || value.role === "glance" ? value.role : "main";
+  return { id: value.id, role, socket: typeof value.socket === "string" ? value.socket : "", focused: value.focused === true };
 }
 
 /**
@@ -413,7 +448,10 @@ export type EngineCommand =
   /** Set what `tab`'s site may do; `default` drops the site's own rule. Chrome sends `site` again. */
   | { type: "sitePermission"; tab: number; kind: string; setting: SiteSetting | "default" }
   /** Clear the cookies and site data of `tab`'s site. Chrome sends `site` and `siteData` again. */
-  | { type: "clearSite"; tab: number };
+  | { type: "clearSite"; tab: number }
+  | { type: "pane"; tab: number }
+  | { type: "unpane"; tab: number; activate?: boolean }
+  | { type: "glance"; url: string; tab?: number };
 
 export type ZoomHow = "in" | "out" | "reset" | "set";
 
@@ -579,7 +617,10 @@ export function parseEngineLine(line: string): EngineMessage | null {
   if (library) return library;
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
     const tabs = value.tabs.map(parseTab);
-    return tabs.every((tab) => tab !== null) ? { type: "tabs", tabs: tabs as EngineTab[] } : null;
+    if (!tabs.every((tab) => tab !== null)) return null;
+    // A Chrome from before split view sends no windows: every tab is the main window's.
+    const windows = Array.isArray(value.windows) ? value.windows.map(parseWindow).filter((w) => w !== null) : [];
+    return { type: "tabs", tabs: withPanes(tabs as EngineTab[], windows) };
   }
   return null;
 }
