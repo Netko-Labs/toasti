@@ -46,7 +46,7 @@ export function SpaceOverlays({
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete" || overlay.kind === "history"} dispatch={dispatch} />
+      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
       <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} />
     </View>
   );
@@ -121,8 +121,8 @@ function Content({
           at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
           label="Library"
         >
-          <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPanel", panel: "history" })} />
-          <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPanel", panel: "downloads" })} />
+          <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPage", page: "history" })} />
+          <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPage", page: "downloads" })} />
         </Menu>
       );
     case "rename":
@@ -134,7 +134,6 @@ function Content({
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:
-      // History and downloads: `Library.tsx`, over this layer's scrim.
       return null;
   }
 }

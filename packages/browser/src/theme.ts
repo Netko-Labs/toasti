@@ -19,6 +19,7 @@
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
 import type { GlassLook } from "./glass.ts";
+import { PALETTE } from "./palette.ts";
 import type { ContrastSetting, ThemeSetting } from "./state/types.ts";
 
 /** Type sizes: captions 12 (the least), rows 13, body 14, reading 16, sheet titles 20, sections 24, pages 32. */
@@ -217,18 +218,42 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
   },
 };
 
+/** What the person picks of the look in Settings › Appearance (`Prefs`): the accent, and true black pages. */
+export interface ThemeStyle {
+  /** A palette colour's id (`palette.ts`); Sky when unknown. */
+  accent?: string;
+  /** Toasti's own pages true black in Dark (the default); off, Collie night's ground. */
+  trueBlack?: boolean;
+}
+
+/** Toasti's own pages in Dark without true black: Collie night's ground, its cards a step up. */
+const DARK_PAGES: Partial<Theme> = { page: "#15191E", card: "#1E232A", pageField: "#283039", pageHover: "#323B46" };
+
 /**
  * The colors for light or dark: the plain ones (the page's), or, given a
  * surface's glass look (`glassLook`), the ones for words and fills on it:
  * its ink, its solid twin as `toolbar` and `panel`, and fills for that ink.
+ * The accent is the person's (`style.accent`): its Light colour as a fill
+ * (white on it), and the twin for the ink each surface takes as words.
  */
-export function themeFor(dark: boolean, look?: GlassLook, high = false): Theme {
+export function themeFor(dark: boolean, look?: GlassLook, high = false, style: ThemeStyle = {}): Theme {
   const contrast = dark && high ? DARK_HIGH_CONTRAST : {};
   const base = dark && high ? { ...DARK, ...contrast } : dark ? DARK : LIGHT;
-  if (!look) return base;
+  const accent = PALETTE.find((entry) => entry.id === style.accent) ?? (PALETTE[0] as (typeof PALETTE)[number]);
+  const pages = dark && style.trueBlack === false ? DARK_PAGES : {};
+  if (!look) {
+    const ink = dark ? accent.dark : accent.light;
+    return { ...base, ...pages, accent: accent.light, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
+  }
+  const lightInk = look.ink.light;
+  const ink = lightInk ? accent.dark : accent.light;
   return {
     ...base,
-    ...ON_INK[look.ink.light ? "light" : "dark"],
+    ...pages,
+    ...ON_INK[lightInk ? "light" : "dark"],
+    accent: accent.light,
+    accentInk: ink,
+    focus: ink,
     glass: look.tint !== null,
     toolbar: look.solid,
     panel: look.solid,
@@ -237,7 +262,7 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false): Theme {
     mute: look.ink.mute,
     // On glass that takes light words, all of it; on glass that takes dark
     // words, only the active row: white lines and light grey would vanish.
-    ...(look.ink.light ? contrast : pick(contrast, ["active", "activeInk"])),
+    ...(lightInk ? contrast : pick(contrast, ["active", "activeInk"])),
   };
 }
 
