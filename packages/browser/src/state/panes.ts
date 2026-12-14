@@ -247,7 +247,8 @@ export function stubPanes(
       try {
         title = new URL(action.url).host || action.url;
       } catch {}
-      const tab: Tab = { id, title, url: action.url, pane: { role: "glance", socket: "", focused: true } };
+      // As Chrome's, it shows without the keys: they stay where they were until it is pressed.
+      const tab: Tab = { id, title, url: action.url, pane: { role: "glance", socket: "", focused: false } };
       return {
         ...state,
         nextId: state.nextId + 1,

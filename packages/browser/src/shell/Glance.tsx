@@ -94,9 +94,9 @@ export function GlanceLayer({
   );
 }
 
-/** ❖↩ as its caps: "❖", "↩" (Ctrl and ↩ where Ctrl is the shortcut key). */
+/** ❖↵ as its caps: "❖", "↵" (Ctrl and ↵ where Ctrl is the shortcut key), the return key as the command bar writes it. */
 export function glanceKeepKeys(platform: Platform): string[] {
-  const label = shortcutLabel(platform, "↩");
+  const label = shortcutLabel(platform, "↵");
   return label.includes("+") ? label.split("+") : [...label];
 }
 

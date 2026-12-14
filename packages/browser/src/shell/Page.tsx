@@ -104,6 +104,8 @@ export function Page({
   const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
   const at = (rect: Rect) => ({ position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height }) as const;
   const radius = split ? PANE_RADIUS : RADIUS.card;
+  // Under a Glance the split stays as it is, without its toolbar, ring or handles.
+  const glancing = glance !== null && (glance.pane?.socket !== undefined || stub);
   // Toasti's own page shows in the page area's place: the whole area, or its pane in a split.
   const ownInPane = split && own !== undefined && own !== null;
   const closePane = (page: string, id: string | undefined): void => {
@@ -136,7 +138,7 @@ export function Page({
               {page === MAIN && ownInPane ? (
                 <View style={{ ...fill, borderRadius: radius, overflow: "hidden" }}>{own}</View>
               ) : null}
-              {split && layout && dispatch && keyed === page ? (
+              {split && layout && dispatch && keyed === page && !glancing ? (
                 <PaneChrome
                   page={page}
                   layout={layout}
@@ -149,7 +151,7 @@ export function Page({
             </View>
           );
         })}
-        {dispatch ? handles.map((h) => <SplitGrip key={`${h.path.join(".")}:${h.index}`} handle={h} dispatch={dispatch} keys={handleKeys} />) : null}
+        {dispatch && !glancing ? handles.map((h) => <SplitGrip key={`${h.path.join(".")}:${h.index}`} handle={h} dispatch={dispatch} keys={handleKeys} />) : null}
       </View>
       {glance && (glance.pane?.socket || stub) ? (
         area && dispatch ? (
@@ -157,7 +159,7 @@ export function Page({
             {glance.pane?.socket ? (
               <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card - 1 }} />
             ) : (
-              <StubPage tab={glance} radius={RADIUS.card - 1} />
+              <StubPage tab={glance} radius={RADIUS.card - 1} onPress={() => dispatch({ type: "focusPane", tab: glance.id })} />
             )}
           </GlanceLayer>
         ) : glance.pane?.socket ? (
