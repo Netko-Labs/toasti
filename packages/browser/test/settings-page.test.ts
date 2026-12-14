@@ -12,7 +12,9 @@ import { commandItems } from "../src/state/commands.ts";
 import { draftFor } from "../src/state/spaces.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { ENGINES, shuffledEngines } from "../src/state/search.ts";
-import { LICENCES, type SettingsContext, searchSettings, settingsSections } from "../src/state/settings-page.ts";
+import { LICENCES, type SettingsContext, searchSettings, settingsSections, shortcutRows } from "../src/state/settings-page.ts";
+import { rowHeight } from "../src/shell/SidebarTabs.tsx";
+import { themeFor } from "../src/theme.ts";
 import { stubState } from "../src/state/stub.ts";
 import { homeShort, parentFolder, subfolders } from "../src/state/folders.ts";
 import { prepareStartup, sessionsFolder } from "../src/startup.ts";
@@ -40,11 +42,12 @@ const scratch = (): string => mkdtempSync(join(tmpdir(), "toasti-pages-"));
 describe("Settings", () => {
   test("shows only what works: Privacy with a Chrome that clears, Agents with agents running", () => {
     const names = (c: SettingsContext) => settingsSections(stubState(), c).map((s) => s.name);
-    expect(names(context())).toEqual(["Appearance", "Search", "Spaces", "Startup", "About"]);
-    expect(names(context({ features: new Set(["clearData"]) }))).toEqual(["Appearance", "Search", "Spaces", "Startup", "About"]);
+    const always = ["Appearance", "Tabs", "Search", "Spaces", "Shortcuts", "Import", "System", "About"];
+    expect(names(context())).toEqual(always);
+    expect(names(context({ features: new Set(["clearData"]) }))).toEqual(always);
     const cleared: string[] = [];
     const clearing = context({ features: new Set(["clearData"]), clearData: (what, since) => cleared.push(`${what.join("+")}@${since}`), agents: [] });
-    expect(names(clearing)).toEqual(["Appearance", "Search", "Spaces", "Startup", "Privacy", "Agents", "About"]);
+    expect(names(clearing)).toEqual(["Appearance", "Tabs", "Search", "Spaces", "Privacy", "Shortcuts", "Import", "Agents", "System", "About"]);
     const privacy = settingsSections(stubState(), clearing).find((s) => s.id === "privacy");
     const hour = privacy?.groups[0]?.rows[0]?.control;
     if (hour?.kind !== "button" || typeof hour.action !== "function") throw new Error("Clear is a button that runs");
@@ -61,7 +64,7 @@ describe("Settings", () => {
     expect(names(context({ features: new Set(["downloadFolder"]) }))).not.toContain("Downloads");
     let opened = 0;
     const c = context({ features: new Set(["downloadFolder"]), downloadFolder: folder, home: "/home/someone", chooseDownloadFolder: () => opened++ });
-    expect(names(c)).toEqual(["Appearance", "Search", "Spaces", "Startup", "Downloads", "About"]);
+    expect(names(c)).toEqual(["Appearance", "Tabs", "Search", "Spaces", "Shortcuts", "Downloads", "Import", "System", "About"]);
     const row = settingsSections(stubState(), c).find((s) => s.id === "downloads")?.groups[0]?.rows[0];
     expect(row?.note).toStartWith("~/Downloads.");
     if (row?.control.kind !== "button" || typeof row.control.action !== "function") throw new Error("Change… is a button that runs");
@@ -106,11 +109,11 @@ describe("Settings", () => {
         .flatMap((s) => s.groups.flatMap((g) => g.rows))
         .find((r) => r.id === id);
     const classic = find("classic")?.control;
-    if (classic?.kind !== "switch" || typeof classic.action === "function") throw new Error("Classic is a switch");
+    if (classic?.kind !== "switch" || typeof classic.action === "function" || Array.isArray(classic.action)) throw new Error("Classic is a switch");
     state = reduce(state, classic.action);
     expect(state.prefs.classic).toBe(true);
     const theme = find("theme")?.control;
-    if (theme?.kind !== "choice") throw new Error("Theme is a choice");
+    if (theme?.kind !== "themes") throw new Error("Theme is thumbnails");
     state = reduce(state, theme.pick("dark"));
     expect(state.theme).toBe("dark");
     const ecosia = find("engine:ecosia")?.control;
@@ -123,14 +126,77 @@ describe("Settings", () => {
     state = reduce(state, cleanup.pick("1d"));
     expect(draftFor(state, null).cleanup).toBe("1d");
     const restore = find("restore")?.control;
-    if (restore?.kind !== "switch" || typeof restore.action === "function") throw new Error("restore is a switch");
+    if (restore?.kind !== "switch" || typeof restore.action === "function" || Array.isArray(restore.action)) throw new Error("restore is a switch");
     state = reduce(state, restore.action);
     expect(state.prefs.restore).toBe(false);
   });
 
+  test("Appearance: accent, true black pages, glass, compact mode, tab rows and motion all change the state", () => {
+    let state = stubState();
+    const find = (id: string) =>
+      settingsSections(state, context())
+        .flatMap((s) => s.groups.flatMap((g) => g.rows))
+        .find((r) => r.id === id)?.control;
+    const accent = find("accent");
+    if (accent?.kind !== "swatches") throw new Error("the accent is swatches");
+    expect(accent.options.map((o) => o.id)).not.toContain("butter");
+    state = reduce(state, accent.pick("basil"));
+    expect(state.prefs.accent).toBe("basil");
+    expect(themeFor(false, undefined, false, { accent: "basil" })).toMatchObject({ accent: "#2B6B43", accentInk: "#2B6B43", focus: "#2B6B43" });
+    expect(themeFor(true, undefined, false, { accent: "basil" })).toMatchObject({ accent: "#2B6B43", accentInk: "#7FD39A" });
+    expect(themeFor(true).accentInk).toBe("#86B6EC");
+    const black = find("trueBlack");
+    if (black?.kind !== "switch" || typeof black.action === "function" || Array.isArray(black.action)) throw new Error("true black is a switch");
+    state = reduce(state, black.action);
+    expect(state.prefs.trueBlack).toBe(false);
+    expect(themeFor(true, undefined, false, { trueBlack: false }).page).not.toBe("#000000");
+    expect(themeFor(true, undefined, false, { trueBlack: true }).page).toBe("#000000");
+    expect(themeFor(false, undefined, false, { trueBlack: false }).page).toBe("#FAF9F6");
+    const glass = find("glass");
+    if (glass?.kind !== "chips") throw new Error("the glass is chips");
+    state = reduce(state, glass.pick("jam"));
+    expect(state.glass).toMatchObject({ on: true, tint: "jam" });
+    const compact = find("compact");
+    if (compact?.kind !== "switch" || typeof compact.action === "function" || Array.isArray(compact.action)) throw new Error("compact is a switch");
+    expect(compact.on).toBe(false);
+    state = reduce(state, compact.action);
+    expect(state.sidebar).toBe("hidden");
+    const rows = find("tabRows");
+    if (rows?.kind !== "choice") throw new Error("tab rows is a choice");
+    state = reduce(state, rows.pick("snug"));
+    expect(rowHeight(state.prefs.tabRows)).toBe(28);
+    const motion = find("motion");
+    if (motion?.kind !== "choice") throw new Error("motion is a choice");
+    state = reduce(state, motion.pick("reduced"));
+    expect(state.prefs.motion).toBe("reduced");
+    // System › Reset puts the look back, keeping the engine.
+    state = reduce(state, { type: "setPrefs", prefs: { search: "brave" } });
+    const reset = find("reset");
+    if (reset?.kind !== "button" || !Array.isArray(reset.action)) throw new Error("reset is a button of actions");
+    expect(reset.confirm).toBe("Yes, reset");
+    for (const action of reset.action) state = reduce(state, action);
+    expect(state.prefs).toEqual({ ...prefsOf(DEFAULT_SETTINGS), search: "brave" });
+    expect(state.glass).toEqual(DEFAULT_SETTINGS.glass);
+    expect(state.sidebar).toBe("pinned");
+  });
+
+  test("Tabs offers sleep only with a Chrome that sleeps; Shortcuts lists the keys in the platform's notation", () => {
+    const ids = (c: SettingsContext) =>
+      settingsSections(stubState(), c)
+        .find((s) => s.id === "tabs")
+        ?.groups.flatMap((g) => g.rows.map((r) => r.id));
+    expect(ids(context())).toEqual(["restore"]);
+    expect(ids(context({ features: new Set(["sleep"]) }))).toEqual(["restore", "sleep"]);
+    const keys = (platform: SettingsContext["platform"]) =>
+      Object.fromEntries(shortcutRows(platform).flatMap((g) => g.keys.map((k) => [k.name, k.keys])));
+    expect(keys("dashi")).toMatchObject({ "New tab": "❖T", "Open the tab closed last": "❖⇧T", "Switch Space": "⌃1–9" });
+    expect(keys("linux")).toMatchObject({ "New tab": "Ctrl+T", "Open the tab closed last": "Ctrl+Shift+T", "Switch Space": "Alt+1–9" });
+    expect(searchSettings(settingsSections(stubState(), context()), "downloads").flatMap((g) => g.rows.map((r) => r.name))).toContain("Downloads");
+  });
+
   test("its search looks across every section", () => {
     const sections = settingsSections(stubState(), context());
-    expect(searchSettings(sections, "classic").map((g) => g.title)).toEqual(["Appearance · Window"]);
+    expect(searchSettings(sections, "classic").map((g) => g.title)).toEqual(["Appearance · Colour"]);
     expect(searchSettings(sections, "brave").flatMap((g) => g.rows.map((r) => r.name))).toEqual(["Brave Search"]);
     expect(searchSettings(sections, "zzz")).toEqual([]);
     expect(searchSettings(sections, "  ")).toEqual([]);
@@ -198,7 +264,18 @@ describe("first run and the settings file", () => {
       cleanup: "1w",
       contrast: "high",
       sidebarSide: "right",
+      accent: "sky",
+      trueBlack: true,
+      tabRows: "roomy",
+      motion: "full",
     });
+    expect(prefsOf(parseSettings('{"accent":"jam","trueBlack":false,"tabRows":"snug","motion":"reduced"}'))).toMatchObject({
+      accent: "jam",
+      trueBlack: false,
+      tabRows: "snug",
+      motion: "reduced",
+    });
+    expect(prefsOf(parseSettings('{"accent":"butter","trueBlack":0,"tabRows":"tiny","motion":"none"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(
       prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top"}')),
     ).toEqual(prefsOf(DEFAULT_SETTINGS));
