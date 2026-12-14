@@ -90,6 +90,14 @@ export function canMoveInto(tree: BookmarkTree, id: string, parent: string): boo
   return !isInside(tree, parent, id);
 }
 
+/** Where ❖D puts a new bookmark: the folder picked in Settings while it is still a folder, else other bookmarks. */
+export function newBookmarkFolder(state: BrowserState): string | null {
+  const tree = state.bookmarks;
+  if (!tree) return null;
+  const picked = state.prefs.bookmarkFolder;
+  return picked && findBookmark(tree, picked)?.children ? picked : tree.other.id;
+}
+
 /** A page the shell may bookmark: a web page's (Toasti's own pages aren't Chrome's). */
 export function bookmarkable(tab: Tab | null): tab is Tab {
   return tab !== null && /^https?:\/\//.test(tab.url);
@@ -106,7 +114,7 @@ function stubChange(state: BrowserState, action: LibraryAction): BrowserState {
   // ❖D adds a page not bookmarked yet; "Remove bookmark" takes every bookmark of it.
   const marked = bookmarkable(tab) && bookmarksOf(state.bookmarks, tab.url).length > 0;
   const page = action.type === "bookmarkPage" && bookmarkable(tab) && (action.remove ? marked : !marked) ? tab : undefined;
-  const bookmarks = state.bookmarks && stubBookmarkChange(state.bookmarks, action, Date.now(), page);
+  const bookmarks = state.bookmarks && stubBookmarkChange(state.bookmarks, action, Date.now(), page, newBookmarkFolder(state) ?? undefined);
   const extensions = state.extensions && stubExtensionChange(state.extensions, action);
   if (bookmarks === state.bookmarks && extensions === state.extensions) return state;
   return { ...state, ...(bookmarks ? { bookmarks } : {}), ...(extensions ? { extensions } : {}) };
