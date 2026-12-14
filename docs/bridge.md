@@ -1071,10 +1071,15 @@ its own (`state/stub-chrome-settings.ts`).
 ## Printing
 
 The engine half of the print sheet (`chromium/ui-bridge/dashi_print.cc`,
-`state/print.ts`, `bridge/print.ts`'s `usePrint`). There is no sheet yet:
-Ctrl+P and `window.print()` still go to Chrome's own printing. Each
-command goes only to a Chrome whose `hello` lists `print`. Sizes are in
-microns.
+`state/print.ts`, `bridge/print.ts`'s `usePrint`). There is no sheet yet,
+and Chrome's own print preview is WebUI the shell can't show, so printing
+is off: `chrome_browser_main_extra_parts_dashi.cc` sets
+`printing.enabled` to false in each profile (unless a policy manages it).
+What a person sees today, on the dashi platform: Ctrl+P (❖P) does
+nothing, with no preview and no message, since `IDC_PRINT` is disabled;
+a page's `window.print()` returns at once and the page carries on; the
+page menu has no Print. Only the debug hook below prints. Each command
+goes only to a Chrome whose `hello` lists `print`. Sizes are in microns.
 
 - **`printers`** asks; Chrome answers `printers`: `printers`, one
   `{name, displayName, description, default}` each (CUPS', from Chrome's
