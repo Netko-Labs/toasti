@@ -489,11 +489,18 @@ is its page's registrable domain (`example.co.uk` for
   then answers with `site` and `siteData` again.
 
 The shell keeps the answers per tab (`state/site.ts`, `bridge/site.ts`'s
-`useSites`). Nothing draws them yet: the address's lock and zoom badge and
-the site controls sheet come with the redesign. Until then, with
-`TOASTI_TRACE=1`, the command bar has "Debug: site controls", "Debug: block
-the camera here", "Debug: reset the camera here" and "Debug: clear this
-site's data" on http and https pages, whose answers the trace shows.
+`useSites`) and draws them as the site controls (`shell/SiteControls.tsx`):
+the sliders at the start of a web page's address open a popover under it,
+which asks `site` as it opens (and again if the page goes elsewhere under
+it). It shows the site and its connection, four quick actions (copy a clean
+link, find, duplicate, view source), the zoom with Reset, the main five
+permissions (location, camera, microphone, notifications, sound) and any
+other the site has its own rule for, each on a chip that lays out the
+settings its kind takes (and "Default" for a site's own rule; a managed one
+is locked), and the cookies and data with Clear. Each part shows only when
+the Chrome's `hello` lists its feature (`zoom`, `site`, `duplicate`). The
+address shows a zoom other than 100 % as a badge, which opens them too.
+"All site settings" waits for a Sites page in Settings.
 
 ## Pickers
 
