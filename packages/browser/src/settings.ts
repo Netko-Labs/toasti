@@ -51,6 +51,10 @@ export interface Settings {
   tabRows: TabRows;
   /** The sidebar slides, or moves at once. */
   motion: MotionSetting;
+  /** The extensions pinned to the site controls. */
+  pinnedExtensions: string[];
+  /** Where new bookmarks go: a Chrome folder's id, or null for other bookmarks. */
+  bookmarkFolder: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -67,6 +71,8 @@ export const DEFAULT_SETTINGS: Settings = {
   trueBlack: DEFAULT_PREFS.trueBlack,
   tabRows: DEFAULT_PREFS.tabRows,
   motion: DEFAULT_PREFS.motion,
+  pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
+  bookmarkFolder: DEFAULT_PREFS.bookmarkFolder,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -81,6 +87,8 @@ export const prefsOf = (settings: Settings): Prefs => ({
   trueBlack: settings.trueBlack,
   tabRows: settings.tabRows,
   motion: settings.motion,
+  pinnedExtensions: settings.pinnedExtensions,
+  bookmarkFolder: settings.bookmarkFolder,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
@@ -136,7 +144,15 @@ export function parseSettings(text: string): Settings {
     trueBlack: typeof read.get("trueBlack") === "boolean" ? (read.get("trueBlack") as boolean) : DEFAULT_SETTINGS.trueBlack,
     tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
     motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
+    pinnedExtensions: extensionIds(read.get("pinnedExtensions")),
+    bookmarkFolder: typeof read.get("bookmarkFolder") === "string" && /^\d+$/.test(read.get("bookmarkFolder") as string) ? (read.get("bookmarkFolder") as string) : null,
   };
+}
+
+/** Chrome's extension ids (32 letters a–p), each once. */
+function extensionIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return DEFAULT_SETTINGS.pinnedExtensions;
+  return [...new Set(value.filter((id): id is string => typeof id === "string" && /^[a-p]{32}$/.test(id)))];
 }
 
 const withSpaces = (spaces: SavedSpaces | undefined): { spaces?: SavedSpaces } => (spaces ? { spaces } : {});

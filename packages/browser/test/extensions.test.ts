@@ -87,21 +87,6 @@ describe("extensions", () => {
     expect(after.extensions?.loaded?.error).toBe("Manifest file is missing.");
   });
 
-  test("the command bar's debug items show with TOASTI_TRACE=1 only", () => {
-    const state = withExtensions();
-    const tab = activeTab(state);
-    expect(extensionDebugItems(state, tab, {})).toEqual([]);
-    const labels = extensionDebugItems(state, tab, { TOASTI_TRACE: "1", TOASTI_DEBUG_EXTENSION: "/home/x/new" }).map((item) => item.label);
-    expect(labels).toEqual([
-      "Debug: developer mode off",
-      "Debug: load unpacked /home/x/new",
-      "Debug: turn “Crumbs” off",
-      "Debug: “Crumbs” on all sites",
-      "Debug: run “Crumbs”",
-      "Debug: remove “Crumbs”",
-    ]);
-  });
-
   test("an update that asks for more leaves it off until the person agrees", () => {
     const list = withExtensions().extensions?.extensions ?? [];
     expect(list.map((e) => [e.name, e.newPermissions, e.fromWebStore])).toEqual([
@@ -174,7 +159,10 @@ describe("extensions", () => {
     expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.crx" })).toEqual([{ type: "extensionInstallFile", path: "/home/x/crumbs.crx" }]);
     expect(engineCommands(state, { type: "installExtensionFile", path: "crumbs.crx" })).toEqual([]);
     expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.zip" })).toEqual([]);
-    const labels = extensionDebugItems(state, activeTab(state), { TOASTI_TRACE: "1", TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" }).map((item) => item.label);
-    expect(labels).toContain("Debug: install /home/x/crumbs.crx");
+    // From the command bar only with TOASTI_TRACE=1 and developer mode on.
+    const env = { TOASTI_TRACE: "1", TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" };
+    expect(extensionDebugItems(state, env).map((item) => item.label)).toEqual(["Debug: install /home/x/crumbs.crx"]);
+    expect(extensionDebugItems(state, { TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" })).toEqual([]);
+    expect(extensionDebugItems(reduce(state, { type: "engineExtensions", extensions: [], developerMode: false }), env)).toEqual([]);
   });
 });

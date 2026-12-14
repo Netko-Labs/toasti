@@ -41,7 +41,8 @@ const scratch = (): string => mkdtempSync(join(tmpdir(), "toasti-pages-"));
 
 describe("Settings", () => {
   test("shows only what works: Privacy with a Chrome that clears, Agents with agents running", () => {
-    const names = (c: SettingsContext) => settingsSections(stubState(), c).map((s) => s.name);
+    // Bookmarks and Extensions wait for Chrome's (the stub's own are its look: `stub-bookmarks.ts`).
+    const names = (c: SettingsContext) => settingsSections({ ...stubState(), bookmarks: undefined, extensions: undefined }, c).map((s) => s.name);
     const always = ["Appearance", "Tabs", "Search", "Spaces", "Shortcuts", "Import", "System", "About"];
     expect(names(context())).toEqual(always);
     expect(names(context({ features: new Set(["clearData"]) }))).toEqual(always);
@@ -57,7 +58,8 @@ describe("Settings", () => {
   });
 
   test("Downloads shows Chrome's folder with Change…, or says a policy sets it", () => {
-    const names = (c: SettingsContext) => settingsSections(stubState(), c).map((s) => s.name);
+    // Bookmarks and Extensions wait for Chrome's (the stub's own are its look: `stub-bookmarks.ts`).
+    const names = (c: SettingsContext) => settingsSections({ ...stubState(), bookmarks: undefined, extensions: undefined }, c).map((s) => s.name);
     const folder = { path: "/home/someone/Downloads", managed: false };
     // Only with a Chrome that takes the command and has said where.
     expect(names(context({ downloadFolder: folder }))).not.toContain("Downloads");
@@ -268,7 +270,12 @@ describe("first run and the settings file", () => {
       trueBlack: true,
       tabRows: "roomy",
       motion: "full",
+      pinnedExtensions: [],
+      bookmarkFolder: null,
     });
+    // Pinned extensions: Chrome's ids only, each once.
+    const id = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
+    expect(prefsOf(parseSettings(JSON.stringify({ pinnedExtensions: [id, "nope", id, 3] }))).pinnedExtensions).toEqual([id]);
     expect(prefsOf(parseSettings('{"accent":"jam","trueBlack":false,"tabRows":"snug","motion":"reduced"}'))).toMatchObject({
       accent: "jam",
       trueBlack: false,
@@ -320,5 +327,30 @@ describe("the title font", () => {
     expect(existsSync(join(fonts, "BricolageGrotesque.ttf"))).toBe(true);
     expect(Bun.file(join(fonts, "OFL.txt")).size).toBeGreaterThan(0);
     expect(LICENCES.find((item) => item.name.startsWith("Bricolage Grotesque"))?.licence).toBe("SIL Open Font License 1.1");
+  });
+});
+
+describe("Settings for bookmarks and extensions", () => {
+  test("new bookmarks go to the folder picked, while it is one; developer mode switches Chrome's", () => {
+    const c = { platform: "linux" as const, features: new Set<string>(), agents: null, chromium: "1" };
+    const state = stubState();
+    const sections = settingsSections(state, c);
+    expect(sections.map((s) => s.name)).toContain("Bookmarks");
+    const row = sections.find((s) => s.id === "bookmarks")?.groups[0]?.rows.find((r) => r.id === "bookmarkFolder");
+    if (row?.control.kind !== "chips") throw new Error("no folder chips");
+    expect(row.control.value).toBe("2");
+    expect(row.control.pick("30")).toEqual({ type: "setPrefs", prefs: { bookmarkFolder: "30" } });
+    expect(row.control.pick("2")).toEqual({ type: "setPrefs", prefs: { bookmarkFolder: null } });
+    // ❖D puts the page there; once the folder has gone, in other bookmarks again.
+    const picked = { ...state, prefs: { ...state.prefs, bookmarkFolder: "30" } };
+    const tab = activeTab(picked);
+    const page = { ...picked, bookmarks: { ...picked.bookmarks!, other: { ...picked.bookmarks!.other, children: picked.bookmarks!.other.children!.map((child) => ({ ...child, children: child.children?.filter((mark) => mark.url !== tab?.url) })).filter((child) => child.url !== tab?.url) } } };
+    expect(engineCommands({ ...page, engine: true }, { type: "bookmarkPage" })).toEqual([{ type: "bookmarkAdd", parent: "30", title: tab!.title, url: tab!.url }]);
+    const gone = reduce(page, { type: "removeBookmark", id: "30" });
+    expect(engineCommands({ ...gone, engine: true }, { type: "bookmarkPage" })).toEqual([{ type: "bookmarkAdd", parent: "2", title: tab!.title, url: tab!.url }]);
+    const dev = settingsSections(state, c).find((s) => s.id === "extensions")?.groups[0]?.rows.find((r) => r.id === "developerMode");
+    expect(dev?.control).toEqual({ kind: "switch", on: false, action: { type: "developerMode", on: true } });
+    expect(prefsOf(parseSettings('{"bookmarkFolder":"30"}')).bookmarkFolder).toBe("30");
+    expect(prefsOf(parseSettings('{"bookmarkFolder":"../x"}')).bookmarkFolder).toBeNull();
   });
 });

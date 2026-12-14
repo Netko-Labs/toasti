@@ -7,6 +7,8 @@
 import type { CommandItem } from "./commands.ts";
 import { type Bookmark, type BookmarkTree, bookmarksOf, findBookmark, isInside } from "./bookmarks.ts";
 import { type ExtensionInfo, type ExtensionNews, NEWS_KEPT, type SiteAccess } from "./extensions.ts";
+import { activeTab } from "./reduce.ts";
+import { stubBookmarkChange, stubExtensionChange } from "./stub-bookmarks.ts";
 import type { BrowserState, Tab } from "./types.ts";
 
 export type LibraryAction =
@@ -23,8 +25,11 @@ export type LibraryAction =
   | { type: "editBookmark"; id: string; title?: string; url?: string }
   | { type: "moveBookmark"; id: string; parent: string; index?: number }
   | { type: "removeBookmark"; id: string }
-  /** The shown page: bookmarked into other bookmarks, or, when it is, every bookmark of it removed. */
-  | { type: "bookmarkPage" }
+  /**
+   * The shown page (❖D): bookmarked into other bookmarks, and the "Bookmarked" card shows where
+   * it went (only the card when it is one already); with `remove`, every bookmark of it removed.
+   */
+  | { type: "bookmarkPage"; remove?: boolean }
   | { type: "enableExtension"; id: string; enabled: boolean }
   | { type: "removeExtension"; id: string }
   | { type: "reloadExtension"; id: string }
@@ -36,7 +41,13 @@ export type LibraryAction =
   /** A `.crx` file (absolute), in developer mode: Chrome reads it and the person is asked first. */
   | { type: "installExtensionFile"; path: string }
   /** The extension's button, on the shown tab: its popup opens in a Glance. */
-  | { type: "runExtension"; id: string };
+  | { type: "runExtension"; id: string }
+  /** A bookmark's or folder's menu on the Library page, at the pointer; then its Move to, or its new name. */
+  | { type: "openBookmarkMenu"; id: string; x: number; y: number }
+  | { type: "bookmarkMenuStep"; step: "move" | "rename" }
+  /** An extension's menu on the Extensions page, at its button: its more, or its site access; then a step. */
+  | { type: "openExtensionMenu"; id: string; x: number; y: number; step: "more" | "access" }
+  | { type: "extensionMenuStep"; step: "details" | "remove" };
 
 const TYPES = new Set<string>([
   "engineBookmarks",
@@ -57,6 +68,10 @@ const TYPES = new Set<string>([
   "loadUnpacked",
   "installExtensionFile",
   "runExtension",
+  "openBookmarkMenu",
+  "bookmarkMenuStep",
+  "openExtensionMenu",
+  "extensionMenuStep",
 ]);
 
 export function isLibraryAction(action: { type: string }): action is LibraryAction {
@@ -75,12 +90,37 @@ export function canMoveInto(tree: BookmarkTree, id: string, parent: string): boo
   return !isInside(tree, parent, id);
 }
 
+/** Where ❖D puts a new bookmark: the folder picked in Settings while it is still a folder, else other bookmarks. */
+export function newBookmarkFolder(state: BrowserState): string | null {
+  const tree = state.bookmarks;
+  if (!tree) return null;
+  const picked = state.prefs.bookmarkFolder;
+  return picked && findBookmark(tree, picked)?.children ? picked : tree.other.id;
+}
+
 /** A page the shell may bookmark: a web page's (Toasti's own pages aren't Chrome's). */
 export function bookmarkable(tab: Tab | null): tab is Tab {
   return tab !== null && /^https?:\/\//.test(tab.url);
 }
 
 export function reduceLibrary(state: BrowserState, action: LibraryAction): BrowserState {
+  // Without Chrome, the stub does what Chrome would, and the pages show it (`stub-bookmarks.ts`).
+  const changed = state.engine ? state : stubChange(state, action);
+  return reduceShown(changed, action);
+}
+
+function stubChange(state: BrowserState, action: LibraryAction): BrowserState {
+  const tab = activeTab(state);
+  // ❖D adds a page not bookmarked yet; "Remove bookmark" takes every bookmark of it.
+  const marked = bookmarkable(tab) && bookmarksOf(state.bookmarks, tab.url).length > 0;
+  const page = action.type === "bookmarkPage" && bookmarkable(tab) && (action.remove ? marked : !marked) ? tab : undefined;
+  const bookmarks = state.bookmarks && stubBookmarkChange(state.bookmarks, action, Date.now(), page, newBookmarkFolder(state) ?? undefined);
+  const extensions = state.extensions && stubExtensionChange(state.extensions, action);
+  if (bookmarks === state.bookmarks && extensions === state.extensions) return state;
+  return { ...state, ...(bookmarks ? { bookmarks } : {}), ...(extensions ? { extensions } : {}) };
+}
+
+function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
   switch (action.type) {
     case "engineBookmarks":
       return { ...state, bookmarks: action.tree };
@@ -99,7 +139,31 @@ export function reduceLibrary(state: BrowserState, action: LibraryAction): Brows
       const now = state.extensions ?? { extensions: [], developerMode: false };
       return { ...state, extensions: { ...now, news: [action.news, ...(now.news ?? [])].slice(0, NEWS_KEPT) } };
     }
-    case "bookmarkPage":
+    case "bookmarkPage": {
+      // The "Bookmarked" card says where it went, once Chrome says it is there (`shell/LibraryMenus.tsx`).
+      const tab = activeTab(state);
+      if (action.remove || !state.bookmarks || !bookmarkable(tab)) return { ...state, command: null };
+      return { ...state, command: null, overlay: { kind: "bookmarked", url: tab.url } };
+    }
+    case "openBookmarkMenu":
+      return { ...state, command: null, overlay: { kind: "bookmarkMenu", id: action.id, x: action.x, y: action.y, step: "menu" } };
+    case "bookmarkMenuStep":
+      return state.overlay?.kind === "bookmarkMenu" ? { ...state, overlay: { ...state.overlay, step: action.step } } : state;
+    case "addBookmark":
+    case "editBookmark":
+    case "moveBookmark":
+    case "removeBookmark":
+      // Asked from a bookmark's menu, which closes.
+      return state.overlay?.kind === "bookmarkMenu" ? { ...state, overlay: null } : state;
+    case "openExtensionMenu":
+      return { ...state, command: null, overlay: { kind: "extensionMenu", id: action.id, x: action.x, y: action.y, step: action.step } };
+    case "extensionMenuStep":
+      return state.overlay?.kind === "extensionMenu" ? { ...state, overlay: { ...state.overlay, step: action.step } } : state;
+    case "removeExtension":
+    case "reloadExtension":
+    case "extensionSiteAccess":
+      // Asked from an extension's menu, which closes (a site withdrawn in its details leaves them open).
+      return state.overlay?.kind === "extensionMenu" ? { ...state, overlay: null } : state;
     case "runExtension":
     case "loadUnpacked":
     case "installExtensionFile":
@@ -113,62 +177,24 @@ export function reduceLibrary(state: BrowserState, action: LibraryAction): Brows
 /** "Bookmark this page", or "Remove bookmark" when it is one; with Chrome's bookmarks only. */
 export function bookmarkItems(state: BrowserState, tab: Tab | null): CommandItem[] {
   if (!state.bookmarks || !bookmarkable(tab)) return [];
-  const marked = bookmarksOf(state.bookmarks, tab.url).length > 0;
-  return [{ id: "bookmarkPage", group: "Actions", label: marked ? "Remove bookmark" : "Bookmark this page", action: { type: "bookmarkPage" } }];
+  if (bookmarksOf(state.bookmarks, tab.url).length === 0) {
+    return [{ id: "bookmarkPage", group: "Actions", label: "Bookmark this page", action: { type: "bookmarkPage" } }];
+  }
+  return [
+    { id: "bookmarkPage", group: "Actions", label: "Edit bookmark…", action: { type: "bookmarkPage" } },
+    { id: "unbookmarkPage", group: "Actions", label: "Remove bookmark", action: { type: "bookmarkPage", remove: true } },
+  ];
 }
 
 /**
- * Extensions from the command bar until the Extensions page is drawn: with TOASTI_TRACE=1 only,
- * each extension's switch, site access and button, and developer mode; with
- * TOASTI_DEBUG_EXTENSION set to a folder, loading it unpacked; with TOASTI_DEBUG_CRX set to a
- * `.crx`, installing it (the person is asked in the request dialog).
+ * The one extension step the Extensions page can't take yet, from the command bar: with
+ * TOASTI_TRACE=1, developer mode on and TOASTI_DEBUG_CRX set to a `.crx`, installing it (the
+ * person is asked in the request dialog). Everything else is on the page (`shell/ExtensionsPage.tsx`).
  */
-export function extensionDebugItems(state: BrowserState, tab: Tab | null, env: Record<string, string | undefined>): CommandItem[] {
-  if (env.TOASTI_TRACE !== "1" || !state.extensions) return [];
-  const { extensions, developerMode } = state.extensions;
-  const items: CommandItem[] = [
-    {
-      id: "developerMode",
-      group: "Actions",
-      label: `Debug: developer mode ${developerMode ? "off" : "on"}`,
-      action: { type: "developerMode", on: !developerMode },
-    },
-  ];
-  const folder = env.TOASTI_DEBUG_EXTENSION;
-  if (developerMode && folder?.startsWith("/")) {
-    items.push({ id: "loadUnpacked", group: "Actions", label: `Debug: load unpacked ${folder}`, action: { type: "loadUnpacked", path: folder } });
-  }
+export function extensionDebugItems(state: BrowserState, env: Record<string, string | undefined>): CommandItem[] {
   const crx = env.TOASTI_DEBUG_CRX;
-  if (developerMode && crx?.startsWith("/")) {
-    items.push({ id: "installExtensionFile", group: "Actions", label: `Debug: install ${crx}`, action: { type: "installExtensionFile", path: crx } });
-  }
-  for (const extension of extensions) {
-    const name = extension.name || extension.id;
-    if (extension.canDisable) {
-      items.push({
-        id: `extension:${extension.id}:enable`,
-        group: "Actions",
-        label: `Debug: turn “${name}” ${extension.enabled ? "off" : "on"}`,
-        action: { type: "enableExtension", id: extension.id, enabled: !extension.enabled },
-      });
-    }
-    if (extension.enabled && extension.siteAccessChangeable) {
-      const access = extension.siteAccess === "onAllSites" ? "onClick" : "onAllSites";
-      items.push({
-        id: `extension:${extension.id}:access`,
-        group: "Actions",
-        label: `Debug: “${name}” ${access === "onAllSites" ? "on all sites" : "when clicked"}`,
-        action: { type: "extensionSiteAccess", id: extension.id, access },
-      });
-    }
-    if (extension.enabled && extension.action && tab && /^https?:\/\//.test(tab.url)) {
-      items.push({ id: `extension:${extension.id}:run`, group: "Actions", label: `Debug: run “${name}”`, action: { type: "runExtension", id: extension.id } });
-    }
-    if (extension.unpacked && extension.canRemove) {
-      items.push({ id: `extension:${extension.id}:remove`, group: "Actions", label: `Debug: remove “${name}”`, action: { type: "removeExtension", id: extension.id } });
-    }
-  }
-  return items;
+  if (env.TOASTI_TRACE !== "1" || !state.extensions?.developerMode || !crx?.startsWith("/")) return [];
+  return [{ id: "installExtensionFile", group: "Actions", label: `Debug: install ${crx}`, action: { type: "installExtensionFile", path: crx } }];
 }
 
 /** The bookmarks of the shown page, for the command bar's "Remove bookmark". */

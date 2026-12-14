@@ -140,7 +140,12 @@ export type Overlay =
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
   /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
-  | { kind: "import" };
+  | { kind: "import" }
+  /** The Library's (`shell/LibraryMenus.tsx`): where ❖D put the page; a bookmark's or folder's menu, or its Move to. */
+  | { kind: "bookmarked"; url: string }
+  | { kind: "bookmarkMenu"; id: string; x: number; y: number; step: "menu" | "move" | "rename" }
+  /** An extension's menu on the Extensions page (`shell/ExtensionMenus.tsx`): its more, its site access, its details, or Remove's question. */
+  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {
@@ -199,6 +204,10 @@ export interface Prefs {
   tabRows: TabRows;
   /** Motion: the sidebar slides where the host can, or moves at once (`reduced`). */
   motion: MotionSetting;
+  /** The extensions pinned to the site controls (Chrome's ids), in the order they were pinned. */
+  pinnedExtensions: string[];
+  /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
+  bookmarkFolder: string | null;
 }
 
 export type TabRows = "roomy" | "snug";
@@ -222,6 +231,8 @@ export const DEFAULT_PREFS: Prefs = {
   trueBlack: true,
   tabRows: "roomy",
   motion: "full",
+  pinnedExtensions: [],
+  bookmarkFolder: null,
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */

@@ -25,6 +25,7 @@ import { floatingLook, glassLook } from "../glass.ts";
 import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
+import { bookmarkable } from "../state/library.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
@@ -49,6 +50,8 @@ import { FindBar } from "./FindBar.tsx";
 import { AboutPage } from "./AboutPage.tsx";
 import { DownloadsPage } from "./DownloadsPage.tsx";
 import { HistoryPage, useVisits } from "./HistoryPage.tsx";
+import { ExtensionsPage } from "./ExtensionsPage.tsx";
+import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
@@ -161,6 +164,9 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return { type: "openPage", page: "history" };
     case "j":
       return { type: "openPage", page: "downloads" };
+    // ❖D: the page bookmarked, and the card that says where (`LibraryMenus.tsx`).
+    case "d":
+      return bookmarkable(tab) && state.bookmarks ? { type: "bookmarkPage" } : null;
     default:
       return null;
   }
@@ -689,6 +695,8 @@ function ownPage(
   if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
   if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;
+  if (page === "library") return <LibraryPage state={state} dispatch={dispatch} />;
+  if (page === "extensions") return <ExtensionsPage state={state} dispatch={dispatch} home={context.home} canInstall={context.features.has("extensionInstall")} />;
   if (page === "about") return <AboutPage state={state} dispatch={dispatch} chromium={context.chromium} />;
   if (page === "downloads") return <DownloadsPage library={library.library} folder={context.downloadFolder?.path} home={context.home} />;
   return undefined;

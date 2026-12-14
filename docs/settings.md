@@ -32,6 +32,8 @@ last change, whole, through a temporary file renamed over it
   "trueBlack": true,
   "tabRows": "roomy",
   "motion": "full",
+  "pinnedExtensions": ["ghbmnnjooekpmoecnnnilnnbdlolhkhi"],
+  "bookmarkFolder": "7",
   "spaces": {
     "current": "work",
     "spaces": [
@@ -94,6 +96,12 @@ last change, whole, through a temporary file renamed over it
 - `motion`: `full` (the sidebar slides in and out where the host eases
   moves) or `reduced` (it comes and goes at once). Toasti doesn't read the
   desktop's reduced-motion setting yet.
+- `bookmarkFolder`: the folder ❖D puts new bookmarks in (Chrome's id);
+  `null`, or a folder that has gone, is Other bookmarks.
+- `pinnedExtensions`: the extensions pinned on the Extensions page
+  (Chrome's ids), whose buttons the site controls show, in the order they
+  were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti
+  draws no toolbar.
 
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
@@ -116,6 +124,10 @@ that would be empty is left out:
 - **Shortcuts**: every key the shell takes, in the platform's notation.
 - **Downloads**: the folder (with `downloadFolder`).
 - **Import**: "Import…" and the last import's undo.
+- **Bookmarks** (once Chrome has sent them): where new bookmarks go (❖D;
+  `bookmarkFolder`), and the Library.
+- **Extensions** (once Chrome has sent them): the Extensions page, and
+  Chrome's developer mode.
 - **Agents**: the agents allowed in, with their scopes and Revoke, while
   agents run.
 - **System**: where the settings file is, and "Reset…" (asks first), which

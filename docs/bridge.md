@@ -385,9 +385,16 @@ an import runs:
 
 The shell keeps the tree as `state.bookmarks` (from `engineBookmarks`). Its
 actions are `addBookmark`, `editBookmark`, `moveBookmark`,
-`removeBookmark` and `bookmarkPage` (the shown page: into other
-bookmarks, or every bookmark of it removed); the command bar offers
-"Bookmark this page" or "Remove bookmark". The Library's search is
+`removeBookmark` and `bookmarkPage` (❖D: the shown page into other
+bookmarks, and the "Bookmarked" card that says which folder it went to
+and moves it to another; on a page already bookmarked, only the card;
+with `remove`, every bookmark of it removed); the command bar offers
+"Bookmark this page", or "Edit bookmark…" and "Remove bookmark". The
+Library page (`toasti:library`, `shell/LibraryPage.tsx`) shows the
+folders with their counts and a folder's bookmarks as a grid or a list,
+makes folders, and renames, moves (its menu, or a drag onto a folder on
+the left) and removes bookmarks and folders. Chrome's reading list isn't
+on the bridge, so the page has no "Read later". The Library's search is
 `searchBookmarks` (every word, in the title or the address, newest
 first, with the folders each is in). An import puts the other browser's
 bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
@@ -419,10 +426,17 @@ The shell keeps them as `state.extensions` (`engineExtensions`,
 `extensionLoaded`), and its actions are `enableExtension`,
 `removeExtension`, `reloadExtension`, `extensionSiteAccess`,
 `extensionSite`, `developerMode`, `loadUnpacked` and `runExtension`.
-Until the Extensions page is drawn, they are reached from the command bar
-with `TOASTI_TRACE=1` ("Debug: turn “…” off", "Debug: “…” on all sites",
-"Debug: run “…”", "Debug: developer mode on"), and
-`TOASTI_DEBUG_EXTENSION=<folder>` adds "Debug: load unpacked <folder>".
+The Extensions page (`toasti:extensions`, `shell/ExtensionsPage.tsx`,
+`shell/ExtensionMenus.tsx`) draws them as cards: the switch, the site
+access as a menu (when clicked, the sites granted, all sites), a pin
+that puts the extension's button in the site controls
+(`prefs.pinnedExtensions`, `docs/settings.md`), and ⋯ for its details
+(the sites granted, each withdrawn), reload (unpacked) and remove (asked
+first); developer mode, and "Load unpacked…" through Toasti's own
+folder picker. "Get extensions" opens the Chrome Web Store in a new tab
+when Chrome's `hello` lists `extensionInstall` (Chrome then asks before
+one is added, below); a card whose update asks for more says so, and its
+switch asks.
 
 **The popup.** An extension's popup is a page
 (`chrome-extension://<id>/popup.html`). Chrome would show it in a Views
@@ -475,7 +489,7 @@ adds "Debug: install <file>" to the command bar.
 A press on the page gives it the keyboard, and mirin's embed sends it
 every key, modifier keys alone included. The shell's own shortcuts skip it:
 the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
-❖G, ❖⇧G, ❖⇧T, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
+❖G, ❖⇧G, ❖⇧T, ❖J, ❖D, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
 (and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
 keeps Ctrl+S and Ctrl+Y). F7 goes to the shell too, which drops it
 (`DROPPED_KEYS`): Chrome would ask "Turn on caret browsing?" in a Views

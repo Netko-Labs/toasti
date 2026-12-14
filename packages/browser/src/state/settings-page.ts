@@ -2,7 +2,8 @@
  * Settings (`toasti:settings`, ❖,; the high-fidelity canvas's Settings and
  * SettingsLight boards): the sections the alpha backs with real behaviour,
  * as rows of controls, searched across all of them. A row is here only if
- * it works, and a section that would be empty is left out (Passwords,
+ * it works, and a section that would be empty is left out (Bookmarks and
+ * Extensions wait for Chrome's; Passwords,
  * Sites and Languages wait for the engine). The view
  * (`shell/SettingsPage.tsx`) draws these.
  */
@@ -13,7 +14,11 @@ import { type Platform, ctrlShiftLabel, shortcutLabel, spaceKeyLabel } from "../
 import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
+import type { BookmarkTree } from "./bookmarks.ts";
+import type { ExtensionsState } from "./extensions.ts";
 import { homeShort } from "./folders.ts";
+import { newBookmarkFolder } from "./library.ts";
+import { folderList, totalBookmarks } from "./library-page.ts";
 import { ENGINES, type EngineId } from "./search.ts";
 import { engineId } from "./engine-tabs.ts";
 import {
@@ -37,6 +42,8 @@ export type SectionId =
   | "shortcuts"
   | "downloads"
   | "import"
+  | "bookmarks"
+  | "extensions"
   | "agents"
   | "system"
   | "about";
@@ -154,6 +161,8 @@ const ICONS: Record<SectionId, IconName> = {
   shortcuts: "keyboard",
   downloads: "download-simple",
   import: "export",
+  bookmarks: "bookmark-simple",
+  extensions: "puzzle-piece",
   agents: "robot",
   system: "cpu",
   about: "info",
@@ -474,6 +483,7 @@ export function shortcutRows(platform: Platform): { title: string; keys: { name:
         { name: "Close the tab", keys: key("W") },
         { name: "Open the tab closed last", keys: shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+T" : "⇧T") },
         { name: "Go to a tab of this Space", keys: `${key("1")}–8, ${key("9")} the last` },
+        { name: "Bookmark the page", keys: key("D") },
         { name: "Next tab, previous tab", keys: `${ctrl}Tab, ${ctrl}${platform === "linux" || platform === "windows" ? "Shift+" : "⇧"}Tab` },
       ],
     },
@@ -534,6 +544,61 @@ function importing(state: BrowserState): Section {
   return section("import", "Import", [{ title: "Bring your things along", rows }]);
 }
 
+/** Where ❖D puts new bookmarks, and the Library; only once Chrome has sent its bookmarks. */
+function bookmarks(state: BrowserState, tree: BookmarkTree): Section {
+  const into = newBookmarkFolder(state) ?? tree.other.id;
+  const folders = folderList(tree);
+  const name = folders.find((folder) => folder.id === into)?.title ?? tree.other.title;
+  return section("bookmarks", "Bookmarks", [
+    {
+      title: "Bookmarks",
+      rows: [
+        {
+          id: "bookmarkFolder",
+          name: "New bookmarks go to",
+          note: `${name}. The Bookmarked card can move each one elsewhere.`,
+          control: {
+            kind: "chips",
+            options: folders.map((folder) => ({ id: folder.id, label: folder.title })),
+            value: into,
+            pick: (id) => setPrefs({ bookmarkFolder: id === tree.other.id ? null : id }),
+          },
+        },
+        {
+          id: "libraryPage",
+          name: "Library",
+          note: `${totalBookmarks(tree)} bookmarks, by folder`,
+          control: { kind: "button", label: "Open", action: { type: "openPage", page: "library" } },
+        },
+      ],
+    },
+  ]);
+}
+
+/** Developer mode and the Extensions page; only once Chrome has sent its extensions. */
+function extensions(now: ExtensionsState): Section {
+  const count = now.extensions.length;
+  return section("extensions", "Extensions", [
+    {
+      title: "Extensions",
+      rows: [
+        {
+          id: "extensionsPage",
+          name: "Extensions",
+          note: count === 0 ? "None yet" : `${count} ${count === 1 ? "extension" : "extensions"}, ${now.extensions.filter((each) => each.enabled).length} on`,
+          control: { kind: "button", label: "Open", action: { type: "openPage", page: "extensions" } },
+        },
+        {
+          id: "developerMode",
+          name: "Developer mode",
+          note: "Load an unpacked extension from a folder, on the Extensions page",
+          control: { kind: "switch", on: now.developerMode, action: { type: "developerMode", on: !now.developerMode } },
+        },
+      ],
+    },
+  ]);
+}
+
 function system(state: BrowserState, context: SettingsContext): Section {
   const rows: Row[] = [];
   if (context.settingsFile) {
@@ -579,6 +644,8 @@ export function settingsSections(state: BrowserState, context: SettingsContext):
   sections.push(shortcuts(context.platform));
   if (context.features.has("downloadFolder") && context.downloadFolder) sections.push(downloads(context.downloadFolder, context));
   sections.push(importing(state));
+  if (state.bookmarks) sections.push(bookmarks(state, state.bookmarks));
+  if (state.extensions) sections.push(extensions(state.extensions));
   if (context.agents !== null) sections.push(agents(context.agents));
   sections.push(system(state, context), about(context));
   return sections;
