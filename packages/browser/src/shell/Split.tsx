@@ -4,7 +4,7 @@
  * drag or by keys. Where each page goes is `state/split.ts`'s; what each does is an action.
  */
 import { type KeyDownInfo, View } from "@mirinjs/metal";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { nextPage, type SplitHandle, type SplitLayout } from "../state/split.ts";
 import type { Action } from "../state/types.ts";
 import { RADIUS, SHADOW, useTheme } from "../theme.ts";
@@ -137,6 +137,17 @@ export function SplitGrip({
   const resize = (by: number): void => {
     if (by !== 0 && handle.span > 0) dispatch({ type: "resizeSplit", path: handle.path, index: handle.index, by });
   };
+  // The arrows go to this handle while it has the keyboard, through the latest handle (a drag or a
+  // key moves it, and its span with it), and never after it is gone (an unsplit takes it away).
+  const latest = useRef(handle);
+  latest.current = handle;
+  const mine = useRef<((key: KeyDownInfo) => boolean) | null>(null);
+  useEffect(
+    () => () => {
+      if (keys && keys.current === mine.current) keys.current = null;
+    },
+    [keys],
+  );
   // A wider target than the gap it sits in: 6 px over each page's edge.
   const reach = 6;
   return (
@@ -148,13 +159,15 @@ export function SplitGrip({
       onFocusChange={(event) => {
         if (!keys) return;
         if (event.focused) {
-          keys.current = (key) => {
-            const step = handleKeyStep(handle.dir, key);
+          mine.current = (key) => {
+            const { dir, span, path, index } = latest.current;
+            const step = handleKeyStep(dir, key);
             if (step === null) return false;
-            resize(step);
+            if (span > 0) dispatch({ type: "resizeSplit", path, index, by: step });
             return true;
           };
-        } else keys.current = null;
+          keys.current = mine.current;
+        } else if (keys.current === mine.current) keys.current = null;
       }}
       onPointer={(event) => {
         if (event.phase === "down") {
