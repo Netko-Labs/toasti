@@ -188,5 +188,6 @@ describe("site controls", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(2_400_000)).toBe("2.4 MB");
     expect(formatBytes(45_000_000)).toBe("45 MB");
+    expect(formatBytes(999_999)).toBe("1.0 MB");
   });
 });
