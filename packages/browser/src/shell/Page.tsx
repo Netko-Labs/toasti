@@ -105,7 +105,7 @@ export function Page({
   const at = (rect: Rect) => ({ position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height }) as const;
   const radius = split ? PANE_RADIUS : RADIUS.card;
   // Under a Glance the split stays as it is, without its toolbar, ring or handles.
-  const glancing = glance !== null && (glance.pane?.socket !== undefined || stub);
+  const glancing = glance !== null && (Boolean(glance.pane?.socket) || stub);
   // Toasti's own page shows in the page area's place: the whole area, or its pane in a split.
   const ownInPane = split && own !== undefined && own !== null;
   const closePane = (page: string, id: string | undefined): void => {
@@ -153,7 +153,7 @@ export function Page({
         })}
         {dispatch && !glancing ? handles.map((h) => <SplitGrip key={`${h.path.join(".")}:${h.index}`} handle={h} dispatch={dispatch} keys={handleKeys} />) : null}
       </View>
-      {glance && (glance.pane?.socket || stub) ? (
+      {glance && glancing ? (
         area && dispatch ? (
           <GlanceLayer glance={glance} area={area} canSplit={panes.length < MAX_PANES - 1} platform={platform} dispatch={dispatch}>
             {glance.pane?.socket ? (
