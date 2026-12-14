@@ -124,7 +124,9 @@ without the owner's answer.
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
   along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`); all of Toasti's own text is set in
+  `docs/import.md`); date, time and colour fields open Toasti's own
+  pickers, drawn under the field (`shell/Pickers.tsx`,
+  `shell/ColourPicker.tsx`); all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.
