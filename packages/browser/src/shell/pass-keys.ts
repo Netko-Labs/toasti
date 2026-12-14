@@ -29,6 +29,8 @@ export function passKeys(platform: Platform): string[] {
     ...helds.flatMap((h) => [`${h}+shift+g`, `${h}+shift+t`]),
     // The keys to the next and previous page shown at once.
     ...helds.flatMap((h) => [`${h}+alt+right`, `${h}+alt+left`]),
+    // "Split view with…".
+    ...helds.map((h) => `${h}+\\`),
     // This Space's tabs, and the Spaces.
     ...helds.flatMap((h) => DIGITS.map((digit) => `${h}+${digit}`)),
     ...(platform === "dashi" ? [] : DIGITS.map((digit) => `${spaceKey(platform)}+${digit}`)),
@@ -38,4 +40,13 @@ export function passKeys(platform: Platform): string[] {
     "ctrl+shift+m",
     ...DROPPED_KEYS,
   ];
+}
+
+/**
+ * While a Glance shows, the keys that put it away skip every page: Escape closes it and ❖↩ keeps
+ * it as a tab (`keyAction`), whichever page has the keyboard.
+ */
+export function glancePassKeys(platform: Platform): string[] {
+  const helds: string[] = platform === "dashi" ? ["super", "ctrl"] : [shortcutKey(platform)];
+  return ["escape", ...helds.map((h) => `${h}+enter`)];
 }

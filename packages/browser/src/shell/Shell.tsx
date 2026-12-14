@@ -13,6 +13,7 @@ import {
   useWindowChrome,
   useWindowGlass,
   View,
+  type KeyDownInfo,
   type WindowKeyInfo,
 } from "@mirinjs/metal";
 import { homedir } from "node:os";
@@ -27,7 +28,7 @@ import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
-import { panesOf, splitOf } from "../state/panes.ts";
+import { keyedPage, panesOf, splitOf, toLayoutPage } from "../state/panes.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
@@ -43,6 +44,7 @@ import { type FieldKey, FieldKeysContext, fieldKeyInfo } from "./field-keys.ts";
 import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
+import { newGeometry } from "./drag.ts";
 import { FindBar } from "./FindBar.tsx";
 import { AboutPage } from "./AboutPage.tsx";
 import { DownloadsPage } from "./DownloadsPage.tsx";
@@ -56,9 +58,11 @@ import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.tsx";
 import { Page } from "./Page.tsx";
-import { passKeys } from "./pass-keys.ts";
+import { glancePassKeys, passKeys } from "./pass-keys.ts";
+import { useTraceActions, useTraceValue } from "./trace-actions.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
+import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
@@ -105,6 +109,11 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if (key.key === "escape" && state.drag) return { type: "dragTab", drag: null };
   if (key.key === "escape" && state.overlay) return { type: "closeOverlay" };
   if (key.key === "escape" && state.customize) return { type: "customize", open: false };
+  // A Glance: Escape puts it away, ❖↩ keeps it as a tab.
+  const glance = panesOf(currentSpace(state)).glance;
+  if (key.key === "escape" && glance) return { type: "close", tab: glance.id };
+  if (key.key === "enter" && glance && !key.shift && holdsShortcutKey(platform, key)) return { type: "keepGlance", tab: glance.id };
+  if (key.key === "escape" && state.zen) return { type: "zen", on: false };
   if (key.key === "escape" && state.sidebar === "peek") return { type: "peekSidebar", open: false };
   if (key.key === "tab" && key.ctrl && !key.alt && !key.meta) return { type: "cycle", by: key.shift ? -1 : 1 };
   const digit = /^[1-9]$/.test(key.key) ? Number(key.key) : null;
@@ -134,6 +143,9 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return state.command ? { type: "closeCommand" } : { type: "openCommand", newTab: false, address: true };
     case "t":
       return { type: "newTab" };
+    // ❖\: put another tab beside this one (the command bar's "Split view with…").
+    case "\\":
+      return tab && !tab.pane ? { type: "openCommand", newTab: false, mode: "split" } : null;
     case "w":
       return tab ? { type: "close", tab: tab.id } : null;
     case "s":
@@ -261,6 +273,9 @@ export function Shell({
     },
     [engine],
   );
+  useTraceActions(dispatch);
+  useTraceValue("split", splitOf(currentSpace(state)));
+  useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the
   // restored ones: they go back to the Spaces they were in. Chrome restores
   // before it connects, but tabs still arriving a moment later are matched
@@ -423,7 +438,9 @@ export function Shell({
   const pinned = state.sidebar === "pinned";
   // A fullscreen page has the whole window: no sidebar, gutters or window controls (`exclusive.ts`).
   const access = useExclusiveAccess(engine);
-  const filled = fillsWindow(access.kind);
+  // Zen mode has the window as a fullscreen page does, unless a page is fullscreen (`Zen.tsx`).
+  const zen = state.zen === true && access.kind === "none";
+  const filled = fillsWindow(access.kind) || zen;
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(
@@ -445,7 +462,16 @@ export function Shell({
   // Reduced motion (Settings › Appearance) moves the sidebar at once.
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
-  const pagePassKeys = useMemo(() => (host?.embedKeys === true ? passKeys(platform) : undefined), [host, platform]);
+  // In Zen mode Escape is the shell's: it leaves.
+  // While a Glance shows, its keys (Escape, ❖↩) are the shell's too.
+  const glanceShown = panesOf(currentSpace(state)).glance !== null;
+  const pagePassKeys = useMemo(
+    () =>
+      host?.embedKeys === true
+        ? [...new Set([...passKeys(platform), ...(zen ? ["escape"] : []), ...(glanceShown ? glancePassKeys(platform) : [])])]
+        : undefined,
+    [host, platform, zen, glanceShown],
+  );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
   const floating = side.look === "floating";
@@ -482,6 +508,9 @@ export function Shell({
     : null;
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
   // The pill waits for the sidebar to have slid away (`side.drawn`), so it never shows under it.
+  const handleKeys = useRef<((key: KeyDownInfo) => boolean) | null>(null);
+  // Where the sidebar's rows and the page area were painted, for a dragged tab (`drag.ts`).
+  const geometry = useMemo(newGeometry, []);
   const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled, !side.drawn);
   const windowKey = (key: WindowKeyInfo): void => {
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
@@ -491,7 +520,11 @@ export function Shell({
     if (key.key === "escape" && access.kind !== "none" && shownEngine !== null) {
       return engine?.send({ type: "exitFullscreen", tab: shownEngine });
     }
+    // A split's handle with the keyboard moves with the arrows (`Split.tsx`).
+    if (handleKeys.current?.(key)) return;
     const action = keyAction(state, platform, key);
+    // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
+    if (action?.type === "zen" && access.kind !== "none") return;
     if (action) dispatch(action);
   };
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
@@ -520,6 +553,14 @@ export function Shell({
                 {...panesOf(currentSpace(state))}
                 focus={state.paneFocus}
                 layout={splitOf(currentSpace(state))}
+                keyed={keyedLayoutPage(state)}
+                dispatch={dispatch}
+                handleKeys={handleKeys}
+                onBox={(box) => {
+                  geometry.page = box;
+                }}
+                platform={platform}
+                dropHint={state.drag?.over !== null && state.drag?.over !== undefined && "split" in state.drag.over}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}
@@ -596,6 +637,7 @@ export function Shell({
                     look={floating ? floatLook : look}
                     floating={floating}
                     download={downloadProgress(library.downloads)}
+                    geometry={geometry}
                   />
                   </NowPlayingContext.Provider>
                 </WorkingSpaces.Provider>
@@ -603,6 +645,7 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
+            <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
             <SiteControlsLayer
@@ -692,4 +735,12 @@ function Gutter({
 /** An offset from the window's edge on `side`. */
 function edge(side: SidebarSide, by: number): { left: number } | { right: number } {
   return side === "right" ? { right: by } : { left: by };
+}
+
+/** The page with the keys, as the split's layout names it (`MAIN` for the page area's). */
+function keyedLayoutPage(state: BrowserState): string | undefined {
+  const space = currentSpace(state);
+  const shown = activeTab(state);
+  const keyed = keyedPage(space, shown);
+  return keyed ? toLayoutPage(shown, keyed.id) : undefined;
 }

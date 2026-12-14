@@ -11,13 +11,13 @@ import { cleanLink } from "./clean-link.ts";
 import { engineId } from "./engine-tabs.ts";
 import { internalPage } from "./internal.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
-import { focusPaneItems, paneItems } from "./panes.ts";
+import { focusPaneItems, paneItems, splitItems } from "./panes.ts";
 import { bookmarkItems, extensionDebugItems } from "./library.ts";
 import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
 import type { Action, BrowserState, CleanedTab, Space, Tab, ThemeSetting } from "./types.ts";
 
-export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "History" | "Actions" | "Move to";
+export type CommandGroup = "Go" | "Tabs" | "Cleaned up" | "History" | "Actions" | "Move to" | "Split with";
 
 export interface CommandItem {
   id: string;
@@ -201,6 +201,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
   const query = command?.query.trim() ?? "";
   if (command?.mode === "move") return moveItems(state, query).slice(0, MOST);
   if (command?.mode === "cleaned") return cleanedItems(state, query, now).slice(0, MOST);
+  if (command?.mode === "split") return splitItems(currentSpace(state), activeTab(state), state.engine, query).slice(0, MOST);
   const items: CommandItem[] = [];
 
   const url = toUrl(query, state.prefs.search ?? undefined);
@@ -273,7 +274,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       : []),
     ...soundItems(state, tab),
     ...pageItems(state, tab, platform),
-    ...paneItems(here, tab, process.env.TOASTI_TRACE === "1"),
+    ...paneItems(here, tab, process.env.TOASTI_TRACE === "1", state.engine, platform),
     ...focusPaneItems(here, tab, platform),
     ...bookmarkItems(state, tab),
     ...extensionDebugItems(state, tab, process.env),
@@ -355,6 +356,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       detail: shortcutLabel(platform, "S"),
       icon: "sidebar",
       action: { type: "toggleSidebar" },
+    },
+    {
+      id: "zen",
+      group: "Actions",
+      label: state.zen ? "Leave Zen mode" : "Zen mode",
+      detail: "Only the page",
+      icon: "eye",
+      action: { type: "zen", on: !state.zen } as Action,
     },
     {
       id: "sidebarSide",

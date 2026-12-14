@@ -26,11 +26,12 @@ import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { hasSiteControls, zoomBadge } from "../state/site.ts";
+import { keyedTab } from "../state/panes.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
-import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
+import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
@@ -52,6 +53,7 @@ export function Sidebar({
   look,
   floating = false,
   download = null,
+  geometry: shared,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
@@ -61,11 +63,14 @@ export function Sidebar({
   floating?: boolean;
   /** How far the downloads in progress are, 0 to 1, or null when none runs: the Library's ring. */
   download?: number | null;
+  /** Where things were painted, shared with the page area so a tab can be dropped on it (`drag.ts`). */
+  geometry?: Geometry;
 }): React.ReactElement {
   const theme = useTheme();
   const chrome = useWindowChrome();
   // Where rows and pills were painted, for dropping a dragged tab (`drag.ts`).
-  const geometry = useMemo(newGeometry, []);
+  const own = useMemo(newGeometry, []);
+  const geometry = shared ?? own;
   const swipe = useRef<Swipe>(NO_SWIPE);
   // The tabs' room as laid out: now playing folds its card before they keep less than three rows.
   const [tabsHeight, setTabsHeight] = useState<number | null>(null);
@@ -112,7 +117,7 @@ export function Sidebar({
     >
       {floating ? <GlassTint color={look.tint} radius={RADIUS.frame - 1} /> : null}
       <TopRow
-        tab={activeTab(state)}
+        tab={keyedTab(state)}
         dispatch={dispatch}
         start={frame.left + frame.padX}
         pinned={!floating}
@@ -203,7 +208,8 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
   const theme = useTheme();
   const copy = useCopy();
   const [copied, setCopied] = useState(false);
-  const tab = activeTab(state);
+  // In a split, the address is the page with the keys' (`keyedTab`).
+  const tab = keyedTab(state);
   const shown = tab ? showAddress(tab.url) : null;
   const copyable = tab !== null && /^(https?|file):/.test(tab.url);
   const controls = hasSiteControls(tab);
