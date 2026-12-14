@@ -52,6 +52,17 @@ struct Tab {
   // whether its sound is muted (IsAudioMuted): the shell's speaker.
   bool audible = false;
   bool muted = false;
+  // The page's zoom, in percent (100 when it isn't zoomed): Chrome's own,
+  // kept per site as Chrome keeps it.
+  int zoom = 100;
+  // How the page reached the person: "secure" (HTTPS that checks out),
+  // "insecure" (plain HTTP, or HTTPS that doesn't), "dangerous" (a
+  // certificate error, or Safe Browsing's warning) or "local" (a file, a
+  // data: URL, Chrome's own pages). `site` says more.
+  std::string security = "local";
+  // "discarded" (Chrome let the page go to save memory; it loads again when
+  // shown), "frozen" (it runs no script while hidden), or empty while awake.
+  std::string sleep;
 };
 
 // What a tab's media session says (content::MediaSession), for the shell's
@@ -114,6 +125,12 @@ enum class CommandKind {
   kMute,            // mute `tab`'s sound (`muted`), or unmute it
   kMedia,  // `media_action` on `tab`'s media session: play, pause,
            // previousTrack or nextTrack
+  kZoom,   // zoom `tab` `zoom` ("in", "out", "reset", or "set" to `percent`)
+  kSleep,  // discard `tab` to save memory (not the tab shown)
+  kDuplicate,      // open a copy of `tab` beside it, with its history
+  kSite,           // send `tab`'s site: its connection, permissions and data
+  kSitePermission,  // set `permission` for `tab`'s site to `setting`
+  kClearSite,       // clear the cookies and site data of `tab`'s site
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -128,6 +145,8 @@ struct Answer {
   std::optional<std::u16string> username;   // a login's
   std::u16string password;
   std::optional<std::string> decision;  // allow, allowOnce, block, dismiss
+  // A picker's value, as the field takes it (2026-12-14, 13:45, #2566ad).
+  std::optional<std::string> value;
 };
 
 struct Command {
@@ -159,6 +178,10 @@ struct Command {
   std::vector<std::string> clear;
   std::string since;
   base::FilePath folder;  // kDownloadFolder: an absolute path
+  std::string zoom;       // kZoom: in, out, reset or set
+  int percent = 100;      // kZoom "set": 25 to 500
+  std::string permission;  // kSitePermission: a kind (location, camera, …)
+  std::string setting;     // kSitePermission: ask, allow, block or default
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL

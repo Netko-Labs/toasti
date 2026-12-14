@@ -8,18 +8,24 @@
 
 #include "base/command_line.h"
 #include "base/containers/fixed_flat_map.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/containers/flat_set.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/i18n/file_util_icu.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/dashi/chrome_browser_main_extra_parts_dashi.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 #include "chrome/browser/devtools/devtools_window.h"
+#include "chrome/browser/download/download_prefs.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/login/login_handler.h"
@@ -43,6 +49,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/context_menu_params.h"
+#include "content/public/browser/dashi_picker.h"
 #include "content/public/browser/dashi_popup_menu.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/download_request_utils.h"
@@ -50,14 +57,18 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/save_page_type.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "net/base/auth.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/mojom/referrer_policy.mojom-shared.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+#include "third_party/blink/public/mojom/choosers/dashi_picker.mojom.h"
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
@@ -78,7 +89,7 @@ int32_t TabIdOf(content::WebContents* contents) {
 
 bool IsDismissed(const bridge::Answer& answer) {
   return !answer.choice && !answer.indices && !answer.accept &&
-         !answer.username && !answer.decision;
+         !answer.username && !answer.decision && !answer.value;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +136,7 @@ class ContextMenu : public ShellUi::Request {
       add("saveImage", "Save Image");
       add("copyImage", "Copy Image");
       if (params_.src_url.is_valid() && !params_.src_url.SchemeIs("data")) {
-        add("copyImageAddress", "Copy Image Address");
+        add("copyImageAddress", "Copy Image Link");
       }
       separator();
     }
@@ -144,9 +155,11 @@ class ContextMenu : public ShellUi::Request {
       add("forward", "Forward", contents->GetController().CanGoForward());
       add("reload", "Reload");
       separator();
+      add("savePage", "Save Page As…", CanSavePage());
+      add("find", "Find on Page…");
       add("selectAll", "Select All");
       if (CanViewSource()) {
-        add("viewSource", "View Page Source");
+        add("viewSource", "View Source");
       }
       separator();
     }
@@ -169,6 +182,51 @@ class ContextMenu : public ShellUi::Request {
   content::WebContents* Contents() {
     content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
     return frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
+  }
+
+  bool CanSavePage() {
+    content::WebContents* contents = Contents();
+    return contents && contents->IsSavable();
+  }
+
+  // Into the folder Chrome saves pages in (the downloads folder unless the
+  // person picked another), as one MHTML file named after the page, without
+  // asking where: Chrome's Save Page As asks with a file chooser, which the
+  // shell doesn't draw yet. It shows in the downloads as it saves.
+  static void SavePage(content::WebContents* contents) {
+    Profile* profile =
+        Profile::FromBrowserContext(contents->GetBrowserContext());
+    base::FilePath::StringType name =
+        base::UTF16ToUTF8(contents->GetTitle()).substr(0, 120);
+    if (name.empty()) {
+      name = contents->GetLastCommittedURL().host();
+    }
+    base::i18n::ReplaceIllegalCharactersInPath(&name, '_');
+    if (name.empty()) {
+      name = "page";
+    }
+    const base::FilePath path = DownloadPrefs::FromBrowserContext(profile)
+                                    ->SaveFilePath()
+                                    .Append(name)
+                                    .AddExtension("mhtml");
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock()},
+        base::BindOnce(
+            [](const base::FilePath& path) {
+              // A new profile's folder may not be there yet.
+              base::CreateDirectory(path.DirName());
+              return base::GetUniquePath(path);
+            },
+            path),
+        base::BindOnce(
+            [](base::WeakPtr<content::WebContents> contents,
+               const base::FilePath& unique) {
+              if (contents && !unique.empty()) {
+                contents->SavePage(unique, unique.DirName(),
+                                   content::SAVE_PAGE_TYPE_AS_MHTML);
+              }
+            },
+            contents->GetWeakPtr()));
   }
 
   bool CanViewSource() const {
@@ -273,6 +331,14 @@ class ContextMenu : public ShellUi::Request {
       }
     } else if (choice == "reload") {
       contents->GetController().Reload(content::ReloadType::NORMAL, true);
+    } else if (choice == "savePage") {
+      if (contents->IsSavable()) {
+        SavePage(contents);
+      }
+    } else if (choice == "find") {
+      if (ShellUi* ui = ShellUi::Get()) {
+        ui->Show("find");
+      }
     } else if (choice == "viewSource") {
       if (CanViewSource()) {
         OpenInNewTab(GURL(base::StrCat({content::kViewSourceScheme, ":",
@@ -658,6 +724,86 @@ std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
   return std::make_unique<PermissionPrompt>(contents, delegate);
 }
 
+// ---------------------------------------------------------------------------
+// Date, time and colour pickers: Blink asks with the DashiShellPickers
+// feature (third_party/blink/.../dashi_picker.h), one per field opened.
+
+class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
+ public:
+  explicit ShellPicker(content::GlobalRenderFrameHostId frame)
+      : frame_(frame) {}
+
+  ~ShellPicker() override { Reply(false, std::string()); }
+
+  // blink::mojom::DashiPicker:
+  void Open(blink::mojom::DashiPickerParamsPtr request,
+            OpenCallback callback) override {
+    static constexpr auto kKinds = base::MakeFixedFlatSet<std::string_view>(
+        {"date", "time", "datetime-local", "month", "week", "color"});
+    // A newer request replaces one still open.
+    Reply(false, std::string());
+    Withdraw();
+    callback_ = std::move(callback);
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    content::WebContents* contents =
+        frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
+    if (!contents || !kKinds.contains(request->kind)) {
+      Reply(false, std::string());
+      return;
+    }
+    // The field in the page's coordinates, as the shell places popups.
+    gfx::Rect field = request->anchor;
+    if (content::RenderWidgetHostView* view =
+            contents->GetRenderWidgetHostView()) {
+      field.Offset(-view->GetViewBounds().OffsetFromOrigin());
+    }
+    Show(base::DictValue()
+             .Set("type", "picker")
+             .Set("tab", TabIdOf(contents))
+             .Set("kind", request->kind)
+             .Set("value", request->value)
+             .Set("min", request->min)
+             .Set("max", request->max)
+             .Set("step", request->step)
+             .Set("x", field.x())
+             .Set("y", field.y())
+             .Set("width", field.width())
+             .Set("height", field.height()));
+  }
+
+  void Close() override {
+    Reply(false, std::string());
+    Withdraw();
+  }
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    if (answer.value) {
+      Reply(true, *answer.value);
+    } else {
+      Reply(false, std::string());
+    }
+  }
+
+ private:
+  void Reply(bool chosen, const std::string& value) {
+    if (callback_) {
+      std::move(callback_).Run(chosen, value);
+    }
+  }
+
+  content::GlobalRenderFrameHostId frame_;
+  OpenCallback callback_;
+};
+
+void BindPickerForShell(
+    content::RenderFrameHost* frame,
+    mojo::PendingReceiver<blink::mojom::DashiPicker> receiver) {
+  // Lives as long as Blink's end: the field's picker.
+  mojo::MakeSelfOwnedReceiver(
+      std::make_unique<ShellPicker>(frame->GetGlobalId()), std::move(receiver));
+}
+
 void ShowSelectInShell(
     content::RenderFrameHost* frame,
     mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
@@ -763,6 +909,7 @@ void ShellUi::Request::Withdraw() {
 ShellUi::ShellUi(DashiBridge* bridge) : bridge_(bridge) {
   g_shell_ui = this;
   content::SetDashiPopupMenuHandler(base::BindRepeating(&ShowSelectInShell));
+  content::SetDashiPickerBinder(base::BindRepeating(&BindPickerForShell));
   javascript_dialogs::AppModalDialogManager::GetInstance()
       ->SetNativeDialogFactory(base::BindRepeating(&AppDialog::Create));
 }
@@ -770,6 +917,7 @@ ShellUi::ShellUi(DashiBridge* bridge) : bridge_(bridge) {
 ShellUi::~ShellUi() {
   DismissAll();
   content::SetDashiPopupMenuHandler(content::DashiPopupMenuHandler());
+  content::SetDashiPickerBinder(content::DashiPickerBinder());
   g_shell_ui = nullptr;
 }
 

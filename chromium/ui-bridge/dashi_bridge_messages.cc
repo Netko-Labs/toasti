@@ -36,7 +36,12 @@ std::string EncodeHello() {
                                               .Append("clearData")
                                               .Append("downloadFolder")
                                               .Append("mute")
-                                              .Append("media")));
+                                              .Append("media")
+                                              .Append("zoom")
+                                              .Append("site")
+                                              .Append("sleep")
+                                              .Append("duplicate")
+                                              .Append("pickers")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -79,7 +84,10 @@ std::string EncodeTabs(const std::vector<Tab>& tabs) {
                     .Set("crashed", tab.crashed)
                     .Set("target", tab.target)
                     .Set("audible", tab.audible)
-                    .Set("muted", tab.muted));
+                    .Set("muted", tab.muted)
+                    .Set("zoom", tab.zoom)
+                    .Set("security", tab.security)
+                    .Set("sleep", tab.sleep));
   }
   return Line(
       base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
@@ -139,6 +147,12 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"exitFullscreen", CommandKind::kExitFullscreen},
           {"mute", CommandKind::kMute},
           {"media", CommandKind::kMedia},
+          {"zoom", CommandKind::kZoom},
+          {"sleep", CommandKind::kSleep},
+          {"duplicate", CommandKind::kDuplicate},
+          {"site", CommandKind::kSite},
+          {"sitePermission", CommandKind::kSitePermission},
+          {"clearSite", CommandKind::kClearSite},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -205,6 +219,9 @@ std::optional<Command> ParseCommand(std::string_view line) {
         return std::nullopt;
       }
       answer.decision = *decision;
+    }
+    if (const std::string* value = message->FindString("value")) {
+      answer.value = *value;
     }
     return command;
   }
@@ -306,6 +323,36 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.media_action = *action;
+    return command;
+  }
+  if (command.kind == CommandKind::kZoom) {
+    static constexpr auto kHow = base::MakeFixedFlatSet<std::string_view>(
+        {"in", "out", "reset", "set"});
+    const std::string* how = message->FindString("how");
+    if (!command.tab || !how || !kHow.contains(*how)) {
+      return std::nullopt;
+    }
+    command.zoom = *how;
+    if (*how == "set") {
+      std::optional<int> percent = message->FindInt("percent");
+      if (!percent) {
+        return std::nullopt;
+      }
+      command.percent = std::clamp(*percent, 25, 500);
+    }
+    return command;
+  }
+  if (command.kind == CommandKind::kSitePermission) {
+    static constexpr auto kSettings = base::MakeFixedFlatSet<std::string_view>(
+        {"ask", "allow", "block", "default"});
+    const std::string* kind = message->FindString("kind");
+    const std::string* setting = message->FindString("setting");
+    if (!command.tab || !kind || kind->empty() || !setting ||
+        !kSettings.contains(*setting)) {
+      return std::nullopt;
+    }
+    command.permission = *kind;
+    command.setting = *setting;
     return command;
   }
   if (command.kind == CommandKind::kStopFind) {
