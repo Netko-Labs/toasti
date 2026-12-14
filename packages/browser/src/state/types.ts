@@ -130,9 +130,6 @@ export type Overlay =
   | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
-  /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
-  | { kind: "history" }
-  | { kind: "downloads" }
   /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
   | { kind: "import" };
 
@@ -185,7 +182,19 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
+  /** The accent: one of the palette's colours (`palette.ts`), Sky by default (Settings › Appearance). */
+  accent: string;
+  /** Toasti's own pages true black in Dark; off, they take Collie night's ground. */
+  trueBlack: boolean;
+  /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
+  tabRows: TabRows;
+  /** Motion: the sidebar slides where the host can, or moves at once (`reduced`). */
+  motion: MotionSetting;
 }
+
+export type TabRows = "roomy" | "snug";
+
+export type MotionSetting = "full" | "reduced";
 
 /** The window's side the sidebar sits on, pinned or floating out. */
 export type SidebarSide = "left" | "right";
@@ -200,6 +209,10 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
+  accent: "sky",
+  trueBlack: true,
+  tabRows: "roomy",
+  motion: "full",
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -320,7 +333,6 @@ export type Action =
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
-  | { type: "openPanel"; panel: "history" | "downloads" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
   | { type: "importApply"; data: Imported; picks: ImportPicks }

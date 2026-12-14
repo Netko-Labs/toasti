@@ -72,8 +72,8 @@ describe("light and dark", () => {
   });
 
   test("the glass's surfaces take their ink; the page keeps the plain colors", () => {
-    expect(themeFor(false)).toBe(LIGHT);
-    expect(themeFor(true)).toBe(DARK);
+    expect(themeFor(false)).toEqual(LIGHT);
+    expect(themeFor(true)).toEqual(DARK);
     const host = { available: true, drawing: true };
     const night = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "night" }, false, host));
     // Night glass in Light: light words, light fills, the page's colors untouched.

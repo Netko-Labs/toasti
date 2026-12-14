@@ -118,10 +118,12 @@ without the owner's answer.
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
   `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
-  row open, with the command bar over it, and `toasti:settings`, ❖,) are
+  row open, with the command bar over it; `toasti:settings`, ❖,;
+  `toasti:history`, ❖Y; `toasti:downloads`, ❖J) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
-  `shell/SettingsPage.tsx`); with no settings file, first run asks for a
+  `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
+  `shell/DownloadsPage.tsx`, their shared parts `shell/page-parts.tsx`); with no settings file, first run asks for a
   search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
