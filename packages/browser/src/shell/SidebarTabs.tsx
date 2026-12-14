@@ -27,6 +27,7 @@ const PAGE_ICONS: Record<InternalPage, IconName> = {
   settings: "gear-six",
   history: "clock-counter-clockwise",
   downloads: "download-simple",
+  about: "info",
 };
 
 type Dispatch = (action: Action) => void;

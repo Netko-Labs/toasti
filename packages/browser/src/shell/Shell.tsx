@@ -44,6 +44,7 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
+import { AboutPage } from "./AboutPage.tsx";
 import { DownloadsPage } from "./DownloadsPage.tsx";
 import { HistoryPage, useVisits } from "./HistoryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
@@ -339,10 +340,6 @@ export function Shell({
   useEffect(
     () =>
       engine?.onRequest((message) => {
-        // Nothing draws pickers yet (docs/bridge.md, "Pickers"): answering with no value leaves the
-        // field as it was, where an undrawn request would keep the page's keys. Drop this once
-        // `Requests` draws them.
-        if (message.type === "picker") return engine.send({ type: "answer", id: message.id });
         setRequests((now) =>
           message.type === "dismiss" ? now.filter((r) => r.id !== message.id) : [...now, message],
         );
@@ -635,6 +632,7 @@ function ownPage(
   if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
   if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;
+  if (page === "about") return <AboutPage state={state} dispatch={dispatch} chromium={context.chromium} />;
   if (page === "downloads") return <DownloadsPage library={library.library} folder={context.downloadFolder?.path} home={context.home} />;
   return undefined;
 }

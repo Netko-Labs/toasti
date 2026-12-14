@@ -52,21 +52,22 @@ describe("the command bar", () => {
 
 describe("the new tab page", () => {
   test("a 960 px window with the sidebar pinned (702 px of page): nothing wider than the page", () => {
-    const fit = newTabFit({ width: 702, height: 700 }, true);
-    expect(fit.lists).toBe(654);
-    expect(fit.search).toBe(600);
-    expect(fit.columns).toBe(6);
+    const fit = newTabFit({ width: 702, height: 700 });
+    expect(fit.column).toBe(654);
+    expect(fit.columns).toBe(8);
+    expect(fit.stacked).toBe(false);
+    expect(newTabFit({ width: 1400, height: 700 }).column).toBe(680);
   });
 
-  test("narrow: sites in two rows of three, lists stacked", () => {
-    const fit = newTabFit({ width: 460, height: 700 }, true);
-    expect(fit.columns).toBe(3);
+  test("narrow: the plates in two rows of four, lists stacked", () => {
+    const fit = newTabFit({ width: 460, height: 700 });
+    expect(fit.columns).toBe(4);
     expect(fit.stacked).toBe(true);
   });
 
-  test("short: the top gap shrinks to 96 px", () => {
-    expect(newTabFit({ width: 700, height: 480 }, true).top).toBe(96);
-    expect(newTabFit({ width: 700, height: 800 }, true).top).toBe(200);
+  test("short: the top gap shrinks to 56 px", () => {
+    expect(newTabFit({ width: 700, height: 480 }).top).toBe(56);
+    expect(newTabFit({ width: 700, height: 800 }).top).toBe(104);
   });
 });
 

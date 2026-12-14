@@ -559,6 +559,7 @@ function about(context: SettingsContext): Section {
       rows: [
         { id: "version", name: "Version", note: "Alpha, run from the repository", control: { kind: "text", text: VERSION } },
         { id: "chromium", name: "Chromium", note: "The engine pages run in", control: { kind: "text", text: context.chromium } },
+        { id: "aboutPage", name: "About Toasti", note: "Its own page, with Tostada", control: { kind: "button", label: "Open", action: { type: "openPage", page: "about" } } },
       ],
     },
     {

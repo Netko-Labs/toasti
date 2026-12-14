@@ -3,8 +3,9 @@
  * (docs/bridge.md, "Popups and dialogs"): a context menu at the pointer, a
  * `<select>`'s options under it, JavaScript dialogs, logins and permission
  * prompts as sheets over the page, and a notification request held quietly
- * as a chip. Each is answered by its id (`answer`); a press outside a menu
- * or Escape dismisses it.
+ * as a chip, and the pickers of date, time and colour fields
+ * (`Pickers.tsx`). Each is answered by its id (`answer`); a press outside a
+ * menu or Escape dismisses it.
  *
  * Laid over the page area: Chrome's places are the page's coordinates.
  */
@@ -14,6 +15,7 @@ import type { Answer, MenuItem, PermissionKind, SelectItem, ShellRequest } from 
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { Picker } from "./Pickers.tsx";
 
 const MENU_WIDTH = 232;
 const ROW = HEIGHT.menu;
@@ -24,7 +26,7 @@ const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as c
 
 /** The request shown: a menu or popup first, then the oldest sheet; quiet ones are chips. */
 export function frontRequest(requests: readonly ShellRequest[]): ShellRequest | null {
-  const popup = requests.find((r) => r.type === "menu" || r.type === "select");
+  const popup = requests.find((r) => r.type === "menu" || r.type === "select" || r.type === "picker");
   return popup ?? requests.find((r) => !(r.type === "permission" && r.quiet)) ?? null;
 }
 
@@ -48,6 +50,7 @@ export function Requests({
         <View key={`${front.type}:${front.id}`} focusTrap style={fill}>
           {front.type === "menu" ? <Menu request={front} answer={answer} /> : null}
           {front.type === "select" ? <Select request={front} answer={answer} /> : null}
+          {front.type === "picker" ? <Picker request={front} answer={answer} /> : null}
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}

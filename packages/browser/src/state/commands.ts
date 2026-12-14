@@ -42,7 +42,8 @@ export interface CommandItem {
     | "sweep"
     | "edit"
     | "sound"
-    | "muted";
+    | "muted"
+    | "info";
   action: Action;
 }
 
@@ -338,6 +339,13 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       detail: shortcutLabel(platform, ","),
       icon: "palette",
       action: { type: "openPage", page: "settings" },
+    },
+    {
+      id: "about",
+      group: "Actions",
+      label: "About Toasti",
+      icon: "info",
+      action: { type: "openPage", page: "about" },
     },
     {
       id: "sidebar",

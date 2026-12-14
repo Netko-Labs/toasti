@@ -119,11 +119,11 @@ without the owner's answer.
   `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
   row open, with the command bar over it; `toasti:settings`, ❖,;
-  `toasti:history`, ❖Y; `toasti:downloads`, ❖J) are
+  `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
   `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
-  `shell/DownloadsPage.tsx`, their shared parts `shell/page-parts.tsx`); with no settings file, first run asks for a
+  `shell/DownloadsPage.tsx`, `shell/AboutPage.tsx`, their shared parts `shell/page-parts.tsx`); with no settings file, first run asks for a
   search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
@@ -131,7 +131,9 @@ without the owner's answer.
   `docs/import.md`), and their bookmarks and history go into Chrome's own;
   Chrome's bookmarks and extensions reach the shell whole after each change
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
-  `docs/bridge.md`, "Bookmarks" and "Extensions"); all of Toasti's own text is set in
+  `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
+  fields open Toasti's own pickers, drawn under the field
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.
