@@ -170,7 +170,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "glass",
           name: "Sidebar glass",
-          note: `${state.glass.on ? "Frosted" : "Solid"}. The palette button in the Spaces row opens the same panel.`,
+          note: `${state.glass.on ? "Frosted" : "Solid"}. "Sidebar colour and glass…" in the Space's menu opens the same panel.`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },
       ],

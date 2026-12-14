@@ -21,6 +21,15 @@ import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
 
+/** How far the downloads in progress are together, 0 to 1 (0 while their sizes are unknown), or null when none runs. */
+export function downloadProgress(downloads: readonly Download[]): number | null {
+  const going = downloads.filter((d) => d.state === "progress");
+  if (going.length === 0) return null;
+  const total = going.reduce((sum, d) => sum + Math.max(0, d.total), 0);
+  if (total <= 0) return 0;
+  return Math.min(1, going.reduce((sum, d) => sum + Math.max(0, d.received), 0) / total);
+}
+
 /** A card for a new download goes this long after it ends. */
 const CARD_MS = 6000;
 const HISTORY_PAGE = 100;

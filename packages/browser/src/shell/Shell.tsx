@@ -41,7 +41,7 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
-import { DownloadCard, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
+import { DownloadCard, downloadProgress, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { ImportLayer } from "./ImportSheet.tsx";
@@ -550,6 +550,7 @@ export function Shell({
                     platform={platform}
                     look={floating ? floatLook : look}
                     floating={floating}
+                    download={downloadProgress(library.downloads)}
                   />
                   </NowPlayingContext.Provider>
                 </WorkingSpaces.Provider>

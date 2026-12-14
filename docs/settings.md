@@ -227,8 +227,8 @@ names them by id.
 
 ## The sidebar's glass
 
-The palette button at the right end of the Spaces row, or the command bar's
-"Customize sidebar", opens the "Sidebar glass" panel (the glass mockup,
+"Sidebar colour and glass…" in the Space's menu (the ⋯ by the Space's name
+over its tabs), or the command bar's "Customize sidebar", opens the "Sidebar glass" panel (the glass mockup,
 https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`). Escape or a
 press outside closes it. Every change applies at once.
 

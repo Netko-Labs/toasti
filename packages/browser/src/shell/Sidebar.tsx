@@ -1,8 +1,12 @@
 /**
- * The sidebar, as the plan's "Browsing" mockup draws it: the window
- * controls' place and the page's buttons, the address, the pins, the
- * Space's tabs (`SidebarTabs.tsx`), and the Spaces (`SpacesRow.tsx`); two
- * fingers swiped sideways over it go to the next or previous Space. The window controls are the platform's
+ * The sidebar, as the high-fidelity screens draw it (`tasks/hifi`, `Main`,
+ * `WindowLight`, `WindowRight`, `Compact`): the window controls' place and
+ * the page's buttons, the address as a pill (with copy-link), the
+ * Favorites on one shelf, the Space's icon and name heading its tabs
+ * (`SidebarTabs.tsx`), New tab, what plays, and the foot: the Spaces on
+ * the left (`SpacesRow.tsx`) and the Library on the right, ringed while a
+ * download runs. Two fingers swiped sideways over it go to the next or
+ * previous Space. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
  * it (Dashi, macOS) and draws nothing of its own for them. Its empty places
  * move the window, as a title bar's would.
@@ -15,21 +19,22 @@
  * its content starts where they do (`lights.ts`). The address is a button:
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
-import { Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
+import { Svg, Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
 import { useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
-import type { Action, BrowserState, Pin, Tab } from "../state/types.ts";
+import type { Action, BrowserState, Pin, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
-import { Favicon, GlassTint, IconButton } from "./parts.tsx";
-import { favoriteSlots, fitHost, PLAYING_FAVORITE_MIN, ROW_ADVANCE } from "./sidebar-fit.ts";
+import { useCopy } from "./clipboard.ts";
+import { Favicon, GlassTint, IconButton, SpaceMark } from "./parts.tsx";
+import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
 
@@ -44,6 +49,7 @@ export function Sidebar({
   platform,
   look,
   floating = false,
+  download = null,
 }: {
   state: BrowserState;
   dispatch: Dispatch;
@@ -51,6 +57,8 @@ export function Sidebar({
   /** The sidebar's glass (`glassLook`): the floating sidebar wears it on its own pane. */
   look: GlassLook;
   floating?: boolean;
+  /** How far the downloads in progress are, 0 to 1, or null when none runs: the Library's ring. */
+  download?: number | null;
 }): React.ReactElement {
   const theme = useTheme();
   const chrome = useWindowChrome();
@@ -76,11 +84,11 @@ export function Sidebar({
     left: frame.left,
     top: frame.top,
     bottom: frame.left,
-    borderRadius: RADIUS.card,
+    borderRadius: RADIUS.frame,
     borderWidth: 1,
     borderColor: theme.popLine,
     backgroundColor: theme.toolbar,
-    shadow: SHADOW.pop,
+    shadow: SHADOW.sheet,
   };
   return (
     // The sidebar is the window's title bar: its empty places move the window
@@ -98,7 +106,7 @@ export function Sidebar({
       materialTint={floating ? look.materialTint : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
-      {floating ? <GlassTint color={look.tint} radius={11} /> : null}
+      {floating ? <GlassTint color={look.tint} radius={RADIUS.frame - 1} /> : null}
       <TopRow
         tab={activeTab(state)}
         dispatch={dispatch}
@@ -107,17 +115,23 @@ export function Sidebar({
         atEnd={lightsAtEnd(state.prefs.sidebarSide, chrome.movable === true)}
       />
       <Address state={state} dispatch={dispatch} width={inner} />
-      {state.pins.length > 0 ? <Pins state={state} dispatch={dispatch} width={inner} /> : null}
+      {state.pins.length > 0 ? <Shelf state={state} dispatch={dispatch} /> : null}
+      <SpaceHeading space={currentSpace(state)} dispatch={dispatch} />
       <View
         onLayout={(bounds) => setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height))}
-        style={{ flex: 1, gap: SPACE.xs, overflow: "scroll" }}
+        style={{ flex: 1, gap: 2, overflow: "scroll" }}
       >
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
+        {/* New tab follows the tabs, in one place (`newtab-row`). */}
+        <NewTab dispatch={dispatch} platform={platform} />
       </View>
-      {/* New tab stays in one place, under the tabs and over playback (`newtab-row`). */}
-      <NewTab dispatch={dispatch} platform={platform} />
       <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
-      <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm, height: 48 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <SpacesRow state={state} dispatch={dispatch} geometry={geometry} />
+        </View>
+        <LibraryButton download={download} dispatch={dispatch} />
+      </View>
     </View>
   );
 }
@@ -172,223 +186,306 @@ function TopRow({
 }
 
 /**
- * The address: the host first, whole where it fits (cut in its middle where
- * it can't, its domain ending kept: `fitHost`), and the path in what is left
- * (`address-host`).
+ * The address, a pill: the host first, whole where it fits (cut in its
+ * middle where it can't, its domain ending kept: `fitHost`), and the path
+ * in what is left (`address-host`); a press opens the command bar on it.
+ * Copy link, at its end, copies the address. The site controls' button
+ * (the mockups' sliders) comes with its popover, which isn't built yet.
  */
 function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Dispatch; width: number }): React.ReactElement {
   const theme = useTheme();
+  const copy = useCopy();
+  const [copied, setCopied] = useState(false);
   const tab = activeTab(state);
   const shown = tab ? showAddress(tab.url) : null;
-  // The room for words: less the field's insets, the lock and its gap.
-  const room = width - 2 * SPACE.md - 13 - SPACE.sm;
+  const copyable = tab !== null && /^(https?|file):/.test(tab.url);
+  // The room for words: less the pill's insets, the lock's circle, copy link's and the gaps.
+  const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm);
   const host = shown ? fitHost(shown.host, room) : "";
   return (
     <View
-      accessibilityRole="button"
-      accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
-      onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })}
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
+        gap: SPACE.xs,
         height: HEIGHT.row,
-        paddingHorizontal: SPACE.md,
-        borderRadius: RADIUS.control,
+        paddingHorizontal: 5,
+        borderRadius: RADIUS.pill,
         backgroundColor: theme.field,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name={shown?.secure ? "lock" : "search"} size={13} color={theme.mute} />
-      {shown ? (
-        <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
-          <View style={{ flexShrink: host.length * ROW_ADVANCE <= room ? 0 : 1 }}>
-            <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
-              {host}
-            </Text>
-          </View>
-          {shown.rest !== "" && host === shown.host ? (
-            <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.mute }}>
-                {shown.rest}
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={tab ? `Address: ${tab.url}` : "Search or type an address"}
+        onPress={() => dispatch({ type: "openCommand", newTab: false, address: true })}
+        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE.xs, height: HEIGHT.row }}
+      >
+        <View style={{ width: 26, height: 26, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Icon name={shown?.secure ? "lock" : "search"} size={15} color={theme.mute} />
+        </View>
+        {shown ? (
+          <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
+            <View style={{ flexShrink: host.length * ROW_ADVANCE <= room ? 0 : 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
+                {host}
               </Text>
             </View>
-          ) : null}
-        </View>
-      ) : (
-        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
-      )}
-    </View>
-  );
-}
-
-/**
- * The Favorites: four slots; past four, three and a `+N` that opens the rest
- * in a grid under the row, scrolling past two rows (`favorites-overflow`).
- * A Favorite whose site plays takes a wider tile with two targets of 28 px,
- * the site and its speaker, so a miss on mute never opens it (`hit-targets`).
- */
-function Pins({ state, dispatch, width }: { state: BrowserState; dispatch: Dispatch; width: number }): React.ReactElement {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  const space = currentSpace(state);
-  const openTabs = new Map(state.pins.map((pin) => [pin.id, favoriteTab(space, pin)] as const));
-  const active = state.pins.find((pin) => openTabs.get(pin.id)?.id === space.active);
-  // Keep the hidden row's mute control available, even after the tab goes quiet.
-  const playing = new Map(state.pins.map((pin) => {
-    const tab = openTabs.get(pin.id);
-    return [pin.id, tab?.audible || tab?.muted ? tab : favoritePlaying(state, pin)] as const;
-  }));
-  const { shown, overflow } = favoriteSlots(
-    state.pins,
-    new Set(state.pins.filter((pin) => playing.get(pin.id)).map((pin) => pin.id)),
-    width,
-    active?.id,
-  );
-  const tile = (pin: Pin, grid: boolean) => (
-    <Favorite key={pin.id} pin={pin} active={pin === active} playing={playing.get(pin.id) ?? null} grid={grid} dispatch={dispatch} />
-  );
-  const shownOpen = open && overflow.length > 0;
-  return (
-    <View style={{ gap: SPACE.sm }}>
-      <View style={{ flexDirection: "row", gap: SPACE.sm }}>
-        {shown.map((pin) => tile(pin, false))}
-        {overflow.length > 0 ? (
-          <View
-            accessibilityRole="button"
-            accessibilityLabel={shownOpen ? "Hide the other Favorites" : `${overflow.length} more Favorites`}
-            accessibilityState={{ expanded: shownOpen }}
-            onPress={() => setOpen(!shownOpen)}
-            style={{
-              flex: 1,
-              minWidth: HEIGHT.row,
-              height: HEIGHT.row,
-              borderRadius: RADIUS.control,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: shownOpen ? theme.fieldHover : theme.field,
-              hoverBackgroundColor: theme.fieldHover,
-            }}
-          >
-            {shownOpen ? (
-              <Icon name="chevronDown" size={14} color={theme.ink} />
-            ) : (
-              <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>{`+${overflow.length}`}</Text>
-            )}
+            {shown.rest !== "" && host === shown.host ? (
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>
+                  {shown.rest}
+                </Text>
+              </View>
+            ) : null}
           </View>
-        ) : null}
+        ) : (
+          <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
+        )}
       </View>
-      {shownOpen ? (
+      {copyable && tab ? (
         <View
-          accessibilityLabel="More Favorites"
+          accessibilityRole="button"
+          accessibilityLabel={copied ? "Link copied" : "Copy link"}
+          onPress={() => {
+            copy(tab.url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
           style={{
-            display: "grid",
-            gridTemplateColumns: ["1fr", "1fr", "1fr"],
-            gap: SPACE.sm,
-            maxHeight: 2 * HEIGHT.row + SPACE.sm,
-            overflow: "scroll",
+            width: 26,
+            height: 26,
+            flexShrink: 0,
+            borderRadius: RADIUS.pill,
+            alignItems: "center",
+            justifyContent: "center",
+            hoverBackgroundColor: theme.fieldHover,
           }}
         >
-          {overflow.map((pin) => tile(pin, true))}
+          <Icon name={copied ? "check" : "link"} size={15} color={copied ? theme.accentInk : theme.mute} weight={copied ? "bold" : "regular"} />
         </View>
       ) : null}
     </View>
   );
 }
 
-/** One Favorite: its favicon opens it; playing, a speaker beside it mutes the tab that plays it. */
+/**
+ * The Favorites, on one shelf: rows of four, two rows at most; past that,
+ * the last slot is a `+N` that opens the rest under the shelf, scrolling
+ * past two rows (`favorites-overflow`). A Favorite whose site plays takes
+ * two slots, its site and its speaker, so a miss on mute never opens it
+ * (`hit-targets`).
+ */
+function Shelf({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const space = currentSpace(state);
+  const openTabs = new Map(state.pins.map((pin) => [pin.id, favoriteTab(space, pin)] as const));
+  const active = state.pins.find((pin) => openTabs.get(pin.id)?.id === space.active);
+  // Keep the hidden row's mute control available, even after the tab goes quiet.
+  const playing = new Map(
+    state.pins.map((pin) => {
+      const tab = openTabs.get(pin.id);
+      return [pin.id, tab?.audible || tab?.muted ? tab : favoritePlaying(state, pin)] as const;
+    }),
+  );
+  const { rows, overflow } = favoriteShelf(
+    state.pins,
+    new Set(state.pins.filter((pin) => playing.get(pin.id)).map((pin) => pin.id)),
+    active?.id,
+  );
+  const shownOpen = open && overflow.length > 0;
+  const tile = (pin: Pin) => (
+    <Favorite key={pin.id} pin={pin} active={pin === active} playing={playing.get(pin.id) ?? null} dispatch={dispatch} />
+  );
+  const more =
+    overflow.length > 0 ? (
+      <View
+        key="more"
+        accessibilityRole="button"
+        accessibilityLabel={shownOpen ? "Hide the other Favorites" : `${overflow.length} more Favorites`}
+        accessibilityState={{ expanded: shownOpen }}
+        onPress={() => setOpen(!shownOpen)}
+        style={{
+          flex: 1,
+          height: HEIGHT.row,
+          borderRadius: RADIUS.pill,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: shownOpen ? theme.fieldHover : undefined,
+          hoverBackgroundColor: theme.fieldHover,
+        }}
+      >
+        {shownOpen ? (
+          <Icon name="chevronDown" size={14} color={theme.ink} weight="bold" />
+        ) : (
+          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`+${overflow.length}`}</Text>
+        )}
+      </View>
+    ) : null;
+  // Rows of four slots: a short row keeps its slots' widths; the `+N` takes the last row's next slot.
+  const laid = rows.map((row) => [...row.map(tile)]);
+  const last = laid[laid.length - 1];
+  if (more && last) last.push(more);
+  return (
+    <View style={{ gap: SPACE.sm }}>
+      <View style={{ padding: SPACE.xs, gap: 0, borderRadius: 20, backgroundColor: theme.field }}>
+        {laid.map((row, index) => {
+          const used = (rows[index] ?? []).reduce((sum, pin) => sum + (playing.get(pin.id) ? 2 : 1), 0) + (row.length > (rows[index] ?? []).length ? 1 : 0);
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the shelf's fixed rows
+            <View key={index} style={{ flexDirection: "row" }}>
+              {row}
+              {used < SHELF_COLUMNS ? <View style={{ flex: SHELF_COLUMNS - used }} /> : null}
+            </View>
+          );
+        })}
+      </View>
+      {shownOpen ? (
+        <View
+          accessibilityLabel="More Favorites"
+          style={{
+            display: "grid",
+            gridTemplateColumns: ["1fr", "1fr", "1fr", "1fr"],
+            padding: SPACE.xs,
+            borderRadius: 20,
+            backgroundColor: theme.field,
+            maxHeight: 2 * HEIGHT.row + 2 * SPACE.xs,
+            overflow: "scroll",
+          }}
+        >
+          {overflow.map(tile)}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One Favorite on the shelf: its favicon opens it; playing, a speaker beside it mutes the tab that plays it. */
 function Favorite({
   pin,
   active,
   playing,
-  grid,
   dispatch,
 }: {
   pin: Pin;
   active: boolean;
   playing: Tab | null;
-  /** In the overflow grid: its cell's width, not a share of the row. */
-  grid: boolean;
   dispatch: Dispatch;
 }): React.ReactElement {
   const theme = useTheme();
   const open = () => dispatch({ type: "openPin", pin: pin.id });
   const menu = (event: { x: number; y: number }) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y });
-  const size: ViewStyle = grid ? {} : playing ? { flex: 1.6, minWidth: PLAYING_FAVORITE_MIN } : { flex: 1, minWidth: HEIGHT.row };
-  const surface: ViewStyle = {
-    backgroundColor: active ? theme.accentWash : theme.field,
-    borderWidth: active ? 1.5 : 0,
-    borderColor: theme.focus,
-  };
-  if (!playing) {
-    return (
-      <View
-        accessibilityRole="button"
-        accessibilityLabel={pin.title}
-        accessibilityState={{ selected: active }}
-        onPress={open}
-        onContextMenu={menu}
-        style={{
-          ...size,
-          height: HEIGHT.row,
-          borderRadius: RADIUS.control,
-          ...surface,
-          hoverBackgroundColor: active ? undefined : theme.fieldHover,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Favicon favicon={pin.favicon} />
-      </View>
-    );
-  }
-  return (
+  const site = (
     <View
+      accessibilityRole="button"
+      accessibilityLabel={pin.title}
+      accessibilityState={{ selected: active }}
+      onPress={open}
       onContextMenu={menu}
       style={{
-        ...size,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: SPACE.xs,
+        flex: 1,
         height: HEIGHT.row,
-        paddingHorizontal: 2,
-        borderRadius: RADIUS.control,
-        ...surface,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: active ? theme.active : undefined,
+        hoverBackgroundColor: active ? undefined : theme.fieldHover,
       }}
     >
-      <View
-        accessibilityRole="button"
-        accessibilityLabel={pin.title}
-        accessibilityState={{ selected: active }}
-        onPress={open}
-        style={{
-          flex: 1,
-          minWidth: HEIGHT.small,
-          height: HEIGHT.small,
-          borderRadius: RADIUS.pill,
-          alignItems: "center",
-          justifyContent: "center",
-          hoverBackgroundColor: theme.fieldHover,
-        }}
-      >
-        <Favicon favicon={pin.favicon} />
-      </View>
+      <Favicon favicon={pin.favicon} size={20} />
+    </View>
+  );
+  if (!playing) return site;
+  return (
+    <View onContextMenu={menu} style={{ flex: 2, flexDirection: "row", alignItems: "center" }}>
+      {site}
       <View
         accessibilityRole="button"
         accessibilityLabel={playing.muted ? `Unmute ${pin.title}` : `Mute ${pin.title}`}
         onPress={() => dispatch({ type: "mute", tab: playing.id, muted: !playing.muted })}
         style={{
-          width: HEIGHT.small,
-          height: HEIGHT.small,
-          flexShrink: 0,
-          borderRadius: RADIUS.pill,
+          flex: 1,
+          height: HEIGHT.row,
+          borderRadius: 16,
           alignItems: "center",
           justifyContent: "center",
           hoverBackgroundColor: theme.fieldHover,
         }}
       >
-        <Icon name={playing.muted ? "muted" : "sound"} size={14} color={playing.muted ? theme.mute : theme.accentInk} weight={playing.muted ? "regular" : "fill"} />
+        <Icon name={playing.muted ? "muted" : "sound"} size={16} color={playing.muted ? theme.mute : theme.accentInk} weight={playing.muted ? "regular" : "fill"} />
       </View>
+    </View>
+  );
+}
+
+/** The Space showing heads its list: its icon, filled in its colour, its name, and its menu. */
+function SpaceHeading({ space, dispatch }: { space: Space; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  const at = useRef({ x: 0, y: 0, width: 0, height: 0 });
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 9, height: 38, paddingTop: 6, paddingLeft: 10, paddingRight: SPACE.xs }}>
+      <SpaceMark space={space} size={18} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "semibold", color: theme.ink }}>
+          {space.name}
+        </Text>
+      </View>
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={`${space.name}: Space menu`}
+        onLayout={(bounds) => {
+          at.current = bounds;
+        }}
+        // The menu opens under the button.
+        onPress={() => dispatch({ type: "openMenu", menu: "spaceMenu", x: at.current.x, y: at.current.y + at.current.height + SPACE.xs })}
+        style={{ width: 26, height: 26, flexShrink: 0, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", hoverBackgroundColor: theme.fieldHover }}
+      >
+        <Icon name="more" size={17} color={theme.mute} weight="bold" />
+      </View>
+    </View>
+  );
+}
+
+/** The ring's circle, as Metal tints an `<Svg>`: one colour a layer. */
+const ring = (dash: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-dasharray="${dash}" transform="rotate(-90 16 16)"/></svg>`;
+const RING_LENGTH = 2 * Math.PI * 14;
+
+/**
+ * The Library: bookmarks, history and downloads behind one button (its
+ * menu). While a download runs, a ring around it fills as it goes, and the
+ * books give way to the download arrow.
+ */
+function LibraryButton({ download, dispatch }: { download: number | null; dispatch: Dispatch }): React.ReactElement {
+  const theme = useTheme();
+  const going = download !== null;
+  const done = Math.max(0.02, Math.min(1, download ?? 0));
+  const at = useRef({ x: 0, y: 0, width: 0, height: 0 });
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={going ? `Library, a download in progress, ${Math.round(done * 100)}%` : "Library"}
+      onLayout={(bounds) => {
+        at.current = bounds;
+      }}
+      // The menu opens over the button, its right edge on the button's (`SpaceOverlays.tsx`).
+      onPress={() => dispatch({ type: "openMenu", menu: "libraryMenu", x: at.current.x + at.current.width, y: at.current.y - SPACE.xs })}
+      style={{ width: 32, height: 32, flexShrink: 0, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", hoverBackgroundColor: theme.fieldHover }}
+    >
+      {going ? (
+        <>
+          <View style={{ position: "absolute", top: 0, left: 0 }}>
+            <Svg markup={ring(`${RING_LENGTH} 0`)} size={32} color={theme.line} />
+          </View>
+          <View style={{ position: "absolute", top: 0, left: 0 }}>
+            <Svg markup={ring(`${(RING_LENGTH * done).toFixed(1)} ${RING_LENGTH.toFixed(1)}`)} size={32} color={theme.accentInk} />
+          </View>
+          <Icon name="download" size={15} color={theme.accentInk} weight="bold" />
+        </>
+      ) : (
+        <Icon name="library" size={18} color={theme.mute} />
+      )}
     </View>
   );
 }

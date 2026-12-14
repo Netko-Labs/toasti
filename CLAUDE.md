@@ -88,8 +88,12 @@ without the owner's answer.
   (`bun install` there first); light or dark follows the desktop unless
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
-  sidebar's address or ❖L opens it on the address, all selected); the sidebar's glass is customized from the palette button
-  in the Spaces row, and the theme, the glass and the sidebar's pinning and
+  sidebar's address pill or ❖L opens it on the address, all selected;
+  its copy-link button copies it, through the host's clipboard,
+  `shell/clipboard.ts`); the sidebar's glass is customized from the
+  Space's menu (the ⋯ by the Space's name over its tabs), and the
+  Library button at the sidebar's foot opens History and Downloads,
+  ringed while a download runs; the theme, the glass and the sidebar's pinning and
   side (left or right) are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,

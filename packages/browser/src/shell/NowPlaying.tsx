@@ -157,7 +157,7 @@ export function cardFits(tabsHeight: number | null, extra: number, drawn: boolea
   return tabsHeight + (drawn ? extra : 0) - extra >= TABS_FLOOR;
 }
 
-/** The widget at the sidebar's foot: a row that opens into a card, and the others, counted. */
+/** The widget at the sidebar's foot: a pill that opens into a card, and the others, counted. */
 export function SidebarNowPlaying({
   dispatch,
   tabsHeight = null,
@@ -180,12 +180,8 @@ export function SidebarNowPlaying({
   const others = sources.slice(1);
   return (
     <View accessibilityLabel="Now playing" style={{ gap: SPACE.xs }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, paddingLeft: SPACE.sm, minHeight: HEIGHT.small }}>
-        <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
-            {stateLabel(front)}
-          </Text>
-        </View>
+      {others.length > 0 ? (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: SPACE.xs, minHeight: HEIGHT.small }}>
         {others.length > 0 ? (
           <View
             accessibilityRole="button"
@@ -211,6 +207,7 @@ export function SidebarNowPlaying({
           </View>
         ) : null}
       </View>
+      ) : null}
       {card ? (
         <Card
           source={front}
@@ -220,7 +217,14 @@ export function SidebarNowPlaying({
           onHeight={(height) => setExtra((was) => (Math.abs(was - (height - HEIGHT.row)) < 1 ? was : height - HEIGHT.row))}
         />
       ) : (
-        <Row source={front} control={control} dispatch={dispatch} onPress={() => setOpen(true)} label={`${titleOf(front)}: open the player`} />
+        <Row
+          source={front}
+          control={control}
+          dispatch={dispatch}
+          onPress={() => setOpen(true)}
+          label={`${titleOf(front)}, ${stateLabel(front)}: open the player`}
+          pill
+        />
       )}
       {listing ? (
         <View accessibilityLabel="Others playing" style={{ gap: SPACE.xs, maxHeight: OTHERS_MAX, overflow: "scroll" }}>
@@ -240,22 +244,69 @@ export function SidebarNowPlaying({
   );
 }
 
-/** One source as a tab-like row: its artwork, its title, and play or pause (or mute, with no player). */
+/**
+ * One source as a tab-like row: its artwork, its title, and play or pause
+ * (or mute, with no player). The front one is the mockups' pill (`pill`):
+ * its art, its title over where it plays, play or pause and next.
+ */
 function Row({
   source,
   control,
   dispatch,
   onPress,
   label,
+  pill = false,
 }: {
   source: Source;
   control: NowPlayingModel["control"];
   dispatch: Dispatch;
   onPress: () => void;
   label: string;
+  pill?: boolean;
 }): React.ReactElement {
   const theme = useTheme();
-  const { toggle } = controlsOf(source);
+  const { toggle, next } = controlsOf(source);
+  if (pill) {
+    return (
+      <View
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          height: 48,
+          paddingLeft: 9,
+          paddingRight: SPACE.sm,
+          borderRadius: RADIUS.pill,
+          backgroundColor: theme.field,
+          hoverBackgroundColor: theme.fieldHover,
+        }}
+      >
+        <Artwork source={source} size={30} />
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
+            {titleOf(source)}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "medium", color: theme.mute }}>
+            {subtitleOf(source)}
+          </Text>
+        </View>
+        {toggle && control ? (
+          <Tile
+            icon={toggle}
+            label={`${toggle === "play" ? "Play" : "Pause"} ${titleOf(source)}`}
+            primary
+            onPress={() => control(source.tab.id, toggle)}
+          />
+        ) : (
+          <MuteTile source={source} dispatch={dispatch} />
+        )}
+        {next && control ? <Tile icon="next" label="Next" onPress={() => control(source.tab.id, "nextTrack")} plain /> : null}
+      </View>
+    );
+  }
   return (
     <View
       accessibilityRole="button"
@@ -265,10 +316,10 @@ function Row({
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm - 2,
+        height: 34,
+        paddingLeft: 10,
         paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
@@ -382,15 +433,15 @@ export function NowPlayingPill({
         gap: SPACE.sm,
         width: 300,
         padding: SPACE.xs + 2,
-        paddingLeft: SPACE.sm,
-        borderRadius: RADIUS.card,
+        paddingLeft: SPACE.md,
+        borderRadius: RADIUS.pill,
         borderWidth: 1,
         borderColor: theme.popLine,
         backgroundColor: look.solid,
         shadow: SHADOW.pop,
       }}
     >
-      <GlassTint color={look.tint} radius={RADIUS.card - 1} />
+      <GlassTint color={look.tint} radius={RADIUS.pill} />
       <Artwork source={source} size={28} />
       <View style={{ flex: 1, gap: 2 }}>
         {/* The title in the row's type, the status in the caption's (`pill-type`). */}
