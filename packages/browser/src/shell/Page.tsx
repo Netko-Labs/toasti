@@ -73,7 +73,12 @@ export function Page({
   const embeds = useRef(new Map<string, EmbedHandle>());
   const focusN = focus?.n;
   useEffect(() => {
-    if (focus) embeds.current.get(focus.tab)?.focus();
+    if (!focus) return;
+    embeds.current.get(focus.tab)?.focus();
+    // A page the keys bring into view (one had the whole page) is an embed the host can give the
+    // keys only once it is laid out: it is asked again a moment later (asking twice changes nothing).
+    const again = setTimeout(() => embeds.current.get(focus.tab)?.focus(), 150);
+    return () => clearTimeout(again);
   }, [focusN]);
   /** Keeps each embed's handle by its tab, for `focus`. */
   const handle = (id: string | undefined) => (embed: EmbedHandle | null) => {

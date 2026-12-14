@@ -888,6 +888,16 @@ page's right half says so while it is over it). With a Glance the command
 bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
 page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
 
+**Tried on real pages** (2026-12-14, a throwaway profile, `TOASTI_TRACE=1`
+with `TOASTI_ACTIONS`, `shell/trace-actions.ts`): splitting, resizing,
+swapping, a page given the whole page and back, the keys moving between
+pages (Chrome reports each window `focused` in turn), a restart bringing
+the split back, and an extension's popup as a Glance all work. Open on
+Chrome's side: "Show Glance beside the page" (`pane` on a glance's tab)
+changes the window's role in `Panes::Pane` but sends no `tabs`, so the
+shell keeps showing it as a Glance until something else changes (the fix:
+`ScheduleTabs()` after `panes_.Pane(…)` in `dashi_bridge.cc`).
+
 **On the stub** (`bin/toasti --stub`, no Chrome), the shell does what
 Chrome would with its own tabs (`stubPanes`, `stubFocus`), so the split and
 the Glance can be seen and tried without Chrome.

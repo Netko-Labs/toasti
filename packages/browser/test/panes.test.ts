@@ -222,4 +222,9 @@ describe("split view and Glance", () => {
     expect(glanceKeepKeys("dashi")).toEqual(["❖", "↵"]);
     expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↵"]);
   });
+
+  test("an extension runs on the page with the keys, a pane's too", () => {
+    const state = fromChrome([engineTab(1, 1, true), engineTab(2, 2, true)]);
+    expect(engineCommands(state, { type: "runExtension", id: "abc" })).toEqual([{ type: "extensionAction", id: "abc", tab: 2 }]);
+  });
 });
