@@ -118,7 +118,7 @@ export function ExtensionMenus({
       );
     case "remove":
       return (
-        <Menu look={look} at={card(3)} label={`Remove ${name}?`} width={CARD_WIDTH}>
+        <Menu look={look} at={card(5)} label={`Remove ${name}?`} width={CARD_WIDTH}>
           <View style={{ padding: 10, gap: SPACE.md }}>
             <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>{`Remove “${name}”?`}</Text>
             <Text style={{ fontSize: TYPE.row, color: theme.mute }}>
