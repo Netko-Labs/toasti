@@ -35,7 +35,8 @@ TEST(DashiBridgeMessages, Hello) {
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("mute")));
   EXPECT_TRUE(std::ranges::contains(*features, base::Value("media")));
   for (const char* feature :
-       {"zoom", "site", "sleep", "duplicate", "pickers", "panes"}) {
+       {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
+        "extensionInstall"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -556,6 +557,21 @@ TEST(DashiBridgeMessages, Extensions) {
   EXPECT_FALSE(ParseCommand(
       R"({"type":"extensionLoadUnpacked","path":"relative/ext"})"));
   EXPECT_FALSE(ParseCommand(R"({"type":"extensionDeveloperMode"})"));
+
+  std::optional<Command> crx = ParseCommand(
+      R"({"type":"extensionInstallFile","path":"/home/someone/ext.crx"})");
+  ASSERT_TRUE(crx);
+  EXPECT_EQ(crx->kind, CommandKind::kExtensionInstallFile);
+  EXPECT_EQ(crx->folder.value(), "/home/someone/ext.crx");
+  EXPECT_TRUE(ParseCommand(
+      R"({"type":"extensionInstallFile","path":"/home/someone/EXT.CRX"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"extensionInstallFile","path":"/home/someone/ext.zip"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"extensionInstallFile","path":"ext.crx"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"extensionInstallFile","path":"/home/../etc/ext.crx"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"extensionInstallFile"})"));
 }
 
 TEST(DashiBridgeMessages, RefusesBadCommands) {

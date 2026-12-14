@@ -1,0 +1,77 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: installing an extension asks the shell
++  # (chromium/ui-bridge/dashi_extension_install.cc), apart from the others.
++  if (is_linux && enable_extensions) {
++    sources += [
++      "dashi/dashi_extension_install.cc",
++      "dashi/dashi_extension_install.h",
++    ]
++  }
++
+   # Toasti: the profile's extensions for the shell's Extensions page
+   # (chromium/ui-bridge/dashi_extensions.cc), apart from the other patches.
+   if (is_linux && enable_extensions) {
+--- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+@@ -25,6 +25,8 @@
+ #include "chrome/browser/ui/views/chrome_typography.h"
+ #include "chrome/browser/ui/views/extensions/extension_permissions_view.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/browser/dashi/dashi_extension_install.h"
++#include "chrome/browser/dashi/dashi_shell_ui.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "components/constrained_window/constrained_window_views.h"
+ #include "content/public/browser/browser_thread.h"
+@@ -762,5 +764,10 @@
+ // static
+ ExtensionInstallPrompt::ShowDialogCallback
+ ExtensionInstallPrompt::GetDefaultShowDialogCallback() {
++  // Toasti: the Metal shell asks the person when it runs
++  // (chrome/browser/dashi).
++  if (dashi::ShellDrawsDialogs()) {
++    return base::BindRepeating(&dashi::ShowExtensionInstallInShell);
++  }
+   return base::BindRepeating(&ShowExtensionInstallDialogImpl);
+ }
+--- a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
++++ b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
+@@ -13,6 +13,8 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
++#include "chrome/browser/dashi/dashi_extension_install.h"
++#include "chrome/browser/dashi/dashi_shell_ui.h"
+ #include "chrome/browser/infobars/browser_infobar_manager.h"
+ #include "chrome/browser/infobars/infobar_features.h"
+ #include "chrome/browser/infobars/infobar_spec.h"
+@@ -119,6 +121,12 @@
+   if (IsUiDisabled() || skip_post_install_ui() || extension->is_theme()) {
+     return;
+   }
++  // Toasti: the Metal shell says it was added, not a Views bubble
++  // (chrome/browser/dashi).
++  if (dashi::ShellDrawsDialogs()) {
++    dashi::ExtensionInstalledInShell(*extension);
++    return;
++  }
+ 
+   if (!profile()) {
+     // TODO(zelidrag): Figure out what exact conditions cause crash
+@@ -176,6 +184,12 @@
+   if (IsUiDisabled() || skip_post_install_ui()) {
+     return;
+   }
++  // Toasti: the Metal shell says what went wrong, not an infobar
++  // (chrome/browser/dashi).
++  if (dashi::ShellDrawsDialogs()) {
++    dashi::ExtensionInstallFailedInShell(error);
++    return;
++  }
+ 
+   BrowserWindowInterface* const browser =
+       ProfileBrowserCollection::GetForProfile(profile())

@@ -131,7 +131,9 @@ without the owner's answer.
   `docs/import.md`), and their bookmarks and history go into Chrome's own;
   Chrome's bookmarks and extensions reach the shell whole after each change
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
-  `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
+  `docs/bridge.md`, "Bookmarks" and "Extensions"), and adding one (the
+  Web Store, a `.crx`) asks in the request dialog
+  (`dashi_extension_install.cc`); date, time and colour
   fields open Toasti's own pickers, drawn under the field
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); two to four pages show
   side by side in split view, each Chrome's window in its own embed, laid out

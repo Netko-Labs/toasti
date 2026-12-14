@@ -4,7 +4,14 @@
  * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
  */
 import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
-import { type ExtensionInfo, parseExtensions, type SiteAccess } from "../state/extensions.ts";
+import {
+  type ExtensionInfo,
+  type ExtensionInstallRequest,
+  type ExtensionNews,
+  parseExtensionInstall,
+  parseExtensions,
+  type SiteAccess,
+} from "../state/extensions.ts";
 import type { HistoryPage } from "../import/types.ts";
 
 export const BRIDGE_VERSION = 1;
@@ -248,7 +255,9 @@ export type LibraryMessage =
   /** Every extension, and developer mode, after each change (`state/extensions.ts`). */
   | { type: "extensions"; extensions: ExtensionInfo[]; developerMode: boolean }
   /** What "Load unpacked" of `path` made: the extension's `id`, or `error`. */
-  | { type: "extensionLoaded"; path: string; id: string; error: string };
+  | { type: "extensionLoaded"; path: string; id: string; error: string }
+  /** An extension added, one that couldn't be, or one Chrome updated (`state/extensions.ts`). */
+  | { type: "extensionNews"; news: ExtensionNews };
 
 export type ShowWhat =
   | "history"
@@ -318,6 +327,7 @@ export type ShellRequest =
     }
   | { type: "auth"; id: number; tab: number; authority: string; explanation: string; proxy: boolean }
   | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean }
+  | ExtensionInstallRequest
   | PickerRequest;
 
 /** What a date, time or colour field holds. */
@@ -468,6 +478,8 @@ export type EngineCommand =
   | { type: "extensionLoadUnpacked"; path: string }
   /** A click on the extension's button on `tab`: a popup opens in a Glance. */
   | { type: "extensionAction"; id: string; tab: number }
+  /** Installs a `.crx` (absolute), asking the person first; developer mode only. Only to a Chrome whose `hello` lists `extensionInstall`. */
+  | { type: "extensionInstallFile"; path: string }
   /** Zoom `tab` in, out, back to 100 %, or to `percent` (25–500); only to a Chrome whose `hello` lists `zoom`. */
   | { type: "zoom"; tab: number; how: ZoomHow; percent?: number }
   /** Put `tab` to sleep (Chrome discards it; never the tab it shows); `hello` lists `sleep`. */
@@ -595,6 +607,8 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
       if (kinds.length === 0) return null;
       return { type: "permission", id, tab, origin: str(value.origin), kinds, quiet: value.quiet === true };
     }
+    case "extensionInstall":
+      return parseExtensionInstall(value, id, tab);
     case "picker":
       if (!PICKER_KINDS.includes(value.kind as string)) return null;
       return {
@@ -770,6 +784,15 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
   }
   if (value.type === "extensionLoaded" && typeof value.path === "string") {
     return { type: "extensionLoaded", path: value.path, id: str(value.id), error: str(value.error) };
+  }
+  if (value.type === "extensionInstalled" && typeof value.id === "string") {
+    return { type: "extensionNews", news: { kind: "installed", id: value.id, name: str(value.name) } };
+  }
+  if (value.type === "extensionInstallFailed") {
+    return { type: "extensionNews", news: { kind: "failed", message: str(value.message) } };
+  }
+  if (value.type === "extensionUpdated" && typeof value.id === "string") {
+    return { type: "extensionNews", news: { kind: "updated", id: value.id, name: str(value.name), from: str(value.from), to: str(value.to) } };
   }
   return null;
 }

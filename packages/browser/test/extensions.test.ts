@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { parseEngineLine } from "../src/bridge/protocol.ts";
-import { sitePattern, sortedExtensions } from "../src/state/extensions.ts";
+import { installWords, NEWS_KEPT, sitePattern, sortedExtensions } from "../src/state/extensions.ts";
 import { extensionDebugItems } from "../src/state/library.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -27,8 +27,18 @@ const message = {
       sites: [],
       siteAccessChangeable: true,
       action: { title: "Crumbs" },
+      newPermissions: false,
+      fromWebStore: false,
     },
-    { id: "ponmlkjihgfedcbaponmlkjihgfedcba", name: "Asleep", enabled: false, icon: "relative.png", siteAccess: "bogus" },
+    {
+      id: "ponmlkjihgfedcbaponmlkjihgfedcba",
+      name: "Asleep",
+      enabled: false,
+      icon: "relative.png",
+      siteAccess: "bogus",
+      newPermissions: true,
+      fromWebStore: true,
+    },
     { name: "no id" },
   ],
 };
@@ -90,5 +100,81 @@ describe("extensions", () => {
       "Debug: run “Crumbs”",
       "Debug: remove “Crumbs”",
     ]);
+  });
+
+  test("an update that asks for more leaves it off until the person agrees", () => {
+    const list = withExtensions().extensions?.extensions ?? [];
+    expect(list.map((e) => [e.name, e.newPermissions, e.fromWebStore])).toEqual([
+      ["Crumbs", false, false],
+      ["Asleep", true, true],
+    ]);
+  });
+
+  test("Chrome asks before an extension is added, in the request dialog", () => {
+    const parsed = parseEngineLine(
+      JSON.stringify({
+        type: "extensionInstall",
+        id: 9,
+        tab: 7,
+        kind: "install",
+        extension: ID,
+        name: "Crumbs",
+        version: "1.2",
+        icon: "data:image/png;base64,AAAA",
+        webStore: false,
+        permissions: [{ text: "Read your browsing history", details: ["On all your devices"] }, { text: "" }, "nope"],
+      }),
+    );
+    expect(parsed).toEqual({
+      type: "extensionInstall",
+      id: 9,
+      tab: 7,
+      kind: "install",
+      extension: ID,
+      name: "Crumbs",
+      version: "1.2",
+      icon: "data:image/png;base64,AAAA",
+      webStore: false,
+      permissions: [{ text: "Read your browsing history", details: ["On all your devices"] }],
+    });
+    if (parsed?.type !== "extensionInstall") throw new Error("not a request");
+    expect(installWords(parsed)).toEqual({ title: "Add “Crumbs”?", accept: "Add extension" });
+    expect(installWords({ ...parsed, kind: "reEnable" })).toEqual({ title: "Turn “Crumbs” back on?", accept: "Turn on" });
+    expect(installWords({ ...parsed, kind: "permissions" }).title).toBe("“Crumbs” asks for more");
+    // A kind Toasti doesn't ask (an administrator's approval), or a file icon, isn't taken.
+    expect(parseEngineLine(JSON.stringify({ type: "extensionInstall", id: 9, tab: 7, kind: "request", permissions: [] }))).toBeNull();
+    const fileIcon = parseEngineLine(JSON.stringify({ type: "extensionInstall", id: 9, tab: 7, kind: "install", icon: "/etc/x.png", permissions: [] }));
+    expect(fileIcon?.type === "extensionInstall" && fileIcon.icon).toBe("");
+  });
+
+  test("what was added, refused or updated is kept, newest first", () => {
+    const news = (line: object) => {
+      const parsed = parseEngineLine(JSON.stringify(line));
+      if (parsed?.type !== "extensionNews") throw new Error("not news");
+      return parsed.news;
+    };
+    let state = withExtensions();
+    state = reduce(state, { type: "extensionNews", news: news({ type: "extensionInstalled", id: ID, name: "Crumbs" }) });
+    state = reduce(state, { type: "extensionNews", news: news({ type: "extensionInstallFailed", message: "Package is invalid." }) });
+    state = reduce(state, { type: "extensionNews", news: news({ type: "extensionUpdated", id: ID, name: "Crumbs", from: "1.2", to: "1.3" }) });
+    expect(state.extensions?.news).toEqual([
+      { kind: "updated", id: ID, name: "Crumbs", from: "1.2", to: "1.3" },
+      { kind: "failed", message: "Package is invalid." },
+      { kind: "installed", id: ID, name: "Crumbs" },
+    ]);
+    // The list after it keeps the news.
+    state = reduce(state, { type: "engineExtensions", extensions: [], developerMode: true });
+    expect(state.extensions?.news?.length).toBe(3);
+    for (let i = 0; i < NEWS_KEPT + 5; i++) state = reduce(state, { type: "extensionNews", news: { kind: "failed", message: `${i}` } });
+    expect(state.extensions?.news?.length).toBe(NEWS_KEPT);
+  });
+
+  test("a .crx is installed by Chrome, which asks first", () => {
+    const state = withExtensions();
+    expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.crx" })).toEqual([{ type: "extensionInstallFile", path: "/home/x/crumbs.crx" }]);
+    expect(engineCommands(state, { type: "installExtensionFile", path: "crumbs.crx" })).toEqual([]);
+    expect(engineCommands(state, { type: "installExtensionFile", path: "/home/x/crumbs.zip" })).toEqual([]);
+    const labels = extensionDebugItems(state, activeTab(state), { TOASTI_TRACE: "1", TOASTI_DEBUG_CRX: "/home/x/crumbs.crx" }).map((item) => item.label);
+    expect(labels).toContain("Debug: install /home/x/crumbs.crx");
   });
 });
