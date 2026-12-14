@@ -7,7 +7,10 @@
  * typing replaces it and the arrows edit it, and Enter takes this tab there.
  * It keeps 16 px from the window's edges (600 px at most, 80 px down when
  * there's room): the field stays put and the results scroll, the selected
- * one always in view, so Enter never runs a row you can't see.
+ * one always in view, so Enter never runs a row you can't see. Its look is
+ * the CommandBar board's: a 24 px sheet, the field with its search icon and
+ * Esc, pill rows (the selected one washed, its icon filled in the accent),
+ * shortcuts as keycaps, and a foot that says the keys.
  */
 import { ScrollView, Text, TextInput, type TextSelection, View, type ViewHandle } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
@@ -18,30 +21,35 @@ import { type CommandGroup, type CommandItem, commandItems } from "../state/comm
 import type { Action, BrowserState } from "../state/types.ts";
 import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, GlassTint, SpaceMark } from "./parts.tsx";
+import { Favicon, GlassTint, Keycaps, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { clamp, type Size, useSize } from "./size.ts";
 
 /** The bar's widest, and the room it keeps from the window's edges. */
 const WIDTH = 600;
+const BAR_RADIUS = 24;
 const EDGE = SPACE.lg;
 /** The query field's height. */
 const FIELD = 52;
+/** The list's inside edge, and the foot's height (the keys). */
+const LIST_PAD = 6;
+const FOOT = 36;
+const ROW = 42;
 
 /** Where the bar goes in a window this size: how far down, how wide, and the most its results may take. */
 export function commandFit(win: Size): { top: number; width: number; results: number } {
   // 80 px down in a roomy window, closing to the 16 px edge in a short one.
   const top = clamp(Math.round((win.height - 480) / 2), EDGE, 80);
   const width = Math.min(WIDTH, win.width - 2 * EDGE);
-  // The results take what is left under the field (and its line, and the bar's foot and border).
-  const results = Math.max(HEIGHT.row, win.height - top - EDGE - FIELD - 1 - SPACE.xs - 2);
+  // The results take what is left under the field (and its line, the list's foot, the keys' line and foot, and the border).
+  const results = Math.max(ROW, win.height - top - EDGE - FIELD - 1 - LIST_PAD - 1 - FOOT - 2);
   return { top, width, results };
 }
 
 /**
  * The selected row's fill. On a bar that takes dark words the theme's wash
  * is the sidebar's white pill, which vanishes on the bar's white: there it
- * is Toasti blue's wash, as the design review drew it. On a bar that takes
+ * is Sky's wash, as the CommandBar board draws it. On a bar that takes
  * light words the theme's wash shows.
  */
 export function selectedWash(look: GlassLook, themeWash: string): string {
@@ -50,7 +58,7 @@ export function selectedWash(look: GlassLook, themeWash: string): string {
 
 /**
  * The selected row's fill and words: the wash with the active row's ink, or
- * in high contrast the theme's own active row (yellow, black words), as the
+ * in high contrast the theme's own active row (Sky night, black words), as the
  * sidebar draws it; the active ink is black there, which a wash can't carry.
  */
 export function selectedLook(theme: Theme, wash: string): { fill: string; ink: string } {
@@ -94,15 +102,14 @@ export function CommandBar({
           style={{
             width,
             backgroundColor: theme.panel,
-            borderRadius: RADIUS.card,
+            borderRadius: BAR_RADIUS,
             borderWidth: 1,
             borderColor: theme.popLine,
-            shadow: SHADOW.pop,
+            shadow: SHADOW.sheet,
             overflow: "hidden",
-            paddingBottom: SPACE.xs,
           }}
         >
-          <GlassTint color={look.tint} radius={RADIUS.card - 1} />
+          <GlassTint color={look.tint} radius={BAR_RADIUS - 1} />
           <Query
             query={command.query}
             selectAll={command.address}
@@ -114,15 +121,15 @@ export function CommandBar({
             }}
           />
           <View style={{ height: 1, backgroundColor: theme.line }} />
-          <ScrollView style={{ maxHeight: results }}>
+          <ScrollView style={{ maxHeight: results, paddingLeft: LIST_PAD, paddingRight: LIST_PAD }}>
             {items.map((item, index) => {
               const header = item.group !== group ? item.group : null;
               group = item.group;
               return (
                 <View key={item.id}>
                   {header ? (
-                    <View style={{ paddingLeft: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs }}>
-                      <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{header}</Text>
+                    <View style={{ paddingLeft: 10, paddingTop: 10, paddingBottom: SPACE.xs }}>
+                      <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header.toUpperCase()}</Text>
                     </View>
                   ) : null}
                   <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => dispatch(item.action)} />
@@ -130,6 +137,28 @@ export function CommandBar({
               );
             })}
           </ScrollView>
+          <View style={{ height: LIST_PAD }} />
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              height: FOOT,
+              paddingHorizontal: SPACE.lg,
+              borderTopWidth: 1,
+              borderColor: theme.line,
+              backgroundColor: theme.toolbar,
+            }}
+          >
+            <Keycaps label="↑↓" />
+            <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>move</Text>
+            <View style={{ width: 10 }} />
+            <Keycaps label="↵" />
+            <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>run</Text>
+            <View style={{ width: 10 }} />
+            <Keycaps label="Esc" whole />
+            <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>close</Text>
+          </View>
         </View>
       </View>
     </View>
@@ -170,7 +199,9 @@ function Query({
     setSelection({ start: query.length, end: query.length });
   }, [query]);
   return (
-    <TextInput
+    <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.md, height: FIELD, paddingLeft: 18, paddingRight: SPACE.lg }}>
+      <Icon name="search" size={20} color={theme.mute} />
+      <TextInput
       value={query}
       autoFocus
       selection={selection}
@@ -183,17 +214,17 @@ function Query({
       onSubmitEditing={onSubmit}
       onKeyPress={fieldKeys}
       style={{
+        flex: 1,
         height: FIELD,
         fontSize: TYPE.reading,
         color: theme.ink,
         placeholderColor: theme.mute,
-        backgroundColor: theme.inset,
-        paddingLeft: SPACE.lg,
-        paddingRight: SPACE.lg,
-        borderColor: theme.inset,
-        focusBorderColor: theme.inset,
+        backgroundColor: "#00000000",
+        borderColor: "#00000000",
+        focusBorderColor: "#00000000",
       }}
     />
+    </View>
   );
 }
 
@@ -227,31 +258,42 @@ function Row({
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.md,
-        height: HEIGHT.row,
-        marginLeft: SPACE.xs,
-        marginRight: SPACE.xs,
+        height: ROW,
         paddingHorizontal: SPACE.md,
-        borderRadius: RADIUS.control,
+        borderRadius: ROW / 2,
         backgroundColor: selected ? chosen.fill : undefined,
-        hoverBackgroundColor: selected ? undefined : theme.field,
+        hoverBackgroundColor: selected ? undefined : theme.panelHover,
       }}
     >
-      {item.tab ? (
-        <Favicon favicon={item.tab.favicon} />
-      ) : item.space ? (
-        <SpaceMark space={item.space} size={18} />
-      ) : (
-        <Icon name={item.icon ?? "globe"} size={16} color={theme.mute} />
-      )}
+      <View style={{ width: 24, alignItems: "center", flexShrink: 0 }}>
+        {item.tab ? (
+          <Favicon favicon={item.tab.favicon} />
+        ) : item.space ? (
+          <SpaceMark space={item.space} size={20} />
+        ) : (
+          <Icon name={item.icon ?? "globe"} size={20} color={selected ? theme.accentInk : theme.mute} weight={selected ? "fill" : "regular"} />
+        )}
+      </View>
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: selected ? chosen.ink : theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.body, fontWeight: selected ? "semibold" : "normal", color: selected ? chosen.ink : theme.ink }}>
           {item.label}
         </Text>
       </View>
       {item.tab && item.space ? (
         <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agentInk : spaceInk(item.space.color, theme.dark, theme.panel) }} />
       ) : null}
-      {item.detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text> : null}
+      {item.detail ? (
+        isShortcut(item.detail) ? (
+          <Keycaps label={item.detail} />
+        ) : (
+          <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text>
+        )
+      ) : null}
     </View>
   );
+}
+
+/** A row's detail that is a shortcut ("❖T", "⌃⇧N", "Ctrl+T"), drawn as keycaps; anything else is words. */
+export function isShortcut(detail: string): boolean {
+  return /^[❖⌘⌃⇧⌥]+[^\s]{1,3}$/u.test(detail) || /^(Ctrl|Alt|Shift)\+/.test(detail);
 }

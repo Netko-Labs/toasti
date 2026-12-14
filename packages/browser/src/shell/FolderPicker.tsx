@@ -57,7 +57,7 @@ export function FolderPicker({
             </Text>
           </View>
         </View>
-        <View style={{ flex: 1, borderRadius: RADIUS.control, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+        <View style={{ flex: 1, borderRadius: RADIUS.frame, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
           <ScrollView style={{ flex: 1 }}>
             {folders.length === 0 ? (
               <View style={{ padding: SPACE.lg }}>

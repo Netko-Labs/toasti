@@ -6,7 +6,10 @@
  * another Space. No feed, no ads; nothing here is fetched. It fits the
  * page, not the window: its widths are maxima (24 px in from each side),
  * the sites wrap to two rows of three and the lists stack when the page is
- * narrow, the top gap shrinks on a short page, and the page scrolls.
+ * narrow, the top gap shrinks on a short page, and the page scrolls. Its
+ * look is the NewTab board's: true black in Dark (Flour in Light), a pill
+ * search field, the sites as bare favicons in circles, and the lists in
+ * cards under their titles.
  */
 import { Image, ScrollView, Text, View } from "@mirinjs/metal";
 import { resolve } from "node:path";
@@ -15,7 +18,7 @@ import { newTabLists, newTabSites, SITES } from "../state/newtab.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon } from "./parts.tsx";
+import { Favicon, Keycaps } from "./parts.tsx";
 import { type Size, useSize } from "./size.ts";
 
 const ASSETS = resolve(import.meta.dir, "../../assets/pages");
@@ -48,28 +51,8 @@ export function newTabFit(
   };
 }
 
-/** The page's own look (`tasks/hifi`'s NewTab): white cards in Light, Toasti's cards on true black in Dark. */
-type Shadow = `${number} ${number} ${number} ${number} #${string}`;
-
-function pageLook(dark: boolean): { raised: string; chip: string; dash: string; field: Shadow; ring: string; tile: Shadow } {
-  return dark
-    ? {
-        raised: "#0D1015",
-        chip: "#161A21",
-        dash: "#FFFFFF38",
-        field: "0 10 30 0 #00000059",
-        ring: "#FFFFFF1A",
-        tile: "0 0 0 1 #FFFFFF1A",
-      }
-    : {
-        raised: "#FFFFFF",
-        chip: "#F1F0EC",
-        dash: "#1B212947",
-        field: "0 10 30 0 #1B21291F",
-        ring: "#1B212914",
-        tile: "0 2 8 0 #1B212914",
-      };
-}
+/** The sites' circles (the NewTab board). */
+const SITE = 58;
 
 export function NewTabPage({
   state,
@@ -81,7 +64,6 @@ export function NewTabPage({
   platform: Platform;
 }): React.ReactElement {
   const theme = useTheme();
-  const look = pageLook(theme.dark);
   const sites = newTabSites(state);
   const lists = newTabLists(state, Date.now());
   const fresh = sites.length === 0 && lists.length === 0;
@@ -90,13 +72,6 @@ export function NewTabPage({
   const { search, lists: listWidth, columns, stacked, top } = newTabFit(page, mascot);
   return (
     <View onLayout={onLayout} style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.page }}>
-      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
-        <Image
-          source={resolve(ASSETS, theme.dark ? "newtab-dark.svg" : "newtab-light.svg")}
-          resizeMode="cover"
-          style={{ flex: 1 }}
-        />
-      </View>
       <ScrollView style={{ flex: 1 }}>
         <View style={{ alignItems: "center", paddingTop: top, paddingBottom: SPACE.page, gap: SPACE.page, paddingHorizontal: SPACE.xl }}>
           <View style={{ width: search }}>
@@ -110,32 +85,30 @@ export function NewTabPage({
               accessibilityLabel="Search, go somewhere, or do something. Opens the command bar"
               onPress={() => dispatch({ type: "openCommand", newTab: true })}
               style={{
-                height: 56,
+                height: 52,
                 flexDirection: "row",
                 alignItems: "center",
                 gap: SPACE.md,
-                paddingLeft: SPACE.lg,
-                paddingRight: SPACE.md,
-                borderRadius: RADIUS.sheet,
-                backgroundColor: look.raised,
+                paddingLeft: 20,
+                paddingRight: 14,
+                borderRadius: 26,
+                backgroundColor: theme.pageField,
                 borderWidth: 1,
-                borderColor: look.ring,
-                shadow: look.field,
+                borderColor: theme.pageLine,
+                hoverBackgroundColor: theme.pageHover,
               }}
             >
-              <Icon name="search" size={18} color={theme.mute} />
+              <Icon name="search" size={20} color={theme.mute} />
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={{ fontSize: TYPE.reading, color: theme.mute }}>
                   Search, go somewhere, or do something
                 </Text>
               </View>
-              <View style={{ paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, backgroundColor: look.chip }}>
-                <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>{shortcutLabel(platform, "L")}</Text>
-              </View>
+              <Keycaps label={shortcutLabel(platform, "L")} />
             </View>
           </View>
           {fresh ? (
-            <Fresh width={search} columns={columns} dash={look.dash} raised={look.raised} tile={look.tile} platform={platform} dispatch={dispatch} />
+            <Fresh width={search} columns={columns} platform={platform} dispatch={dispatch} />
           ) : (
             <>
               {sites.length > 0 ? (
@@ -148,23 +121,25 @@ export function NewTabPage({
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${site.name}`}
                         onPress={() => dispatch(site.action)}
-                        style={{ alignItems: "center", gap: SPACE.sm, borderRadius: RADIUS.card, hoverBackgroundColor: theme.fieldHover, paddingVertical: SPACE.xs }}
+                        style={{ alignItems: "center", gap: SPACE.sm }}
                       >
                         <View
                           style={{
-                            width: 60,
-                            height: 60,
+                            width: SITE,
+                            height: SITE,
                             flexShrink: 0,
-                            borderRadius: 17,
-                            backgroundColor: look.raised,
-                            shadow: look.tile,
+                            borderRadius: SITE / 2,
+                            backgroundColor: theme.card,
+                            borderWidth: 1,
+                            borderColor: theme.pageLine,
+                            hoverBackgroundColor: theme.pageHover,
                             alignItems: "center",
                             justifyContent: "center",
                           }}
                         >
                           <Favicon favicon={site.favicon} size={28} />
                         </View>
-                        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.ink, textAlign: "center" }}>
+                        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute, textAlign: "center" }}>
                           {site.name}
                         </Text>
                       </View>
@@ -175,20 +150,19 @@ export function NewTabPage({
               {lists.length > 0 ? (
                 <View style={{ width: listWidth, flexDirection: stacked ? "column" : "row", gap: SPACE.lg }}>
                   {lists.map((list) => (
-                    <View
-                      key={list.id}
-                      style={{
-                        flex: stacked ? undefined : 1,
-                        padding: SPACE.md,
-                        borderRadius: RADIUS.sheet,
-                        backgroundColor: look.raised,
-                        borderWidth: 1,
-                        borderColor: look.ring,
-                      }}
-                    >
-                      <View style={{ paddingHorizontal: SPACE.sm, paddingBottom: SPACE.sm }}>
-                        <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.mute }}>{list.title}</Text>
+                    <View key={list.id} style={{ flex: stacked ? undefined : 1 }}>
+                      <View style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.sm }}>
+                        <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{list.title}</Text>
                       </View>
+                      <View
+                        style={{
+                          paddingVertical: SPACE.xs,
+                          borderRadius: RADIUS.card,
+                          backgroundColor: theme.card,
+                          borderWidth: 1,
+                          borderColor: theme.pageLine,
+                        }}
+                      >
                       {list.rows.map((row) => (
                         <View
                           key={row.id}
@@ -198,16 +172,15 @@ export function NewTabPage({
                           style={{
                             flexDirection: "row",
                             alignItems: "center",
-                            gap: SPACE.sm,
-                            height: 36,
-                            paddingHorizontal: SPACE.sm,
-                            borderRadius: RADIUS.control,
-                            hoverBackgroundColor: theme.fieldHover,
+                            gap: SPACE.md,
+                            height: 44,
+                            paddingHorizontal: 14,
+                            hoverBackgroundColor: theme.pageHover,
                           }}
                         >
-                          <Favicon favicon={row.favicon} size={16} />
+                          <Favicon favicon={row.favicon} size={20} />
                           <View style={{ flex: 1 }}>
-                            <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
+                            <Text numberOfLines={1} style={{ fontSize: TYPE.body, color: theme.ink }}>
                               {row.title}
                             </Text>
                           </View>
@@ -218,9 +191,10 @@ export function NewTabPage({
                         accessibilityRole="button"
                         accessibilityLabel={list.more.label}
                         onPress={() => dispatch(list.more.action)}
-                        style={{ paddingTop: SPACE.sm, paddingHorizontal: SPACE.sm }}
+                        style={{ height: 40, justifyContent: "center", paddingHorizontal: 14 }}
                       >
                         <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.accentInk }}>{list.more.label}</Text>
+                      </View>
                       </View>
                     </View>
                   ))}
@@ -271,17 +245,11 @@ function Grid({
 function Fresh({
   width,
   columns,
-  dash,
-  raised,
-  tile,
   platform,
   dispatch,
 }: {
   width: number;
   columns: number;
-  dash: string;
-  raised: string;
-  tile: Shadow;
   platform: Platform;
   dispatch: (action: Action) => void;
 }): React.ReactElement {
@@ -291,7 +259,7 @@ function Fresh({
       <Grid width={width} columns={columns} count={SITES}>
         {() => (
           <View style={{ alignItems: "center" }}>
-            <View style={{ width: 60, height: 60, flexShrink: 0, borderRadius: 17, borderWidth: 1.5, borderColor: dash }} />
+            <View style={{ width: SITE, height: SITE, flexShrink: 0, borderRadius: SITE / 2, borderWidth: 1.5, borderColor: theme.popLine }} />
           </View>
         )}
       </Grid>
@@ -308,10 +276,11 @@ function Fresh({
           height: 36,
           paddingHorizontal: SPACE.md,
           borderRadius: RADIUS.control,
-          backgroundColor: raised,
-          shadow: tile,
+          backgroundColor: theme.card,
+          borderWidth: 1,
+          borderColor: theme.pageLine,
           justifyContent: "center",
-          hoverBackgroundColor: theme.fieldHover,
+          hoverBackgroundColor: theme.pageHover,
         }}
       >
         <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>{`Settings ${shortcutLabel(platform, ",")}`}</Text>

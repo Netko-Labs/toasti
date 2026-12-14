@@ -149,9 +149,6 @@ function EngineList({
             }}
           >
             <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? theme.accent : theme.mute }} />
-            <View style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: theme.panel, borderWidth: 1, borderColor: theme.line }}>
-              <Text style={{ fontSize: TYPE.row, fontWeight: "bold", color: theme.ink }}>{engine.name[0] ?? ""}</Text>
-            </View>
             <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{engine.name}</Text>
           </View>
         );
@@ -258,7 +255,7 @@ export function FirstRun({
               <View style={{ alignItems: "center", gap: roomy ? SPACE.lg : SPACE.md }}>
                 {mascot ? (
                   <Image
-                    source={resolve(ASSETS, theme.dark ? "tostada-wave-dark.svg" : "tostada-wave-light.svg")}
+                    source={resolve(ASSETS, "tostada-sit.svg")}
                     style={{ width: roomy ? 160 : 96, height: roomy ? 160 : 96 }}
                   />
                 ) : null}

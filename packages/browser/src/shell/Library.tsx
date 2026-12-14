@@ -529,7 +529,7 @@ function DownloadRow({ d, act }: { d: Download; act: Library["act"] }): React.Re
         alignItems: "center",
         gap: SPACE.sm,
         padding: SPACE.sm,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.frame,
         hoverBackgroundColor: done ? theme.field : undefined,
       }}
     >

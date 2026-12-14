@@ -178,9 +178,10 @@ export function SheetButton({
  * A shortcut as keycaps: "⌃2" as ⌃ and 2, "Alt+2" as Alt and 2 (the
  * SpacesWays and SpacesAll boards).
  */
-export function Keycaps({ label }: { label: string }): React.ReactElement {
+export function Keycaps({ label, whole = false }: { label: string; whole?: boolean }): React.ReactElement {
   const theme = useTheme();
-  const keys = label.includes("+") ? label.split("+") : [...label];
+  // "Esc" and other named keys stay one cap (`whole`); "Ctrl+T" splits at its pluses.
+  const keys = whole ? [label] : label.includes("+") ? label.split("+") : [...label];
   return (
     <View style={{ flexDirection: "row", gap: 3 }}>
       {keys.map((key, index) => (
