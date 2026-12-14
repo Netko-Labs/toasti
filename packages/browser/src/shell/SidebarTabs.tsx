@@ -22,7 +22,12 @@ import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
 
 /** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
-const PAGE_ICONS: Record<InternalPage, IconName> = { newtab: "paw-print", settings: "gear-six" };
+const PAGE_ICONS: Record<InternalPage, IconName> = {
+  newtab: "paw-print",
+  settings: "gear-six",
+  history: "clock-counter-clockwise",
+  downloads: "download-simple",
+};
 
 type Dispatch = (action: Action) => void;
 

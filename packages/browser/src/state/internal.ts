@@ -1,15 +1,17 @@
 /**
- * Toasti's own pages (new tab, Settings): tabs the shell owns, never
+ * Toasti's own pages (new tab, Settings, History, Downloads): tabs the shell owns, never
  * Chrome's, at a `toasti:` address. Metal draws them in the page area in
  * place of the page (`shell/Page.tsx`); with Chrome as the engine they sit
  * beside Chrome's tabs in the Spaces and Chrome never hears of them.
  */
 
-export type InternalPage = "newtab" | "settings";
+export type InternalPage = "newtab" | "settings" | "history" | "downloads";
+
+const PAGES: readonly InternalPage[] = ["newtab", "settings", "history", "downloads"];
 
 export const INTERNAL_SCHEME = "toasti:";
 
-const TITLES: Record<InternalPage, string> = { newtab: "New tab", settings: "Settings" };
+const TITLES: Record<InternalPage, string> = { newtab: "New tab", settings: "Settings", history: "History", downloads: "Downloads" };
 
 /** The address of one of Toasti's pages. */
 export const internalUrl = (page: InternalPage): string => `${INTERNAL_SCHEME}${page}`;
@@ -18,7 +20,7 @@ export const internalUrl = (page: InternalPage): string => `${INTERNAL_SCHEME}${
 export function internalPage(url: string): InternalPage | null {
   if (!url.toLowerCase().startsWith(INTERNAL_SCHEME)) return null;
   const name = url.slice(INTERNAL_SCHEME.length).replace(/^\/+/, "").toLowerCase();
-  return name === "newtab" || name === "settings" ? name : null;
+  return PAGES.find((page) => page === name) ?? null;
 }
 
 export const internalTitle = (page: InternalPage): string => TITLES[page];

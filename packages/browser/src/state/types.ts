@@ -128,9 +128,6 @@ export type Overlay =
   | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
-  /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
-  | { kind: "history" }
-  | { kind: "downloads" }
   /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
   | { kind: "import" };
 
@@ -334,7 +331,6 @@ export type Action =
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
-  | { type: "openPanel"; panel: "history" | "downloads" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
   | { type: "importApply"; data: Imported; picks: ImportPicks }

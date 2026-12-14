@@ -324,9 +324,11 @@ opens the shell's own folder picker (`shell/FolderPicker.tsx`: Metal
 draws every chooser) and sends `downloadFolder`. The folder is Chrome's
 pref, kept in its profile, not in the shell's settings file.
 
-The shell's downloads panel (❖J, or "Downloads" in the command bar,
-`shell/Library.tsx`) lists them with open (the row), show in folder, pause
-or resume, cancel, retry and remove. A new download also shows as a card
+The shell's Downloads page (`toasti:downloads`: ❖J, the Library button,
+or "Downloads" in the command bar; `shell/DownloadsPage.tsx`) lists them,
+in progress first and the rest by day, with open (the row), show in
+folder, pause or resume, cancel, Try again, remove and "Clear the list",
+a search, and "Open folder" (the host's `openPath`). A new download also shows as a card
 at the page's bottom right while it runs, and a few seconds after. A file
 Chrome warns about waits for Keep or Delete; a malicious one can only be
 deleted.
@@ -337,9 +339,12 @@ The shell asks; Chrome answers from its `HistoryService`. Typed text finds
 each page once; the history view's list (empty text) has each page once a
 day, as Chrome's own history page does. The command bar asks as the person
 types and lists the pages that match after the open tabs, leaving out the
-open ones. ❖Y (or "History") opens the history view, a sheet to search
-history, open a page in a new tab, remove a page, and clear the last hour,
-the last day or all time.
+open ones. ❖Y (or "History", or the Library button) opens the History
+page (`toasti:history`, `shell/HistoryPage.tsx`): history by day, searched,
+filtered by the Space each page was seen in (the shell's own record,
+`state/visits.ts`: Chrome's history knows no Spaces), with "Copy clean
+link" and "Remove from history" on a row's hover, a page opened in a new
+tab on a press, and Clear… for the last hour, the last day or all time.
 
 ## Keys with the page focused
 

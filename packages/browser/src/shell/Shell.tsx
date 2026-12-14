@@ -32,6 +32,7 @@ import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
+import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
@@ -42,7 +43,9 @@ import type { AgentHub } from "../agents/server.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { FindBar } from "./FindBar.tsx";
-import { DownloadCard, downloadProgress, LibraryLayer, showAction, useLibrary } from "./Library.tsx";
+import { DownloadsPage } from "./DownloadsPage.tsx";
+import { HistoryPage, useVisits } from "./HistoryPage.tsx";
+import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
 import { ImportLayer } from "./ImportSheet.tsx";
@@ -132,12 +135,11 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
     case "f":
       // Toasti's own pages aren't Chrome's: there is nothing in them to find.
       return tab && internalPage(tab.url) === null ? { type: "openFind" } : null;
-    // ❖Y history, ❖J downloads: again puts them away.
+    // ❖Y history, ❖J downloads: Toasti's own pages, shown if open in this Space.
     case "y":
-    case "j": {
-      const panel = key.key === "y" ? "history" : "downloads";
-      return state.overlay?.kind === panel ? { type: "closeOverlay" } : { type: "openPanel", panel };
-    }
+      return { type: "openPage", page: "history" };
+    case "j":
+      return { type: "openPage", page: "downloads" };
     default:
       return null;
   }
@@ -337,8 +339,10 @@ export function Shell({
     [engine],
   );
   // Downloads and history (`Library.tsx`).
-  const panel = state.overlay?.kind === "history" || state.overlay?.kind === "downloads" ? state.overlay.kind : null;
-  const library = useLibrary(engine, state.command, panel, apply);
+  const shownPage = activeTab(state) ? internalPage(activeTab(state)?.url ?? "") : null;
+  const library = useLibrary(engine, state.command, shownPage === "history" || shownPage === "downloads" ? shownPage : null, apply);
+  // Which Spaces each page was seen in, for History's chips (`state/visits.ts`).
+  const visits = useVisits(state.spaces, engine !== undefined, visitsPath(settingsPath()));
   // Where Chrome saves downloads, for Settings › Downloads.
   const [downloadFolder, setDownloadFolder] = useState<{ path: string; managed: boolean } | undefined>(undefined);
   // Chrome's own commands for what the shell draws (Ctrl+H with the page focused).
@@ -488,7 +492,7 @@ export function Shell({
             <ThemeContext.Provider value={plain}>
               <Page
                 tab={activeTab(state)}
-                own={ownPage(state, dispatch, platform, settingsContext)}
+                own={ownPage(state, dispatch, platform, settingsContext, { library, visits })}
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
                 onReload={reload}
@@ -567,13 +571,6 @@ export function Shell({
           <ThemeContext.Provider value={raisedTheme}>
             {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} />
-            <LibraryLayer
-              panel={panel}
-              library={library}
-              dispatch={dispatch}
-              look={raised}
-              newTab={(url) => dispatch({ type: "go", text: url, newTab: true })}
-            />
             <ImportLayer state={state} dispatch={dispatch} />
             <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
             <LeaveHint access={access} look={raised} />
@@ -595,11 +592,14 @@ function ownPage(
   dispatch: (action: Action) => void,
   platform: Platform,
   context: SettingsContext,
+  library: { library: Library; visits: Visits },
 ): React.ReactElement | undefined {
   const tab = activeTab(state);
   const page = tab ? internalPage(tab.url) : null;
   if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
+  if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;
+  if (page === "downloads") return <DownloadsPage library={library.library} folder={context.downloadFolder?.path} home={context.home} />;
   return undefined;
 }
 

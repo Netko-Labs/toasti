@@ -339,7 +339,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "History",
       detail: shortcutLabel(platform, "Y"),
       icon: "clock",
-      action: { type: "openPanel", panel: "history" },
+      action: { type: "openPage", page: "history" },
     },
     {
       id: "downloads",
@@ -347,7 +347,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "Downloads",
       detail: shortcutLabel(platform, "J"),
       icon: "download",
-      action: { type: "openPanel", panel: "downloads" },
+      action: { type: "openPage", page: "downloads" },
     },
     {
       id: "settings",

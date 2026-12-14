@@ -204,8 +204,6 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
-    case "openPanel":
-      return { ...state, command: null, customize: false, overlay: { kind: action.panel } };
     case "openImport":
       return { ...settled(state), overlay: { kind: "import" } };
     case "importApply":

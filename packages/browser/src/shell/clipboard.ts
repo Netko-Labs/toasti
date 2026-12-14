@@ -12,3 +12,12 @@ export const ClipboardContext = createContext<CopyText>(() => {});
 export function useCopy(): CopyText {
   return useContext(ClipboardContext);
 }
+
+/** Opens a folder or file in the desktop's own app (the host's `openPath`); null where the host can't. */
+export type OpenPath = (path: string) => void;
+
+export const OpenPathContext = createContext<OpenPath | null>(null);
+
+export function useOpenPath(): OpenPath | null {
+  return useContext(OpenPathContext);
+}
