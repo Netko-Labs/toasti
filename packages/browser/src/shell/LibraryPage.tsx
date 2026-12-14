@@ -367,26 +367,26 @@ function Grid({
   onOpen: (item: Bookmark) => void;
   onMenu: (id: string, x: number, y: number) => void;
 }): React.ReactElement {
+  // Inside a scroll view a flexible width follows the content: the cards take a measured third.
+  const [width, setWidth] = useState(0);
+  const cardWidth = width > 0 ? Math.floor((width - (GRID_COLUMNS - 1) * SPACE.md) / GRID_COLUMNS) : undefined;
   const rows: ShownBookmark[][] = [];
   for (let at = 0; at < items.length; at += GRID_COLUMNS) rows.push(items.slice(at, at + GRID_COLUMNS));
   return (
-    <View style={{ gap: SPACE.md }}>
+    <View style={{ gap: SPACE.md }} onLayout={(box) => setWidth((was) => (Math.abs(was - box.width) < 1 ? was : box.width))}>
       {rows.map((row) => (
         <View key={row[0]?.bookmark.id} style={{ flexDirection: "row", gap: SPACE.md }}>
           {row.map((item) => (
             <Card
               key={item.bookmark.id}
               item={item}
+              width={cardWidth}
               favicon={item.bookmark.url ? icons.get(hostOf(item.bookmark.url)) : undefined}
               showFolders={showFolders}
               drag={drag}
               onOpen={() => onOpen(item.bookmark)}
               onMenu={(x, y) => onMenu(item.bookmark.id, x, y)}
             />
-          ))}
-          {Array.from({ length: GRID_COLUMNS - row.length }, (_, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the last row's empty places
-            <View key={index} style={{ flex: 1 }} />
           ))}
         </View>
       ))}
@@ -407,6 +407,7 @@ function secondLine(item: ShownBookmark, showFolders: boolean): string {
 
 function Card({
   item,
+  width,
   favicon,
   showFolders,
   drag,
@@ -414,6 +415,8 @@ function Card({
   onMenu,
 }: {
   item: ShownBookmark;
+  /** A third of the grid, once measured. */
+  width?: number;
   favicon?: string;
   showFolders: boolean;
   drag: Dragging;
@@ -432,8 +435,7 @@ function Card({
       onPointer={press.onPointer}
       onContextMenu={(event) => onMenu(event.x, event.y)}
       style={{
-        flex: 1,
-        minWidth: 0,
+        ...(width !== undefined ? { width, flexShrink: 0 } : { flex: 1, minWidth: 0 }),
         gap: 10,
         padding: 14,
         borderRadius: RADIUS.card,
