@@ -12,8 +12,10 @@
 import { Text, View } from "@mirinjs/metal";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
-import { currentSpace } from "../state/reduce.ts";
+import { activeTab, currentSpace } from "../state/reduce.ts";
 import { type InternalPage, internalPage } from "../state/internal.ts";
+import { fromLayoutPage, keyedPage, MAX_PANES, panesOf, splitCandidates, splitOf } from "../state/panes.ts";
+import { pagesIn } from "../state/split.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -31,6 +33,9 @@ const PAGE_ICONS: Record<InternalPage, IconName> = {
 };
 
 type Dispatch = (action: Action) => void;
+
+/** A drag over the page, as the row keeps it (`dropTarget`'s `{ split: true }`). */
+const SPLIT_OVER = JSON.stringify({ split: true });
 
 /** A row in the list: a pill, 34 px (the mockups'), or 28 px with snug tab rows (Settings › Appearance). */
 export const rowHeight = (rows: TabRows): number => (rows === "snug" ? 28 : 34);
@@ -56,20 +61,22 @@ export function SpaceTabs({
   // The line where the dragged tab would land: before the tab at that place (counted without it).
   const rest = drag ? space.tabs.filter((tab) => tab.id !== drag.tab) : [];
   const landing = drag?.over && "index" in drag.over ? (rest[drag.over.index]?.id ?? "end") : null;
-  const row = (tab: Tab, indent = 0): React.ReactElement => (
-    <View key={tab.id}>
-      {landing === tab.id ? <DropLine /> : null}
-      <TabRow
-        tab={tab}
-        space={space}
-        state={state}
-        indent={indent}
-        dispatch={dispatch}
-        platform={platform}
-        geometry={geometry}
-      />
-    </View>
-  );
+  // A split is one row, at the shown tab's place; its panes and a Glance have no rows of their own.
+  const split = splitOf(space);
+  const shown = space.tabs.find((tab) => tab.id === space.active) ?? null;
+  const row = (tab: Tab, indent = 0): React.ReactElement | null => {
+    if (tab.pane) return null;
+    return (
+      <View key={tab.id}>
+        {landing === tab.id ? <DropLine /> : null}
+        {split && shown && tab.id === shown.id ? (
+          <SplitRow space={space} shown={shown} pages={pagesIn(split.tree)} dispatch={dispatch} geometry={geometry} indent={indent} />
+        ) : (
+          <TabRow tab={tab} space={space} state={state} indent={indent} dispatch={dispatch} platform={platform} geometry={geometry} />
+        )}
+      </View>
+    );
+  };
   return (
     <RowHeight.Provider value={rowHeight(state.prefs.tabRows)}>
       {pinned.map((tab) => row(tab))}
@@ -206,7 +213,9 @@ function TabRow({
           if (!held.dragging && !pastSlop(held, event.x, event.y)) return;
           held.dragging = true;
           draggedLast.current = true;
-          const over = dropTarget(geometry, event.x, event.y, tab.id, space.tabs.map((t) => t.id), space.id);
+          const canSplit =
+            panesOf(space).panes.length < MAX_PANES - 1 && splitCandidates(space, activeTab(state), state.engine).some((t) => t.id === tab.id);
+          const over = dropTarget(geometry, event.x, event.y, tab.id, space.tabs.map((t) => t.id), space.id, canSplit);
           const key = JSON.stringify(over);
           if (key !== held.over) {
             held.over = key;
@@ -215,7 +224,10 @@ function TabRow({
           return;
         }
         press.current = null;
-        if (held.dragging) dispatch({ type: "dropTab" });
+        if (!held.dragging) return;
+        dispatch({ type: "dropTab" });
+        // Dropped on the page: it shows beside it.
+        if (held.over === SPLIT_OVER) dispatch({ type: "splitWith", tab: tab.id });
       }}
       style={{
         flexDirection: "row",
@@ -255,6 +267,106 @@ function TabRow({
       {active && !tab.pinned ? (
         <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={26} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A split's row (the `Split` board): one pill for the pages shown at once, in their reading order.
+ * The page with the keys shows its title; the others are their favicons, and a press gives one
+ * the keys. A right click opens that tab's menu.
+ */
+function SplitRow({
+  space,
+  shown,
+  pages,
+  dispatch,
+  geometry,
+  indent,
+}: {
+  space: Space;
+  shown: Tab;
+  pages: readonly string[];
+  dispatch: Dispatch;
+  geometry: Geometry;
+  indent: number;
+}): React.ReactElement {
+  const theme = useTheme();
+  const height = useContext(RowHeight);
+  const keyed = keyedPage(space, shown)?.id ?? shown.id;
+  const tabs = pages.flatMap((page) => {
+    const id = fromLayoutPage(shown, page);
+    const tab = space.tabs.find((t) => t.id === id);
+    return tab ? [tab] : [];
+  });
+  useEffect(() => () => void geometry.rows.delete(shown.id), [geometry, shown.id]);
+  return (
+    <View
+      accessibilityRole="tab"
+      accessibilityLabel={`Split view: ${tabs.map(tabLabel).join(", ")}`}
+      accessibilityState={{ selected: true }}
+      onLayout={(bounds) => geometry.rows.set(shown.id, bounds)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        height,
+        marginLeft: indent * 18,
+        paddingLeft: SPACE.xs,
+        paddingRight: 10,
+        borderRadius: RADIUS.pill,
+        backgroundColor: theme.active,
+        shadow: surfaceIsDark(theme) ? undefined : SHADOW.lift,
+      }}
+    >
+      {tabs.map((tab) =>
+        tab.id === keyed ? (
+          <View
+            key={tab.id}
+            accessibilityRole="tab"
+            accessibilityLabel={`${tabLabel(tab)}, has the keys`}
+            accessibilityState={{ selected: true }}
+            onContextMenu={(event) => dispatch({ type: "openTabMenu", tab: tab.id, x: event.x, y: event.y })}
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACE.sm,
+              height: height - 8,
+              paddingHorizontal: 9,
+              borderRadius: RADIUS.pill,
+              backgroundColor: theme.fieldHover,
+            }}
+          >
+            <Favicon favicon={tab.favicon} size={16} />
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.activeInk }}>
+                {tabLabel(tab)}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View
+            key={tab.id}
+            accessibilityRole="tab"
+            accessibilityLabel={tabLabel(tab)}
+            onPress={() => dispatch({ type: "focusPane", tab: tab.id })}
+            onContextMenu={(event) => dispatch({ type: "openTabMenu", tab: tab.id, x: event.x, y: event.y })}
+            style={{
+              width: 30,
+              height: height - 8,
+              flexShrink: 0,
+              borderRadius: RADIUS.pill,
+              alignItems: "center",
+              justifyContent: "center",
+              hoverBackgroundColor: theme.fieldHover,
+            }}
+          >
+            <Favicon favicon={tab.favicon} size={16} />
+          </View>
+        ),
+      )}
+      <Icon name="split" size={15} color={theme.mute} />
     </View>
   );
 }

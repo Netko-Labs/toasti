@@ -3,12 +3,13 @@
  * `<Embed>` showing the active tab; without, a stand-in drawn from the tab
  * (its site's color and name, lines for text) that says so.
  */
-import { Embed, type EmbedHandle, Text, View } from "@mirinjs/metal";
+import { Embed, type EmbedHandle, type KeyDownInfo, Text, View } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
-import { glanceRect, layoutRects, MAIN, type Rect, type SplitLayout } from "../state/split.ts";
-import type { Tab } from "../state/types.ts";
+import { glanceRect, layoutHandles, layoutRects, MAIN, type Rect, type SplitLayout } from "../state/split.ts";
+import type { Action, Tab } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Favicon } from "./parts.tsx";
+import { PANE_RADIUS, PaneChrome, SplitGrip } from "./Split.tsx";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
@@ -24,19 +25,34 @@ export function Page({
   passKeys,
   focus,
   layout = null,
+  keyed,
+  dispatch,
+  handleKeys,
+  onBox,
+  dropHint = false,
 }: {
+  /** The page area's box in window pixels, as it is painted (a tab dropped there opens in split view). */
+  onBox?: (box: { x: number; y: number; width: number; height: number }) => void;
+  /** A dragged tab is over the page: it says where the tab would go. */
+  dropHint?: boolean;
   /** Where the page and its panes go (`state/split.ts`, `splitOf`); none shows the page alone. */
   layout?: SplitLayout | null;
   /** The page to give the keys to, again each time `n` changes (`BrowserState.paneFocus`). */
   focus?: { tab: string; n: number };
+  /** The page with the keys, as the layout names it (`MAIN` or a pane's tab): its ring and toolbar show. */
+  keyed?: string;
+  /** What the split's toolbar, handles and stand-ins do. */
+  dispatch?: (action: Action) => void;
+  /** A handle with the keyboard answers the arrows here; the window's keys ask it first (`Split.tsx`). */
+  handleKeys?: { current: ((key: KeyDownInfo) => boolean) | null };
   tab: Tab | null;
   /** One of Toasti's own pages, drawn in the page's place (the tab is `toasti:`, `state/internal.ts`). */
   own?: React.ReactNode;
   pageSocket?: string;
   /**
-   * Tabs shown beside the page and over it, each its own Chrome window's embed (`state/panes.ts`).
-   * Laid out by `layout`, and a Glance in its card (`glanceRect`); the handles, the Glance's
-   * buttons and its scrim are the redesign's to draw.
+   * Tabs shown beside the page and over it, each its own Chrome window's embed (`state/panes.ts`),
+   * or on the stub its stand-in. Laid out by `layout` with a handle between each two (`Split.tsx`),
+   * and a Glance in its card (`glanceRect`).
    */
   panes?: readonly Tab[];
   glance?: Tab | null;
@@ -60,38 +76,82 @@ export function Page({
     else embeds.current.delete(id);
   };
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
-  if (pageSocket === undefined) return own ? <>{own}</> : tab === null ? <NoTabs /> : <StubPage tab={tab} />;
+  const stub = pageSocket === undefined;
+  const split = layout !== null && panes.length > 0;
+  if (stub && !split) {
+    return (
+      <View style={{ flex: 1 }} onLayout={(bounds) => onBox?.(bounds)}>
+        {own ? own : tab === null ? <NoTabs /> : <StubPage tab={tab} />}
+        {dropHint ? <DropHint /> : null}
+      </View>
+    );
+  }
   const rects = layout && area ? layoutRects(layout, area.width, area.height, SPACE.sm) : null;
+  const handles = split && layout && area ? layoutHandles(layout, area.width, area.height, SPACE.sm) : [];
   // The page area's own page first, keyed by its place, so its embed (and Chrome's connection) stays.
-  const pages = [
-    { page: MAIN, tab: tab?.id, socket: pageSocket },
-    ...panes.flatMap((pane) => (pane.pane?.socket ? [{ page: pane.id, tab: pane.id, socket: pane.pane.socket }] : [])),
+  const pages: { page: string; tab: Tab | null; socket?: string }[] = [
+    { page: MAIN, tab, ...(pageSocket !== undefined ? { socket: pageSocket } : {}) },
+    ...panes.flatMap((pane) =>
+      pane.pane?.socket ? [{ page: pane.id, tab: pane, socket: pane.pane.socket }] : stub ? [{ page: pane.id, tab: pane }] : [],
+    ),
   ];
   const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
   const at = (rect: Rect) => ({ position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height }) as const;
-  const glanceBox = area ? at(glanceRect(area.width, area.height)) : { ...fill, left: SPACE.page, top: SPACE.page, right: SPACE.page, bottom: SPACE.page };
+  const radius = split ? PANE_RADIUS : RADIUS.card;
+  // Toasti's own page shows in the page area's place: the whole area, or its pane in a split.
+  const ownInPane = split && own !== undefined && own !== null;
+  const closePane = (page: string, id: string | undefined): void => {
+    if (!dispatch || id === undefined) return;
+    dispatch({ type: "close", tab: id });
+    if (page !== MAIN) dispatch({ type: "focusPane", tab: tab?.id ?? id });
+  };
   // The embed stays while a Space is empty (Chrome still shows a tab), under
   // the empty Space's panel.
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flex: 1 }} onLayout={(bounds) => setArea({ width: bounds.width, height: bounds.height })}>
-        {pages.map(({ page, tab: id, socket }) => {
+      <View
+        style={{ flex: 1 }}
+        onLayout={(bounds) => {
+          setArea({ width: bounds.width, height: bounds.height });
+          onBox?.(bounds);
+        }}
+      >
+        {pages.map(({ page, tab: shown, socket }) => {
           // Without a layout the page fills the area; a page another one has the whole area over isn't shown.
           const rect = rects ? rects.find((r) => r.page === page) : page === MAIN ? null : undefined;
           if (rect === undefined) return null;
           return (
             <View key={page} style={rect ? at(rect) : fill}>
-              <Embed ref={handle(id)} socket={socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
+              {socket !== undefined ? (
+                <Embed ref={handle(shown?.id)} socket={socket} passKeys={passKeys} style={{ flex: 1, borderRadius: radius }} />
+              ) : shown ? (
+                <StubPage tab={shown} radius={radius} onPress={dispatch && split ? () => dispatch({ type: "focusPane", tab: shown.id }) : undefined} />
+              ) : null}
+              {page === MAIN && ownInPane ? (
+                <View style={{ ...fill, borderRadius: radius, overflow: "hidden" }}>{own}</View>
+              ) : null}
+              {split && layout && dispatch && keyed === page ? (
+                <PaneChrome
+                  page={page}
+                  layout={layout}
+                  label={shown?.title || shown?.url || "Page"}
+                  ring={layout.whole === undefined}
+                  dispatch={dispatch}
+                  onClose={() => closePane(page, shown?.id)}
+                />
+              ) : null}
             </View>
           );
         })}
+        {dispatch ? handles.map((h) => <SplitGrip key={`${h.path.join(".")}:${h.index}`} handle={h} dispatch={dispatch} keys={handleKeys} />) : null}
       </View>
       {glance?.pane?.socket ? (
-        <View style={glanceBox}>
+        <View style={glanceBox(area, at, fill)}>
           <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
         </View>
       ) : null}
       {tab?.loading && !own ? <LoadBar progress={tab.progress ?? 0} /> : null}
+      {dropHint ? <DropHint /> : null}
       {engineGone ? (
         <Cover>
           <Stopped
@@ -110,7 +170,7 @@ export function Page({
             onPress={onReload}
           />
         </Cover>
-      ) : own ? (
+      ) : own && !ownInPane ? (
         <Cover>{own}</Cover>
       ) : tab === null ? (
         <Cover>
@@ -119,6 +179,41 @@ export function Page({
       ) : null}
     </View>
   );
+}
+
+/** Where a tab dragged over the page goes: beside it, the page area's right half washed in the accent. */
+function DropHint(): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: "50%",
+        borderRadius: PANE_RADIUS,
+        borderWidth: 2,
+        borderColor: theme.accentInk,
+        backgroundColor: theme.accentWash,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View style={{ paddingVertical: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, backgroundColor: theme.panel }}>
+        <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.accentInk }}>Open in split</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The Glance's card in the page area (`glanceRect`), or inset by the page's margin before the area is measured. */
+function glanceBox(
+  area: { width: number; height: number } | null,
+  at: (rect: Rect) => object,
+  fill: object,
+): object {
+  return area ? at(glanceRect(area.width, area.height)) : { ...fill, left: SPACE.page, top: SPACE.page, right: SPACE.page, bottom: SPACE.page };
 }
 
 function showHost(url: string): string {
@@ -215,11 +310,11 @@ function NoTabs(): React.ReactElement {
   );
 }
 
-function StubPage({ tab }: { tab: Tab }): React.ReactElement {
+function StubPage({ tab, radius = RADIUS.card, onPress }: { tab: Tab; radius?: number; onPress?: () => void }): React.ReactElement {
   const theme = useTheme();
   const site = new URL(tab.url).host;
   return (
-    <View style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.dark ? "#101317" : "#FFFFFF" }}>
+    <View onPress={onPress} style={{ flex: 1, borderRadius: radius, overflow: "hidden", backgroundColor: theme.dark ? "#101317" : "#FFFFFF" }}>
       <View
         style={{
           flexDirection: "row",

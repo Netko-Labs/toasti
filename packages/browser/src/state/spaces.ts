@@ -421,5 +421,7 @@ export function dropTab(state: BrowserState, drag: DragState | null): BrowserSta
     const tabs = state.selected.includes(drag.tab) ? state.selected : [drag.tab];
     return moveTabs(settled, tabs, drag.over.space);
   }
+  // Onto the page: the tab opens in split view (`splitWith`, which the row sends as it drops).
+  if ("split" in drag.over) return settled;
   return reorderTab(settled, drag.tab, drag.over.index);
 }

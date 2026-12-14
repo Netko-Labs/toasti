@@ -8,6 +8,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
 import { importOpens, importTabs } from "../state/import.ts";
+import { keyedTab } from "../state/panes.ts";
 import { awayFromHome, favoriteTab, idleTabs, ownerOf } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -41,7 +42,9 @@ export function engineCommands(state: BrowserState, action: Action): EngineComma
   const stop: EngineCommand[] = finding !== null ? [{ type: "stopFind", tab: finding }] : [];
   const leaving = (commands: EngineCommand[]): EngineCommand[] =>
     commands.some((c) => c.type === "activate" && c.tab !== finding) ? [...stop, ...commands] : commands;
-  return leaving(tabCommands(state, action, shownId));
+  // The address and its buttons follow the page with the keys, a split's pane too (`keyedTab`).
+  const keyed = keyedTab(state);
+  return leaving(tabCommands(state, action, shownId, keyed ? engineId(keyed.id) : shownId));
 }
 
 function findCommands(state: BrowserState, action: Action, finding: number | null): EngineCommand[] | null {
@@ -63,7 +66,7 @@ function findCommands(state: BrowserState, action: Action, finding: number | nul
   }
 }
 
-function tabCommands(state: BrowserState, action: Action, shownId: number | null): EngineCommand[] {
+function tabCommands(state: BrowserState, action: Action, shownId: number | null, keyedId: number | null): EngineCommand[] {
   // Chrome's new tab page, shown as Toasti's (`isEngineNewTab`): going somewhere from it loads there.
   const blank = blankTab(state);
   const engineBlank = blank ? engineId(blank.id) : null;
@@ -73,6 +76,8 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
   };
   switch (action.type) {
     case "activate":
+      // A pane of the split shown takes the keys instead (`focusPane`): Chrome isn't asked.
+      if (currentSpace(state).tabs.some((tab) => tab.id === action.tab && tab.pane?.role === "pane")) return [];
       return on("activate", action.tab);
     case "close": {
       // Closing the shown tab, Chrome would show the one beside it in its own strip, maybe another
@@ -99,7 +104,7 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       if (url === null || internalPage(url) !== null) return [];
       // From Chrome's own new tab page (shown as Toasti's), the page loads in that tab.
       if (engineBlank !== null) return [{ type: "go", url, tab: engineBlank }];
-      return go.newTab || shownId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: shownId }];
+      return go.newTab || keyedId === null ? [{ type: "go", url }] : [{ type: "go", url, tab: keyedId }];
     }
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
@@ -180,7 +185,7 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
     case "forward":
     case "reload":
     case "stop":
-      return shownId === null ? [] : [{ type: action.type, tab: shownId }];
+      return keyedId === null ? [] : [{ type: action.type, tab: keyedId }];
     case "sweep":
       // Cleaned up tabs close in Chrome; the Cleaned up list keeps their addresses.
       return idleTabs(state, action.now).flatMap(({ tab }) => on("close", tab.id));

@@ -793,8 +793,14 @@ of it.
 - **Rectangles.** `layoutRects(layout, width, height, gap)` gives each
   page's rectangle in the page area (whole pixels), and `layoutHandles`
   the handles between parts, each `{x, y, width, height, path, index, dir,
-  span}`; the page area (`shell/Page.tsx`) places each page's embed there.
-  The handles are the redesign's to draw.
+  span}`; the page area (`shell/Page.tsx`) places each page's embed there,
+  with rounded corners and 8 px gaps. `shell/Split.tsx` draws the rest (the
+  `Split` and `SplitLight` boards): the page with the keys has a ring in the
+  accent and a small toolbar at its top right (swap with the next pane,
+  give it the whole page or back to the split, close it); each handle is a
+  bar in its gap that resizes by drag, and by the arrows along it once Tab
+  has reached it (⇧ for a bigger step; a screen reader's increment and
+  decrement too).
 - **Actions.** `resizeSplit {path, index, by}` moves a handle (`by` is a
   share: a drag's pixels over the handle's `span`; no part below 12%; the
   command bar stays open through a drag). `swapPages {a, b}` exchanges any
@@ -816,9 +822,25 @@ of it.
   beside it and its keys under it (the mockup's "Glance"). The buttons and
   the scrim are the redesign's to draw.
 
-The command bar's other ways in: "Split with “<the next tab>”", and with a
-Glance "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
+**The sidebar and the address.** A split is one row in the sidebar, at
+the shown tab's place: the page with the keys shows its title, the others
+their favicons (a press gives one the keys); panes and a Glance have no
+rows of their own. Showing a pane's tab (the command bar, ❖1–9) gives it
+the keys instead. The address, the page's buttons and an address typed in
+the command bar follow the page with the keys (`keyedTab`): `go`, `back`,
+`forward`, `reload` and `stop` name its tab.
+
+**Ways in.** "Split view with…" (❖\, the command bar) lists the Space's
+other tabs and puts the one picked beside the page; the tab menu has "Open
+in split", "Remove from split" on a pane and "Unsplit" on the shown tab;
+a tab dragged from the sidebar onto the page opens in split view (the
+page's right half says so while it is over it). With a Glance the command
+bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
 page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
+
+**On the stub** (`bin/toasti --stub`, no Chrome), the shell does what
+Chrome would with its own tabs (`stubPanes`, `stubFocus`), so the split and
+the Glance can be seen and tried without Chrome.
 
 ## Spaces
 

@@ -7,6 +7,7 @@
 import { type Platform, shortcutLabel } from "../platform.ts";
 import type { CommandItem } from "./commands.ts";
 import { engineId } from "./engine-tabs.ts";
+import { internalPage } from "./internal.ts";
 import { fitLayout, MAIN, nextPage, pagesIn, type SplitLayout } from "./split.ts";
 import type { Action, BrowserState, Space, Tab, WaitingSplit } from "./types.ts";
 
@@ -29,13 +30,19 @@ export function panesOf(space: Space): SpacePanes {
  * The command bar's ways in: split the shown tab with the next one, swap, unsplit, and what a
  * Glance offers (close, keep as a tab, make a pane). With TOASTI_TRACE=1, a Glance of the shown page.
  */
-export function paneItems(space: Space, shown: Tab | null, trace: boolean): CommandItem[] {
-  if (!shown || engineId(shown.id) === null) return [];
+export function paneItems(space: Space, shown: Tab | null, trace: boolean, engine = true, platform: Platform = "linux"): CommandItem[] {
+  if (!shown || !splittable(shown, engine)) return [];
   const { panes, glance } = panesOf(space);
   const items: CommandItem[] = [];
-  const next = space.tabs.find((tab) => tab.id !== shown.id && !tab.pane && engineId(tab.id) !== null);
-  if (next && panes.length < MAX_PANES - 1) {
-    items.push({ id: "splitWith", group: "Actions", label: `Split with “${next.title || next.url}”`, icon: "plus", action: { type: "splitWith", tab: next.id } });
+  if (splitCandidates(space, shown, engine).length > 0 && panes.length < MAX_PANES - 1) {
+    items.push({
+      id: "splitWith",
+      group: "Actions",
+      label: "Split view with…",
+      detail: shortcutLabel(platform, "\\"),
+      icon: "split",
+      action: { type: "openCommand", newTab: false, mode: "split" },
+    });
   }
   const layout = splitOf(space);
   if (layout && panes.length > 0) {
@@ -69,6 +76,29 @@ export function paneItems(space: Space, shown: Tab | null, trace: boolean): Comm
   return items;
 }
 
+/**
+ * Whether `tab` can show beside the page or over it: Chrome's tabs, or on the stub (no Chrome)
+ * its stand-ins for web pages. Toasti's own pages never: they aren't Chrome's windows.
+ */
+export function splittable(tab: Tab, engine: boolean): boolean {
+  return engine ? engineId(tab.id) !== null : internalPage(tab.url) === null;
+}
+
+/** The tabs "Split view with…" offers beside `shown`: the Space's others that aren't shown already. */
+export function splitCandidates(space: Space, shown: Tab | null, engine: boolean): Tab[] {
+  if (!shown || shown.pane || !splittable(shown, engine)) return [];
+  return space.tabs.filter((tab) => tab.id !== shown.id && !tab.pane && splittable(tab, engine));
+}
+
+/** The command bar's "Split view with…" list: the tabs that match the query, each put beside the page. */
+export function splitItems(space: Space, shown: Tab | null, engine: boolean, query: string): CommandItem[] {
+  if (panesOf(space).panes.length >= MAX_PANES - 1) return [];
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return splitCandidates(space, shown, engine)
+    .filter((tab) => words.every((word) => `${tab.title} ${tab.url}`.toLowerCase().includes(word)))
+    .map((tab) => ({ id: `split:${tab.id}`, group: "Split with" as const, label: tab.title || tab.url, tab, action: { type: "splitWith", tab: tab.id } as Action }));
+}
+
 /** The pages shown at once, in order: the page area's tab, its panes, then its Glance. */
 export function pagesOf(space: Space, shown: Tab | null): Tab[] {
   if (!shown || shown.pane) return [];
@@ -80,6 +110,13 @@ export function pagesOf(space: Space, shown: Tab | null): Tab[] {
 export function keyedPage(space: Space, shown: Tab | null): Tab | null {
   const pages = pagesOf(space, shown);
   return pages.find((tab) => tab.pane?.focused) ?? pages[0] ?? null;
+}
+
+/** The page with the keys in the Space shown: the one the address, its buttons and an address typed act on. */
+export function keyedTab(state: BrowserState): Tab | null {
+  const space = state.spaces.find((s) => s.id === state.space);
+  const shown = space?.tabs.find((tab) => tab.id === space.active) ?? null;
+  return space ? (keyedPage(space, shown) ?? shown) : null;
 }
 
 /** Where `focusPane` sends the keys: `tab` itself, or the page after (`by: 1`) or before the one with them, round. */
@@ -163,4 +200,69 @@ export function refitSplits(state: BrowserState): BrowserState {
   if (!changed) return state;
   const { splitsWaiting: _, ...rest } = state;
   return { ...rest, spaces, ...(waiting.length > 0 ? { splitsWaiting: waiting } : {}) };
+}
+
+const PANE_ACTIONS = new Set(["splitWith", "glanceToPane", "unsplit", "keepGlance", "glance"]);
+
+/** Whether the stub (no Chrome) does `action` itself (`stubPanes`). */
+export function isStubPaneAction(action: Action): action is Extract<Action, { type: "splitWith" | "glanceToPane" | "unsplit" | "keepGlance" | "glance" }> {
+  return PANE_ACTIONS.has(action.type);
+}
+
+/**
+ * Split view and Glance on the stub (`bin/toasti --stub`, no Chrome): its tabs change role as
+ * Chrome's windows would (`docs/bridge.md`), so the split and the Glance can be seen and tried.
+ */
+export function stubPanes(
+  state: BrowserState,
+  action: Extract<Action, { type: "splitWith" | "glanceToPane" | "unsplit" | "keepGlance" | "glance" }>,
+): BrowserState {
+  const space = state.spaces.find((s) => s.id === state.space);
+  if (!space) return state;
+  const change = (ids: readonly string[], to: (tab: Tab) => Tab): BrowserState => ({
+    ...state,
+    spaces: state.spaces.map((s) => (s.id === space.id ? { ...s, tabs: s.tabs.map((tab) => (ids.includes(tab.id) ? to(tab) : tab)) } : s)),
+  });
+  const plain = (tab: Tab): Tab => {
+    const { pane: _, ...rest } = tab;
+    return rest;
+  };
+  switch (action.type) {
+    case "splitWith":
+    case "glanceToPane": {
+      const tab = space.tabs.find((t) => t.id === action.tab);
+      if (!tab || tab.id === space.active || panesOf(space).panes.length >= MAX_PANES - 1) return state;
+      return refitSplits(change([tab.id], (t) => ({ ...t, pane: { role: "pane", socket: "", focused: false } })));
+    }
+    case "unsplit":
+      return refitSplits(change(action.tabs, plain));
+    case "keepGlance": {
+      const kept = change([action.tab], plain);
+      return { ...kept, spaces: kept.spaces.map((s) => (s.id === space.id ? { ...s, active: action.tab } : s)) };
+    }
+    case "glance": {
+      const old = panesOf(space).glance;
+      const id = `t${state.nextId}`;
+      let title = action.url;
+      try {
+        title = new URL(action.url).host || action.url;
+      } catch {}
+      const tab: Tab = { id, title, url: action.url, pane: { role: "glance", socket: "", focused: true } };
+      return {
+        ...state,
+        nextId: state.nextId + 1,
+        spaces: state.spaces.map((s) => (s.id === space.id ? { ...s, tabs: [...s.tabs.filter((t) => t.id !== old?.id), tab] } : s)),
+      };
+    }
+  }
+}
+
+/** On the stub, the page given the keys is the `focused` one, as Chrome reports its active window. */
+export function stubFocus(state: BrowserState, tab: string): BrowserState {
+  return {
+    ...state,
+    spaces: state.spaces.map((s) =>
+      s.id !== state.space ? s : { ...s, tabs: s.tabs.map((t) => (t.pane ? { ...t, pane: { ...t.pane, focused: t.id === tab } } : t)) },
+    ),
+  };
 }
