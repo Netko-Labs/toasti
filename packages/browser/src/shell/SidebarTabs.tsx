@@ -28,6 +28,8 @@ const PAGE_ICONS: Record<InternalPage, IconName> = {
   history: "clock-counter-clockwise",
   downloads: "download-simple",
   about: "info",
+  library: "books",
+  extensions: "puzzle-piece",
 };
 
 type Dispatch = (action: Action) => void;

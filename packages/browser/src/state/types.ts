@@ -140,7 +140,10 @@ export type Overlay =
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
   /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
-  | { kind: "import" };
+  | { kind: "import" }
+  /** The Library's (`shell/LibraryMenus.tsx`): where ❖D put the page; a bookmark's or folder's menu, or its Move to. */
+  | { kind: "bookmarked"; url: string }
+  | { kind: "bookmarkMenu"; id: string; x: number; y: number; step: "menu" | "move" | "rename" };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {

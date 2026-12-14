@@ -29,8 +29,9 @@ export function libraryCommands(state: BrowserState, action: Action): EngineComm
       const tab = activeTab(state);
       if (!tree || !tab) return [];
       const marked = bookmarksOfShown(state, tab);
-      if (marked.length > 0) return marked.map((bookmark) => ({ type: "bookmarkRemove" as const, id: bookmark.id }));
-      if (!/^https?:\/\//.test(tab.url)) return [];
+      if (action.remove) return marked.map((bookmark) => ({ type: "bookmarkRemove" as const, id: bookmark.id }));
+      // One already: the "Bookmarked" card shows where it is, and nothing changes.
+      if (marked.length > 0 || !/^https?:\/\//.test(tab.url)) return [];
       return [{ type: "bookmarkAdd", parent: tree.other.id, title: tab.title || tab.url, url: tab.url }];
     }
     case "enableExtension":

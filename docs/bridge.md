@@ -385,9 +385,16 @@ an import runs:
 
 The shell keeps the tree as `state.bookmarks` (from `engineBookmarks`). Its
 actions are `addBookmark`, `editBookmark`, `moveBookmark`,
-`removeBookmark` and `bookmarkPage` (the shown page: into other
-bookmarks, or every bookmark of it removed); the command bar offers
-"Bookmark this page" or "Remove bookmark". The Library's search is
+`removeBookmark` and `bookmarkPage` (❖D: the shown page into other
+bookmarks, and the "Bookmarked" card that says which folder it went to
+and moves it to another; on a page already bookmarked, only the card;
+with `remove`, every bookmark of it removed); the command bar offers
+"Bookmark this page", or "Edit bookmark…" and "Remove bookmark". The
+Library page (`toasti:library`, `shell/LibraryPage.tsx`) shows the
+folders with their counts and a folder's bookmarks as a grid or a list,
+makes folders, and renames, moves (its menu, or a drag onto a folder on
+the left) and removes bookmarks and folders. Chrome's reading list isn't
+on the bridge, so the page has no "Read later". The Library's search is
 `searchBookmarks` (every word, in the title or the address, newest
 first, with the folders each is in). An import puts the other browser's
 bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
@@ -448,7 +455,7 @@ does nothing, and extensions are loaded unpacked.
 A press on the page gives it the keyboard, and mirin's embed sends it
 every key, modifier keys alone included. The shell's own shortcuts skip it:
 the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
-❖G, ❖⇧G, ❖⇧T, ❖J, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
+❖G, ❖⇧G, ❖⇧T, ❖J, ❖D, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
 (and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
 keeps Ctrl+S and Ctrl+Y). F7 goes to the shell too, which drops it
 (`DROPPED_KEYS`): Chrome would ask "Turn on caret browsing?" in a Views

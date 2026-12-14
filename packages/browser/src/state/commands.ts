@@ -318,6 +318,13 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
         ]
       : []),
     {
+      id: "library",
+      group: "Actions",
+      label: "Bookmarks",
+      icon: "bookmark",
+      action: { type: "openPage", page: "library" },
+    },
+    {
       id: "history",
       group: "Actions",
       label: "History",

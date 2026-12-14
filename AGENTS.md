@@ -94,8 +94,8 @@ without the owner's answer.
   address opens the site controls from its sliders, and shows a zoom badge,
   `shell/SiteControls.tsx`); the sidebar's glass is customized from the
   Space's menu (the ⋯ by the Space's name over its tabs), and the
-  Library button at the sidebar's foot opens History and Downloads,
-  ringed while a download runs; the theme, the glass and the sidebar's pinning and
+  Library button at the sidebar's foot opens Bookmarks, History and
+  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
   side (left or right) are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
@@ -119,7 +119,10 @@ without the owner's answer.
   `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
   row open, with the command bar over it; `toasti:settings`, ❖,;
-  `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`) are
+  `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
+  `toasti:library`, Chrome's bookmarks by folder, where ❖D's
+  "Bookmarked" card sends you, `shell/LibraryPage.tsx`,
+  `shell/LibraryMenus.tsx`, `state/library-page.ts`) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
   `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
@@ -131,7 +134,8 @@ without the owner's answer.
   `docs/import.md`), and their bookmarks and history go into Chrome's own;
   Chrome's bookmarks and extensions reach the shell whole after each change
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
-  `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
+  `docs/bridge.md`, "Bookmarks" and "Extensions"; the stub has its own,
+  `state/stub-bookmarks.ts`); date, time and colour
   fields open Toasti's own pickers, drawn under the field
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
   (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
