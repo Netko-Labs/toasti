@@ -899,6 +899,9 @@ void DashiBridge::Handle(const bridge::Command& command) {
       return;
     case bridge::CommandKind::kPane:
       panes_.Pane(found->model, found->index);
+      // A glance made a pane changes only its window's role: no tab strip
+      // hears of it, so the shell is told here.
+      ScheduleTabs();
       return;
     case bridge::CommandKind::kUnpane:
       panes_.Unpane(found->model, found->index, command.activate);
