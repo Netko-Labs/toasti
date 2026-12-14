@@ -26,6 +26,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import { useCopy } from "./clipboard.ts";
 import { GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 
@@ -152,6 +153,8 @@ function Content({
     case "bookmarked":
     case "bookmarkMenu":
       return <LibraryMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
+    case "extensionMenu":
+      return <ExtensionMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:

@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { parseEngineLine } from "../src/bridge/protocol.ts";
 import { sitePattern, sortedExtensions } from "../src/state/extensions.ts";
-import { extensionDebugItems } from "../src/state/library.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
@@ -75,20 +74,5 @@ describe("extensions", () => {
     expect(state.extensions?.loaded).toEqual({ path: "/home/x/bad", id: "", error: "Manifest file is missing." });
     const after = reduce(state, { type: "engineExtensions", extensions: [], developerMode: false });
     expect(after.extensions?.loaded?.error).toBe("Manifest file is missing.");
-  });
-
-  test("the command bar's debug items show with TOASTI_TRACE=1 only", () => {
-    const state = withExtensions();
-    const tab = activeTab(state);
-    expect(extensionDebugItems(state, tab, {})).toEqual([]);
-    const labels = extensionDebugItems(state, tab, { TOASTI_TRACE: "1", TOASTI_DEBUG_EXTENSION: "/home/x/new" }).map((item) => item.label);
-    expect(labels).toEqual([
-      "Debug: developer mode off",
-      "Debug: load unpacked /home/x/new",
-      "Debug: turn “Crumbs” off",
-      "Debug: “Crumbs” on all sites",
-      "Debug: run “Crumbs”",
-      "Debug: remove “Crumbs”",
-    ]);
   });
 });

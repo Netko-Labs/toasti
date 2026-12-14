@@ -268,7 +268,11 @@ describe("first run and the settings file", () => {
       trueBlack: true,
       tabRows: "roomy",
       motion: "full",
+      pinnedExtensions: [],
     });
+    // Pinned extensions: Chrome's ids only, each once.
+    const id = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
+    expect(prefsOf(parseSettings(JSON.stringify({ pinnedExtensions: [id, "nope", id, 3] }))).pinnedExtensions).toEqual([id]);
     expect(prefsOf(parseSettings('{"accent":"jam","trueBlack":false,"tabRows":"snug","motion":"reduced"}'))).toMatchObject({
       accent: "jam",
       trueBlack: false,

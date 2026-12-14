@@ -48,6 +48,7 @@ import { FindBar } from "./FindBar.tsx";
 import { AboutPage } from "./AboutPage.tsx";
 import { DownloadsPage } from "./DownloadsPage.tsx";
 import { HistoryPage, useVisits } from "./HistoryPage.tsx";
+import { ExtensionsPage } from "./ExtensionsPage.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
@@ -658,6 +659,7 @@ function ownPage(
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
   if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;
   if (page === "library") return <LibraryPage state={state} dispatch={dispatch} />;
+  if (page === "extensions") return <ExtensionsPage state={state} dispatch={dispatch} home={context.home} />;
   if (page === "about") return <AboutPage state={state} dispatch={dispatch} chromium={context.chromium} />;
   if (page === "downloads") return <DownloadsPage library={library.library} folder={context.downloadFolder?.path} home={context.home} />;
   return undefined;

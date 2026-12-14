@@ -122,7 +122,11 @@ without the owner's answer.
   `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
   `toasti:library`, Chrome's bookmarks by folder, where ❖D's
   "Bookmarked" card sends you, `shell/LibraryPage.tsx`,
-  `shell/LibraryMenus.tsx`, `state/library-page.ts`) are
+  `shell/LibraryMenus.tsx`, `state/library-page.ts`;
+  `toasti:extensions`, Chrome's extensions as cards with their switch,
+  site access, pin (the pinned ones' buttons show in the site controls)
+  and developer mode's "Load unpacked…", `shell/ExtensionsPage.tsx`,
+  `shell/ExtensionMenus.tsx`, `state/extensions-page.ts`) are
   tabs the shell owns, drawn by Metal in the page's place and never sent
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
   `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
