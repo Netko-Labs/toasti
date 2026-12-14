@@ -133,7 +133,12 @@ without the owner's answer.
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
   `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
   fields open Toasti's own pickers, drawn under the field
-  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); two to four pages show
+  side by side in split view, each Chrome's window in its own embed, laid out
+  by the shell (`state/split.ts`, `state/panes.ts`), drawn with the pane
+  with the keys ringed, its toolbar, handles and one sidebar row
+  (`shell/Split.tsx`, `docs/bridge.md`, "Split view and Glance");
+  the page's, a link's and an image's menus
   (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
   of a tab, the sidebar's empty places and the address
   (`shell/SpaceOverlays.tsx`) are right clicks; all of Toasti's own text is set in

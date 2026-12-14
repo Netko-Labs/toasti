@@ -7,7 +7,7 @@ import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
-import { paneToFocus, refitSplits, splitOf, toLayoutPage } from "./panes.ts";
+import { isStubPaneAction, keyedTab, paneToFocus, refitSplits, splitOf, stubFocus, stubPanes, toLayoutPage } from "./panes.ts";
 import { resizeSplit, swapPages, wholePage } from "./split.ts";
 import {
   deleteFolder,
@@ -145,6 +145,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "activate": {
       const owner = ownerOf(state, action.tab);
       if (!owner) return state;
+      // A pane of the split shown takes the keys rather than the page area.
+      if (owner.id === state.space && owner.tabs.some((tab) => tab.id === action.tab && tab.pane?.role === "pane")) {
+        return step(state, { type: "focusPane", tab: action.tab });
+      }
       const shown = updateSpace({ ...state, space: owner.id, selected: [] }, owner.id, (space) => ({ ...space, active: action.tab }));
       return settled(shown);
     }
@@ -297,14 +301,15 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "glance":
     case "keepGlance":
     case "glanceToPane":
-      // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
-      return settled(state);
+      // Chrome does them and reports back (its tabs, or `site`); the command bar closes. The stub
+      // moves its own tabs (`stubPanes`).
+      return settled(!state.engine && isStubPaneAction(action) ? stubPanes(state, action) : state);
     case "focusPane": {
       const space = currentSpace(state);
       const shown = activeTab(state);
       const tab = paneToFocus(space, shown, action);
       if (tab === null) return settled(state);
-      const focused = { ...state, paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } };
+      const focused = { ...(state.engine ? state : stubFocus(state, tab)), paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } };
       // With one page given the whole page area, the keys bring theirs into view.
       const layout = splitOf(space);
       if (layout?.whole === undefined) return settled(focused);
@@ -368,7 +373,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       // Chrome opens the page in a new tab and reports it, which takes the new tab page's place;
       // from Chrome's own new tab page, it loads there (`bridge/commands.ts`).
       if (state.engine) return settled(blank && engineId(blank.id) === null ? dropTabFrom(state, blank.id) : state);
-      const tab = activeTab(state);
+      // In a split, the page with the keys goes there (`keyedTab`).
+      const tab = keyedTab(state);
       if ((action.newTab && !blank) || tab === null) return settled(openInNewTab(state, url));
       return settled(
         updateSpace(state, state.space, (space) => ({
@@ -407,7 +413,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       // On the address, the query starts as the tab's whole address (the field selects it all);
       // the new tab page has none to edit: going from it replaces it.
       const blank = blankTab(state) !== null;
-      const tab = action.address && !action.newTab && !blank ? activeTab(state) : null;
+      const tab = action.address && !action.newTab && !blank ? keyedTab(state) : null;
       return {
         ...state,
         customize: false,

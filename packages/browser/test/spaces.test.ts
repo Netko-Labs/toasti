@@ -215,6 +215,19 @@ describe("drag geometry", () => {
     expect(dropTarget(geometry, 100, 220, "stock", order, "home")).toEqual({ index: 2 });
     expect(dropTarget(geometry, 600, 150, "stock", order, "home")).toBeNull();
   });
+
+  test("onto the page, a tab opens in split view where it can", () => {
+    const withPage = { ...geometry, page: { x: 258, y: 8, width: 1000, height: 780 } };
+    expect(dropTarget(withPage, 600, 150, "stock", order, "home", true)).toEqual({ split: true });
+    expect(dropTarget(withPage, 600, 150, "stock", order, "home", false)).toBeNull();
+    // The rows still win where they reach.
+    expect(dropTarget(withPage, 250, 105, "ume", order, "home", true)).toEqual({ index: 0 });
+    // Dropped there, the list stays as it was: the row sends `splitWith` itself.
+    const state = reduce(stubState(), { type: "dragTab", drag: { tab: "kombu", over: { split: true } } });
+    const dropped = reduce(state, { type: "dropTab" });
+    expect(dropped.drag).toBeNull();
+    expect(currentSpace(dropped).tabs.map((t) => t.id)).toEqual(currentSpace(state).tabs.map((t) => t.id));
+  });
 });
 
 describe("the settings file", () => {
