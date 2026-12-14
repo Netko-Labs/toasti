@@ -145,9 +145,15 @@ export function formatPicked(kind: PickerKind, picked: Picked): string | null {
   }
 }
 
-/** Whether `value` is inside the field's limits (empty limits are open); values of one kind sort as text. */
+/** A value that sorts as text: its year (Chrome's own limits run to 275760) padded to six digits. */
+function sortable(value: string): string {
+  return /^\d+-/.test(value) ? value.replace(/^\d+/, (year) => year.padStart(6, "0")) : value;
+}
+
+/** Whether `value` is inside the field's limits (empty limits are open). */
 export function withinLimits(value: string, min: string, max: string): boolean {
-  return (min === "" || value >= min) && (max === "" || value <= max);
+  const v = sortable(value);
+  return (min === "" || v >= sortable(min)) && (max === "" || v <= sortable(max));
 }
 
 /** The minutes a time picker steps by: the field's step when it is whole minutes, else one. */

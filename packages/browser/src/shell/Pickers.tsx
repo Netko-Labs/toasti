@@ -201,9 +201,11 @@ function TimePicker({ request, answer }: { request: PickerRequest; answer: Respo
     const value = formatPicked(kind, p);
     return value !== null && withinLimits(value, min, max);
   };
+  // Nothing picked puts the picker away, leaving the field as it was; a value past the limits isn't sent.
   const send = (p: Picked): void => {
     const value = formatPicked(kind, p);
-    if (value !== null && withinLimits(value, min, max)) answer({ id: request.id, value });
+    if (value === null) answer({ id: request.id });
+    else if (withinLimits(value, min, max)) answer({ id: request.id, value });
   };
   const pickDay = (day: Day, now = false): void => {
     const next = { ...picked, day };

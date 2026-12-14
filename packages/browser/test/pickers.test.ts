@@ -67,6 +67,9 @@ describe("dates as HTML writes them", () => {
     expect(withinLimits("2026-12-19", "2026-12-01", "")).toBe(true);
     expect(withinLimits("2026-11-30", "2026-12-01", "")).toBe(false);
     expect(withinLimits("2026-W52", "", "2026-W51")).toBe(false);
+    // Chrome's own limits for a field that sets none.
+    expect(withinLimits("3000-01", "0001-01", "275760-09")).toBe(true);
+    expect(withinLimits("2026-12-14T09:00", "0001-01-01T00:00", "275760-09-13T00:00")).toBe(true);
     expect(minuteStep("time", 900_000)).toBe(15);
     expect(minuteStep("time", 60_000)).toBe(1);
     expect(minuteStep("time", 1000)).toBe(1);
