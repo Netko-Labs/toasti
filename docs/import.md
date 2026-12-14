@@ -42,10 +42,10 @@ written now, behind the platform check, for when Toasti runs there.
 
 | | Spaces (icon, colour) | Pinned tabs, folders | Favorites | Bookmarks | History |
 | --- | --- | --- | --- | --- | --- |
-| Arc (`arc.ts`) | yes | yes (nested folders flattened) | yes (top apps) | from `User Data`, when copied | counted, from `User Data`, when copied |
-| Chromium family (`chromium.ts`) | — | no (below) | — | yes | counted |
-| Firefox (`firefox.ts`) | one Space named "Firefox" | pinned tabs and tab groups | — | yes | counted |
-| Zen (`firefox.ts`) | workspaces | pinned tabs and folders | Essentials | yes | counted |
+| Arc (`arc.ts`) | yes | yes (nested folders flattened) | yes (top apps) | from `User Data`, when copied | from `User Data`, when copied |
+| Chromium family (`chromium.ts`) | — | no (below) | — | yes | yes, the newest 50,000 pages |
+| Firefox (`firefox.ts`) | one Space named "Firefox" | pinned tabs and tab groups | — | yes | yes, the newest 50,000 pages |
+| Zen (`firefox.ts`) | workspaces | pinned tabs and folders | Essentials | yes | yes, the newest 50,000 pages |
 | Safari (`safari.ts`) | stub | stub | stub | stub | stub |
 
 - **Arc**: `StorableSidebar.json` holds two flat lists, `spaces` and
@@ -59,13 +59,13 @@ written now, behind the platform check, for when Toasti runs there.
   profiles (every Space comes in), and addresses that aren't `http` or
   `https` (bookmarklets, `arc://` pages).
 - **Chromium family**: `Bookmarks` (JSON: the bar, Other, Mobile, with
-  their folders) and `History` (SQLite, `urls` not hidden, counted). Not
+  their folders) and `History` (SQLite, `urls` not hidden: each page's title, visit and typed counts and last visit). Not
   taken: pinned tabs and tab groups, which live only in the binary session
   files (`Sessions/Session_*`, SNSS), undocumented and changing with
   Chromium; saved tab groups sync through Google, not through a file.
   Vivaldi's workspaces and Edge's are in those files too.
 - **Firefox**: `places.sqlite` (bookmarks under the menu, the toolbar,
-  Other and Mobile, tags left out; history counted) and the session
+  Other and Mobile, tags left out; history: each page's title, visit count, typed and last visit) and the session
   (`sessionstore-backups/recovery.jsonlz4`, else `sessionstore.jsonlz4`,
   mozLz4: an LZ4 block Toasti unpacks itself): pinned tabs and tab groups,
   as one Space named "Firefox".
@@ -87,9 +87,8 @@ screen): the browsers found, each with its own app icon where the desktop
 has one (`import/app-icons.ts`: the icon theme's hicolor folders and
 `pixmaps`, Flatpak's exports too), else its name; a row of profiles when
 the browser has more than one; what the picked one holds, one line and
-switch per kind Toasti keeps (Spaces, pinned tabs and folders, Favorites),
-with a line only when there is something; bookmarks and history said in a
-caption, with no switch; "Nothing leaves this computer.", Not now, and
+switch per kind Toasti keeps (Spaces, pinned tabs and folders, Favorites,
+Bookmarks, History), with a line only when there is something; "Nothing leaves this computer.", Not now, and
 Import from <browser>. Then it says what came in, with Undo and Done.
 On Linux, Arc is a chip of its own that opens the folder chooser for the
 Arc folder copied from a Mac or a PC. Tostada peeks over it (Classic hides
@@ -102,8 +101,9 @@ thread; a very large history copy can hold the sheet for a moment.
 
 ## Into Toasti
 
-What Toasti holds today: Spaces (name, icon, colour), their pinned tabs
-and folders, and Favorites (`state/import.ts`).
+What Toasti holds: Spaces (name, icon, colour), their pinned tabs and
+folders, and Favorites (`state/import.ts`); bookmarks and history go into
+Chrome's own (`bridge/commands.ts`, `importLibrary`).
 
 - **Spaces** are added after the person's (before the agents'). A name
   already taken gets the browser's after it: "Work (Arc)", then "Work
@@ -118,15 +118,18 @@ and folders, and Favorites (`state/import.ts`).
 - **Favorites** are added after the person's; one already there (the same
   address) isn't added twice.
 - Without Chrome (the stub) the tabs are made at once. With Chrome, Chrome
-  opens them behind the shown tab (`go` with `background`), and each is
-  placed in its Space, pin and folder as Chrome reports it (by address,
-  `importHomes`, as restored tabs are). Every imported tab loads; Memory
-  Saver unloads the ones left alone.
+  opens them behind the shown tab, asleep (`go` with `background` and
+  `asleep`: each loads when it is first shown), and each is placed in its
+  Space, pin and folder as Chrome reports it (by address, `importHomes`,
+  as restored tabs are).
 - **One undo** takes the whole import back (its Spaces and their tabs,
   closed in Chrome; what it put in the Space shown; its Favorites), for as
   long as Toasti runs. It is the sheet's Undo and "Undo import" in the
   command bar.
-- **Bookmarks and history** are read and counted, but not offered:
-  Toasti has no bookmark model yet (the engine agent is building one) and
-  writes history only through Chrome. They get their switches when Toasti
-  can store them.
+- **Bookmarks** go into Chrome's bookmarks, in a folder "Imported from
+  <browser>" in other bookmarks, with their folders (`bookmarkImport`,
+  `docs/bridge.md`, "Bookmarks").
+- **History** goes into Chrome's history, as Chrome's own importer writes
+  it (`historyImport`, `docs/bridge.md`, "History"): each page with its
+  title, counts and last visit. The import's one undo leaves
+  bookmarks and history where they are.

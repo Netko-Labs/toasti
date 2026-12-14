@@ -1,4 +1,5 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
+import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
 import { isSearch, titleFor, toUrl } from "./address.ts";
@@ -117,7 +118,8 @@ export function settlePeek(state: BrowserState): BrowserState {
 
 export function reduce(state: BrowserState, action: Stamped): BrowserState {
   if (isFindAction(action)) return reduceFind(state, action, activeTab(state)?.id ?? null);
-  const stepped = step(state, action as Exclude<Stamped, FindAction>);
+  if (isLibraryAction(action)) return reduceLibrary(state, action);
+  const stepped = step(state, action as Exclude<Stamped, FindAction | LibraryAction>);
   const next = settlePeek(settleFind(stepped, activeTab(stepped)?.id ?? null));
   return action.at === undefined ? next : stamp(next, action.at);
 }
@@ -138,7 +140,7 @@ function switchTo(state: BrowserState, space: string | undefined): BrowserState 
     : state;
 }
 
-function step(state: BrowserState, action: Exclude<Stamped, FindAction>): BrowserState {
+function step(state: BrowserState, action: Exclude<Stamped, FindAction | LibraryAction>): BrowserState {
   switch (action.type) {
     case "activate": {
       const owner = ownerOf(state, action.tab);
@@ -286,8 +288,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "setSitePermission":
     case "clearSite":
       return { ...state, command: null };
-    case "sleepTabs":
     case "duplicateTab":
+      // Chrome makes the copy; it goes beside the original when Chrome reports it (`engine-tabs.ts`).
+      return settled(state.engine && engineId(action.tab) !== null ? { ...state, duplicating: [...(state.duplicating ?? []), action.tab] } : state);
+    case "sleepTabs":
     case "splitWith":
     case "unsplit":
     case "glance":

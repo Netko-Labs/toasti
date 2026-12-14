@@ -19,13 +19,17 @@ import { guessSpaceIcon, isSpaceIcon } from "./space-icons.ts";
 import { freeColor, normalize } from "./spaces.ts";
 import type { BrowserState, Folder, Pin, Place, Space, SpaceIcon, Tab } from "./types.ts";
 
-/** What the person keeps on in the sheet. Bookmarks and history wait for Toasti to store them. */
+/** What the person keeps on in the sheet. */
 export interface ImportPicks {
   /** Each Space as a Space of Toasti's; off, their tabs and folders go to the Space shown. */
   spaces: boolean;
   /** Pinned tabs and folders. */
   tabs: boolean;
   favorites: boolean;
+  /** Bookmarks, into Chrome's bookmarks in a folder "Imported from …" (on unless set off). */
+  bookmarks?: boolean;
+  /** History, into Chrome's history (on unless set off). */
+  history?: boolean;
 }
 
 /** What the last import added, for its one undo. */

@@ -74,14 +74,28 @@ export interface ImportedBookmark {
   path: string[];
 }
 
+/** A page in another browser's history: how often it was visited and typed, and when last (ms). */
+export interface HistoryPage {
+  url: string;
+  title: string;
+  visits: number;
+  typed: number;
+  last: number;
+}
+
+/** The most pages of history one import brings: the newest. */
+export const MAX_HISTORY = 50000;
+
 export interface Imported {
   browser: BrowserKind;
   spaces: ImportedSpace[];
   /** Favorites (Arc's, Zen's Essentials): Toasti's shared Favorites. */
   favorites: ImportedTab[];
   bookmarks: ImportedBookmark[];
-  /** Pages in history: counted only, until Toasti can store history of its own. */
+  /** Pages in history: how many there are. */
   history: number;
+  /** The pages themselves, newest first (at most `MAX_HISTORY`), for Chrome to keep (`historyImport`). */
+  historyPages?: HistoryPage[];
   /** What could not be read, said plainly (for the log, never in the person's way). */
   notes: string[];
 }
