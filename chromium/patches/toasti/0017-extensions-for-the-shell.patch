@@ -1,0 +1,18 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: the profile's extensions for the shell's Extensions page
++  # (chromium/ui-bridge/dashi_extensions.cc), apart from the other patches.
++  if (is_linux && enable_extensions) {
++    sources += [
++      "dashi/dashi_extensions.cc",
++      "dashi/dashi_extensions.h",
++    ]
++  }
++
+   # Toasti: the profile's bookmarks for the shell's Library
+   # (chromium/ui-bridge/dashi_bookmarks.cc), apart from the other patches.
+   if (is_linux) {

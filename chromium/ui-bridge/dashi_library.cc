@@ -27,6 +27,7 @@
 #include "components/download/public/common/download_item.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/history/core/browser/history_types.h"
+#include "components/history/core/browser/url_row.h"
 #include "components/keyed_service/core/service_access_type.h"
 #include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/download_manager.h"
@@ -349,6 +350,34 @@ void Library::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kHistory:
       QueryHistory(command);
       return;
+    case bridge::CommandKind::kHistoryImport: {
+      // As Chrome's own importer writes it (ProfileWriter::AddHistoryPage):
+      // each page with its visit count, typed count and last visit, marked
+      // as imported so it is never synced as the person's browsing.
+      history::HistoryService* history = HistoryServiceFactory::GetForProfile(
+          profile_, ServiceAccessType::EXPLICIT_ACCESS);
+      if (!history || command.history.empty()) {
+        return;
+      }
+      history::URLRows rows;
+      rows.reserve(command.history.size());
+      for (const bridge::HistoryItem& item : command.history) {
+        history::URLRow row(item.url);
+        row.set_title(item.title);
+        row.set_visit_count(item.visits);
+        row.set_typed_count(item.typed);
+        row.set_last_visit(base::Time::FromMillisecondsSinceUnixEpoch(item.last));
+        rows.push_back(std::move(row));
+      }
+      const bool firefox = command.source == "firefox" || command.source == "zen";
+      history->AddPagesWithDetails(
+          rows, firefox ? history::SOURCE_FIREFOX_IMPORTED
+                        : history::SOURCE_OS_MIGRATION_IMPORTED);
+      if (bridge_->connected()) {
+        bridge_->WriteMessage(base::DictValue().Set("type", "historyChanged"));
+      }
+      return;
+    }
     case bridge::CommandKind::kHistoryDelete:
     case bridge::CommandKind::kHistoryClear: {
       history::HistoryService* history = HistoryServiceFactory::GetForProfile(

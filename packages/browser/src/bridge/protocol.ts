@@ -3,6 +3,9 @@
  * shell and Chrome's browser layer over a Unix stream socket the shell
  * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
  */
+import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
+import { type ExtensionInfo, parseExtensions, type SiteAccess } from "../state/extensions.ts";
+import type { HistoryPage } from "../import/types.ts";
 
 export const BRIDGE_VERSION = 1;
 
@@ -237,7 +240,15 @@ export type LibraryMessage =
   /** A Chrome command the shell does itself (Ctrl+H with the page focused, …). */
   | { type: "show"; what: ShowWhat }
   /** Where downloads are saved; `managed`: a policy decides it, and the shell can't change it. */
-  | { type: "downloadFolder"; path: string; managed: boolean };
+  | { type: "downloadFolder"; path: string; managed: boolean }
+  /** Every bookmark, after each change (`state/bookmarks.ts`). */
+  | { type: "bookmarks"; tree: BookmarkTree }
+  /** The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made. */
+  | { type: "bookmarkAdded"; request: number; id: string }
+  /** Every extension, and developer mode, after each change (`state/extensions.ts`). */
+  | { type: "extensions"; extensions: ExtensionInfo[]; developerMode: boolean }
+  /** What "Load unpacked" of `path` made: the extension's `id`, or `error`. */
+  | { type: "extensionLoaded"; path: string; id: string; error: string };
 
 export type ShowWhat =
   | "history"
@@ -408,7 +419,8 @@ export type ClearSince = "hour" | "day" | "week" | "all";
 
 export type EngineCommand =
   /** `url` in `tab`, or in a new tab: shown, or behind the shown one with `background`. */
-  | { type: "go"; url: string; tab?: number; background?: boolean }
+  /** `asleep` (with `background`): added unloaded, as session restore adds tabs; it loads once shown. */
+  | { type: "go"; url: string; tab?: number; background?: boolean; asleep?: boolean }
   | { type: "back" | "forward" | "reload" | "stop" | "close" | "activate"; tab: number }
   /** Mute `tab`'s sound, or unmute it; only to a Chrome whose `hello` lists `mute`. */
   | { type: "mute"; tab: number; muted: boolean }
@@ -437,6 +449,25 @@ export type EngineCommand =
   | { type: "historyClear"; from: number; to: number }
   /** Save downloads in `path` (absolute) from now on; only to a Chrome whose `hello` lists `downloadFolder`. */
   | { type: "downloadFolder"; path: string }
+  /** Bookmarks (docs/bridge.md, "Bookmarks"); only to a Chrome whose `hello` lists `bookmarks`. A folder has no `url`. */
+  | { type: "bookmarkAdd"; parent: string; index?: number; title: string; url?: string; request?: number }
+  | { type: "bookmarkEdit"; id: string; title?: string; url?: string }
+  | { type: "bookmarkMove"; id: string; parent: string; index?: number }
+  | { type: "bookmarkRemove"; id: string }
+  /** An import's bookmarks, in a folder `title` in `parent` (other bookmarks when left out). */
+  | { type: "bookmarkImport"; parent?: string; title?: string; items: BookmarkItem[]; request?: number }
+  /** An import's history, as Chrome's own importer writes it; `hello` lists `historyImport`. */
+  | { type: "historyImport"; from: string; entries: HistoryPage[] }
+  /** Extensions (docs/bridge.md, "Extensions"); only to a Chrome whose `hello` lists `extensions`. */
+  | { type: "extensionEnable"; id: string; enabled: boolean }
+  | { type: "extensionRemove"; id: string }
+  | { type: "extensionReload"; id: string }
+  | { type: "extensionSiteAccess"; id: string; access: Exclude<SiteAccess, "none"> }
+  | { type: "extensionSiteAccess"; id: string; site: string; granted: boolean }
+  | { type: "extensionDeveloperMode"; on: boolean }
+  | { type: "extensionLoadUnpacked"; path: string }
+  /** A click on the extension's button on `tab`: a popup opens in a Glance. */
+  | { type: "extensionAction"; id: string; tab: number }
   /** Zoom `tab` in, out, back to 100 %, or to `percent` (25–500); only to a Chrome whose `hello` lists `zoom`. */
   | { type: "zoom"; tab: number; how: ZoomHow; percent?: number }
   /** Put `tab` to sleep (Chrome discards it; never the tab it shows); `hello` lists `sleep`. */
@@ -726,6 +757,20 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return { type: "downloadFolder", path: value.path, managed: value.managed === true };
   }
   if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
+  if (value.type === "bookmarks") {
+    const tree = parseBookmarks(value);
+    return tree ? { type: "bookmarks", tree } : null;
+  }
+  if (value.type === "bookmarkAdded" && typeof value.request === "number" && typeof value.id === "string") {
+    return { type: "bookmarkAdded", request: value.request, id: value.id };
+  }
+  if (value.type === "extensions") {
+    const extensions = parseExtensions(value);
+    return extensions ? { type: "extensions", ...extensions } : null;
+  }
+  if (value.type === "extensionLoaded" && typeof value.path === "string") {
+    return { type: "extensionLoaded", path: value.path, id: str(value.id), error: str(value.error) };
+  }
   return null;
 }
 

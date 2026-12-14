@@ -128,9 +128,12 @@ without the owner's answer.
   `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
   from Arc, the Chromium family, Firefox and Zen through "Bring your things
   along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`); date, time and colour fields open Toasti's own
-  pickers, drawn under the field (`shell/Pickers.tsx`,
-  `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
+  `docs/import.md`), and their bookmarks and history go into Chrome's own;
+  Chrome's bookmarks and extensions reach the shell whole after each change
+  (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
+  `docs/bridge.md`, "Bookmarks" and "Extensions"); date, time and colour
+  fields open Toasti's own pickers, drawn under the field
+  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`); the page's, a link's and an image's menus
   (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
   of a tab, the sidebar's empty places and the address
   (`shell/SpaceOverlays.tsx`) are right clicks; all of Toasti's own text is set in

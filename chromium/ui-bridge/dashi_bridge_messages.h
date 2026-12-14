@@ -24,8 +24,9 @@ namespace dashi::bridge {
 
 inline constexpr int kVersion = 1;
 
-// The longest line either side takes.
-inline constexpr size_t kMaxLine = 1 << 20;
+// The longest line either side takes: a whole import of bookmarks
+// (`bookmarkImport`) is one line.
+inline constexpr size_t kMaxLine = 16 << 20;
 
 // A tab as the shell shows it.
 struct Tab {
@@ -116,6 +117,24 @@ std::string EncodeTabs(const std::vector<Tab>& tabs,
 // One tab's media session.
 std::string EncodeMedia(const Media& media);
 
+// A bookmark or folder as the shell gets it (`bookmarks`).
+struct BookmarkNode {
+  int64_t id = 0;
+  std::string title;
+  std::string url;  // empty for a folder
+  double added = 0;  // ms since the Unix epoch
+  std::vector<BookmarkNode> children;
+  bool folder = false;
+};
+// Every bookmark: the bookmarks bar, other bookmarks and mobile bookmarks,
+// each a folder.
+base::DictValue BookmarksMessage(const BookmarkNode& bar,
+                                 const BookmarkNode& other,
+                                 const BookmarkNode& mobile);
+std::string EncodeBookmarks(const BookmarkNode& bar,
+                            const BookmarkNode& other,
+                            const BookmarkNode& mobile);
+
 enum class CommandKind {
   kGo,  // `url` in `tab`, or in a new tab (`background`: not shown)
   kBack,
@@ -148,6 +167,46 @@ enum class CommandKind {
   kPane,            // show `tab` in a pane window beside the main one
   kUnpane,          // take `tab` back into the main window (`activate`)
   kGlance,          // open `url` in a glance window, `tab` its opener
+  kBookmarkAdd,     // add a bookmark (`url`) or a folder in `parent`
+  kBookmarkEdit,    // rename `bookmark` (`title`) or change its `url`
+  kBookmarkMove,    // move `bookmark` into `parent` at `index`
+  kBookmarkRemove,  // remove `bookmark` (a folder with everything in it)
+  kBookmarkImport,  // add `items` (a tree) in `parent`, in a folder `title`
+  kHistoryImport,   // add `history` (pages and their visits), from `source`
+  kExtensionEnable,  // enable `extension` (`enabled`), or disable it
+  kExtensionRemove,  // uninstall `extension`
+  kExtensionReload,  // load `extension` again from its files
+  // `extension`'s site access: `access` (onClick, onSpecificSites or
+  // onAllSites), or `url`'s site granted (`enabled`) or taken back.
+  kExtensionSiteAccess,
+  kExtensionDeveloperMode,  // developer mode on (`enabled`) or off
+  kExtensionLoadUnpacked,   // load the unpacked extension in `folder`
+  kExtensionAction,         // click `extension`'s button on `tab`
+};
+
+// The most pages one `historyImport` adds.
+inline constexpr size_t kMaxHistoryImport = 200000;
+
+// A page another browser had visited, from `historyImport`.
+struct HistoryItem {
+  GURL url;
+  std::u16string title;
+  int visits = 1;
+  int typed = 0;
+  double last = 0;  // ms since the Unix epoch
+};
+
+// The deepest an imported tree of bookmarks goes, and the most nodes one
+// import adds.
+inline constexpr int kMaxBookmarkDepth = 32;
+inline constexpr size_t kMaxBookmarkImport = 100000;
+
+// A bookmark or a folder to add, from `bookmarkImport`.
+struct BookmarkItem {
+  std::u16string title;
+  GURL url;  // empty for a folder
+  std::vector<BookmarkItem> children;
+  double added = 0;  // ms since the Unix epoch; 0 for now
 };
 
 // The person's answer to something Chrome asked the shell to show (a
@@ -171,6 +230,7 @@ struct Command {
   std::optional<int32_t> tab;
   GURL url;          // kGo and kGlance
   bool background = false;  // kGo without `tab`: open it behind the shown one
+  bool asleep = false;  // kGo with `background`: added unloaded, loaded once shown
   bool dark = false;  // kColorScheme only
   std::u16string text;         // kFind only
   bool forward = true;         // kFind only
@@ -199,6 +259,26 @@ struct Command {
   int percent = 100;      // kZoom "set": 25 to 500
   std::string permission;  // kSitePermission: a kind (location, camera, …)
   std::string setting;     // kSitePermission: ask, allow, block or default
+  // Bookmarks: the node and its new parent (BookmarkNode ids), where in it
+  // (none: at the end), its title and whether one was given (kBookmarkEdit
+  // changes only what it names; `url` is the bookmark's), and the request
+  // `bookmarkAdded` answers (0: none).
+  int64_t bookmark = 0;
+  int64_t parent = 0;
+  std::optional<size_t> index;
+  std::u16string title;
+  bool has_title = false;
+  bool has_url = false;
+  std::vector<BookmarkItem> items;  // kBookmarkImport
+  // kHistoryImport: the pages, and the browser they came from (firefox,
+  // zen, chromium, arc, …).
+  std::vector<HistoryItem> history;
+  std::string source;
+  // Extensions: its id (32 letters a to p), and for kExtensionEnable,
+  // kExtensionDeveloperMode and a site of kExtensionSiteAccess, on or off.
+  std::string extension;
+  bool enabled = false;
+  std::string access;  // kExtensionSiteAccess
 };
 
 // One line from the shell; nullopt for a malformed or unknown one, or a URL

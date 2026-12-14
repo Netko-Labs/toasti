@@ -12,12 +12,14 @@ import {
   type BrowserKind,
   browserName,
   emptyImport,
+  type HistoryPage,
   type Imported,
   type ImportedBookmark,
   type ImportedFolder,
   type ImportedSpace,
   type ImportedTab,
   importableUrl,
+  MAX_HISTORY,
   type Rgb,
   titleOr,
 } from "./types.ts";
@@ -101,6 +103,28 @@ export function readFirefoxBookmarks(db: Database): ImportedBookmark[] {
     if (root) walk(root.id, [name], 0);
   }
   return out;
+}
+
+/** The newest pages of `places.sqlite`: last visits in microseconds since 1970, `typed` 0 or 1. */
+export function firefoxHistoryPages(db: Database, max = MAX_HISTORY): HistoryPage[] {
+  // History is optional: a profile whose tables differ gives none, and the count still shows.
+  let rows;
+  try {
+    rows = db
+    .query("SELECT url, title, visit_count, typed, last_visit_date FROM moz_places WHERE visit_count > 0 AND hidden = 0 AND last_visit_date > 0 AND (url LIKE 'http://%' OR url LIKE 'https://%') ORDER BY last_visit_date DESC LIMIT ?")
+    .all(max) as { url: string; title: string | null; visit_count: number; typed: number; last_visit_date: number }[];
+  } catch {
+    return [];
+  }
+  return rows
+    .filter((row) => /^https?:/.test(row.url))
+    .map((row) => ({
+      url: row.url,
+      title: row.title ?? "",
+      visits: Math.max(1, row.visit_count),
+      typed: row.typed > 0 ? 1 : 0,
+      last: Math.round(row.last_visit_date / 1000),
+    }));
 }
 
 export function firefoxHistoryCount(db: Database): number {
