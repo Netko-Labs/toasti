@@ -198,7 +198,7 @@ describe("split view and Glance", () => {
   });
 
   test("a Glance: Escape puts it away, ❖↩ keeps it as a tab, and its button makes it a pane (on the stub too)", () => {
-    let state = reduce(stubState(), { type: "glance", url: "https://example.org/read", from: currentSpace(stubState()).active });
+    let state = reduce(stubState(), { type: "glance", url: "https://example.org/read", from: currentSpace(stubState()).active ?? undefined });
     const glance = panesOf(currentSpace(state)).glance;
     if (!glance) throw new Error("a Glance");
     const key = (name: string, ctrl = false) => ({ key: name, ctrl, alt: false, shift: false, meta: false, repeat: false });
