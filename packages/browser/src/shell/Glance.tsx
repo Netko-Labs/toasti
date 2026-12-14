@@ -100,7 +100,7 @@ export function glanceKeepKeys(platform: Platform): string[] {
   return label.includes("+") ? label.split("+") : [...label];
 }
 
-/** A button beside the card: 36 px, the primary one in the accent (the mockup's). */
+/** A button beside the card: a 36 px circle (controls are round), the primary one in the accent. */
 function SideButton({ icon, label, primary = false, onPress }: { icon: IconName; label: string; primary?: boolean; onPress: () => void }): React.ReactElement {
   const theme = useTheme();
   return (
@@ -112,7 +112,7 @@ function SideButton({ icon, label, primary = false, onPress }: { icon: IconName;
         width: 36,
         height: 36,
         flexShrink: 0,
-        borderRadius: 12,
+        borderRadius: RADIUS.control,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: primary ? theme.accent : theme.panel,
