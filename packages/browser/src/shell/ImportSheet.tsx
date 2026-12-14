@@ -52,6 +52,11 @@ export function firstPick(choices: Choice[]): number {
 }
 
 /** What the sheet's lines say the picked browser holds, and which switches show. */
+/** Whether any line shown is on. A line is on unless it was switched off, as its switch and the bridge read it. */
+export function anyPicked(lines: readonly { id: keyof ImportPicks }[], picks: ImportPicks): boolean {
+  return lines.some((line) => picks[line.id] !== false);
+}
+
 export function importLines(data: Imported): { id: keyof ImportPicks; icon: IconName; name: string; count: string }[] {
   const counts = importCounts(data);
   const lines: { id: keyof ImportPicks; icon: IconName; name: string; count: string }[] = [];
@@ -103,10 +108,10 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
   const close = () => dispatch({ type: "closeOverlay" });
   const from = choice ? browserName(choice.browser) : "";
   const lines = data ? importLines(data) : [];
-  const anything = lines.some((line) => picks[line.id]);
+  const anything = anyPicked(lines, picks);
   const arcPicked = choice?.browser === "arc";
   const subtitle = done
-    ? `Undo takes it all back while Toasti stays open.`
+    ? `Undo takes back the Spaces, tabs and Favorites while Toasti stays open. Bookmarks and history stay.`
     : choices.length === 0
       ? "Toasti didn't find another browser on this computer."
       : arcPicked && Date.now() < ARC_CLOSES

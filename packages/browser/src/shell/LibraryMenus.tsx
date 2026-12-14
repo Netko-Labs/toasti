@@ -118,7 +118,8 @@ function BookmarkMenu({
           <Item
             icon="trash"
             danger
-            label={node.url ? "Remove bookmark" : count > 0 ? `Remove folder and its ${count} ${count === 1 ? "bookmark" : "bookmarks"}` : "Remove folder"}
+            label={node.url ? "Remove bookmark" : "Remove folder"}
+            detail={!node.url && count > 0 ? `${count} inside` : undefined}
             onPress={() => dispatch({ type: "removeBookmark", id: node.id })}
           />
         </>

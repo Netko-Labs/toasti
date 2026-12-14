@@ -683,7 +683,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
       command.kind == bridge::CommandKind::kExtensionReload ||
       command.kind == bridge::CommandKind::kExtensionSiteAccess ||
       command.kind == bridge::CommandKind::kExtensionDeveloperMode ||
-      command.kind == bridge::CommandKind::kExtensionLoadUnpacked) {
+      command.kind == bridge::CommandKind::kExtensionLoadUnpacked ||
+      command.kind == bridge::CommandKind::kExtensionInstallFile) {
     if (extensions_) {
       extensions_->Handle(command, nullptr);
     }
@@ -910,6 +911,7 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kExtensionSiteAccess:
     case bridge::CommandKind::kExtensionDeveloperMode:
     case bridge::CommandKind::kExtensionLoadUnpacked:
+    case bridge::CommandKind::kExtensionInstallFile:
       return;  // handled above
   }
 }

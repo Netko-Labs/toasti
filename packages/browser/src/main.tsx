@@ -89,11 +89,12 @@ const transport = spawnNativeHost(host, {
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
-  // Titles (`fontFamily: "display"`) are set in Bricolage Grotesque, which
-  // ships with Toasti (OFL, assets/fonts/OFL.txt): the host registers the
-  // file as it starts. A host from before app fonts sets titles in the
-  // words' own display cut.
+  // All of Toasti's own text is set in Bricolage Grotesque, which ships
+  // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
+  // it starts and sets the words (`font`) and the titles (`fontFamily:
+  // "display"`) in it. A host from before app fonts keeps the desktop's sans.
   fonts: [TITLE_FONT],
+  font: "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
 let stopping = false;

@@ -48,6 +48,8 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
   const [naming, setNaming] = useState(false);
   const [drag, setDrag] = useState<DragNow | null>(null);
   const boxes = useRef(new Map<string, Box>());
+  // The drag as it is now: the press's handler keeps the render it began in, so the drop reads this.
+  const dragNow = useRef<DragNow | null>(null);
   const tree = state.bookmarks;
   if (!tree) {
     return (
@@ -81,10 +83,14 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
         if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) over = target;
       }
       const allowed = over !== null && canMoveInto(tree, id, over) ? over : null;
-      setDrag((was) => (was?.id === id && was.over === allowed ? was : { id, over: allowed }));
+      if (dragNow.current?.id === id && dragNow.current.over === allowed) return;
+      dragNow.current = { id, over: allowed };
+      setDrag(dragNow.current);
     },
     drop: (): void => {
-      if (drag?.over) dispatch({ type: "moveBookmark", id: drag.id, parent: drag.over });
+      const dropped = dragNow.current;
+      if (dropped?.over) dispatch({ type: "moveBookmark", id: dropped.id, parent: dropped.over });
+      dragNow.current = null;
       setDrag(null);
     },
   };

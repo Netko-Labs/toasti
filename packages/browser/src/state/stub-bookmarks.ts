@@ -57,6 +57,8 @@ const extension = (id: string, name: string, description: string, change: Partia
   siteAccess: "onClick",
   sites: [],
   siteAccessChangeable: true,
+  newPermissions: false,
+  fromWebStore: !(change.unpacked ?? false),
   ...change,
 });
 

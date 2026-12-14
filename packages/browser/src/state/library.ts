@@ -6,7 +6,7 @@
  */
 import type { CommandItem } from "./commands.ts";
 import { type Bookmark, type BookmarkTree, bookmarksOf, findBookmark, isInside } from "./bookmarks.ts";
-import type { ExtensionInfo, SiteAccess } from "./extensions.ts";
+import { type ExtensionInfo, type ExtensionNews, NEWS_KEPT, type SiteAccess } from "./extensions.ts";
 import { activeTab } from "./reduce.ts";
 import { stubBookmarkChange, stubExtensionChange } from "./stub-bookmarks.ts";
 import type { BrowserState, Tab } from "./types.ts";
@@ -18,6 +18,8 @@ export type LibraryAction =
   | { type: "engineExtensions"; extensions: ExtensionInfo[]; developerMode: boolean }
   /** What the last "Load unpacked" made: `id`, or `error`. */
   | { type: "extensionLoaded"; path: string; id: string; error: string }
+  /** An extension added, one that couldn't be, or one Chrome updated by itself. */
+  | { type: "extensionNews"; news: ExtensionNews }
   /** A bookmark (with `url`) or a folder, in `parent` (other bookmarks when left out). */
   | { type: "addBookmark"; parent?: string; index?: number; title: string; url?: string }
   | { type: "editBookmark"; id: string; title?: string; url?: string }
@@ -36,6 +38,8 @@ export type LibraryAction =
   | { type: "developerMode"; on: boolean }
   /** An unpacked extension's folder (absolute), in developer mode. */
   | { type: "loadUnpacked"; path: string }
+  /** A `.crx` file (absolute), in developer mode: Chrome reads it and the person is asked first. */
+  | { type: "installExtensionFile"; path: string }
   /** The extension's button, on the shown tab: its popup opens in a Glance. */
   | { type: "runExtension"; id: string }
   /** A bookmark's or folder's menu on the Library page, at the pointer; then its Move to, or its new name. */
@@ -49,6 +53,7 @@ const TYPES = new Set<string>([
   "engineBookmarks",
   "engineExtensions",
   "extensionLoaded",
+  "extensionNews",
   "addBookmark",
   "editBookmark",
   "moveBookmark",
@@ -61,6 +66,7 @@ const TYPES = new Set<string>([
   "extensionSite",
   "developerMode",
   "loadUnpacked",
+  "installExtensionFile",
   "runExtension",
   "openBookmarkMenu",
   "bookmarkMenuStep",
@@ -111,12 +117,19 @@ function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
     case "engineBookmarks":
       return { ...state, bookmarks: action.tree };
     case "engineExtensions": {
-      const loaded = state.extensions?.loaded;
-      return { ...state, extensions: { extensions: action.extensions, developerMode: action.developerMode, ...(loaded ? { loaded } : {}) } };
+      const { loaded, news } = state.extensions ?? {};
+      return {
+        ...state,
+        extensions: { extensions: action.extensions, developerMode: action.developerMode, ...(loaded ? { loaded } : {}), ...(news ? { news } : {}) },
+      };
     }
     case "extensionLoaded": {
       const now = state.extensions ?? { extensions: [], developerMode: false };
       return { ...state, extensions: { ...now, loaded: { path: action.path, id: action.id, error: action.error } } };
+    }
+    case "extensionNews": {
+      const now = state.extensions ?? { extensions: [], developerMode: false };
+      return { ...state, extensions: { ...now, news: [action.news, ...(now.news ?? [])].slice(0, NEWS_KEPT) } };
     }
     case "bookmarkPage": {
       // The "Bookmarked" card says where it went, once Chrome says it is there (`shell/LibraryMenus.tsx`).
@@ -145,6 +158,7 @@ function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
       return state.overlay?.kind === "extensionMenu" ? { ...state, overlay: null } : state;
     case "runExtension":
     case "loadUnpacked":
+    case "installExtensionFile":
       // From the command bar, which closes; Chrome reports what changed.
       return { ...state, command: null };
     default:
@@ -162,6 +176,17 @@ export function bookmarkItems(state: BrowserState, tab: Tab | null): CommandItem
     { id: "bookmarkPage", group: "Actions", label: "Edit bookmark…", action: { type: "bookmarkPage" } },
     { id: "unbookmarkPage", group: "Actions", label: "Remove bookmark", action: { type: "bookmarkPage", remove: true } },
   ];
+}
+
+/**
+ * The one extension step the Extensions page can't take yet, from the command bar: with
+ * TOASTI_TRACE=1, developer mode on and TOASTI_DEBUG_CRX set to a `.crx`, installing it (the
+ * person is asked in the request dialog). Everything else is on the page (`shell/ExtensionsPage.tsx`).
+ */
+export function extensionDebugItems(state: BrowserState, env: Record<string, string | undefined>): CommandItem[] {
+  const crx = env.TOASTI_DEBUG_CRX;
+  if (env.TOASTI_TRACE !== "1" || !state.extensions?.developerMode || !crx?.startsWith("/")) return [];
+  return [{ id: "installExtensionFile", group: "Actions", label: `Debug: install ${crx}`, action: { type: "installExtensionFile", path: crx } }];
 }
 
 /** The bookmarks of the shown page, for the command bar's "Remove bookmark". */

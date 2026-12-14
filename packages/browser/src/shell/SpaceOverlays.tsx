@@ -17,6 +17,7 @@ import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../
 import { cleanLink } from "../state/clean-link.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
+import { MAX_PANES, panesOf, splitCandidates } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
@@ -377,6 +378,17 @@ function TabMenu({
         }}
       />,
     );
+  }
+  // Split view: a tab beside the page, out of the split again, or the split undone.
+  if (!many && owner.id === state.space) {
+    const { panes } = panesOf(owner);
+    if (tab.pane?.role === "pane") {
+      page.push(<Item key="unsplit" icon="split" label="Remove from split" onPress={() => dispatch({ type: "unsplit", tabs: [tab.id] })} />);
+    } else if (shown && panes.length > 0) {
+      page.push(<Item key="unsplit" icon="split" label="Unsplit" onPress={() => dispatch({ type: "unsplit", tabs: panes.map((t) => t.id) })} />);
+    } else if (panes.length < MAX_PANES - 1 && splitCandidates(owner, activeTab(state), state.engine).some((t) => t.id === tab.id)) {
+      page.push(<Item key="split" icon="split" label="Open in split" onPress={() => dispatch({ type: "splitWith", tab: tab.id })} />);
+    }
   }
   if (can("duplicate")) page.push(<Item key="dup" icon="copy" label="Duplicate" onPress={() => dispatch({ type: "duplicateTab", tab: tab.id })} />);
   if (can("mute")) {

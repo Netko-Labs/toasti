@@ -48,6 +48,8 @@ export function libraryCommands(state: BrowserState, action: Action): EngineComm
       return [{ type: "extensionDeveloperMode", on: action.on }];
     case "loadUnpacked":
       return action.path.startsWith("/") ? [{ type: "extensionLoadUnpacked", path: action.path }] : [];
+    case "installExtensionFile":
+      return action.path.startsWith("/") && /\.crx$/i.test(action.path) ? [{ type: "extensionInstallFile", path: action.path }] : [];
     case "runExtension": {
       const tab = activeTab(state);
       const id = tab ? engineId(tab.id) : null;

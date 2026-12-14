@@ -172,8 +172,9 @@ export function CommandBar({
   );
 }
 
-function placeholder(command: { newTab: boolean; address: boolean; mode: "go" | "move" | "cleaned" }): string {
+function placeholder(command: { newTab: boolean; address: boolean; mode: "go" | "move" | "cleaned" | "split" }): string {
   if (command.mode === "move") return "Move to a Space";
+  if (command.mode === "split") return "Pick a tab to put beside this one";
   if (command.mode === "cleaned") return "Find a cleaned up tab to open again";
   if (command.address) return "Edit this page's address, or search";
   return command.newTab ? "Open a new tab: search or type an address" : "Search tabs, go somewhere, or do something";
