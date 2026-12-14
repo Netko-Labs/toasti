@@ -74,7 +74,9 @@ function iconOf(info: Json | null): string | null {
   if (!type) return null;
   if (typeof type.icon === "string") return type.icon;
   if (typeof type.emoji_v2 === "string") return type.emoji_v2;
-  if (typeof type.emoji === "number") return String.fromCodePoint(type.emoji);
+  if (typeof type.emoji === "number" && Number.isInteger(type.emoji) && type.emoji >= 0 && type.emoji <= 0x10ffff) {
+    return String.fromCodePoint(type.emoji);
+  }
   return null;
 }
 

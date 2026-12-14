@@ -80,6 +80,26 @@ written now, behind the platform check, for when Toasti runs there.
   `SafariTabs.db`, behind Full Disk Access). A stub until Toasti runs on
   macOS.
 
+## The sheet
+
+"Bring your things along" (`shell/ImportSheet.tsx`, the revamp's Import
+screen): the browsers found, each with its own app icon where the desktop
+has one (`import/app-icons.ts`: the icon theme's hicolor folders and
+`pixmaps`, Flatpak's exports too), else its name; a row of profiles when
+the browser has more than one; what the picked one holds, one line and
+switch per kind Toasti keeps (Spaces, pinned tabs and folders, Favorites),
+with a line only when there is something; bookmarks and history said in a
+caption, with no switch; "Nothing leaves this computer.", Not now, and
+Import from <browser>. Then it says what came in, with Undo and Done.
+On Linux, Arc is a chip of its own that opens the folder chooser for the
+Arc folder copied from a Mac or a PC. Tostada peeks over it (Classic hides
+Tostada).
+
+It opens from the command bar ("Import from another browser"), Settings ›
+Spaces ("Import…"), and once after first run when another browser is here.
+The picked profile is read a moment after it is picked, on the shell's
+thread; a very large history copy can hold the sheet for a moment.
+
 ## Into Toasti
 
 What Toasti holds today: Spaces (name, icon, colour), their pinned tabs

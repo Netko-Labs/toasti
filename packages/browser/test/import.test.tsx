@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
+import { type NativeTransport, render } from "@mirinjs/metal";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,9 @@ import { arcFolder, findBrowsers } from "../src/import/find.ts";
 import { decodeMozLz4, firefoxHistoryCount, readFirefoxBookmarks, readFirefoxSession, readZenTables } from "../src/import/firefox.ts";
 import { colorFor, iconFor } from "../src/import/map.ts";
 import { readProfile } from "../src/import/profile.ts";
+import { appIcon } from "../src/import/app-icons.ts";
 import { readSafari } from "../src/import/safari.ts";
+import { choicesFor, firstPick, ImportLayer, importLines, laterNote } from "../src/shell/ImportSheet.tsx";
 import { freeName, importCounts, type ImportPicks } from "../src/state/import.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
@@ -405,13 +408,87 @@ describe("importing into Toasti", () => {
 });
 
 describe("the command bar", () => {
-  test("offers the undo once there is an import", () => {
+  test("offers the import, and its undo once there is one", () => {
     const open = (state: BrowserState, query: string) =>
       commandItems({ ...state, command: { query, selected: 0, newTab: false, address: false, mode: "go" } }, "linux", 0)
         .filter((item) => item.group === "Actions");
     const state = stubState();
-    expect(open(state, "import").map((i) => i.label)).toEqual([]);
+    expect(open(state, "import").map((i) => i.label)).toEqual(["Import from another browser"]);
     const imported = reduce(state, { type: "importApply", data: readArc(arcText), picks: ALL });
-    expect(open(imported, "import").map((i) => i.label)).toEqual(["Undo import from Arc"]);
+    expect(open(imported, "import").map((i) => i.label)).toEqual(["Import from another browser", "Undo import from Arc"]);
+  });
+});
+
+describe("the sheet", () => {
+  test("lists what the picked browser holds, with switches only for what Toasti keeps", () => {
+    const arc = readArc(arcText);
+    expect(importLines(arc).map((l) => [l.id, l.count])).toEqual([
+      ["spaces", "2"],
+      ["tabs", "4 tabs · 2 folders"],
+      ["favorites", "2"],
+    ]);
+    expect(laterNote(arc)).toBeNull();
+    expect(laterNote({ ...arc, bookmarks: [{ title: "a", url: "https://a.example/", path: [] }], history: 12480 })).toBe(
+      "1 bookmark and 12,480 pages of history can come along once Toasti keeps them.",
+    );
+  });
+
+  test("on Linux Arc comes from a folder; the first pick is a browser found here", () => {
+    const zen = { browser: "zen" as const, profiles: [{ browser: "zen" as const, label: "default", dir: "/z" }] };
+    expect(choicesFor([zen], "linux").map((c) => [c.browser, c.fromFolder ?? false])).toEqual([
+      ["arc", true],
+      ["zen", false],
+    ]);
+    expect(firstPick(choicesFor([zen], "linux"))).toBe(1);
+    expect(firstPick(choicesFor([], "linux"))).toBe(0);
+    expect(choicesFor([zen], "darwin").map((c) => c.browser)).toEqual(["zen"]);
+  });
+
+  test("an app icon is found in the icon theme folders", () => {
+    const env = { HOME: "/h", XDG_DATA_DIRS: "/usr/share" };
+    const at = "/usr/share/icons/hicolor/128x128/apps/firefox.png";
+    expect(appIcon("firefox", env, (p) => p === at)).toBe(at);
+    expect(appIcon("arc", env, () => false)).toBeNull();
+  });
+
+  test("draws the browsers found and the picked one's counts", async () => {
+    const home = join(scratch, "home-sheet");
+    const profile = join(home, ".zen", "q1.default");
+    mkdirSync(profile, { recursive: true });
+    const db = new Database(join(profile, "places.sqlite"));
+    db.run("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, hidden INTEGER)");
+    db.run("CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, type INTEGER, fk INTEGER, parent INTEGER, position INTEGER, title TEXT, guid TEXT)");
+    db.close();
+    const session = {
+      spaces: [{ uuid: "w", name: "Work", icon: "💼" }],
+      tabs: [
+        { zenWorkspace: "w", pinned: true, entries: [{ url: "https://board.example/", title: "Board" }] },
+        { zenEssential: true, pinned: true, entries: [{ url: "https://mail.example/", title: "Mail" }] },
+      ],
+    };
+    writeFileSync(join(profile, "zen-sessions.jsonlz4"), mozLz4(JSON.stringify(session)));
+    const was = process.env.HOME;
+    process.env.HOME = home;
+    let frame = "";
+    const transport: NativeTransport = {
+      send(line) {
+        if (line.startsWith('{"type"')) frame = line;
+      },
+      onEvent() {},
+      onClose() {},
+      simulate() {},
+      close() {},
+    };
+    try {
+      const state = reduce(stubState(), { type: "openImport" });
+      const root = render(<ImportLayer state={state} dispatch={() => {}} />, transport);
+      await Bun.sleep(120);
+      root.unmount();
+    } finally {
+      process.env.HOME = was;
+    }
+    for (const text of ["Bring your things along", "Arc", "Zen", "Spaces, with their icons and colours", "1 tab", "Favorites", "Nothing leaves this computer.", "Import from Zen", "Not now"]) {
+      expect(frame).toContain(text);
+    }
   });
 });

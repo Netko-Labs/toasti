@@ -110,7 +110,10 @@ without the owner's answer.
   to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
   `shell/SettingsPage.tsx`); with no settings file, first run asks for a
   search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
-  `docs/settings.md`); titles (`fontFamily: "display"`) are set in
+  `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
+  from Arc, the Chromium family, Firefox and Zen through "Bring your things
+  along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
+  `docs/import.md`); titles (`fontFamily: "display"`) are set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
   `bun test` and `bun run typecheck` there check it.

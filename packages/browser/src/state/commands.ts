@@ -319,6 +319,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       icon: "sidebar",
       action: { type: "setPrefs", prefs: { sidebarSide: state.prefs.sidebarSide === "right" ? "left" : "right" } },
     },
+    {
+      id: "import",
+      group: "Actions",
+      label: "Import from another browser",
+      detail: "Spaces, tabs, Favorites",
+      icon: "download",
+      action: { type: "openImport" },
+    },
     ...(state.lastImport
       ? [
           {
