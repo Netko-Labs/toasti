@@ -13,7 +13,7 @@
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { ctrlShiftLabel, type Platform, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
@@ -140,7 +140,7 @@ function Content({
           at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
           label="Library"
         >
-          <Item icon="bookmark" label="Bookmarks" onPress={() => dispatch({ type: "openPage", page: "library" })} />
+          <Item icon="bookmark" label="Bookmarks" detail={shiftShortcutLabel(platform, "O")} onPress={() => dispatch({ type: "openPage", page: "library" })} />
           <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPage", page: "history" })} />
           <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPage", page: "downloads" })} />
         </Menu>

@@ -4,8 +4,9 @@
  * then Chrome's folders and yours), and the folder's bookmarks as a grid of cards or a list,
  * searched across every folder. New folder names one in the folder shown; a bookmark's or
  * folder's ⋯ (or a right click) opens its menu (open, copy, rename, move, remove:
- * `LibraryMenus.tsx`), and a bookmark or folder dragged onto a folder on the left moves there.
- * A press opens the bookmark in a new tab, or the folder. Chrome owns the bookmarks: every change
+ * `LibraryMenus.tsx`), and a bookmark or folder dragged onto a folder on the left moves there,
+ * or, in a folder, between two of its own reorders it (a line marks where it goes). Grid or list
+ * is kept in the settings file (`libraryView`). A press opens the bookmark in a new tab, or the folder. Chrome owns the bookmarks: every change
  * is asked of it, and the page shows what it sends back.
  *
  * No "Read later": nothing backs it yet (Chrome's reading list isn't on the bridge).
@@ -15,8 +16,18 @@ import { useRef, useState } from "react";
 import type { Bookmark } from "../state/bookmarks.ts";
 import { findBookmark } from "../state/bookmarks.ts";
 import { canMoveInto } from "../state/library.ts";
-import { ALL_BOOKMARKS, bookmarkCount, type FolderEntry, folderList, type ShownBookmark, shownBookmarks, siteOf, totalBookmarks } from "../state/library-page.ts";
-import type { Action, BrowserState } from "../state/types.ts";
+import {
+  ALL_BOOKMARKS,
+  bookmarkCount,
+  type FolderEntry,
+  folderList,
+  reorderIndex,
+  type ShownBookmark,
+  shownBookmarks,
+  siteOf,
+  totalBookmarks,
+} from "../state/library-page.ts";
+import type { Action, BrowserState, LibraryView } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import type { Box } from "./drag.ts";
 import { pastSlop } from "./drag.ts";
@@ -28,26 +39,36 @@ import { EmptyNote, PageButton, PageCard, PageHead, PageSearch } from "./page-pa
 import { Favicon } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
-type View_ = "grid" | "list";
+type View_ = LibraryView;
 
 /** The folders' column (the board's 196). */
 const FOLDERS_WIDTH = 196;
 const GRID_COLUMNS = 3;
 
-/** A bookmark or folder being dragged: the folder on the left it is over, if it may go there. */
+/**
+ * A bookmark or folder being dragged: the folder on the left it is over, if it may go there; or,
+ * in a folder, the one of its own it would go before or after (`index`: Chrome's, for the move).
+ */
 interface DragNow {
   id: string;
   over: string | null;
+  near?: { target: string; after: boolean; index: number };
 }
+
+/** Where a line marks a drop between two: on this card's or row's leading or trailing side. */
+type Mark = "before" | "after" | null;
 
 export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(ALL_BOOKMARKS);
-  const [view, setView] = useState<View_>("grid");
+  const view = state.prefs.libraryView;
+  const setView = (picked: View_): void => dispatch({ type: "setPrefs", prefs: { libraryView: picked } });
   const [naming, setNaming] = useState(false);
   const [drag, setDrag] = useState<DragNow | null>(null);
   const boxes = useRef(new Map<string, Box>());
+  // The cards or rows of the folder shown, for a drop between two of them.
+  const itemBoxes = useRef(new Map<string, Box>());
   // The drag as it is now: the press's handler keeps the render it began in, so the drop reads this.
   const dragNow = useRef<DragNow | null>(null);
   const tree = state.bookmarks;
@@ -65,6 +86,9 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
   const shown = shownBookmarks(tree, folder, query);
   const icons = faviconsBySite(state);
   const searching = query.trim() !== "";
+  const reorderable = !searching && folder !== ALL_BOOKMARKS;
+  const mark = (id: string): Mark => (drag?.near?.target === id ? (drag.near.after ? "after" : "before") : null);
+  const place = (id: string) => (box: Box) => itemBoxes.current.set(id, box);
   const into = folder === ALL_BOOKMARKS ? tree.other : (findBookmark(tree, folder) ?? tree.other);
   const menu = (id: string, x: number, y: number): void => dispatch({ type: "openBookmarkMenu", id, x, y });
   const open = (item: Bookmark): void => {
@@ -83,13 +107,25 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
         if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) over = target;
       }
       const allowed = over !== null && canMoveInto(tree, id, over) ? over : null;
-      if (dragNow.current?.id === id && dragNow.current.over === allowed) return;
-      dragNow.current = { id, over: allowed };
+      // In a folder (not a search, not All bookmarks), between two of its own.
+      let near: DragNow["near"];
+      if (allowed === null && reorderable) {
+        for (const [target, box] of itemBoxes.current) {
+          if (x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height) continue;
+          const after = view === "grid" ? x > box.x + box.width / 2 : y > box.y + box.height / 2;
+          const index = reorderIndex(tree, folder, id, target, after);
+          if (index !== null) near = { target, after, index };
+        }
+      }
+      const was = dragNow.current;
+      if (was?.id === id && was.over === allowed && was.near?.target === near?.target && was.near?.after === near?.after) return;
+      dragNow.current = { id, over: allowed, ...(near ? { near } : {}) };
       setDrag(dragNow.current);
     },
     drop: (): void => {
       const dropped = dragNow.current;
       if (dropped?.over) dispatch({ type: "moveBookmark", id: dropped.id, parent: dropped.over });
+      else if (dropped?.near) dispatch({ type: "moveBookmark", id: dropped.id, parent: folder, index: dropped.near.index });
       dragNow.current = null;
       setDrag(null);
     },
@@ -147,6 +183,8 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
                 icons={icons}
                 showFolders={searching || folder === ALL_BOOKMARKS}
                 drag={dragging}
+                mark={mark}
+                place={place}
                 onOpen={open}
                 onMenu={menu}
               />
@@ -160,6 +198,8 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
                     favicon={item.bookmark.url ? icons.get(hostOf(item.bookmark.url)) : undefined}
                     showFolders={searching || folder === ALL_BOOKMARKS}
                     drag={dragging}
+                    mark={mark(item.bookmark.id)}
+                    onLayout={place(item.bookmark.id)}
                     onOpen={() => open(item.bookmark)}
                     onMenu={(x, y) => menu(item.bookmark.id, x, y)}
                   />
@@ -363,6 +403,8 @@ function Grid({
   icons,
   showFolders,
   drag,
+  mark,
+  place,
   onOpen,
   onMenu,
 }: {
@@ -370,6 +412,8 @@ function Grid({
   icons: Map<string, string>;
   showFolders: boolean;
   drag: Dragging;
+  mark: (id: string) => Mark;
+  place: (id: string) => (box: Box) => void;
   onOpen: (item: Bookmark) => void;
   onMenu: (id: string, x: number, y: number) => void;
 }): React.ReactElement {
@@ -390,6 +434,8 @@ function Grid({
               favicon={item.bookmark.url ? icons.get(hostOf(item.bookmark.url)) : undefined}
               showFolders={showFolders}
               drag={drag}
+              mark={mark(item.bookmark.id)}
+              onLayout={place(item.bookmark.id)}
               onOpen={() => onOpen(item.bookmark)}
               onMenu={(x, y) => onMenu(item.bookmark.id, x, y)}
             />
@@ -417,6 +463,8 @@ function Card({
   favicon,
   showFolders,
   drag,
+  mark,
+  onLayout,
   onOpen,
   onMenu,
 }: {
@@ -426,6 +474,8 @@ function Card({
   favicon?: string;
   showFolders: boolean;
   drag: Dragging;
+  mark: Mark;
+  onLayout: (box: Box) => void;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }): React.ReactElement {
@@ -439,6 +489,7 @@ function Card({
       accessibilityLabel={bookmark.title || bookmark.url || "Folder"}
       onPress={() => press.pressed() && onOpen()}
       onPointer={press.onPointer}
+      onLayout={onLayout}
       onContextMenu={(event) => onMenu(event.x, event.y)}
       style={{
         ...(width !== undefined ? { width, flexShrink: 0 } : { flex: 1, minWidth: 0 }),
@@ -452,6 +503,19 @@ function Card({
         opacity: drag.id === bookmark.id ? 0.5 : 1,
       }}
     >
+      {mark ? (
+        <View
+          style={{
+            position: "absolute",
+            top: 6,
+            bottom: 6,
+            ...(mark === "before" ? { left: -SPACE.md / 2 - 2 } : { right: -SPACE.md / 2 - 2 }),
+            width: 3,
+            borderRadius: 2,
+            backgroundColor: theme.accentInk,
+          }}
+        />
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         {bookmark.url !== undefined ? <Favicon favicon={favicon} size={28} /> : <Icon name="folder" size={28} color={theme.mute} />}
         <View style={{ flex: 1 }} />
@@ -485,6 +549,8 @@ function ListRow({
   favicon,
   showFolders,
   drag,
+  mark,
+  onLayout,
   onOpen,
   onMenu,
 }: {
@@ -493,6 +559,8 @@ function ListRow({
   favicon?: string;
   showFolders: boolean;
   drag: Dragging;
+  mark: Mark;
+  onLayout: (box: Box) => void;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }): React.ReactElement {
@@ -507,6 +575,7 @@ function ListRow({
       accessibilityLabel={bookmark.title || bookmark.url || "Folder"}
       onPress={() => press.pressed() && onOpen()}
       onPointer={press.onPointer}
+      onLayout={onLayout}
       onHoverChange={setHover}
       onContextMenu={(event) => onMenu(event.x, event.y)}
       style={{
@@ -522,6 +591,19 @@ function ListRow({
         opacity: drag.id === bookmark.id ? 0.5 : 1,
       }}
     >
+      {mark ? (
+        <View
+          style={{
+            position: "absolute",
+            left: SPACE.sm,
+            right: SPACE.sm,
+            ...(mark === "before" ? { top: 0 } : { bottom: 0 }),
+            height: 3,
+            borderRadius: 2,
+            backgroundColor: theme.accentInk,
+          }}
+        />
+      ) : null}
       {bookmark.url !== undefined ? <Favicon favicon={favicon} size={18} /> : <Icon name="folder" size={18} color={theme.mute} />}
       <View style={{ flexShrink: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>

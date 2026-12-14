@@ -209,7 +209,11 @@ export interface Prefs {
   pinnedExtensions: string[];
   /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
   bookmarkFolder: string | null;
+  /** The Library shows bookmarks as cards (`grid`) or rows (`list`). */
+  libraryView: LibraryView;
 }
+
+export type LibraryView = "grid" | "list";
 
 export type TabRows = "roomy" | "snug";
 
@@ -234,6 +238,7 @@ export const DEFAULT_PREFS: Prefs = {
   motion: "full",
   pinnedExtensions: [],
   bookmarkFolder: null,
+  libraryView: "grid",
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */

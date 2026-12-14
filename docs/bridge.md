@@ -379,7 +379,7 @@ an import runs:
 | --- | --- | --- |
 | `bookmarkAdd` | `parent`, `title`, `url` (optional), `index` (optional), `request` (optional) | A bookmark, or a folder without `url`, at `index` in `parent` (its end without). |
 | `bookmarkEdit` | `id`, `title` and/or `url` | Renames it, or points it elsewhere. |
-| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. |
+| `bookmarkMove` | `id`, `parent`, `index` (optional) | Refused into itself or a folder inside it, and for Chrome's three folders. `index` counts `parent`'s children before the move, as `BookmarkModel::Move` does (within one folder, a later index lands one earlier); the Library's drag between two sends it. |
 | `bookmarkRemove` | `id` | A bookmark, or a folder with all it holds; Chrome's three folders stay. |
 | `bookmarkImport` | `items`, `title` (optional), `parent` (optional), `request` (optional) | An import's tree (`{title, url}` or `{title, children}`), in a new folder `title` in `parent` (other bookmarks without), as one extensive change. |
 
