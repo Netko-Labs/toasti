@@ -3,7 +3,10 @@ import { engineCommands } from "../src/bridge/commands.ts";
 import { ENABLED_FEATURES } from "../src/bridge/engine.ts";
 import { type EngineTab, parseEngineLine } from "../src/bridge/protocol.ts";
 import { tabId } from "../src/state/engine-tabs.ts";
-import { focusPaneItems, keyedPage, MAX_PANES, paneItems, panesOf, paneToFocus } from "../src/state/panes.ts";
+import { focusPaneItems, keyedPage, keyedTab, MAX_PANES, paneItems, panesOf, paneToFocus, splitItems, splitOf } from "../src/state/panes.ts";
+import { handleKeyStep } from "../src/shell/Split.tsx";
+import { glanceKeepKeys } from "../src/shell/Glance.tsx";
+import { glancePassKeys } from "../src/shell/pass-keys.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { currentSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -67,7 +70,10 @@ describe("split view and Glance", () => {
     const items = paneItems(space, shown, false);
     expect(items.map((item) => item.id)).toEqual(["splitWith", "swapPages", "wholePage", "unsplit", "glanceClose", "glanceKeep", "glancePane"]);
     const split = items.find((item) => item.id === "splitWith");
-    expect(split?.action).toEqual({ type: "splitWith", tab: tabId(4) });
+    expect(split?.action).toEqual({ type: "openCommand", newTab: false, mode: "split" });
+    // "Split view with…" lists the tabs not shown yet, each put beside the page.
+    expect(splitItems(space, shown, true, "").map((item) => item.action)).toEqual([{ type: "splitWith", tab: tabId(4) }]);
+    expect(splitItems(space, shown, true, "nothing like it")).toEqual([]);
     // Four pages at most.
     expect(MAX_PANES).toBe(4);
   });
@@ -138,5 +144,82 @@ describe("split view and Glance", () => {
     expect(keyAction(state, "mac", key)).toEqual({ type: "focusPane", by: 1 });
     expect(keyAction(state, "linux", { ...key, key: "left", meta: false, ctrl: true })).toEqual({ type: "focusPane", by: -1 });
     expect(keyAction(state, "linux", { ...key, alt: false, meta: false, ctrl: true })).toBeNull();
+  });
+
+  test("the address, its buttons and a typed address follow the pane with the keys", () => {
+    const state = fromChrome([engineTab(1, 1, true), engineTab(2, 2, true)]);
+    expect(keyedTab(state)?.id).toBe(tabId(2));
+    expect(engineCommands(state, { type: "reload" })).toEqual([{ type: "reload", tab: 2 }]);
+    expect(engineCommands(state, { type: "go", text: "https://example.org/", newTab: false })).toEqual([
+      { type: "go", url: "https://example.org/", tab: 2 },
+    ]);
+    // Showing a pane's tab gives it the keys; Chrome isn't asked to activate it.
+    expect(engineCommands(state, { type: "activate", tab: tabId(2) })).toEqual([]);
+    const next = reduce(state, { type: "activate", tab: tabId(2) });
+    expect(next.paneFocus?.tab).toBe(tabId(2));
+    expect(currentSpace(next).active).toBe(tabId(1));
+  });
+
+  test("the stub splits its own tabs, swaps, gives one the whole page, and unsplits", () => {
+    let state = stubState();
+    const space = currentSpace(state);
+    const [first, second, third] = space.tabs.filter((tab) => tab.id !== space.active);
+    if (!first || !second || !third) throw new Error("the stub has tabs");
+    state = reduce(state, { type: "splitWith", tab: first.id });
+    state = reduce(state, { type: "splitWith", tab: second.id });
+    expect(panesOf(currentSpace(state)).panes.map((tab) => tab.id)).toEqual([first.id, second.id]);
+    expect(splitOf(currentSpace(state))?.tree).toMatchObject({ dir: "row" });
+    // The keys go to a pane as a press on it would.
+    state = reduce(state, { type: "focusPane", tab: second.id });
+    expect(keyedTab(state)?.id).toBe(second.id);
+    state = reduce(state, { type: "wholePage", page: second.id });
+    expect(splitOf(currentSpace(state))?.whole).toBe(second.id);
+    state = reduce(state, { type: "wholePage", page: null });
+    state = reduce(state, { type: "unsplit", tabs: [first.id, second.id] });
+    expect(panesOf(currentSpace(state)).panes).toEqual([]);
+    expect(splitOf(currentSpace(state))).toBeNull();
+    // Four pages at most.
+    for (const tab of space.tabs.filter((t) => t.id !== space.active)) state = reduce(state, { type: "splitWith", tab: tab.id });
+    expect(panesOf(currentSpace(state)).panes.length).toBe(MAX_PANES - 1);
+  });
+
+  test("❖\\ opens “Split view with…”, and a handle with the keyboard moves along its arrows", () => {
+    const state = stubState();
+    expect(keyAction(state, "linux", { key: "\\", ctrl: true, alt: false, shift: false, meta: false, repeat: false })).toEqual({
+      type: "openCommand",
+      newTab: false,
+      mode: "split",
+    });
+    const key = (name: string, shift = false) => ({ key: name, shift, ctrl: false, alt: false, meta: false });
+    expect(handleKeyStep("row", key("right"))).toBeCloseTo(0.05);
+    expect(handleKeyStep("row", key("left", true))).toBeCloseTo(-0.2);
+    expect(handleKeyStep("row", key("up"))).toBeNull();
+    expect(handleKeyStep("column", key("down"))).toBeCloseTo(0.05);
+  });
+
+  test("a Glance: Escape puts it away, ❖↩ keeps it as a tab, and its button makes it a pane (on the stub too)", () => {
+    let state = reduce(stubState(), { type: "glance", url: "https://example.org/read", from: currentSpace(stubState()).active ?? undefined });
+    const glance = panesOf(currentSpace(state)).glance;
+    if (!glance) throw new Error("a Glance");
+    const key = (name: string, ctrl = false) => ({ key: name, ctrl, alt: false, shift: false, meta: false, repeat: false });
+    expect(keyAction(state, "linux", key("escape"))).toEqual({ type: "close", tab: glance.id });
+    expect(keyAction(state, "linux", key("enter", true))).toEqual({ type: "keepGlance", tab: glance.id });
+    expect(keyAction(state, "linux", key("enter"))).toBeNull();
+    // Escape puts a menu away before the Glance.
+    const withMenu = reduce(state, { type: "openTabMenu", tab: glance.id, x: 0, y: 0 });
+    expect(keyAction(withMenu, "linux", key("escape"))).toEqual({ type: "closeOverlay" });
+    const kept = reduce(state, { type: "keepGlance", tab: glance.id });
+    expect(panesOf(currentSpace(kept)).glance).toBeNull();
+    expect(currentSpace(kept).active).toBe(glance.id);
+    state = reduce(state, { type: "glanceToPane", tab: glance.id });
+    expect(panesOf(currentSpace(state)).panes.map((tab) => tab.id)).toEqual([glance.id]);
+    expect(splitOf(currentSpace(state))).not.toBeNull();
+  });
+
+  test("while a Glance shows, Escape and ❖↩ skip the pages", () => {
+    expect(glancePassKeys("linux")).toEqual(["escape", "ctrl+enter"]);
+    expect(glancePassKeys("dashi")).toEqual(["escape", "super+enter", "ctrl+enter"]);
+    expect(glanceKeepKeys("dashi")).toEqual(["❖", "↵"]);
+    expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↵"]);
   });
 });

@@ -182,6 +182,7 @@ enum class CommandKind {
   kExtensionDeveloperMode,  // developer mode on (`enabled`) or off
   kExtensionLoadUnpacked,   // load the unpacked extension in `folder`
   kExtensionAction,         // click `extension`'s button on `tab`
+  kExtensionInstallFile,    // install the .crx at `folder` (asks first)
 };
 
 // The most pages one `historyImport` adds.
@@ -254,7 +255,9 @@ struct Command {
   // "hour", "day", "week" or "all".
   std::vector<std::string> clear;
   std::string since;
-  base::FilePath folder;  // kDownloadFolder: an absolute path
+  // kDownloadFolder, kExtensionLoadUnpacked, kExtensionInstallFile: an
+  // absolute path (a .crx file for kExtensionInstallFile).
+  base::FilePath folder;
   std::string zoom;       // kZoom: in, out, reset or set
   int percent = 100;      // kZoom "set": 25 to 500
   std::string permission;  // kSitePermission: a kind (location, camera, …)

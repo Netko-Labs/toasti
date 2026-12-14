@@ -409,7 +409,7 @@ loaded, removed, turned on or off, site access, developer mode):
 
 | Message | Fields | |
 | --- | --- | --- |
-| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, and `action {title}` when it has a button. |
+| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, `newPermissions` (off until the person agrees to what an update asks), `fromWebStore`, and `action {title}` when it has a button. |
 | `extensionLoaded` | `path`, `id`, `error` | What "Load unpacked" of `path` made: the extension's `id`, or the `error` Chrome gave. |
 
 | Command | Fields | |
@@ -441,14 +441,41 @@ the popup's own content, is the next step: the Glance's rectangle comes
 from the shell, so the shell can place it under the button once the
 button is drawn, and Chrome would report the popup's preferred size.
 
-**Installing (design; not built).** The Web Store's install button asks
-Chrome for a Views dialog (permissions, "Add extension"). The plan: a
-`request {kind: "extensionInstall", id, name, icon, permissions}` from
-`ExtensionInstallPrompt` (a `ShowDialogCallback` set for the profile),
-answered with `answer {id, value: "accept" | "cancel"}` as the other
-requests are ("Popups and dialogs", above); the shell draws it as
-a sheet over the page. Until then, a Web Store install shows nothing and
-does nothing, and extensions are loaded unpacked.
+**Installing.** Chrome asks the person before an extension is added
+from the Chrome Web Store or a `.crx`, before an extension gets more
+than it had (`chrome.permissions.request`), and before one an update
+turned off for asking more is turned back on. It asks in a Views dialog
+(`ExtensionInstallPrompt::GetDefaultShowDialogCallback`); under the shell
+that callback is the bridge's (`dashi_extension_install.cc`, patch
+`0018`), and the shell asks in its request dialog, as for a permission:
+
+| Message | Fields | |
+| --- | --- | --- |
+| `request {type: "extensionInstall"}` | `id`, `tab` (the Web Store's page, or the tab shown), `kind` (`install`, `reEnable`, `permissions`, `external`, `remote`, `repair`), `extension` (its id), `name`, `version`, `icon` (a `data:image/png` URL, Chrome's default when it has none), `webStore`, `permissions` (`{text, details}` in Chrome's words, empty when it asks for nothing special) | Answered with `answer {id, accept: true}` (added) or `accept: false`; dismissed (Escape, the shell going away, the tab closing) is a no. An administrator's or a parent's approval isn't asked: Chrome is told no. |
+| `extensionInstalled` | `id`, `name` | In place of Chrome's "Added" bubble. |
+| `extensionInstallFailed` | `message` | In place of Chrome's error infobar ("Package is invalid: …", "Apps, extensions and user scripts cannot be added from this website"). |
+| `extensionUpdated` | `id`, `name`, `from`, `to` (versions) | Chrome updated an extension, or one was installed again over itself. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `extensionInstallFile` | `path` (absolute, a `.crx`) | Installs it as a `.crx` dropped on `chrome://extensions` does: developer mode only, and the person is asked first. Sent only to a Chrome whose `hello` lists `extensionInstall`. |
+
+**Updates.** Chrome updates installed extensions by itself, without
+asking: every few hours it checks where each came from (the Web Store's
+update URL) and installs a newer version quietly. Each one reaches the
+shell as `extensionUpdated`. An update that asks for more permissions
+isn't turned on: Chrome turns the extension off until the person agrees,
+and the list says so (`newPermissions: true`); `extensionEnable` on it
+then asks in the request dialog (`kind: "reEnable"`, Chrome's
+`ExtensionEnableFlow`) instead of turning it on unasked. Unpacked
+extensions are never updated. The list also says `fromWebStore`.
+
+The shell keeps `extensionInstalled`, `extensionInstallFailed` and
+`extensionUpdated` as `state.extensions.news` (newest first, at most 20:
+`{kind: "installed" | "failed" | "updated", …}`), and its action
+`installExtensionFile {path}` sends `extensionInstallFile`. With
+`TOASTI_TRACE=1` and developer mode on, `TOASTI_DEBUG_CRX=<file.crx>`
+adds "Debug: install <file>" to the command bar.
 
 ## Keys with the page focused
 
@@ -800,8 +827,14 @@ of it.
 - **Rectangles.** `layoutRects(layout, width, height, gap)` gives each
   page's rectangle in the page area (whole pixels), and `layoutHandles`
   the handles between parts, each `{x, y, width, height, path, index, dir,
-  span}`; the page area (`shell/Page.tsx`) places each page's embed there.
-  The handles are the redesign's to draw.
+  span}`; the page area (`shell/Page.tsx`) places each page's embed there,
+  with rounded corners and 8 px gaps. `shell/Split.tsx` draws the rest (the
+  `Split` and `SplitLight` boards): the page with the keys has a ring in the
+  accent and a small toolbar at its top right (swap with the next pane,
+  give it the whole page or back to the split, close it); each handle is a
+  bar in its gap that resizes by drag, and by the arrows along it once Tab
+  has reached it (⇧ for a bigger step; a screen reader's increment and
+  decrement too).
 - **Actions.** `resizeSplit {path, index, by}` moves a handle (`by` is a
   share: a drag's pixels over the handle's `span`; no part below 12%; the
   command bar stays open through a drag). `swapPages {a, b}` exchanges any
@@ -820,12 +853,37 @@ of it.
   one whose tab is gone is dropped.
 - **The Glance.** Its card is the shell's too: `glanceRect(width,
   height)`, centred, at most 800 wide, with room for a column of buttons
-  beside it and its keys under it (the mockup's "Glance"). The buttons and
-  the scrim are the redesign's to draw.
+  beside it and its keys under it (the mockup's "Glance"). `shell/Glance.tsx`
+  draws the rest: the page under it dimmed (a press there closes the
+  Glance), the buttons beside the card (close, open as a tab in the
+  accent, open in split while a pane can still be added) and the keys
+  under it. Escape closes it and ❖↩ (Ctrl+↩ on Linux and Windows) keeps it
+  as a tab (`keyAction`); while a Glance shows, both skip every page
+  (`glancePassKeys`), so they work whichever page has the keyboard. The
+  link menu has no "Open in Glance" or "Open in split" yet: Chrome's menu
+  request doesn't carry the link's address, so they need two items in the
+  bridge's link menu (`dashi_shell_ui.cc`, `ContextMenu`) that open
+  `params_.link_url` in a glance window or a pane; ⌥-click opens a Glance.
 
-The command bar's other ways in: "Split with “<the next tab>”", and with a
-Glance "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
+**The sidebar and the address.** A split is one row in the sidebar, at
+the shown tab's place: the page with the keys shows its title, the others
+their favicons (a press gives one the keys); panes and a Glance have no
+rows of their own. Showing a pane's tab (the command bar, ❖1–9) gives it
+the keys instead. The address, the page's buttons and an address typed in
+the command bar follow the page with the keys (`keyedTab`): `go`, `back`,
+`forward`, `reload` and `stop` name its tab.
+
+**Ways in.** "Split view with…" (❖\, the command bar) lists the Space's
+other tabs and puts the one picked beside the page; the tab menu has "Open
+in split", "Remove from split" on a pane and "Unsplit" on the shown tab;
+a tab dragged from the sidebar onto the page opens in split view (the
+page's right half says so while it is over it). With a Glance the command
+bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
 page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
+
+**On the stub** (`bin/toasti --stub`, no Chrome), the shell does what
+Chrome would with its own tabs (`stubPanes`, `stubFocus`), so the split and
+the Glance can be seen and tried without Chrome.
 
 ## Spaces
 

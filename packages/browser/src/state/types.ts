@@ -148,8 +148,8 @@ export type Overlay =
 /** A tab being dragged: where it would land. */
 export interface DragState {
   tab: string;
-  /** A Space's dot it is over, or a place in this Space's list (before that index). */
-  over: { space: string } | { index: number } | null;
+  /** A Space's dot it is over, a place in this Space's list (before that index), or the page (split view). */
+  over: { space: string } | { index: number } | { split: true } | null;
 }
 
 export interface CommandState {
@@ -168,7 +168,7 @@ export interface CommandState {
    * shown tab or the selection to (`move`, ⌃⇧M), or the cleaned up tabs
    * (`cleaned`).
    */
-  mode: "go" | "move" | "cleaned";
+  mode: "go" | "move" | "cleaned" | "split";
   /** Pages from history matching the query, as Chrome answered (`historyHits`). */
   history?: HistoryHit[];
 }
@@ -448,7 +448,7 @@ export type Action =
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
   /** `query`: what was typed on the new tab page before the bar opened. */
-  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned"; query?: string }
+  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" | "split"; query?: string }
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */

@@ -3,17 +3,21 @@
 #ifndef CHROME_BROWSER_DASHI_DASHI_EXTENSIONS_H_
 #define CHROME_BROWSER_DASHI_DASHI_EXTENSIONS_H_
 
+#include <memory>
 #include <optional>
+#include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "chrome/browser/ui/extensions/extension_enable_flow_delegate.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_registry_observer.h"
 #include "extensions/browser/permissions_manager.h"
 #include "url/gurl.h"
 
+class ExtensionEnableFlow;
 class Profile;
 
 namespace content {
@@ -33,9 +37,12 @@ struct Command;
 // where it may run, sent whole on connecting and after any change; and the
 // shell's enable, disable, remove, reload, site access, developer mode and
 // "Load unpacked" done as chrome://extensions does them, with no Views or
-// WebUI of Chrome's. Lives with the bridge, on the UI thread.
+// WebUI of Chrome's; installing a .crx, and turning on one an update
+// disabled for asking more, through the shell's request dialog
+// (dashi_extension_install.cc). Lives with the bridge, on the UI thread.
 class Extensions : public extensions::ExtensionRegistryObserver,
-                   public extensions::PermissionsManager::Observer {
+                   public extensions::PermissionsManager::Observer,
+                   public ExtensionEnableFlowDelegate {
  public:
   Extensions(DashiBridge* bridge, Profile* profile);
   Extensions(const Extensions&) = delete;
@@ -53,6 +60,10 @@ class Extensions : public extensions::ExtensionRegistryObserver,
   void OnExtensionUnloaded(content::BrowserContext* context,
                            const extensions::Extension* extension,
                            extensions::UnloadedExtensionReason reason) override;
+  void OnExtensionWillBeInstalled(content::BrowserContext* context,
+                                  const extensions::Extension* extension,
+                                  bool is_update,
+                                  const std::string& old_name) override;
   void OnExtensionInstalled(content::BrowserContext* context,
                             const extensions::Extension* extension,
                             bool is_update) override;
@@ -67,6 +78,10 @@ class Extensions : public extensions::ExtensionRegistryObserver,
       const extensions::PermissionSet& permissions,
       extensions::PermissionsManager::UpdateReason reason) override;
 
+  // ExtensionEnableFlowDelegate:
+  void ExtensionEnableFlowFinished() override;
+  void ExtensionEnableFlowAborted(bool user_initiated) override;
+
  private:
   // Coalesces changes into one `extensions` message per task.
   void Schedule();
@@ -74,10 +89,14 @@ class Extensions : public extensions::ExtensionRegistryObserver,
   void SetSiteAccess(const bridge::Command& command,
                      const extensions::Extension& extension);
   void LoadUnpacked(const base::FilePath& folder);
+  void InstallFile(const base::FilePath& crx);
+  void Enable(const extensions::Extension& extension);
 
   raw_ptr<DashiBridge> bridge_;
   raw_ptr<Profile> profile_;
   bool scheduled_ = false;
+  // Turning on an extension whose update asked for more: it asks first.
+  std::unique_ptr<ExtensionEnableFlow> enable_flow_;
   PrefChangeRegistrar prefs_;
   base::ScopedObservation<extensions::ExtensionRegistry,
                           extensions::ExtensionRegistryObserver>
