@@ -428,7 +428,7 @@ function SidebarMenu({
 }): React.ReactElement {
   const right = state.prefs.sidebarSide === "right";
   return (
-    <Menu look={look} at={place(overlay.x, overlay.y, 8, size)} label="Sidebar menu">
+    <Menu look={look} at={place(overlay.x, overlay.y, 9, size)} label="Sidebar menu">
       <Item icon="plus" label="New tab" detail={shortcutLabel(platform, "T")} onPress={() => dispatch({ type: "newTab" })} />
       <Item icon="folder-plus" label="New folder" onPress={() => dispatch({ type: "newFolder", tabs: [] })} />
       <Item icon="squares-four" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
@@ -445,6 +445,7 @@ function SidebarMenu({
         detail={shortcutLabel(platform, "S")}
         onPress={() => dispatch({ type: "toggleSidebar" })}
       />
+      <Item icon="eye" label="Zen mode" detail="Only the page" onPress={() => dispatch({ type: "zen", on: true })} />
       <Divider />
       <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
     </Menu>

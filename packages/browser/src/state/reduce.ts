@@ -469,6 +469,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "takeOverAgentSpace":
       return settled(takeOverAgentSpace(state, action.agent));
     case "toggleSidebar":
+      // In Zen mode the sidebar's key brings the sidebar back: Zen ends, the sidebar as it was.
+      if (state.zen) return { ...state, command: null, zen: false };
       // From the command bar ("Hide sidebar"), the bar is put away as for every other action.
       return { ...state, command: null, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":
@@ -491,6 +493,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return { ...state, glass: DEFAULT_GLASS };
     case "customize":
       return action.open ? { ...settled(state), customize: true } : { ...state, customize: false };
+    case "zen":
+      return action.on ? { ...settled(state), customize: false, zen: true } : { ...state, zen: false };
   }
 }
 
