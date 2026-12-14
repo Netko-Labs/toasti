@@ -27,13 +27,14 @@ import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import type { SettingsContext } from "../state/settings-page.ts";
 import { identityKey, SCOPE_NAMES } from "../agents/consent.ts";
 import { chromiumVersion } from "../chromium-version.ts";
-import { panesOf } from "../state/panes.ts";
+import { panesOf, splitOf } from "../state/panes.ts";
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
-import { EMPTY_SESSION, restoredPlaces, type SavedSession, snapshotSession } from "../state/session.ts";
+import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
+import { MAIN, pagesIn } from "../state/split.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
@@ -278,7 +279,18 @@ export function Shell({
         started.current = true;
         if (now > restoreUntil.current) return apply({ type: "engineTabs", tabs, at: now });
         const spaces = latest.current.spaces.map((space) => space.id);
-        apply({ type: "engineTabs", tabs, homes: restoredPlaces(restoreFrom.current, tabs, spaces), at: now, start });
+        const homes = restoredPlaces(restoreFrom.current, tabs, spaces);
+        apply({ type: "engineTabs", tabs, homes, at: now, start });
+        // Chrome keeps no panes across a restart: the shell makes its splits again (`state/split.ts`).
+        const splits = start ? restoredSplits(restoreFrom.current, tabs, homes) : [];
+        if (splits.length === 0) return;
+        apply({ type: "restoreSplits", splits });
+        for (const { layout } of splits) {
+          for (const page of pagesIn(layout.tree)) {
+            const tab = page === MAIN ? null : engineId(page);
+            if (tab !== null) engine.send({ type: "pane", tab });
+          }
+        }
       }),
     [engine],
   );
@@ -505,6 +517,7 @@ export function Shell({
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
                 focus={state.paneFocus}
+                layout={splitOf(currentSpace(state))}
                 onReload={reload}
                 engineGone={engineGone}
                 onRestart={restart}

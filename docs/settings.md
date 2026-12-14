@@ -271,6 +271,12 @@ restored tabs to them, in order.
   it shows). A tab whose Space no longer exists, or whose address no
   kept tab has, joins the Space being shown, at the end of Today. New tabs
   Chrome opens join the Space being shown.
+- `splits`: each Space's split view, when it has one: `{space, layout}`,
+  the layout as `state/split.ts` keeps it (rows and columns with their
+  shares, and `whole` when one page has the page area), its panes named by
+  their addresses and the page area's tab as `"main"`. At start the shell
+  pairs them with the restored tabs of that Space and asks Chrome for the
+  panes again (`docs/bridge.md`, "Split view and Glance").
 
 The file is first written once Chrome's tabs are in, so a start never
 saves an empty session over the last one. The Spaces themselves (their

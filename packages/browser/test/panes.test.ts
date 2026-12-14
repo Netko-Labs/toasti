@@ -65,7 +65,7 @@ describe("split view and Glance", () => {
     const space = currentSpace(state);
     const shown = space.tabs.find((tab) => tab.id === tabId(1)) ?? null;
     const items = paneItems(space, shown, false);
-    expect(items.map((item) => item.id)).toEqual(["splitWith", "swapPanes", "unsplit", "glanceClose", "glanceKeep", "glancePane"]);
+    expect(items.map((item) => item.id)).toEqual(["splitWith", "swapPages", "wholePage", "unsplit", "glanceClose", "glanceKeep", "glancePane"]);
     const split = items.find((item) => item.id === "splitWith");
     expect(split?.action).toEqual({ type: "splitWith", tab: tabId(4) });
     // Four pages at most.
@@ -76,10 +76,8 @@ describe("split view and Glance", () => {
     const state = fromChrome([engineTab(1, 1, true), engineTab(4, 1), engineTab(2, 2), engineTab(3, 5)]);
     expect(engineCommands(state, { type: "splitWith", tab: tabId(4) })).toEqual([{ type: "pane", tab: 4 }]);
     expect(engineCommands(state, { type: "unsplit", tabs: [tabId(2)] })).toEqual([{ type: "unpane", tab: 2 }]);
-    expect(engineCommands(state, { type: "swapPanes", shown: tabId(1), pane: tabId(2) })).toEqual([
-      { type: "unpane", tab: 2, activate: true },
-      { type: "pane", tab: 1 },
-    ]);
+    // Swapping is the shell's: Chrome's windows stay as they are.
+    expect(engineCommands(state, { type: "swapPages", a: "main", b: tabId(2) })).toEqual([]);
     expect(engineCommands(state, { type: "keepGlance", tab: tabId(3) })).toEqual([{ type: "unpane", tab: 3, activate: true }]);
     expect(engineCommands(state, { type: "glanceToPane", tab: tabId(3) })).toEqual([{ type: "pane", tab: 3 }]);
     expect(engineCommands(state, { type: "glance", url: "https://example.org/", from: tabId(1) })).toEqual([

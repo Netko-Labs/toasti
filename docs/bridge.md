@@ -648,8 +648,8 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   - `glance` (`url`, `tab`) opens `url` in a new glance window, with `tab`
     as its opener (referrer and `window.opener`'s site, as a link click).
   - Closing a pane or a glance is `close` on its tab, or `unpane` to keep
-    it as a tab. Swapping panes and their rectangles are the shell's alone:
-    nothing in Chrome changes.
+    it as a tab. Swapping panes and their rectangles are the shell's alone
+    (below): nothing in Chrome changes.
 - **⌥-click.** Chrome opens a link in its split view on Ctrl+⌥-click
   (`kNavigationPolicySplitView`, `WindowOpenDisposition::kNewSplitView`):
   it adds the tab beside the active one and makes a split of the two
@@ -665,16 +665,50 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   `activate`. Made a split pane: `pane` (the window just changes role, and
   the shell moves its embed from over the page to beside it).
 
-The shell keeps no layout of its own: a tab whose window is a pane or a
-glance carries `pane` (`{role, socket, focused}`), and `state/panes.ts`
-reads a Space's panes and Glance from its tabs. Until the redesign draws
-splits and Glances, the page area (`shell/Page.tsx`) lays the page and its
-panes out in equal columns and a Glance inset over the page, with no
-frame. The command bar tries them: "Split with “<the next tab>”", "Swap
-panes" (the page area's tab and the first pane's change places in Chrome),
-"Unsplit", and with a Glance "Close Glance", "Keep Glance as a tab" and
-"Show Glance beside the page"; with `TOASTI_TRACE=1`, "Debug: glance at
-this page".
+A tab whose window is a pane or a glance carries `pane` (`{role, socket,
+focused}`), and `state/panes.ts` reads a Space's panes and Glance from its
+tabs.
+
+**The layout is the shell's** (`state/split.ts`). Each Space with panes
+keeps a `split`: a tree of rows and columns whose leaves are its pages,
+`MAIN` (the page area's tab, whichever the main window shows) and each
+pane's tab id, each part a share of its row or column. Chrome knows none
+of it.
+
+- **New panes.** As Chrome reports panes (`engineTabs`, `refitSplits`),
+  pages that went are taken out (a row or column of one closes up), and
+  each new page splits the roomiest one, across a wide one and under a
+  tall one: two side by side, a third under the second (the mockup's
+  "one wide pane beside two stacked ones"), a fourth under the first.
+- **Rectangles.** `layoutRects(layout, width, height, gap)` gives each
+  page's rectangle in the page area (whole pixels), and `layoutHandles`
+  the handles between parts, each `{x, y, width, height, path, index, dir,
+  span}`; the page area (`shell/Page.tsx`) places each page's embed there.
+  The handles are the redesign's to draw.
+- **Actions.** `resizeSplit {path, index, by}` moves a handle (`by` is a
+  share: a drag's pixels over the handle's `span`; no part below 12%; the
+  command bar stays open through a drag). `swapPages {a, b}` exchanges any
+  two pages' places. `wholePage {page}` gives one page the whole page area
+  (the others' embeds are put away, their windows kept), and `{page: null}`
+  brings the split back; moving the keys to another page (`focusPane`)
+  brings that one into view. The command bar offers "Swap with the next
+  pane", "Give this pane the whole page" or "Back to the split", and
+  "Unsplit", for the page with the keys; with `TOASTI_TRACE=1`, "Debug:
+  widen the first pane".
+- **The session.** The session file keeps each Space's split with its
+  panes named by address (`splits` in `session.json`). Chrome keeps no pane
+  windows across a restart, so at start the shell matches them to the
+  restored tabs of that Space (`restoredSplits`), sends `pane` for each, and
+  holds the layout (`splitsWaiting`) until Chrome shows them all as panes;
+  one whose tab is gone is dropped.
+- **The Glance.** Its card is the shell's too: `glanceRect(width,
+  height)`, centred, at most 800 wide, with room for a column of buttons
+  beside it and its keys under it (the mockup's "Glance"). The buttons and
+  the scrim are the redesign's to draw.
+
+The command bar's other ways in: "Split with “<the next tab>”", and with a
+Glance "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
+page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
 
 ## Spaces
 

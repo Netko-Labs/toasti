@@ -6,7 +6,8 @@ import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
-import { paneToFocus } from "./panes.ts";
+import { paneToFocus, refitSplits, splitOf, toLayoutPage } from "./panes.ts";
+import { resizeSplit, swapPages, wholePage } from "./split.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -289,16 +290,40 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "duplicateTab":
     case "splitWith":
     case "unsplit":
-    case "swapPanes":
     case "glance":
     case "keepGlance":
     case "glanceToPane":
       // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
       return settled(state);
     case "focusPane": {
-      const tab = paneToFocus(currentSpace(state), activeTab(state), action);
-      return settled(tab === null ? state : { ...state, paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } });
+      const space = currentSpace(state);
+      const shown = activeTab(state);
+      const tab = paneToFocus(space, shown, action);
+      if (tab === null) return settled(state);
+      const focused = { ...state, paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } };
+      // With one page given the whole page area, the keys bring theirs into view.
+      const layout = splitOf(space);
+      if (layout?.whole === undefined) return settled(focused);
+      const page = toLayoutPage(shown, tab);
+      return settled(updateSpace(focused, space.id, (s) => ({ ...s, split: wholePage(layout, page) })));
     }
+    case "swapPages":
+    case "resizeSplit":
+    case "wholePage": {
+      const layout = splitOf(currentSpace(state));
+      if (!layout) return settled(state);
+      const next =
+        action.type === "swapPages"
+          ? swapPages(layout, action.a, action.b)
+          : action.type === "resizeSplit"
+            ? resizeSplit(layout, action.path, action.index, action.by)
+            : wholePage(layout, action.page);
+      // A drag's steps keep the command bar as it is; the others are the bar's own items.
+      const changed = updateSpace(state, state.space, (space) => ({ ...space, split: next }));
+      return action.type === "resizeSplit" ? changed : settled(changed);
+    }
+    case "restoreSplits":
+      return refitSplits({ ...state, splitsWaiting: [...(state.splitsWaiting ?? []), ...action.splits] });
     case "muteAll":
       return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {
@@ -433,7 +458,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       // Tabs Chrome opened for an import go to their Spaces, as restored ones do.
       const imported = importHomes(state, action.tabs);
       const homes = { ...imported.homes, ...action.homes };
-      return dropEmptyAgentSpaces(applyEngineTabs(imported.state, action.tabs, homes, action.at, action.start));
+      return refitSplits(dropEmptyAgentSpaces(applyEngineTabs(imported.state, action.tabs, homes, action.at, action.start)));
     }
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
