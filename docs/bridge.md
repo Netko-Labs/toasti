@@ -626,11 +626,16 @@ is its own Chrome window, and each window is its own `<Embed>`**.
   (`BrowserCollectionObserver::OnBrowserActivated` sends the tabs again),
   so the address and the command bar can follow the pane with the keys.
   New pane and glance windows show inactive: the keys stay where the
-  person is until they press. Moving the keys from the keyboard (❖⌥←,
-  ❖⌥→ in the redesign) needs the driver to focus an embed, which mirin
-  can't yet: its `{"focus":{"id"}}` reaches fields and focusable views
-  only. That is a mirin change still to make (an embed's `FocusHandle`
-  reachable from `focus_command`, and a `focus()` on `<Embed>`'s ref).
+  person is until they press. ❖⌥→ and ❖⌥← (Ctrl+Alt+→ and ← on Linux and
+  Windows) move the keys to the next or previous page shown (the page
+  area's, its panes, then a Glance, round), and the command bar offers
+  "Focus “…”" for each other page (`focusPane {tab | by}`,
+  `state/panes.ts`: `pagesOf`, `keyedPage`, `paneToFocus`). The shell
+  sets `paneFocus {tab, n}`, and the page area calls `focus()` on that
+  page's `<Embed>` ref (mirin's `EmbedHandle`, a host that says
+  `embedFocus`, mirin #105): mirin tells the other embeds they lost the
+  keys and this one's producer `focus`, as a press does, and Chrome then
+  reports that window `focused`. Chrome gets no command of its own.
 - **Where new tabs go.** A tab the shell opens (`go` without `tab`) opens
   in the main window even when a pane has the keys.
 - **Commands.**

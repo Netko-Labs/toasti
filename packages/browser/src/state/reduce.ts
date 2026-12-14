@@ -6,6 +6,7 @@ import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
+import { paneToFocus } from "./panes.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -294,6 +295,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "glanceToPane":
       // Chrome does them and reports back (its tabs, or `site`); the command bar closes.
       return settled(state);
+    case "focusPane": {
+      const tab = paneToFocus(currentSpace(state), activeTab(state), action);
+      return settled(tab === null ? state : { ...state, paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } });
+    }
     case "muteAll":
       return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {

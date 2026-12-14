@@ -304,6 +304,12 @@ export interface BrowserState {
   lastImport?: ImportRecord | null;
   /** Tabs Chrome is opening for an import, placed in their Spaces as Chrome reports them. */
   importWaiting?: ImportWaiting[];
+  /**
+   * The page the keys were last sent to (`focusPane`): the page area gives its embed the
+   * keyboard each time `n` changes (mirin's `EmbedHandle.focus`), and Chrome then reports
+   * that window `focused`.
+   */
+  paneFocus?: { tab: string; n: number };
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -399,6 +405,8 @@ export type Action =
   | { type: "glance"; url: string; from?: string }
   | { type: "keepGlance"; tab: string }
   | { type: "glanceToPane"; tab: string }
+  /** Give the keys to a page shown at once: `tab`, or the next (`by: 1`) or previous one (`paneToFocus`). */
+  | { type: "focusPane"; tab?: string; by?: 1 | -1 }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }
