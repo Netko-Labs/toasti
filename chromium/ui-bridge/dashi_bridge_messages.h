@@ -135,6 +135,17 @@ std::string EncodeBookmarks(const BookmarkNode& bar,
                             const BookmarkNode& other,
                             const BookmarkNode& mobile);
 
+// A page on the reading list as the shell gets it (`readingList`).
+struct ReadingListItem {
+  std::string url;
+  std::string title;
+  bool read = false;
+  double added = 0;    // ms since the Unix epoch
+  double updated = 0;  // ms since the Unix epoch: last read, renamed, …
+};
+// The whole reading list, newest first.
+base::DictValue ReadingListMessage(std::vector<ReadingListItem> items);
+
 enum class CommandKind {
   kGo,  // `url` in `tab`, or in a new tab (`background`: not shown)
   kBack,
@@ -193,6 +204,9 @@ enum class CommandKind {
   kPrintPreview,   // lay `tab` out as `print` says; send its pages as images
   kPrint,          // print `tab`'s last preview as `print` says
   kDevTools,       // open DevTools for `tab`, docked in its window
+  kReadingListAdd,     // add `url` (`title`) to the reading list, unread
+  kReadingListRemove,  // take `url` off the reading list
+  kReadingListRead,    // mark `url` read (`enabled`) or unread
 };
 
 // How a page is laid out and printed, for kPrinterOptions, kPrintPreview and

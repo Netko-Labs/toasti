@@ -37,7 +37,7 @@ TEST(DashiBridgeMessages, Hello) {
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
         "extensionInstall", "sites", "languages", "downloadAsk", "print",
-        "devtools"}) {
+        "devtools", "readingList"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -717,4 +717,45 @@ TEST(DashiBridgeMessages, PrintTakesALayoutAndAPrinter) {
 }
 
 }  // namespace
+TEST(DashiBridgeMessages, ReadingList) {
+  base::DictValue message = ReadingListMessage(
+      {{"https://a.test/", "A", false, 1000, 1000},
+       {"https://b.test/", "B", true, 3000, 4000},
+       {"https://c.test/", "C", false, 2000, 2000}});
+  EXPECT_EQ(*message.FindString("type"), "readingList");
+  const base::ListValue* entries = message.FindList("entries");
+  ASSERT_TRUE(entries);
+  ASSERT_EQ(entries->size(), 3u);
+  // Newest first.
+  const base::DictValue& first = (*entries)[0].GetDict();
+  EXPECT_EQ(*first.FindString("url"), "https://b.test/");
+  EXPECT_EQ(*first.FindString("title"), "B");
+  EXPECT_EQ(first.FindBool("read"), true);
+  EXPECT_EQ(first.FindDouble("added"), 3000);
+  EXPECT_EQ(first.FindDouble("updated"), 4000);
+  EXPECT_EQ(*(*entries)[1].GetDict().FindString("url"), "https://c.test/");
+  EXPECT_EQ(*(*entries)[2].GetDict().FindString("url"), "https://a.test/");
+
+  std::optional<Command> add = ParseCommand(
+      R"({"type":"readingListAdd","url":"https://a.test/p","title":"P"})");
+  ASSERT_TRUE(add);
+  EXPECT_EQ(add->kind, CommandKind::kReadingListAdd);
+  EXPECT_EQ(add->url, GURL("https://a.test/p"));
+  EXPECT_EQ(add->title, u"P");
+  std::optional<Command> read = ParseCommand(
+      R"({"type":"readingListRead","url":"https://a.test/p","read":false})");
+  ASSERT_TRUE(read);
+  EXPECT_EQ(read->kind, CommandKind::kReadingListRead);
+  EXPECT_FALSE(read->enabled);
+  std::optional<Command> remove =
+      ParseCommand(R"({"type":"readingListRemove","url":"https://a.test/p"})");
+  ASSERT_TRUE(remove);
+  EXPECT_EQ(remove->kind, CommandKind::kReadingListRemove);
+  // Pages only, and an address is needed.
+  EXPECT_FALSE(ParseCommand(R"({"type":"readingListAdd","url":"file:///etc"})"));
+  EXPECT_FALSE(ParseCommand(R"({"type":"readingListRemove"})"));
+  EXPECT_FALSE(
+      ParseCommand(R"js({"type":"readingListAdd","url":"javascript:alert(1)"})js"));
+}
+
 }  // namespace dashi::bridge

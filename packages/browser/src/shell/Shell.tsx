@@ -399,6 +399,7 @@ export function Shell({
         if (message.type === "downloadFolder") return setDownloadFolder({ path: message.path, managed: message.managed });
         // Chrome's bookmarks and extensions, whole after each change (`state/library.ts`).
         if (message.type === "bookmarks") return dispatch({ type: "engineBookmarks", tree: message.tree });
+        if (message.type === "readingList") return dispatch({ type: "engineReadingList", entries: message.entries });
         if (message.type === "extensions") return dispatch({ type: "engineExtensions", extensions: message.extensions, developerMode: message.developerMode });
         if (message.type === "extensionLoaded") return dispatch({ type: "extensionLoaded", path: message.path, id: message.id, error: message.error });
         if (message.type === "extensionNews") return dispatch({ type: "extensionNews", news: message.news });

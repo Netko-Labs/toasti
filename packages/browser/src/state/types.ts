@@ -9,6 +9,7 @@ import type { BookmarkTree } from "./bookmarks.ts";
 import type { ExtensionsState } from "./extensions.ts";
 import type { LibraryAction } from "./library.ts";
 import type { PrintAction } from "./print.ts";
+import type { ReadingEntry } from "./reading-list.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -346,6 +347,8 @@ export interface BrowserState {
   bookmarks?: BookmarkTree;
   /** Chrome's extensions and developer mode, once it sends them. */
   extensions?: ExtensionsState;
+  /** Chrome's reading list ("Read later"), once it sends it (`state/reading-list.ts`). */
+  readingList?: ReadingEntry[];
   /** Splits restored from the session whose panes Chrome hasn't shown yet (`state/panes.ts`, `refitSplits`). */
   splitsWaiting?: WaitingSplit[];
 }

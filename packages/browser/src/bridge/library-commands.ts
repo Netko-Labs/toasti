@@ -5,6 +5,7 @@
 import { keyedTab } from "../state/panes.ts";
 import { bookmarksOfShown, canMoveInto, isLibraryAction, isPermanent, newBookmarkFolder } from "../state/library.ts";
 import { engineId } from "../state/engine-tabs.ts";
+import { readable } from "../state/reading-list.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -35,6 +36,12 @@ export function libraryCommands(state: BrowserState, action: Action): EngineComm
       if (marked.length > 0 || !/^https?:\/\//.test(tab.url)) return [];
       return [{ type: "bookmarkAdd", parent: newBookmarkFolder(state) ?? tree.other.id, title: tab.title || tab.url, url: tab.url }];
     }
+    case "readLater":
+      return readable(action.url) ? [{ type: "readingListAdd", url: action.url, title: action.title }] : [];
+    case "removeReadLater":
+      return readable(action.url) ? [{ type: "readingListRemove", url: action.url }] : [];
+    case "markRead":
+      return readable(action.url) ? [{ type: "readingListRead", url: action.url, read: action.read }] : [];
     case "enableExtension":
       return [{ type: "extensionEnable", id: action.id, enabled: action.enabled }];
     case "removeExtension":

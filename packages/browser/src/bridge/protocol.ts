@@ -4,6 +4,7 @@
  * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
  */
 import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
+import { parseReadingList, type ReadingEntry } from "../state/reading-list.ts";
 import type { SiteEntry } from "../state/chrome-settings.ts";
 import { parseSites } from "../state/chrome-settings.ts";
 import {
@@ -278,6 +279,8 @@ export type LibraryMessage =
   | { type: "printed"; printed: Printed }
   /** Every bookmark, after each change (`state/bookmarks.ts`). */
   | { type: "bookmarks"; tree: BookmarkTree }
+  /** The whole reading list, after each change, newest first (`state/reading-list.ts`). */
+  | { type: "readingList"; entries: ReadingEntry[] }
   /** The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made. */
   | { type: "bookmarkAdded"; request: number; id: string }
   /** Every extension, and developer mode, after each change (`state/extensions.ts`). */
@@ -493,6 +496,10 @@ export type EngineCommand =
   | { type: "bookmarkEdit"; id: string; title?: string; url?: string }
   | { type: "bookmarkMove"; id: string; parent: string; index?: number }
   | { type: "bookmarkRemove"; id: string }
+  /** The reading list (docs/bridge.md, "Reading list"); only to a Chrome whose `hello` lists `readingList`. Web pages only. */
+  | { type: "readingListAdd"; url: string; title: string }
+  | { type: "readingListRemove"; url: string }
+  | { type: "readingListRead"; url: string; read: boolean }
   /** An import's bookmarks, in a folder `title` in `parent` (other bookmarks when left out). */
   | { type: "bookmarkImport"; parent?: string; title?: string; items: BookmarkItem[]; request?: number }
   /** An import's history, as Chrome's own importer writes it; `hello` lists `historyImport`. */
@@ -841,6 +848,10 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return printed ? { type: "printed", printed } : null;
   }
   if (value.type === "show" && SHOWN.includes(value.what as string)) return { type: "show", what: value.what as ShowWhat };
+  if (value.type === "readingList") {
+    const entries = parseReadingList(value);
+    return entries ? { type: "readingList", entries } : null;
+  }
   if (value.type === "bookmarks") {
     const tree = parseBookmarks(value);
     return tree ? { type: "bookmarks", tree } : null;

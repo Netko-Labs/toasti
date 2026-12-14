@@ -3,6 +3,7 @@
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
 #include <algorithm>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -129,6 +130,23 @@ std::string EncodeBookmarks(const BookmarkNode& bar,
   return Line(BookmarksMessage(bar, other, mobile));
 }
 
+base::DictValue ReadingListMessage(std::vector<ReadingListItem> items) {
+  std::ranges::stable_sort(items, std::ranges::greater(),
+                           &ReadingListItem::added);
+  base::ListValue entries;
+  for (const ReadingListItem& item : items) {
+    entries.Append(base::DictValue()
+                       .Set("url", item.url)
+                       .Set("title", item.title)
+                       .Set("read", item.read)
+                       .Set("added", item.added)
+                       .Set("updated", item.updated));
+  }
+  return base::DictValue()
+      .Set("type", "readingList")
+      .Set("entries", std::move(entries));
+}
+
 std::string EncodeHello() {
   // The commands beyond version 1's that this Chrome takes.
   return Line(base::DictValue()
@@ -153,7 +171,8 @@ std::string EncodeHello() {
                                               .Append("languages")
                                               .Append("downloadAsk")
                                               .Append("print")
-                                              .Append("devtools")));
+                                              .Append("devtools")
+                                              .Append("readingList")));
 }
 
 std::string EncodeMessage(base::DictValue message) {
@@ -303,6 +322,9 @@ std::optional<Command> ParseCommand(std::string_view line) {
           {"printPreview", CommandKind::kPrintPreview},
           {"print", CommandKind::kPrint},
           {"devtools", CommandKind::kDevTools},
+          {"readingListAdd", CommandKind::kReadingListAdd},
+          {"readingListRemove", CommandKind::kReadingListRemove},
+          {"readingListRead", CommandKind::kReadingListRead},
       });
   auto kind = kKinds.find(*type);
   if (kind == kKinds.end()) {
@@ -839,6 +861,24 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.activate = message->FindBool("activate").value_or(false);
+    return command;
+  }
+  if (command.kind == CommandKind::kReadingListAdd ||
+      command.kind == CommandKind::kReadingListRemove ||
+      command.kind == CommandKind::kReadingListRead) {
+    // Pages only: Chrome's reading list keeps http and https.
+    const std::string* url = message->FindString("url");
+    if (!url) {
+      return std::nullopt;
+    }
+    command.url = GURL(*url);
+    if (!command.url.is_valid() || !command.url.SchemeIsHTTPOrHTTPS()) {
+      return std::nullopt;
+    }
+    if (const std::string* title = message->FindString("title")) {
+      command.title = base::UTF8ToUTF16(*title);
+    }
+    command.enabled = message->FindBool("read").value_or(true);
     return command;
   }
   if (command.kind == CommandKind::kGo ||

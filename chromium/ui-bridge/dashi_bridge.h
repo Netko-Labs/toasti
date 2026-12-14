@@ -41,6 +41,7 @@ class WebContents;
 namespace dashi {
 
 class Bookmarks;
+class ReadingList;
 class Extensions;
 class Languages;
 class Library;
@@ -131,6 +132,7 @@ class DashiBridge : public TabStripModelObserver,
   // Downloads and history.
   std::unique_ptr<Library> library_;
   std::unique_ptr<Bookmarks> bookmarks_;
+  std::unique_ptr<ReadingList> reading_list_;
   std::unique_ptr<Extensions> extensions_;
   std::unique_ptr<Languages> languages_;
   std::unique_ptr<Printing> printing_;  // null without print preview

@@ -197,6 +197,7 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "show" ||
             message?.type === "downloadFolder" ||
             message?.type === "bookmarks" ||
+            message?.type === "readingList" ||
             message?.type === "bookmarkAdded" ||
             message?.type === "extensions" ||
             message?.type === "extensionLoaded" ||

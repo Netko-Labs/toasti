@@ -13,6 +13,7 @@
 #if BUILDFLAG(ENABLE_PRINT_PREVIEW)
 #include "chrome/browser/dashi/dashi_print.h"
 #endif
+#include "chrome/browser/dashi/dashi_reading_list.h"
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -432,6 +433,8 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
     library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
     bookmarks_ =
         std::make_unique<Bookmarks>(this, profile->GetOriginalProfile());
+    reading_list_ =
+        std::make_unique<ReadingList>(this, profile->GetOriginalProfile());
     extensions_ =
         std::make_unique<Extensions>(this, profile->GetOriginalProfile());
     languages_ =
@@ -447,6 +450,7 @@ DashiBridge::~DashiBridge() {
   site_.reset();
   languages_.reset();
   extensions_.reset();
+  reading_list_.reset();
   bookmarks_.reset();
   library_.reset();
   ui_.reset();
@@ -703,6 +707,14 @@ void DashiBridge::Handle(const bridge::Command& command) {
       command.kind == bridge::CommandKind::kPrinterOptions) {
     if (printing_) {
       printing_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kReadingListAdd ||
+      command.kind == bridge::CommandKind::kReadingListRemove ||
+      command.kind == bridge::CommandKind::kReadingListRead) {
+    if (reading_list_) {
+      reading_list_->Handle(command);
     }
     return;
   }
