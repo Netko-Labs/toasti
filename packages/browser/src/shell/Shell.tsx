@@ -282,7 +282,6 @@ export function Shell({
     },
     [engine],
   );
-  useTraceActions(dispatch);
   useTraceValue("split", splitOf(currentSpace(state)));
   useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the
@@ -377,6 +376,7 @@ export function Shell({
     },
     [engine],
   );
+  useTraceActions(dispatch, answer);
   // Downloads and history (`Library.tsx`).
   const shownPage = activeTab(state) ? internalPage(activeTab(state)?.url ?? "") : null;
   const library = useLibrary(engine, state.command, shownPage === "history" || shownPage === "downloads" ? shownPage : null, apply);
