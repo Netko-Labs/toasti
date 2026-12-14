@@ -125,7 +125,7 @@ const section = (id: SectionId, name: string, groups: Group[]): Section => ({ id
 /** What the high contrast row says System is following. */
 function contrastNote(desktop: boolean | null | undefined): string {
   const said = desktop === true ? "on" : desktop === false ? "off" : "not told";
-  return `In Dark: a yellow active row and white lines. System follows the desktop (${said}).`;
+  return `In Dark: a Sky active row with black words, and white lines. System follows the desktop (${said}).`;
 }
 
 function appearance(state: BrowserState, context: SettingsContext): Section {
