@@ -143,8 +143,6 @@ function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
 
 /**
  * The shown page's zoom, a copy of it, and putting the Space's other tabs to sleep (Chrome's tabs).
- * With TOASTI_TRACE=1, debug items reach the site controls, whose answers the trace shows, until
- * the shell draws them.
  */
 function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): CommandItem[] {
   if (!tab || engineId(tab.id) === null) return [];
@@ -167,26 +165,6 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       icon: "moon",
       action: { type: "sleepTabs", tabs: sleepy.map((t) => t.id) },
     });
-  }
-  if (process.env.TOASTI_TRACE === "1" && /^https?:/.test(tab.url)) {
-    items.push(
-      { id: "debugSite", group: "Actions", label: "Debug: site controls", detail: "Trace", action: { type: "askSite", tab: tab.id } },
-      {
-        id: "debugBlockCamera",
-        group: "Actions",
-        label: "Debug: block the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "block" },
-      },
-      {
-        id: "debugResetCamera",
-        group: "Actions",
-        label: "Debug: reset the camera here",
-        detail: "Trace",
-        action: { type: "setSitePermission", tab: tab.id, kind: "camera", setting: "default" },
-      },
-      { id: "debugClearSite", group: "Actions", label: "Debug: clear this site's data", detail: "Trace", action: { type: "clearSite", tab: tab.id } },
-    );
   }
   return items;
 }
@@ -339,7 +317,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "History",
       detail: shortcutLabel(platform, "Y"),
       icon: "clock",
-      action: { type: "openPanel", panel: "history" },
+      action: { type: "openPage", page: "history" },
     },
     {
       id: "downloads",
@@ -347,7 +325,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       label: "Downloads",
       detail: shortcutLabel(platform, "J"),
       icon: "download",
-      action: { type: "openPanel", panel: "downloads" },
+      action: { type: "openPage", page: "downloads" },
     },
     {
       id: "settings",

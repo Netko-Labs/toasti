@@ -6,13 +6,13 @@ import { stubState } from "../src/state/stub.ts";
 
 // A focused field keeps the keys it gets; Escape, ↑ and ↓ come back through its `onKeyPress`.
 describe("the keys a field hands back", () => {
-  test("Escape puts away the command bar, find and a panel, as the window's Escape does", () => {
+  test("Escape puts away the command bar, find and a menu, as the window's Escape does", () => {
     const command = reduce(stubState(), { type: "openCommand", newTab: false, address: true });
     expect(keyAction(command, "dashi", fieldKeyInfo("Escape"))).toEqual({ type: "closeCommand" });
     const find = reduce(stubState(), { type: "openFind" });
     expect(keyAction(find, "dashi", fieldKeyInfo("Escape"))).toEqual({ type: "closeFind" });
-    const history = reduce(stubState(), { type: "openPanel", panel: "history" });
-    expect(keyAction(history, "linux", fieldKeyInfo("Escape"))).toEqual({ type: "closeOverlay" });
+    const menu = reduce(stubState(), { type: "openMenu", menu: "libraryMenu", x: 0, y: 0 });
+    expect(keyAction(menu, "linux", fieldKeyInfo("Escape"))).toEqual({ type: "closeOverlay" });
   });
 
   test("↑ and ↓ move in the command bar's list", () => {

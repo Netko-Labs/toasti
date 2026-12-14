@@ -324,9 +324,11 @@ opens the shell's own folder picker (`shell/FolderPicker.tsx`: Metal
 draws every chooser) and sends `downloadFolder`. The folder is Chrome's
 pref, kept in its profile, not in the shell's settings file.
 
-The shell's downloads panel (❖J, or "Downloads" in the command bar,
-`shell/Library.tsx`) lists them with open (the row), show in folder, pause
-or resume, cancel, retry and remove. A new download also shows as a card
+The shell's Downloads page (`toasti:downloads`: ❖J, the Library button,
+or "Downloads" in the command bar; `shell/DownloadsPage.tsx`) lists them,
+in progress first and the rest by day, with open (the row), show in
+folder, pause or resume, cancel, Try again, remove and "Clear the list",
+a search, and "Open folder" (the host's `openPath`). A new download also shows as a card
 at the page's bottom right while it runs, and a few seconds after. A file
 Chrome warns about waits for Keep or Delete; a malicious one can only be
 deleted.
@@ -337,9 +339,12 @@ The shell asks; Chrome answers from its `HistoryService`. Typed text finds
 each page once; the history view's list (empty text) has each page once a
 day, as Chrome's own history page does. The command bar asks as the person
 types and lists the pages that match after the open tabs, leaving out the
-open ones. ❖Y (or "History") opens the history view, a sheet to search
-history, open a page in a new tab, remove a page, and clear the last hour,
-the last day or all time.
+open ones. ❖Y (or "History", or the Library button) opens the History
+page (`toasti:history`, `shell/HistoryPage.tsx`): history by day, searched,
+filtered by the Space each page was seen in (the shell's own record,
+`state/visits.ts`: Chrome's history knows no Spaces), with "Copy clean
+link" and "Remove from history" on a row's hover, a page opened in a new
+tab on a press, and Clear… for the last hour, the last day or all time.
 
 ## Keys with the page focused
 
@@ -484,11 +489,18 @@ is its page's registrable domain (`example.co.uk` for
   then answers with `site` and `siteData` again.
 
 The shell keeps the answers per tab (`state/site.ts`, `bridge/site.ts`'s
-`useSites`). Nothing draws them yet: the address's lock and zoom badge and
-the site controls sheet come with the redesign. Until then, with
-`TOASTI_TRACE=1`, the command bar has "Debug: site controls", "Debug: block
-the camera here", "Debug: reset the camera here" and "Debug: clear this
-site's data" on http and https pages, whose answers the trace shows.
+`useSites`) and draws them as the site controls (`shell/SiteControls.tsx`):
+the sliders at the start of a web page's address open a popover under it,
+which asks `site` as it opens (and again if the page goes elsewhere under
+it). It shows the site and its connection, four quick actions (copy a clean
+link, find, duplicate, view source), the zoom with Reset, the main five
+permissions (location, camera, microphone, notifications, sound) and any
+other the site has its own rule for, each on a chip that lays out the
+settings its kind takes (and "Default" for a site's own rule; a managed one
+is locked), and the cookies and data with Clear. Each part shows only when
+the Chrome's `hello` lists its feature (`zoom`, `site`, `duplicate`). The
+address shows a zoom other than 100 % as a badge, which opens them too.
+"All site settings" waits for a Sites page in Settings.
 
 ## Pickers
 
