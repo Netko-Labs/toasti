@@ -183,6 +183,9 @@ describe("the History page", () => {
     expect(cleanLink("https://a.example/x?utm_source=mail&id=4&fbclid=abc#top")).toBe("https://a.example/x?id=4#top");
     expect(cleanLink("https://a.example/x?q=bread")).toBe("https://a.example/x?q=bread");
     expect(cleanLink("not a url")).toBe("not a url");
+    // What is kept stays as it was written.
+    expect(cleanLink("https://a.example/s?q=a%20b&tag=x,y&utm_medium=x")).toBe("https://a.example/s?q=a%20b&tag=x,y");
+    expect(cleanLink("https://a.example/s?gclid=1")).toBe("https://a.example/s");
   });
 });
 

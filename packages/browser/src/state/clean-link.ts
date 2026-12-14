@@ -12,8 +12,19 @@ export function cleanLink(url: string): string {
   } catch {
     return url;
   }
-  const kept = [...parsed.searchParams].filter(([name]) => !TRACKING.test(name));
-  if (kept.length === [...parsed.searchParams].length) return url;
-  parsed.search = new URLSearchParams(kept).toString();
+  // The kept parameters stay as they were written: only the trackers' parts go.
+  const parts = parsed.search.slice(1).split("&").filter((part) => part !== "");
+  const kept = parts.filter((part) => !TRACKING.test(paramName(part)));
+  if (kept.length === parts.length) return url;
+  parsed.search = kept.length > 0 ? `?${kept.join("&")}` : "";
   return parsed.toString();
+}
+
+function paramName(part: string): string {
+  const name = part.split("=")[0] ?? "";
+  try {
+    return decodeURIComponent(name.replace(/\+/g, " "));
+  } catch {
+    return name;
+  }
 }
