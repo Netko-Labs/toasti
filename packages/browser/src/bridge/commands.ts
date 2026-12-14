@@ -7,6 +7,7 @@ import { isSearch, toUrl } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
+import { importOpens, importTabs } from "../state/import.ts";
 import { awayFromHome, favoriteTab, idleTabs, ownerOf } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
@@ -129,6 +130,11 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       // Its Space first, so the tab Chrome opens joins it.
       return [...showAfter(state, action), { type: "go", url: gone.url }];
     }
+    case "importApply":
+      // Behind the shown tab: Chrome reports each, and the shell places it (`importHomes`).
+      return importOpens(state, reduce(state, action)).map((url) => ({ type: "go" as const, url, background: true }));
+    case "undoImport":
+      return [...importTabs(state).flatMap((tab) => on("close", tab)), ...showAfter(state, action)];
     case "deleteSpace": {
       const space = state.spaces.find((s) => s.id === action.space);
       if (!space) return [];

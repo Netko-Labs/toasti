@@ -225,6 +225,12 @@ function spaces(state: BrowserState, platform: Platform): Section {
           note: "A name, a colour, a tile",
           control: { kind: "button", label: "New…", action: { type: "newSpace" } },
         },
+        {
+          id: "space:import",
+          name: "Import from another browser",
+          note: "Spaces, pinned tabs and Favorites from Arc, Chrome, Firefox, Zen and others",
+          control: { kind: "button", label: "Import…", action: { type: "openImport" } },
+        },
       ],
     },
     {

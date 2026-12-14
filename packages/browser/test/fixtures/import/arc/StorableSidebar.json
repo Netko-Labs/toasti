@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "sidebar": {
+    "containers": [
+      { "global": {} },
+      {
+        "topAppsContainerIDs": [{ "default": true }, "top-default"],
+        "spaces": [
+          "space-work",
+          {
+            "id": "space-work",
+            "title": "Work",
+            "containerIDs": ["unpinned", "work-unpinned", "pinned", "work-pinned"],
+            "customInfo": {
+              "iconType": { "icon": "briefcase" },
+              "windowTheme": {
+                "primaryColorPalette": { "midTone": { "red": 0.15, "green": 0.4, "blue": 0.68, "alpha": 1 } }
+              }
+            }
+          },
+          "space-bake",
+          {
+            "id": "space-bake",
+            "title": "Bake club",
+            "containerIDs": ["unpinned", "bake-unpinned", "pinned", "bake-pinned"],
+            "customInfo": {
+              "iconType": { "emoji_v2": "🌱", "emoji": 127793 },
+              "windowTheme": {
+                "background": { "single": { "_0": { "style": { "color": { "_0": { "blendedSingleColor": { "_0": { "color": { "red": 0.3, "green": 0.55, "blue": 0.2, "alpha": 1 } } } } } } } } }
+              }
+            }
+          }
+        ],
+        "items": [
+          "top-default",
+          { "id": "top-default", "childrenIds": ["fav-1", "fav-2"], "data": { "itemContainer": { "containerType": { "topApps": { "_0": { "default": {} } } } } } },
+          "fav-1",
+          { "id": "fav-1", "parentID": "top-default", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://mail.example.org/inbox", "savedTitle": "Inbox" } } },
+          "fav-2",
+          { "id": "fav-2", "parentID": "top-default", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://calendar.example.org/", "savedTitle": "Calendar" } } },
+          "work-pinned",
+          { "id": "work-pinned", "childrenIds": ["w-tab-1", "w-folder", "w-split"], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-work" } } } } },
+          "w-tab-1",
+          { "id": "w-tab-1", "parentID": "work-pinned", "childrenIds": [], "title": "Team board", "data": { "tab": { "savedURL": "https://board.example.com/team", "savedTitle": "Board — Example" } } },
+          "w-folder",
+          { "id": "w-folder", "parentID": "work-pinned", "childrenIds": ["w-tab-2", "w-sub"], "title": "Docs", "data": { "list": {} } },
+          "w-tab-2",
+          { "id": "w-tab-2", "parentID": "w-folder", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://docs.example.com/handbook", "savedTitle": "Handbook" } } },
+          "w-sub",
+          { "id": "w-sub", "parentID": "w-folder", "childrenIds": ["w-tab-3", "w-tab-bad"], "title": "Specs", "data": { "list": {} } },
+          "w-tab-3",
+          { "id": "w-tab-3", "parentID": "w-sub", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://docs.example.com/specs/oven", "savedTitle": "Oven spec" } } },
+          "w-tab-bad",
+          { "id": "w-tab-bad", "parentID": "w-sub", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "javascript:alert(1)", "savedTitle": "Bookmarklet" } } },
+          "w-split",
+          { "id": "w-split", "parentID": "work-pinned", "childrenIds": [], "title": null, "data": { "splitView": {} } },
+          "work-unpinned",
+          { "id": "work-unpinned", "childrenIds": ["w-open-1", "w-open-2"], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-work" } } } } },
+          "w-open-1",
+          { "id": "w-open-1", "parentID": "work-unpinned", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://news.example.net/", "savedTitle": "News" } } },
+          "w-open-2",
+          { "id": "w-open-2", "parentID": "work-unpinned", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://search.example.net/?q=rye", "savedTitle": "rye" } } },
+          "bake-pinned",
+          { "id": "bake-pinned", "childrenIds": ["b-tab-1"], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-bake" } } } } },
+          "b-tab-1",
+          { "id": "b-tab-1", "parentID": "bake-pinned", "childrenIds": [], "title": null, "data": { "tab": { "savedURL": "https://crumb.example/starter", "savedTitle": "Starter log" } } },
+          "bake-unpinned",
+          { "id": "bake-unpinned", "childrenIds": [], "data": { "itemContainer": { "containerType": { "spaceItems": { "_0": "space-bake" } } } } }
+        ]
+      }
+    ]
+  }
+}
