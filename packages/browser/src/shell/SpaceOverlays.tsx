@@ -451,7 +451,8 @@ function SpacesList({
       materialTint={look.materialTint}
       style={{
         position: "absolute",
-        left: 12,
+        // Over the track, on the sidebar's side.
+        ...(state.prefs.sidebarSide === "right" ? { right: 12 } : { left: 12 }),
         bottom: 62,
         width: 332,
         padding: SPACE.sm,
