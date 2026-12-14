@@ -579,6 +579,73 @@ The shell shows one Chrome window's tabs, so Chrome doesn't make others:
   adopted: its tabs can't join a normal profile's window, and the shell
   doesn't show it yet.
 
+## Split view and Glance
+
+Two to four pages show at once (a split), or a link opens in a card over
+the page (a Glance). Both use one mechanism: **each page the shell shows
+is its own Chrome window, and each window is its own `<Embed>`**.
+
+- **Why windows.** The dashi Ozone platform gives every window its own
+  socket and compositor (`DashiWindowManager::SocketPathFor`: the first
+  window's is `--dashi-embed-socket`, the n-th widget's that path with
+  `-<n>` after it), and mirin already draws any number of `embed` nodes in
+  one Metal window, each kept by its `id` (`embed/linux.rs`). A window's
+  size is its embed's: the host's `configure` resizes it, so the rectangle
+  is the shell's to set and Chrome never needs it. Chrome's own split view
+  (two `WebContents` in one window, laid out by Views) would need its Views
+  layout patched, couldn't place panes freely, and stops at two.
+- **Roles.** The window the shell has always shown is the **main** window:
+  it holds every tab that isn't shown elsewhere, and its active tab is the
+  first pane. A **pane** window holds one tab, shown beside it; a
+  **glance** window holds one tab, shown over the page. The bridge makes
+  pane and glance windows itself, as normal windows with Chrome's Views UI
+  hidden like the main one, and remembers their role; it doesn't adopt them
+  (see "One window"). A pane or glance window closes when its tab leaves or
+  closes, and isn't kept in Chrome's session: after a restart its tab is
+  back in the main window.
+- **What the shell hears.** `tabs` carries `windows`: `{id, role, socket,
+  focused}` for each window, so the shell knows which embed shows which
+  tab (each window's `active` tab) and where to connect.
+- **The keyboard.** Whichever pane's embed the person last pressed has the
+  keys (mirin's embed focus), and mirin tells that window's producer
+  `focus`, which activates the window in Chrome (`DashiWindow::SetActive`).
+  Chrome's last active window is the `focused` one in `windows`, so the
+  address and the command bar follow the pane with the keys. Moving the
+  keys from the keyboard (❖⌥←, ❖⌥→ in the redesign) needs the driver to
+  focus an embed: mirin's `{"focus":{"id"}}` reaches fields and focusable
+  views today, and its embed support grows to take it.
+- **Commands.**
+  - `pane` (`tab`) moves `tab` into a new pane window (Chrome's
+    `DetachTabAtForInsertion` into a new `Browser`), or turns a glance into a
+    pane.
+  - `unpane` (`tab`, `activate`) moves `tab` back into the main window, at
+    the end, and shows it there with `activate`; its pane or glance window
+    closes.
+  - `glance` (`url`, `tab`) opens `url` in a new glance window, with `tab`
+    as its opener (referrer and `window.opener`'s site, as a link click).
+  - Closing a pane or a glance is `close` on its tab, or `unpane` to keep
+    it as a tab. Swapping panes and their rectangles are the shell's alone:
+    nothing in Chrome changes.
+- **⌥-click.** Chrome opens a link in its split view on Ctrl+⌥-click
+  (`kNavigationPolicySplitView`, `WindowOpenDisposition::kNewSplitView`):
+  it adds the tab beside the active one and makes a split of the two
+  (`TabStripModel::AddToNewSplit`). The bridge watches for splits
+  (`TabStripModelObserver::OnSplitTabChanged`, `kAdded`), undoes each
+  (`RemoveSplit`), and moves the new tab into a glance window. Patch `0015`
+  makes ⌥-click alone ask for that disposition too (Blink's
+  `NavigationPolicyFromEventModifiers`, behind the feature
+  `DashiAltClickGlance` the shell turns on), where Chrome would download
+  the link. "Open Link in Split View" in Chrome's menus would do the same;
+  Toasti's link menu doesn't offer it yet.
+- **A Glance's way out.** Closed: `close`. Kept as a tab: `unpane` with
+  `activate`. Made a split pane: `pane` (the window just changes role, and
+  the shell moves its embed from over the page to beside it).
+
+Until the redesign draws splits and Glances, the page area lays each pane
+out in equal columns and a Glance as a card inset over the page, with no
+frame; the command bar's "Split with the next tab" and "Unsplit", and with
+`TOASTI_TRACE=1` "Debug: glance at <address>", try them.
+
 ## Spaces
 
 Spaces belong to the shell (`docs/settings.md`, "Spaces"). Chrome knows
