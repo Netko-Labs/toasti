@@ -13,6 +13,7 @@ import { internalPage } from "./internal.ts";
 import { activeTab, currentSpace, mutedByAll } from "./reduce.ts";
 import { focusPaneItems, paneItems, splitItems } from "./panes.ts";
 import { bookmarkItems, extensionDebugItems } from "./library.ts";
+import { readingListItems } from "./reading-list.ts";
 import { printDebugItems } from "./print.ts";
 import { zoomBadge } from "./site.ts";
 import { rowOrder, tabLabel } from "./spaces.ts";
@@ -278,6 +279,7 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     ...paneItems(here, tab, process.env.TOASTI_TRACE === "1", state.engine, platform),
     ...focusPaneItems(here, tab, platform),
     ...bookmarkItems(state, tab),
+    ...readingListItems(state.readingList, tab),
     ...extensionDebugItems(state, process.env),
     ...printDebugItems(process.env, state.engine),
     ...rowOrder(state)

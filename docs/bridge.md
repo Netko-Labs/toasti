@@ -134,7 +134,7 @@ resolution separately with each streaming service.
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `readingList`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
@@ -399,6 +399,28 @@ on the bridge, so the page has no "Read later". The Library's search is
 first, with the folders each is in). An import puts the other browser's
 bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
 in the import sheet turns it off.
+
+## Reading list
+
+Chrome's own reading list (`ReadingListModel`, the one its side panel shows) is the shell's
+"Read later" (`chromium/ui-bridge/dashi_reading_list.cc`, built by patch `0022`). Chrome sends it
+whole once it is loaded and after every change, whoever made it (the shell, sync), coalesced to
+one message per task; the shell's changes only ask (`state/reading-list.ts`,
+`bridge/library-commands.ts`).
+
+| Message | Fields |
+| --- | --- |
+| `readingList` (Chrome) | `entries`, newest first: `{url, title, read, added, updated}` (ms since the epoch; `updated` changes when it is read, renamed, …) |
+| `readingListAdd` (shell) | `url`, `title`: kept unread; a page already on the list stays as it is |
+| `readingListRemove` (shell) | `url` |
+| `readingListRead` (shell) | `url`, `read`: marked read, or unread again |
+
+Only http and https pages are kept, as Chrome's own list does; Chrome refuses anything else.
+In the shell: `state.readingList`; actions `readLater {url, title}`, `removeReadLater {url}`,
+`markRead {url, read}` (and `engineReadingList`, Chrome's list); helpers `readingOrder` (unread
+first, each newest first), `unreadCount`, `readingEntry`, `readingListItems` (the command bar's
+"Read later" or "Remove from Read later" for the shown page). The stub keeps a list of its own
+(`stubReadingList`) and changes it as Chrome would.
 
 ## Extensions
 

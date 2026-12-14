@@ -7,11 +7,13 @@
 import type { CommandItem } from "./commands.ts";
 import { type Bookmark, type BookmarkTree, bookmarksOf, findBookmark, isInside } from "./bookmarks.ts";
 import { type ExtensionInfo, type ExtensionNews, NEWS_KEPT, type SiteAccess } from "./extensions.ts";
+import { READING_LIST_ACTIONS, type ReadingListAction, stubReadingListChange } from "./reading-list.ts";
 import { activeTab } from "./reduce.ts";
 import { stubBookmarkChange, stubExtensionChange } from "./stub-bookmarks.ts";
 import type { BrowserState, Tab } from "./types.ts";
 
 export type LibraryAction =
+  | ReadingListAction
   /** Chrome's bookmarks, after a change. */
   | { type: "engineBookmarks"; tree: BookmarkTree }
   /** Chrome's extensions and developer mode, after a change. */
@@ -72,6 +74,7 @@ const TYPES = new Set<string>([
   "bookmarkMenuStep",
   "openExtensionMenu",
   "extensionMenuStep",
+  ...READING_LIST_ACTIONS,
 ]);
 
 export function isLibraryAction(action: { type: string }): action is LibraryAction {
@@ -116,14 +119,21 @@ function stubChange(state: BrowserState, action: LibraryAction): BrowserState {
   const page = action.type === "bookmarkPage" && bookmarkable(tab) && (action.remove ? marked : !marked) ? tab : undefined;
   const bookmarks = state.bookmarks && stubBookmarkChange(state.bookmarks, action, Date.now(), page, newBookmarkFolder(state) ?? undefined);
   const extensions = state.extensions && stubExtensionChange(state.extensions, action);
-  if (bookmarks === state.bookmarks && extensions === state.extensions) return state;
-  return { ...state, ...(bookmarks ? { bookmarks } : {}), ...(extensions ? { extensions } : {}) };
+  const readingList = state.readingList && stubReadingListChange(state.readingList, action as ReadingListAction, Date.now());
+  if (bookmarks === state.bookmarks && extensions === state.extensions && readingList === state.readingList) return state;
+  return { ...state, ...(bookmarks ? { bookmarks } : {}), ...(extensions ? { extensions } : {}), ...(readingList ? { readingList } : {}) };
 }
 
 function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
   switch (action.type) {
     case "engineBookmarks":
       return { ...state, bookmarks: action.tree };
+    case "engineReadingList":
+      return { ...state, readingList: action.entries };
+    case "readLater":
+    case "removeReadLater":
+      // From the command bar, which closes; Chrome reports the list again.
+      return { ...state, command: null };
     case "engineExtensions": {
       const { loaded, news } = state.extensions ?? {};
       return {
