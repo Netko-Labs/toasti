@@ -179,9 +179,11 @@ void Bookmarks::Handle(const bridge::Command& command) {
       }
       return;
     case bridge::CommandKind::kBookmarkMove:
-      // Never into itself or a folder inside it.
+      // Never into itself or a folder inside it (HasAncestor is true for
+      // the node itself too; said outright here).
       if (!node || !parent || model_->is_permanent_node(node) ||
-          !parent->is_folder() || parent->HasAncestor(node)) {
+          !parent->is_folder() || parent == node ||
+          parent->HasAncestor(node)) {
         return;
       }
       model_->Move(node, parent, Place(parent, command.index));
