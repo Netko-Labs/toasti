@@ -1,6 +1,8 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
 import type { EngineTab } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
+import type { Imported } from "../import/types.ts";
+import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
 import type { EngineId } from "./search.ts";
 
@@ -118,7 +120,9 @@ export type Overlay =
   | { kind: "confirmDelete"; space: string }
   /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
   | { kind: "history" }
-  | { kind: "downloads" };
+  | { kind: "downloads" }
+  /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
+  | { kind: "import" };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {
@@ -271,6 +275,10 @@ export interface BrowserState {
    * none of Chrome's: the shell stays in its saved Space until Chrome does.
    */
   engineStart?: string | null;
+  /** What the last import added, for its one undo (`state/import.ts`); kept for this run only. */
+  lastImport?: ImportRecord | null;
+  /** Tabs Chrome is opening for an import, placed in their Spaces as Chrome reports them. */
+  importWaiting?: ImportWaiting[];
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -301,6 +309,10 @@ export type Action =
   | { type: "tabMenuMove" }
   | { type: "closeOverlay" }
   | { type: "openPanel"; panel: "history" | "downloads" }
+  /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
+  | { type: "openImport" }
+  | { type: "importApply"; data: Imported; picks: ImportPicks }
+  | { type: "undoImport" }
   /** History's answer for the command bar's `query`. */
   | { type: "historyHits"; query: string; hits: HistoryHit[] }
   /** Open the sheet for a new Space (with these tabs), or to edit one. */
