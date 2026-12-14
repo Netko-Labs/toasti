@@ -34,6 +34,7 @@ describe("clean links", () => {
   test("other addresses come back as they were", () => {
     expect(cleanLink("https://a.example/p?x=1&y=2")).toBe("https://a.example/p?x=1&y=2");
     expect(cleanLink("toasti:settings")).toBe("toasti:settings");
+    expect(cleanLink("file:///tmp/a.html?utm_source=x")).toBe("file:///tmp/a.html?utm_source=x");
     expect(cleanLink("not a url")).toBe("not a url");
   });
 });

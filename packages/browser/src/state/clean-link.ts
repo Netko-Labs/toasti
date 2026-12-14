@@ -13,6 +13,8 @@ export function cleanLink(url: string): string {
   } catch {
     return url;
   }
+  // Only a web page's address: anything else (a file, `toasti:`, `view-source:`) comes back as it was.
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return url;
   // The kept parameters stay as they were written: only the trackers' parts go.
   const parts = parsed.search.slice(1).split("&").filter((part) => part !== "");
   const kept = parts.filter((part) => !TRACKING.test(paramName(part)));
