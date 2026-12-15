@@ -231,7 +231,7 @@ little for tens of tabs and can't drift.
 | `zoom` | `tab`, `how`: `in`, `out`, `reset` or `set`; `percent` (25–500, with `set`) | Zooms `tab`'s page as Chrome's own zoom buttons do (`zoom::PageZoom::Zoom`), or to `percent`. Chrome keeps the zoom per site, as it always does. Sent only to a Chrome whose `hello` lists `zoom`. |
 | `sleep` | `tab` | Puts `tab` to sleep (`TabLifecycleUnitExternal::DiscardTab`, reason `EXTERNAL`). Chrome won't discard the tab it shows; `tabs` says when it sleeps. Showing it wakes it (a reload). Sent only to a Chrome whose `hello` lists `sleep`. |
 | `duplicate` | `tab` | Opens a copy of `tab` (with its history) next to it, in front (`chrome::DuplicateTabAt`). The shell lists the copy beside its original, in its folder (`duplicating`, `state/engine-tabs.ts`). Sent only to a Chrome whose `hello` lists `duplicate`. |
-| `site`, `sitePermission`, `clearSite` | `tab`, and each its own (see "Site controls") | Asks about `tab`'s site, sets what it may do, or clears its data. Sent only to a Chrome whose `hello` lists `site`. |
+| `site`, `sitePermission`, `clearSite` | `tab`, and each its own (see "Site controls") | Asks about `tab`'s site, sets what it may do, or clears its data. Sent only to a Chrome whose `hello` lists `site`. `sitePermission` with `pattern` in place of `tab` changes one of the site's rules from Settings › Sites, only with `sitePatterns` (see "Settings from Chrome"). |
 | `downloadFolder` | `path` (absolute, no `..`) | Saves downloads, and saved pages and images, in `path` from now on (`DownloadPrefs::SetDownloadPath` and `SetSaveFilePath`, as Chrome's own setting does). Ignored when a policy manages the folder; Chrome answers with `downloadFolder` either way. Sent only to a Chrome whose `hello` lists `downloadFolder`. |
 
 A Chrome from before a command takes it as unknown and drops it (it logs a
@@ -683,7 +683,14 @@ is its page's registrable domain (`example.co.uk` for
   (`SetNarrowestContentSetting`); `default` removes the site's own. A
   setting the kind doesn't take is ignored. Anything but `block` also lifts
   Chrome's embargo (a kind it stopped asking about after being dismissed
-  three times). Chrome answers with `site` again.
+  three times). Chrome answers with `site` again. With `pattern` (a
+  rule's, as `sites` lists it, at most 512 characters) in place of `tab`,
+  it changes that rule for the whole site from Settings › Sites: the
+  person's own rules with that pattern change (a new one is made, for
+  every embedder, only when there is none and the setting isn't
+  `default`), and Chrome answers with `sites` instead. A Chrome that takes
+  it lists `sitePatterns` in its `hello`; one message holds exactly one of
+  `tab` and `pattern`.
 - **`clearSite`** (`tab`) clears the site's cookies and data, every origin
   and partition that belongs to it (`BrowsingDataModel::RemoveBrowsingData`),
   then answers with `site` and `siteData` again.
@@ -1047,16 +1054,16 @@ What Settings keeps in Chrome's own prefs, sent whole by Chrome and changed
 by commands. The shell holds it in `state/chrome-settings.ts` (from
 `bridge/chrome-settings.ts`'s `useChromeSettings`) and hands it to the
 Settings page as `chrome` in its context; each part is offered only when
-the Chrome's `hello` lists its feature (`sites`, `languages`,
-`downloadAsk`).
+the Chrome's `hello` lists its feature (`sites`, `sitePatterns`,
+`languages`, `downloadAsk`).
 
 - **Sites** (`sites`, `dashi_site.cc`). `sites` asks; Chrome answers with
   `sites`: one `{site, cookies, bytes, entries, permissions}` for each
   site (registrable domain) that keeps data (`BrowsingDataModel` from
   disk, counted as in "Site controls") or has rules of its own.
-  `permissions` lists those rules, `{kind, setting, pattern}` (the kinds
-  and settings as in "Site controls"; `pattern` is the rule's, such as
-  `https://example.com:443`): only the person's own, not a policy's, an
+  `permissions` lists those rules, `{kind, setting, pattern, options}` (the
+  kinds, settings and `options` as in "Site controls"; `pattern` is the
+  rule's, such as `https://example.com:443`): only the person's own, not a policy's, an
   extension's or Chrome's defaults. `forgetSite` (`site`) does what
   Chrome's "Delete data and permissions" does: the site's own rules go
   back to the default, its embargoes end, its cookies and data are
@@ -1083,8 +1090,14 @@ Settings draws them (`state/settings-page.ts`): **Sites** lists each site,
 the ones keeping most first, with what it keeps in words (cookies, size,
 each permission of its own and its setting), a search, and Forget…, which
 asks once more ("Yes, forget") before `forgetSite`; the list is asked for
-each time the section shows. A site's permissions are read-only there:
-`sitePermission` takes a tab, so they change from that site's controls.
+each time the section shows. With a Chrome that lists `sitePatterns`, each
+of a site's rules is a row of its own under the site (its icon, its name,
+"Every page of …" for a `[*.]` pattern), with the site controls' chip
+(`shell/SiteControls.tsx`'s `PermissionChip` and `PermissionChoices`, the
+Settings control `permission`): its choices are the rule's `options` and
+Default, and a choice sends `sitePermission` with the rule's `pattern`.
+Without it the site's line names them, read-only, and they change from
+that site's controls.
 **Languages** lists the order with up, down and remove (a policy's shown as
 Managed, the last one kept), "Add…" with a search over `available`, spell
 check's switch and one switch per dictionary; **Downloads** has "Ask where to

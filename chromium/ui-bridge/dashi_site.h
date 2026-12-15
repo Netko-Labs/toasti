@@ -41,8 +41,9 @@ class SiteControls {
   // `site`, `sitePermission` or `clearSite` for `contents`.
   void Handle(const bridge::Command& command, content::WebContents* contents);
 
-  // `sites` (every site with data or permissions of its own, for Settings)
-  // or `forgetSite` (its data and its own permissions gone), in `profile`.
+  // `sites` (every site with data or permissions of its own, for Settings),
+  // `forgetSite` (its data and its own permissions gone) or `sitePermission`
+  // by a site's pattern (Settings › Sites), in `profile`.
   void HandleSites(const bridge::Command& command, Profile* profile);
 
   // How the page reached the person, for the tab's `security`: "secure",
@@ -59,6 +60,7 @@ class SiteControls {
   void SendSitesWithData(base::WeakPtr<Profile> profile,
                          std::unique_ptr<BrowsingDataModel> model);
   void ForgetSite(Profile* profile, const std::string& site);
+  void SetSitePermission(Profile* profile, const bridge::Command& command);
 
   raw_ptr<DashiBridge> bridge_;
   base::WeakPtrFactory<SiteControls> weak_factory_{this};

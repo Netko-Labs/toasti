@@ -329,7 +329,6 @@ function PermissionRow({
   const theme = useTheme();
   const look = kindLook(permission.kind);
   const icon: IconName = isIconName(look.icon) ? look.icon : "sliders";
-  const label = settingLabel(permission.setting);
   return (
     <View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, height: 38 }}>
@@ -339,37 +338,78 @@ function PermissionRow({
             {look.label}
           </Text>
         </View>
-        <View
-          accessibilityRole="button"
-          accessibilityLabel={permission.managed ? `${look.label}: ${label}, set by your organization` : `${look.label}: ${label}`}
-          accessibilityState={{ disabled: permission.managed, expanded: open }}
-          onPress={permission.managed ? undefined : toggle}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 3,
-            height: 24,
-            paddingLeft: 10,
-            paddingRight: permission.managed ? 10 : 7,
-            flexShrink: 0,
-            borderRadius: RADIUS.pill,
-            backgroundColor: open ? theme.accentWash : theme.panelHover,
-            hoverBackgroundColor: permission.managed ? undefined : theme.fieldHover,
-          }}
-        >
-          {permission.managed ? <Icon name="lock" size={11} color={theme.mute} weight="bold" /> : null}
-          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: settingTone(theme, permission.setting) }}>{label}</Text>
-          {permission.managed ? null : <Icon name={open ? "up" : "chevronDown"} size={12} color={theme.mute} weight="bold" />}
-        </View>
+        <PermissionChip label={look.label} setting={permission.setting} managed={permission.managed} open={open} toggle={toggle} />
       </View>
-      {open ? (
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 4, paddingBottom: 6 }}>
-          {permission.options.map((setting) => (
-            <Choice key={setting} label={settingLabel(setting)} on={setting === permission.setting} onPress={() => set(setting)} />
-          ))}
-          {permission.site ? <Choice label="Default" on={false} onPress={() => set("default")} /> : null}
-        </View>
-      ) : null}
+      {open ? <PermissionChoices options={permission.options} setting={permission.setting} own={permission.site} set={set} /> : null}
+    </View>
+  );
+}
+
+/**
+ * A permission's setting on a chip (Ask, Allowed in green, Blocked in red); a press opens its
+ * choices (`PermissionChoices`). A policy's shows a lock and doesn't open. The site controls'
+ * rows and Settings › Sites draw the same one.
+ */
+export function PermissionChip({
+  label,
+  setting,
+  managed = false,
+  open,
+  toggle,
+}: {
+  /** The kind's name, for the screen reader. */
+  label: string;
+  setting: SiteSetting;
+  managed?: boolean;
+  open: boolean;
+  toggle: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const shown = settingLabel(setting);
+  return (
+    <View
+      accessibilityRole="button"
+      accessibilityLabel={managed ? `${label}: ${shown}, set by your organization` : `${label}: ${shown}`}
+      accessibilityState={{ disabled: managed, expanded: open }}
+      onPress={managed ? undefined : toggle}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        height: 24,
+        paddingLeft: 10,
+        paddingRight: managed ? 10 : 7,
+        flexShrink: 0,
+        borderRadius: RADIUS.pill,
+        backgroundColor: open ? theme.accentWash : theme.panelHover,
+        hoverBackgroundColor: managed ? undefined : theme.fieldHover,
+      }}
+    >
+      {managed ? <Icon name="lock" size={11} color={theme.mute} weight="bold" /> : null}
+      <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: settingTone(theme, setting) }}>{shown}</Text>
+      {managed ? null : <Icon name={open ? "up" : "chevronDown"} size={12} color={theme.mute} weight="bold" />}
+    </View>
+  );
+}
+
+/** The settings a permission takes, the one it has washed; "Default" when the site has a rule of its own. */
+export function PermissionChoices({
+  options,
+  setting,
+  own,
+  set,
+}: {
+  options: readonly SiteSetting[];
+  setting: SiteSetting;
+  own: boolean;
+  set: (setting: SiteSetting | "default") => void;
+}): React.ReactElement {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 4, paddingBottom: 6 }}>
+      {options.map((option) => (
+        <Choice key={option} label={settingLabel(option)} on={option === setting} onPress={() => set(option)} />
+      ))}
+      {own ? <Choice label="Default" on={false} onPress={() => set("default")} /> : null}
     </View>
   );
 }

@@ -40,7 +40,7 @@ describe("settings from Chrome", () => {
       JSON.stringify({
         type: "sites",
         sites: [
-          { site: "bread.example", cookies: 3, bytes: 2048, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://bread.example:443" }, { kind: "camera", setting: "weird" }] },
+          { site: "bread.example", cookies: 3, bytes: 2048, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://bread.example:443", options: ["ask", "allow", "block", "maybe"] }, { kind: "camera", setting: "weird" }] },
           { site: "jam.example", cookies: 9, bytes: 4096, entries: 1, permissions: [] },
           { site: "", cookies: 1 },
           { site: "crumb.example", cookies: -1, bytes: "x" },
@@ -49,7 +49,7 @@ describe("settings from Chrome", () => {
     );
     if (parsed?.type !== "sites") throw new Error("not sites");
     expect(parsed.sites).toEqual([
-      { site: "bread.example", cookies: 3, bytes: 2048, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://bread.example:443" }] },
+      { site: "bread.example", cookies: 3, bytes: 2048, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://bread.example:443", options: ["ask", "allow", "block"] }] },
       { site: "jam.example", cookies: 9, bytes: 4096, entries: 1, permissions: [] },
       { site: "crumb.example", cookies: 0, bytes: 0, entries: 0, permissions: [] },
     ]);

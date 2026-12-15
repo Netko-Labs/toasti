@@ -169,6 +169,7 @@ std::string EncodeHello() {
                                               .Append("extensions")
                                               .Append("extensionInstall")
                                               .Append("sites")
+                                              .Append("sitePatterns")
                                               .Append("languages")
                                               .Append("downloadAsk")
                                               .Append("print")
@@ -706,12 +707,19 @@ std::optional<Command> ParseCommand(std::string_view line) {
         {"ask", "allow", "block", "default"});
     const std::string* kind = message->FindString("kind");
     const std::string* setting = message->FindString("setting");
-    if (!command.tab || !kind || kind->empty() || !setting ||
-        !kSettings.contains(*setting)) {
+    // The shown tab's site, or (Settings › Sites) a site's rule by its
+    // pattern: one of them, never both.
+    const std::string* pattern = message->FindString("pattern");
+    const bool by_pattern = pattern && !pattern->empty() && pattern->size() <= 512;
+    if (!kind || kind->empty() || !setting || !kSettings.contains(*setting) ||
+        (pattern && !by_pattern) || by_pattern == command.tab.has_value()) {
       return std::nullopt;
     }
     command.permission = *kind;
     command.setting = *setting;
+    if (by_pattern) {
+      command.pattern = *pattern;
+    }
     return command;
   }
   if (command.kind == CommandKind::kBookmarkAdd ||

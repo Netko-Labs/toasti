@@ -14,6 +14,7 @@ import {
   moveLanguage,
   removeLanguage,
   type SiteEntry,
+  type SitePermissionRule,
   sortedSites,
   spellCheckable,
 } from "./chrome-settings.ts";
@@ -21,7 +22,7 @@ import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { TINTS, type GlassTint } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
 import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
-import type { ClearSince, ClearWhat } from "../bridge/protocol.ts";
+import type { ClearSince, ClearWhat, SiteSetting } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
 import type { BookmarkTree } from "./bookmarks.ts";
@@ -80,6 +81,11 @@ export type Control =
   | { kind: "actions"; items: { icon: IconName; label: string; press: Press; disabled?: boolean }[] }
   /** The pill search field, filtering a list on the page (its rows drawn bare). */
   | { kind: "search"; value: string; hint: string; change: (text: string) => void }
+  /**
+   * A site's permission, as the site controls draw it: its setting on a chip that opens its
+   * choices, and Default (`shell/SiteControls.tsx`, `PermissionChip`, `PermissionChoices`).
+   */
+  | { kind: "permission"; setting: SiteSetting; options: SiteSetting[]; set: (setting: SiteSetting | "default") => void }
   | { kind: "none" };
 
 export interface Row {
@@ -87,6 +93,8 @@ export interface Row {
   name: string;
   note?: string;
   control: Control;
+  /** An icon's name drawn before the name, the row set in under the one before it (a site's permission). */
+  icon?: string;
 }
 
 export interface Group {
@@ -459,15 +467,15 @@ function downloads(folder: { path: string; managed: boolean }, context: Settings
 }
 
 /** What a site keeps, in plain words: its cookies and size, then each permission of its own and its setting. */
-export function siteNote(site: SiteEntry): string {
+export function siteNote(site: SiteEntry, withRules = true): string {
   const kept: string[] = [];
   if (site.cookies > 0) kept.push(`${site.cookies} ${site.cookies === 1 ? "cookie" : "cookies"}`);
   if (site.bytes > 0) kept.push(formatBytes(site.bytes));
   if (kept.length === 0 && site.entries > 0) kept.push("Some site data");
   const rules = new Map<string, string>();
   for (const rule of site.permissions) if (!rules.has(rule.kind)) rules.set(rule.kind, `${kindLook(rule.kind).label}: ${settingLabel(rule.setting)}`);
-  const parts = [...kept, ...rules.values()];
-  return parts.length === 0 ? "Nothing stored" : parts.join(" · ");
+  const parts = [...kept, ...(withRules ? rules.values() : [])];
+  return parts.length === 0 ? (withRules ? "Nothing stored" : "No data stored") : parts.join(" · ");
 }
 
 /** The most sites the list draws at once; a search finds the rest. */
@@ -477,6 +485,27 @@ export const SITES_SHOWN = 100;
 export function shownSites(sites: readonly SiteEntry[], query: string): SiteEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return sortedSites(sites).filter((site) => words.every((word) => `${site.site} ${siteNote(site)}`.toLowerCase().includes(word)));
+}
+
+/** Where a site's rule applies, when it isn't simply the site over https: `[*.]noodle.example`, `http://…`. */
+function patternNote(site: string, pattern: string): string | undefined {
+  return pattern === `https://${site}:443` ? undefined : pattern.replace(/^\[\*\.\]/, "Every page of ");
+}
+
+/** A site's own permission, under it: the kind with its icon, and the site controls' chip. */
+function permissionRow(site: SiteEntry, rule: SitePermissionRule, set: NonNullable<ChromeSettings["setSitePermission"]>): Row {
+  const look = kindLook(rule.kind);
+  const note = patternNote(site.site, rule.pattern);
+  return {
+    id: `site:${site.site}:${rule.kind}:${rule.pattern}`,
+    name: look.label,
+    ...(note ? { note } : {}),
+    icon: look.icon,
+    control:
+      rule.options.length > 0
+        ? { kind: "permission", setting: rule.setting, options: rule.options, set: (setting) => set(rule.pattern, rule.kind, setting) }
+        : { kind: "text", text: settingLabel(rule.setting) },
+  };
 }
 
 function sitesSection(chrome: ChromeSettings, context: SettingsContext): Section {
@@ -498,12 +527,18 @@ function sitesSection(chrome: ChromeSettings, context: SettingsContext): Section
   }
   const found = shownSites(chrome.sites, query);
   const count = `${found.length} ${found.length === 1 ? "site" : "sites"}`;
-  const rows: Row[] = found.slice(0, SITES_SHOWN).map((site) => ({
-    id: `site:${site.site}`,
-    name: site.site,
-    note: siteNote(site),
-    control: { kind: "button", label: "Forget…", danger: true, confirm: "Yes, forget", action: () => chrome.forgetSite(site.site) },
-  }));
+  // Where Chrome can change a site's permission by its rule, each shows under its site with the
+  // site controls' chip; elsewhere the site's line names them.
+  const set = chrome.setSitePermission;
+  const rows: Row[] = found.slice(0, SITES_SHOWN).flatMap((site) => [
+    {
+      id: `site:${site.site}`,
+      name: site.site,
+      note: siteNote(site, !set),
+      control: { kind: "button", label: "Forget…", danger: true, confirm: "Yes, forget", action: () => chrome.forgetSite(site.site) },
+    },
+    ...(set ? site.permissions.map((rule) => permissionRow(site, rule, set)) : []),
+  ]);
   if (found.length > SITES_SHOWN) {
     rows.push({ id: "sites:more", name: `${found.length - SITES_SHOWN} more`, note: "Search to find a site that isn't shown.", control: { kind: "none" } });
   }
@@ -524,7 +559,7 @@ function sitesSection(chrome: ChromeSettings, context: SettingsContext): Section
       {
         id: "sites:forget",
         name: "What Forget does",
-        note: "Deletes the site's cookies and data and sets what it may do back to the default. Signed-in sites sign you out. A site's own permissions change from its site controls, by the address.",
+        note: "Deletes the site's cookies and data and sets what it may do back to the default. Signed-in sites sign you out. A site's own permissions change here, or from its site controls, by the address.",
         control: { kind: "none" },
       },
     ],

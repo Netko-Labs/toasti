@@ -568,6 +568,11 @@ export type EngineCommand =
   | { type: "site"; tab: number }
   /** Set what `tab`'s site may do; `default` drops the site's own rule. Chrome sends `site` again. */
   | { type: "sitePermission"; tab: number; kind: string; setting: SiteSetting | "default" }
+  /**
+   * Settings › Sites: set a site's own rule by its pattern (as `sites` gives it), no tab needed;
+   * `default` drops it. Chrome sends `sites` again. `hello` lists `sitePatterns`.
+   */
+  | { type: "sitePermission"; pattern: string; kind: string; setting: SiteSetting | "default" }
   /** Clear the cookies and site data of `tab`'s site. Chrome sends `site` and `siteData` again. */
   | { type: "clearSite"; tab: number }
   | { type: "pane"; tab: number }

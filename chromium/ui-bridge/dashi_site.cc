@@ -426,6 +426,67 @@ void SiteControls::HandleSites(const bridge::Command& command,
     ForgetSite(profile, command.site);
     return;
   }
+  if (command.kind == bridge::CommandKind::kSitePermission) {
+    SetSitePermission(profile, command);
+    return;
+  }
+  SendSites(profile);
+}
+
+void SiteControls::SetSitePermission(Profile* profile,
+                                     const bridge::Command& command) {
+  std::optional<ContentSettingsType> type = KindType(command.permission);
+  const content_settings::ContentSettingsInfo* info =
+      type ? content_settings::ContentSettingsRegistry::GetInstance()->Get(
+                 *type)
+           : nullptr;
+  const ContentSettingsPattern primary =
+      ContentSettingsPattern::FromString(command.pattern);
+  if (!info || !primary.IsValid() ||
+      primary == ContentSettingsPattern::Wildcard() ||
+      primary.GetHost().empty()) {
+    return;
+  }
+  std::optional<PermissionSetting> setting;  // none: the default
+  if (command.setting != "default") {
+    const ContentSetting value = command.setting == "allow"
+                                     ? CONTENT_SETTING_ALLOW
+                                 : command.setting == "block"
+                                     ? CONTENT_SETTING_BLOCK
+                                     : CONTENT_SETTING_ASK;
+    if (!info->IsSettingValid(value)) {
+      return;
+    }
+    setting = PermissionSetting(value);
+  }
+  HostContentSettingsMap* map =
+      HostContentSettingsMapFactory::GetForProfile(profile);
+  // The site's own rules of this kind with this pattern (as `sites` lists
+  // them) change; with none, the site gets one for every page of it.
+  bool changed = false;
+  for (const ContentSettingPatternSource& rule :
+       map->GetSettingsForOneType(*type)) {
+    if (rule.source != content_settings::mojom::ProviderType::kPrefProvider ||
+        rule.incognito || rule.primary_pattern != primary) {
+      continue;
+    }
+    map->SetPermissionSettingCustomScope(rule.primary_pattern,
+                                         rule.secondary_pattern, *type,
+                                         setting);
+    changed = true;
+  }
+  if (!changed && setting) {
+    map->SetPermissionSettingCustomScope(
+        primary, ContentSettingsPattern::Wildcard(), *type, setting);
+  }
+  // As Page Info: a person's own answer ends the site's embargo.
+  const GURL url = primary.ToRepresentativeUrl();
+  if (command.setting != "block" && url.is_valid()) {
+    PermissionDecisionAutoBlockerFactory::GetForProfile(profile)
+        ->RemoveEmbargoAndResetCounts(url, *type);
+  }
+  LOG(INFO) << "Toasti bridge: " << command.permission << " for "
+            << command.pattern << " is now " << command.setting;
   SendSites(profile);
 }
 
@@ -471,11 +532,25 @@ void SiteControls::SendSitesWithData(base::WeakPtr<Profile> profile,
   ForEachOwnRule(profile.get(), [&](std::string_view kind,
                                     const ContentSettingPatternSource& rule,
                                     const std::string& site) {
+    // The settings it may be given (Settings › Sites changes it by its
+    // pattern, `sitePermission`).
+    base::ListValue options;
+    if (const content_settings::ContentSettingsInfo* info =
+            content_settings::ContentSettingsRegistry::GetInstance()->Get(
+                *KindType(kind))) {
+      for (ContentSetting option :
+           {CONTENT_SETTING_ASK, CONTENT_SETTING_ALLOW, CONTENT_SETTING_BLOCK}) {
+        if (info->IsSettingValid(option)) {
+          options.Append(SettingName(option));
+        }
+      }
+    }
     site_entry(site).FindList("permissions")->Append(
         base::DictValue()
             .Set("kind", kind)
             .Set("setting", SettingName(rule.GetContentSetting()))
-            .Set("pattern", rule.primary_pattern.ToString()));
+            .Set("pattern", rule.primary_pattern.ToString())
+            .Set("options", std::move(options)));
   });
   base::ListValue list;
   for (auto& [site, entry] : sites) {
