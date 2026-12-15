@@ -24,20 +24,20 @@ const AVAILABLE: LanguageInfo[] = [
 export function stubChromeSettings(): ChromeSettingsState {
   return {
     sites: [
-      { site: "brothnotes.org", cookies: 14, bytes: 2_140_000, entries: 3, permissions: [{ kind: "notifications", setting: "allow", pattern: "https://brothnotes.org:443" }] },
+      { site: "brothnotes.org", cookies: 14, bytes: 2_140_000, entries: 3, permissions: [{ kind: "notifications", setting: "allow", pattern: "https://brothnotes.org:443", options: ["ask", "allow", "block"] }] },
       { site: "kettle.example", cookies: 9, bytes: 18_400_000, entries: 5, permissions: [] },
-      { site: "kombu.shop", cookies: 22, bytes: 640_000, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://kombu.shop:443" }] },
+      { site: "kombu.shop", cookies: 22, bytes: 640_000, entries: 2, permissions: [{ kind: "location", setting: "block", pattern: "https://kombu.shop:443", options: ["ask", "allow", "block"] }] },
       {
         site: "misoworks.example",
         cookies: 3,
         bytes: 96_000,
         entries: 1,
         permissions: [
-          { kind: "camera", setting: "allow", pattern: "https://misoworks.example:443" },
-          { kind: "microphone", setting: "allow", pattern: "https://misoworks.example:443" },
+          { kind: "camera", setting: "allow", pattern: "https://misoworks.example:443", options: ["ask", "allow", "block"] },
+          { kind: "microphone", setting: "allow", pattern: "https://misoworks.example:443", options: ["ask", "allow", "block"] },
         ],
       },
-      { site: "noodle.example", cookies: 0, bytes: 0, entries: 0, permissions: [{ kind: "sound", setting: "block", pattern: "[*.]noodle.example" }] },
+      { site: "noodle.example", cookies: 0, bytes: 0, entries: 0, permissions: [{ kind: "sound", setting: "block", pattern: "[*.]noodle.example", options: ["allow", "block"] }] },
     ],
     languages: { languages: ["en-GB", "es", "fr"], forced: [], spellCheck: true, spellCheckManaged: false, spellCheckLanguages: ["en-GB"], available: AVAILABLE },
     ask: { on: false, managed: false },

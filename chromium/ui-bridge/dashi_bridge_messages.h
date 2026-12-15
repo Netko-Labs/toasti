@@ -315,6 +315,9 @@ struct Command {
   int percent = 100;      // kZoom "set": 25 to 500
   std::string permission;  // kSitePermission: a kind (location, camera, …)
   std::string setting;     // kSitePermission: ask, allow, block or default
+  // kSitePermission without a tab: the site's rule, by the pattern `sites`
+  // gives it (https://example.com:443, [*.]example.com).
+  std::string pattern;
   // Bookmarks: the node and its new parent (BookmarkNode ids), where in it
   // (none: at the end), its title and whether one was given (kBookmarkEdit
   // changes only what it names; `url` is the bookmark's), and the request

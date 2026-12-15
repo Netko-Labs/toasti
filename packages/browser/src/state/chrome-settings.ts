@@ -12,6 +12,8 @@ export interface SitePermissionRule {
   setting: "ask" | "allow" | "block";
   /** Chrome's pattern for where it applies (`https://bread.example:443`, `[*.]bread.example`). */
   pattern: string;
+  /** The settings it may be given (Sound has no Ask); empty from a Chrome that doesn't say. */
+  options: ("ask" | "allow" | "block")[];
 }
 
 /** A site (`bread.example`: a host's registrable domain, or the host) and what it keeps. */
@@ -64,6 +66,11 @@ export interface ChromeSettings extends ChromeSettingsState {
   refreshSites: () => void;
   /** Deletes a site's data and its own permissions; Chrome answers with the sites again. */
   forgetSite: (site: string) => void;
+  /**
+   * Sets a site's own permission by its rule's pattern (`sitePermission` with `pattern`); `default`
+   * drops the rule. Chrome answers with the sites again. Left out when Chrome can't (`sitePatterns`).
+   */
+  setSitePermission?: (pattern: string, kind: string, setting: "ask" | "allow" | "block" | "default") => void;
   /** The languages pages are asked for, in order (`moveLanguage`, `addLanguage`, `removeLanguage` make it). */
   setLanguages: (languages: string[]) => void;
   /** Spell check on or off; `languages`: its dictionaries (left out: as they are). */
@@ -91,7 +98,12 @@ export function parseSites(value: Record<string, unknown>): SiteEntry[] | null {
       permissions: (Array.isArray(site.permissions) ? site.permissions : [])
         .filter(isRecord)
         .filter((rule) => str(rule.kind) !== "" && SETTINGS.includes(str(rule.setting)))
-        .map((rule) => ({ kind: str(rule.kind), setting: str(rule.setting) as SitePermissionRule["setting"], pattern: str(rule.pattern) })),
+        .map((rule) => ({
+          kind: str(rule.kind),
+          setting: str(rule.setting) as SitePermissionRule["setting"],
+          pattern: str(rule.pattern),
+          options: strings(rule.options).filter((option) => SETTINGS.includes(option)) as SitePermissionRule["options"],
+        })),
     }));
 }
 
@@ -155,4 +167,16 @@ export function spellCheckable(state: LanguagesState): LanguageInfo[] {
 /** The sites, the ones keeping the most first; ties by name. */
 export function sortedSites(sites: readonly SiteEntry[]): SiteEntry[] {
   return [...sites].sort((a, b) => b.bytes - a.bytes || b.cookies - a.cookies || a.site.localeCompare(b.site));
+}
+
+/** What Chrome would do with `setSitePermission`, for the stub: the rule changed, or gone with `default`. */
+export function stubSetSitePermission(sites: SiteEntry[], pattern: string, kind: string, setting: SitePermissionRule["setting"] | "default"): SiteEntry[] {
+  return sites.map((site) => {
+    const at = site.permissions.findIndex((rule) => rule.pattern === pattern && rule.kind === kind);
+    if (at < 0) return site;
+    const rule = site.permissions[at] as SitePermissionRule;
+    if (setting !== "default" && !rule.options.includes(setting)) return site;
+    const permissions = setting === "default" ? site.permissions.filter((_, i) => i !== at) : site.permissions.map((r, i) => (i === at ? { ...r, setting } : r));
+    return { ...site, permissions };
+  });
 }

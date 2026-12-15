@@ -24,9 +24,10 @@ import {
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
-import { Icon } from "./icons.tsx";
+import { Icon, isIconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { PageSearch } from "./page-parts.tsx";
+import { PermissionChip, PermissionChoices } from "./SiteControls.tsx";
 
 const NAV = 232;
 
@@ -234,15 +235,18 @@ function RowView({
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.lg,
-        minHeight: 54,
-        paddingVertical: 10,
-        paddingHorizontal: SPACE.lg,
-        borderTopWidth: first ? 0 : 1,
+        minHeight: row.icon !== undefined ? 46 : 54,
+        paddingVertical: row.icon !== undefined ? 6 : 10,
+        paddingLeft: row.icon !== undefined ? SPACE.lg + 22 : SPACE.lg,
+        paddingRight: SPACE.lg,
+        // A site's permission sits under its site, with no line between them.
+        borderTopWidth: first || row.icon !== undefined ? 0 : 1,
         borderColor: look.line,
         hoverBackgroundColor: radio ? look.field : undefined,
       }}
     >
       {row.control.kind === "radio" ? <Dot on={row.control.on} look={look} /> : null}
+      {row.icon !== undefined ? <Icon name={isIconName(row.icon) ? row.icon : "sliders-horizontal"} size={17} color={theme.mute} /> : null}
       <View style={{ flex: 1, minWidth: 160, gap: 1 }}>
         <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{row.name}</Text>
         {row.note ? <Text style={{ fontSize: TYPE.caption, fontWeight: "medium", color: theme.mute }}>{row.note}</Text> : null}
@@ -345,6 +349,7 @@ function ControlView({
 }): React.ReactElement | null {
   const theme = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [open, setOpen] = useState(false);
   const segments = useMemo(() => (control.kind === "choice" ? control.options : []), [control]);
   switch (control.kind) {
     case "themes":
@@ -511,6 +516,23 @@ function ControlView({
       );
     case "search":
       return <PageSearch value={control.value} hint={control.hint} width={320} onChange={control.change} />;
+    case "permission":
+      return (
+        <View style={{ alignItems: "flex-end", gap: 6 }}>
+          <PermissionChip label={name} setting={control.setting} open={open} toggle={() => setOpen(!open)} />
+          {open ? (
+            <PermissionChoices
+              options={control.options}
+              setting={control.setting}
+              own
+              set={(setting) => {
+                setOpen(false);
+                control.set(setting);
+              }}
+            />
+          ) : null}
+        </View>
+      );
     default:
       return null;
   }

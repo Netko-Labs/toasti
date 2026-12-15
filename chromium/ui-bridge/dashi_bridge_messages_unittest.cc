@@ -37,7 +37,7 @@ TEST(DashiBridgeMessages, Hello) {
   for (const char* feature :
        {"zoom", "site", "sleep", "duplicate", "pickers", "panes", "extensions",
         "extensionInstall", "sites", "languages", "downloadAsk", "print",
-        "devtools", "readingList", "files"}) {
+        "devtools", "readingList", "files", "sitePatterns"}) {
     EXPECT_TRUE(std::ranges::contains(*features, base::Value(feature)))
         << feature;
   }
@@ -177,6 +177,23 @@ TEST(DashiBridgeMessages, SiteControls) {
       R"({"type":"sitePermission","tab":2,"kind":"camera","setting":"maybe"})"));
   EXPECT_FALSE(ParseCommand(
       R"({"type":"sitePermission","tab":2,"setting":"allow"})"));
+  // Settings › Sites: a site's rule by its pattern, without a tab.
+  std::optional<Command> by_site = ParseCommand(
+      R"({"type":"sitePermission","pattern":"https://bread.example:443","kind":"notifications","setting":"allow"})");
+  ASSERT_TRUE(by_site);
+  EXPECT_EQ(by_site->kind, CommandKind::kSitePermission);
+  EXPECT_FALSE(by_site->tab);
+  EXPECT_EQ(by_site->pattern, "https://bread.example:443");
+  EXPECT_EQ(by_site->setting, "allow");
+  EXPECT_TRUE(ParseCommand(
+      R"({"type":"sitePermission","pattern":"[*.]bread.example","kind":"javascript","setting":"default"})"));
+  // Neither, both, or an empty pattern.
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"sitePermission","kind":"camera","setting":"block"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"sitePermission","tab":2,"pattern":"https://a.example:443","kind":"camera","setting":"block"})"));
+  EXPECT_FALSE(ParseCommand(
+      R"({"type":"sitePermission","pattern":"","kind":"camera","setting":"block"})"));
   std::optional<Command> clear = ParseCommand(R"({"type":"clearSite","tab":2})");
   ASSERT_TRUE(clear);
   EXPECT_EQ(clear->kind, CommandKind::kClearSite);

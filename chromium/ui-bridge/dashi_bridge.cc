@@ -690,7 +690,9 @@ void DashiBridge::Handle(const bridge::Command& command) {
     return;
   }
   if (command.kind == bridge::CommandKind::kSites ||
-      command.kind == bridge::CommandKind::kForgetSite) {
+      command.kind == bridge::CommandKind::kForgetSite ||
+      (command.kind == bridge::CommandKind::kSitePermission &&
+       !command.tab)) {
     if (site_ && library_) {
       site_->HandleSites(command, library_profile_);
     }
