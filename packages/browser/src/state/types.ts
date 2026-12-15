@@ -126,7 +126,7 @@ export interface SpaceDraft {
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
 export type Overlay =
   | { kind: "spaces" }
-  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean; /** Its "Move to folder ›" list instead. */ folders?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
   /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
@@ -393,6 +393,8 @@ export type Action =
   | { type: "tabMenuMove" }
   /** The tab menu shows its "Split with ›" list. */
   | { type: "tabMenuSplit" }
+  /** The tab menu's "Move to folder ›": its Space's folders, in the menu's place. */
+  | { type: "tabMenuFolder" }
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
@@ -413,6 +415,8 @@ export type Action =
   | { type: "reorderTab"; tab: string; index: number }
   | { type: "pinTab"; tab: string; pinned: boolean }
   | { type: "newFolder"; tabs: string[] }
+  /** Tabs into a folder of their Space, last in it (`state/spaces.ts`, `moveToFolder`). */
+  | { type: "moveToFolder"; tabs: string[]; folder: string }
   | { type: "toggleFolder"; folder: string }
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }

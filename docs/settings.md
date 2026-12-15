@@ -188,7 +188,10 @@ A pinned tab keeps the page it was pinned on as its own. Its menu (right
 click) renames it ("Rename…": an empty name gives it the page's title
 back), and once it has gone to another page, "Back to the pinned page"
 loads its own page again and "Pin this page instead" makes the page it
-shows its own. A folder's menu renames or deletes it. A Favorite shows a
+shows its own. A folder's menu renames or deletes it. A tab's menu (or the
+selection's) has "Move to folder ›", listing the Space's folders but the one
+the tabs are in: they go in last, unpinned, and the folder opens
+(`moveToFolder`). A Favorite shows a
 speaker while a tab on its site plays, in any Space; a press on the
 speaker mutes or unmutes that tab.
 

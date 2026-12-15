@@ -15,6 +15,7 @@ import type {
   CleanedTab,
   CleanupAfter,
   DragState,
+  Folder,
   Pin,
   Space,
   SpaceDraft,
@@ -223,6 +224,32 @@ export function newFolder(state: BrowserState, ids: string[]): BrowserState {
       }),
     }),
   );
+}
+
+/**
+ * "Move to folder ›": those of these tabs in the folder's Space go into it, last in it, unpinned,
+ * and the folder opens so they show. Tabs in other Spaces stay where they are.
+ */
+export function moveToFolder(state: BrowserState, ids: readonly string[], folder: string): BrowserState {
+  const owner = state.spaces.find((space) => space.folders.some((f) => f.id === folder));
+  if (!owner) return state;
+  const into = new Set(ids.filter((id) => owner.tabs.some((tab) => tab.id === id && tab.folder !== folder)));
+  if (into.size === 0) return state;
+  const moved = owner.tabs.filter((tab) => into.has(tab.id)).map(({ pinned: _, ...tab }) => ({ ...tab, folder }));
+  return mapSpace({ ...state, selected: [] }, owner.id, (space) =>
+    normalize({
+      ...space,
+      folders: space.folders.map((f) => (f.id === folder ? { ...f, open: true } : f)),
+      tabs: [...space.tabs.filter((tab) => !into.has(tab.id)), ...moved],
+    }),
+  );
+}
+
+/** The folders "Move to folder ›" lists for these tabs: their Space's, but not the one they are all in. */
+export function folderTargets(space: Space, ids: readonly string[]): Folder[] {
+  const tabs = space.tabs.filter((tab) => ids.includes(tab.id));
+  const home = tabs.length > 0 && tabs.every((tab) => tab.folder === tabs[0]?.folder) ? tabs[0]?.folder : undefined;
+  return space.folders.filter((folder) => folder.id !== home);
 }
 
 export function toggleFolder(state: BrowserState, id: string): BrowserState {
