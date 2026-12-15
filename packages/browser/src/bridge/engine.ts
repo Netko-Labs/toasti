@@ -127,6 +127,19 @@ export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPicture
 /** The longest line TOASTI_TRACE logs whole. */
 const TRACE_MAX = 4000;
 
+/** Chrome's switches that are the same on every run. */
+export const SWITCHES = [
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--password-store=basic",
+  // Save Page As suggests one MHTML file, as a page saved without asking
+  // is (dashi_shell_ui.cc's SavePage).
+  "--save-page-as-mhtml",
+  // Chrome anchors its "restore pages?" bubble to its app menu, which
+  // the shell hides (docs/bridge.md); the shell asks instead.
+  "--hide-crash-restore-bubble",
+];
+
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
   const data = process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share");
@@ -226,12 +239,7 @@ export function startEngine(options: EngineOptions): Engine {
     `--dashi-embed-socket=${pageSocket}`,
     `--dashi-bridge-socket=${bridgeSocket}`,
     `--user-data-dir=${profile}`,
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--password-store=basic",
-    // Chrome anchors its "restore pages?" bubble to its app menu, which
-    // the shell hides (docs/bridge.md); the shell asks instead.
-    "--hide-crash-restore-bubble",
+    ...SWITCHES,
     `--disable-features=${DISABLED_FEATURES.join(",")}`,
     `--enable-features=${ENABLED_FEATURES.join(",")}`,
     `--disable-blink-features=${DISABLED_BLINK_FEATURES.join(",")}`,
