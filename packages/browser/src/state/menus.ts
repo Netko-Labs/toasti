@@ -9,6 +9,7 @@
  * Space (a list of the other Spaces in the menu's place) and Copy clean link
  * are the shell's; Open in Glance, Open in split and Save link as are
  * Chrome's, and Open in split shows only while a pane can still be added.
+ * Read later (Chrome's reading list) follows Save link as.
  *
  * Left out, for want of a command that works: Print (no print sheet yet)
  * and Search for this image (no image search).
@@ -24,6 +25,8 @@ export type MenuEntry =
   | { kind: "cleanLink"; url: string }
   /** A link's "Open in Space ›": the other Spaces, in the menu's place. */
   | { kind: "openInSpace"; url: string }
+  /** A link's "Read later": keeps it on the reading list, or takes it off (`kept`). */
+  | { kind: "readLater"; url: string; kept: boolean }
   | { kind: "zoom" }
   | { kind: "line" };
 
@@ -69,6 +72,8 @@ export interface MenuExtras {
   spaces: boolean;
   /** Whether a pane can still be added (Open in split). */
   split: boolean;
+  /** Chrome's reading list, when it has one: a web link's menu offers Read later. */
+  readingList?: readonly { url: string }[];
 }
 
 /**
@@ -80,6 +85,8 @@ export function menuEntries(items: readonly MenuItem[], platform: Platform, extr
   const page = items.some((item) => "id" in item && item.id === "reload");
   const webLink = /^https?:/.test(extras.link);
   const out: MenuEntry[] = [];
+  // Read later goes with the link's Copy and Save, last of them.
+  const readAfter = items.some((item) => "id" in item && item.id === "saveLinkAs") ? "saveLinkAs" : "copyLink";
   let linked = false;
   let zoomed = false;
   for (const [i, item] of items.entries()) {
@@ -113,6 +120,9 @@ export function menuEntries(items: readonly MenuItem[], platform: Platform, extr
     const opensLast = item.id.startsWith("openLinkIn") && !(next && "id" in next && next.id.startsWith("openLinkIn"));
     if (opensLast && webLink && extras.spaces) out.push({ kind: "openInSpace", url: extras.link });
     if (item.id === "copyLink" && webLink) out.push({ kind: "cleanLink", url: extras.link });
+    if (item.id === readAfter && webLink && extras.readingList) {
+      out.push({ kind: "readLater", url: extras.link, kept: extras.readingList.some((entry) => entry.url === extras.link) });
+    }
   }
   // View source and Inspect are one group, as on the board.
   return tidy(out.filter((entry, i) => !(entry.kind === "line" && isChrome(out[i - 1], "viewSource") && isChrome(out[i + 1], "inspect"))));

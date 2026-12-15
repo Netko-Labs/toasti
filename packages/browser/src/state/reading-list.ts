@@ -23,9 +23,11 @@ export type ReadingListAction =
   | { type: "readLater"; url: string; title: string }
   | { type: "removeReadLater"; url: string }
   /** Mark `url` read, or unread again. */
-  | { type: "markRead"; url: string; read: boolean };
+  | { type: "markRead"; url: string; read: boolean }
+  /** A page's menu in the Library's Read later, at the pointer. */
+  | { type: "openReadingMenu"; url: string; x: number; y: number };
 
-export const READING_LIST_ACTIONS: readonly string[] = ["engineReadingList", "readLater", "removeReadLater", "markRead"];
+export const READING_LIST_ACTIONS: readonly string[] = ["engineReadingList", "readLater", "removeReadLater", "markRead", "openReadingMenu"];
 
 /** A page the reading list keeps: Chrome's keeps http and https only. */
 export function readable(url: string): boolean {
@@ -54,6 +56,17 @@ export function readingEntry(list: readonly ReadingEntry[] | undefined, url: str
 /** What "Read later" shows: the unread first, each part newest first. */
 export function readingOrder(list: readonly ReadingEntry[]): ReadingEntry[] {
   return [...list].sort((a, b) => Number(a.read) - Number(b.read) || b.added - a.added);
+}
+
+/** The list as the Library shows it for the search `text` (title or address): unread, then read, each newest first. */
+export function readingSections(list: readonly ReadingEntry[] | undefined, text = ""): { unread: ReadingEntry[]; read: ReadingEntry[] } {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (list ?? []).filter((entry) => {
+    const hay = `${entry.title} ${entry.url}`.toLowerCase();
+    return words.every((word) => hay.includes(word));
+  });
+  const ordered = readingOrder(found);
+  return { unread: ordered.filter((entry) => !entry.read), read: ordered.filter((entry) => entry.read) };
 }
 
 export function unreadCount(list: readonly ReadingEntry[] | undefined): number {

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { parseEngineLine } from "../src/bridge/protocol.ts";
-import { type ReadingEntry, readingListItems, readingOrder, stubReadingListChange, unreadCount } from "../src/state/reading-list.ts";
+import type { MenuItem } from "../src/bridge/protocol.ts";
+import { type MenuEntry, menuEntries } from "../src/state/menus.ts";
+import { type ReadingEntry, readingListItems, readingOrder, readingSections, stubReadingListChange, unreadCount } from "../src/state/reading-list.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
@@ -66,5 +68,54 @@ describe("the reading list", () => {
     expect(readingListItems(list, { url: "https://new.test/", title: "" }).map((i) => i.label)).toEqual(["Remove from Read later"]);
     expect(readingListItems(list, { url: "toasti:history", title: "" })).toEqual([]);
     expect(readingListItems(undefined, { url: "https://x.test/", title: "X" })).toEqual([]);
+  });
+
+  test("the Library's Read later: unread, then read, searched by title or address", () => {
+    const list = [
+      { ...entry("https://old.test/bread", 1), title: "Old bread" },
+      { ...entry("https://read.test/", 9, true), title: "Read one" },
+      { ...entry("https://new.test/", 5), title: "New rye" },
+    ];
+    const all = readingSections(list);
+    expect(all.unread.map((e) => e.url)).toEqual(["https://new.test/", "https://old.test/bread"]);
+    expect(all.read.map((e) => e.url)).toEqual(["https://read.test/"]);
+    expect(readingSections(list, "BREAD").unread.map((e) => e.url)).toEqual(["https://old.test/bread"]);
+    expect(readingSections(list, "read.test").read.map((e) => e.url)).toEqual(["https://read.test/"]);
+    expect(readingSections(undefined)).toEqual({ unread: [], read: [] });
+  });
+
+  test("a page's menu opens, and marking it read or removing it closes the menu", () => {
+    const state = stubState();
+    const url = state.readingList?.[0]?.url ?? "";
+    const open = reduce(state, { type: "openReadingMenu", url, x: 10, y: 20 });
+    expect(open.overlay).toEqual({ kind: "readingMenu", url, x: 10, y: 20 });
+    const read = reduce(open, { type: "markRead", url, read: true });
+    expect(read.overlay).toBeNull();
+    expect(read.readingList?.find((e) => e.url === url)?.read).toBe(true);
+    const gone = reduce(reduce(read, { type: "openReadingMenu", url, x: 0, y: 0 }), { type: "removeReadLater", url });
+    expect(gone.overlay).toBeNull();
+    expect(gone.readingList?.some((e) => e.url === url)).toBe(false);
+  });
+
+  test("the Library button's Read later opens the Library on it, again each time", () => {
+    const once = reduce(stubState(), { type: "openPage", page: "library", section: "readLater" });
+    expect(once.libraryAt).toEqual({ section: "readLater", n: 1 });
+    expect(once.settingsAt).toBeUndefined();
+    const twice = reduce(once, { type: "openPage", page: "library", section: "readLater" });
+    expect(twice.libraryAt?.n).toBe(2);
+  });
+
+  test("a web link's menu has Read later after Save link as, or Remove when it is kept", () => {
+    const item = (id: string): MenuItem => ({ id, label: id, enabled: true });
+    const items = [item("openLinkInNewTab"), { separator: true } as MenuItem, item("copyLink"), item("saveLinkAs")];
+    const names = (entries: MenuEntry[]): string[] => entries.map((e) => (e.kind === "chrome" ? e.id : e.kind === "readLater" ? `readLater:${e.kept}` : e.kind));
+    const extras = { page: null, zoom: false, link: "https://a.test/x", spaces: false, split: true };
+    expect(names(menuEntries(items, "dashi", { ...extras, readingList: [] }))).toEqual(["openLinkInNewTab", "line", "copyLink", "cleanLink", "saveLinkAs", "readLater:false"]);
+    expect(names(menuEntries(items, "dashi", { ...extras, readingList: [{ url: "https://a.test/x" }] })).at(-1)).toBe("readLater:true");
+    // Without Chrome's list, or for a link that isn't a web page's, none.
+    expect(names(menuEntries(items, "dashi", extras))).not.toContain("readLater:false");
+    expect(names(menuEntries(items, "dashi", { ...extras, link: "mailto:a@b.test", readingList: [] }))).not.toContain("readLater:false");
+    // No Save link as: after Copy link's clean link.
+    expect(names(menuEntries(items.slice(0, 3), "dashi", { ...extras, readingList: [] })).at(-1)).toBe("readLater:false");
   });
 });

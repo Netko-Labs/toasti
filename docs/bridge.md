@@ -414,8 +414,8 @@ with `remove`, every bookmark of it removed); the command bar offers
 Library page (`toasti:library`, `shell/LibraryPage.tsx`) shows the
 folders with their counts and a folder's bookmarks as a grid or a list,
 makes folders, and renames, moves (its menu, or a drag onto a folder on
-the left) and removes bookmarks and folders. Chrome's reading list isn't
-on the bridge, so the page has no "Read later". The Library's search is
+the left) and removes bookmarks and folders, and shows Chrome's reading
+list as "Read later" (below, "Reading list"). The Library's search is
 `searchBookmarks` (every word, in the title or the address, newest
 first, with the folders each is in). An import puts the other browser's
 bookmarks in a folder "Imported from …" in other bookmarks; "Bookmarks"
@@ -440,8 +440,19 @@ Only http and https pages are kept, as Chrome's own list does; Chrome refuses an
 In the shell: `state.readingList`; actions `readLater {url, title}`, `removeReadLater {url}`,
 `markRead {url, read}` (and `engineReadingList`, Chrome's list); helpers `readingOrder` (unread
 first, each newest first), `unreadCount`, `readingEntry`, `readingListItems` (the command bar's
-"Read later" or "Remove from Read later" for the shown page). The stub keeps a list of its own
-(`stubReadingList`) and changes it as Chrome would.
+"Read later" or "Remove from Read later" for the shown page), `readingSections` (the Library's
+unread and read, searched). The stub keeps a list of its own (`stubReadingList`) and changes it
+as Chrome would.
+
+Where it shows: the Library's "Read later", last in its folders with the unread count
+(`shell/LibraryPage.tsx`; `openPage {page: "library", section: "readLater"}` opens on it,
+`state.libraryAt`), the unread and then the read as cards or rows; a press opens the page in a
+new tab and marks it read, and its menu (`openReadingMenu {url, x, y}`, overlay `readingMenu`,
+`shell/LibraryMenus.tsx`) opens it, marks it read or unread, copies its link or removes it. The
+Library button's menu has "Read later"; the command bar keeps or removes the shown page; a web
+link's menu has "Read later" (or "Remove from Read later") after "Save link as…" (the
+`readLater` menu entry, `state/menus.ts`; the link's address is its title, as the menu request
+carries no link text).
 
 ## Extensions
 

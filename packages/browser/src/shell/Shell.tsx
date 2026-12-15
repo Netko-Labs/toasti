@@ -621,6 +621,7 @@ export function Shell({
                       canZoom: engine?.features().has("zoom") === true,
                       spaces: state.spaces.filter((space) => space.id !== state.space && !space.agent),
                       canSplit: panesOf(currentSpace(state)).panes.length < MAX_PANES - 1,
+                      ...(state.readingList ? { readingList: state.readingList } : {}),
                       dispatch,
                     }}
                   />
