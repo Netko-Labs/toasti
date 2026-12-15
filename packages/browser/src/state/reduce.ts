@@ -462,7 +462,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       const url = internalUrl(action.page);
       const open = currentSpace(state).tabs.find((tab) => tab.url === url);
       const key = action.page === "library" ? "libraryAt" : "settingsAt";
-      const at = action.section ? { ...state, [key]: { section: action.section, n: (state[key]?.n ?? 0) + 1 } } : state;
+      // The Library opened plainly (❖⇧O) starts on All bookmarks again, not on the part last asked for.
+      const plain = action.page === "library" && !action.section ? { ...state, libraryAt: undefined } : state;
+      const at = action.section ? { ...state, [key]: { section: action.section, n: (state[key]?.n ?? 0) + 1 } } : plain;
       if (open && action.page !== "newtab") return reduce(at, { type: "activate", tab: open.id });
       return settled(openInternal(at, action.page));
     }

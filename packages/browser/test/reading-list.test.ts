@@ -103,6 +103,8 @@ describe("the reading list", () => {
     expect(once.settingsAt).toBeUndefined();
     const twice = reduce(once, { type: "openPage", page: "library", section: "readLater" });
     expect(twice.libraryAt?.n).toBe(2);
+    // Opened plainly afterwards (❖⇧O), it starts on All bookmarks again.
+    expect(reduce(twice, { type: "openPage", page: "library" }).libraryAt).toBeUndefined();
   });
 
   test("a web link's menu has Read later after Save link as, or Remove when it is kept", () => {
