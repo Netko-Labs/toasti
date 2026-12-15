@@ -216,13 +216,19 @@ class ContextMenu : public ShellUi::Request {
     return contents && contents->IsSavable();
   }
 
-  // Into the folder Chrome saves pages in (the downloads folder unless the
-  // person picked another), as one MHTML file named after the page, without
-  // asking where: Chrome's Save Page As asks with a file chooser, which the
-  // shell doesn't draw yet. It shows in the downloads as it saves.
+  // With "Ask where to save each file" on, Chrome's own Save Page As: its
+  // file picker is the shell's chooser (dashi_file_chooser.cc), and it
+  // suggests one MHTML file (the engine passes --save-page-as-mhtml).
+  // Otherwise into the folder Chrome saves pages in (the downloads folder
+  // unless the person picked another), as one MHTML file named after the
+  // page, without asking. Either shows in the downloads as it saves.
   static void SavePage(content::WebContents* contents) {
     Profile* profile =
         Profile::FromBrowserContext(contents->GetBrowserContext());
+    if (DownloadPrefs::FromBrowserContext(profile)->PromptForDownload()) {
+      contents->OnSavePage();
+      return;
+    }
     base::FilePath::StringType name =
         base::UTF16ToUTF8(contents->GetTitle()).substr(0, 120);
     if (name.empty()) {

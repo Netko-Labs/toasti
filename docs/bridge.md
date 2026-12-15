@@ -301,7 +301,10 @@ through other redraws of the shell (mirin #93).
   front); Inspect is always last. Save Page As… saves the page whole, as
   MHTML named after its title, in the folder for saved pages
   (`DownloadPrefs::SaveFilePath`, the download folder unless changed), and
-  shows in `downloads`; a Metal file chooser to pick the place comes later.
+  shows in `downloads`. With "Ask where to save each file" on, it is
+  Chrome's own Save Page As (`WebContents::OnSavePage`) instead, which asks
+  with a `file` request (see "Files"), suggesting the same MHTML file (the
+  engine passes `--save-page-as-mhtml`).
   Print stays off (see above) until a Metal print sheet exists. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
@@ -769,7 +772,10 @@ unpacked use (`shell/FolderPicker.tsx`, listing with `state/folders.ts`):
 the folder's folders, then its files of the accepted types (an "All files"
 pill shows the rest when `allFiles`), Up and Home, and Open, Save (with a
 name field, the suggested name filled in) or Use this folder. It opens on
-`path`'s folder, or home. For tests the FIFO's `{"answer": {"id", "paths"}}`
+`path`'s folder, or home. A save with more than one type (Save Page As:
+"HTML only", "Single file", "Complete") takes the type from the extension
+typed (`.html` the first type that takes it, `.mhtml` one file); the type
+Chrome offered stays when it takes the extension too, or none does. For tests the FIFO's `{"answer": {"id", "paths"}}`
 answers it (`shell/trace-actions.ts`).
 
 ## Memory Saver

@@ -11,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
@@ -122,7 +123,7 @@ class ShellFileDialog : public ui::SelectFileDialog {
         !default_extension_.empty()) {
       path = path.AddExtension(default_extension_);
     }
-    listener_->FileSelected(ui::SelectedFileInfo(path), file_type_index_);
+    listener_->FileSelected(ui::SelectedFileInfo(path), IndexFor(path));
   }
 
  protected:
@@ -158,6 +159,8 @@ class ShellFileDialog : public ui::SelectFileDialog {
       all_files = accept.empty() || file_types->include_all_files;
     }
     has_multiple_ = accept.size() > 1;
+    filters_ = file_types ? file_types->extensions
+                          : std::vector<std::vector<base::FilePath::StringType>>();
     request_ = std::make_unique<FileRequest>(this);
     request_->Open(base::DictValue()
                        .Set("type", "file")
@@ -177,7 +180,40 @@ class ShellFileDialog : public ui::SelectFileDialog {
   base::FilePath::StringType default_extension_;
   int file_type_index_ = 0;
   bool has_multiple_ = false;
+  std::vector<std::vector<base::FilePath::StringType>> filters_;
   std::unique_ptr<FileRequest> request_;
+
+  // The file type a save picked: the shell's chooser has no list of types,
+  // so the extension typed says which (Save Page As: `.html` saves the page
+  // alone, `.mhtml` as one file). Chrome's indexes count from 1; the one it
+  // offered stays when it takes the extension too, or none takes it.
+  int IndexFor(const base::FilePath& path) const {
+    if (type_ != SELECT_SAVEAS_FILE || !has_multiple_ ||
+        path.Extension().empty()) {
+      return file_type_index_;
+    }
+    const base::FilePath::StringType extension =
+        base::ToLowerASCII(path.Extension().substr(1));
+    auto takes = [&](size_t i) {
+      for (const base::FilePath::StringType& each : filters_[i]) {
+        if (base::ToLowerASCII(each) == extension) {
+          return true;
+        }
+      }
+      return false;
+    };
+    if (file_type_index_ >= 1 &&
+        static_cast<size_t>(file_type_index_) <= filters_.size() &&
+        takes(file_type_index_ - 1)) {
+      return file_type_index_;
+    }
+    for (size_t i = 0; i < filters_.size(); ++i) {
+      if (takes(i)) {
+        return static_cast<int>(i) + 1;
+      }
+    }
+    return file_type_index_;
+  }
 };
 
 void FileRequest::Answer(const bridge::Answer& answer) {
