@@ -31,6 +31,7 @@ import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
+import { setTraceKeys, traceActionsPath } from "./shell/trace-actions.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
@@ -97,6 +98,8 @@ const transport = spawnNativeHost(host, {
   font: "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
+// Tracing presses keys in the window as the person would (`shell/trace-actions.ts`).
+if (traceActionsPath(process.env) !== null) setTraceKeys((keystroke) => transport.simulate({ kind: "key", keystroke }));
 let stopping = false;
 async function stop(code: number): Promise<void> {
   if (stopping) return;

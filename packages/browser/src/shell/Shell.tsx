@@ -62,8 +62,8 @@ import { SettingsPage } from "./SettingsPage.tsx";
 import { EngineAsk, FirstRun } from "./Welcome.tsx";
 import { NowPlayingContext, NowPlayingPill, useNowPlaying } from "./NowPlaying.tsx";
 import { Page } from "./Page.tsx";
-import { glancePassKeys, passKeys } from "./pass-keys.ts";
-import { useTraceActions, useTraceValue } from "./trace-actions.ts";
+import { livePassKeys, passKeys } from "./pass-keys.ts";
+import { traceKey, useTraceActions, useTraceValue } from "./trace-actions.ts";
 import { SpaceOverlays } from "./SpaceOverlays.tsx";
 import { SiteControlsLayer } from "./SiteControls.tsx";
 import { ZenLayer } from "./Zen.tsx";
@@ -481,16 +481,12 @@ export function Shell({
   const host = useHostProtocol();
   // Reduced motion (Settings › Appearance) moves the sidebar at once.
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
-  // A host that knows `passKeys` lets the shell's shortcuts skip a focused page.
-  // In Zen mode Escape is the shell's: it leaves.
-  // While a Glance shows, its keys (Escape, ❖↩) are the shell's too.
-  const glanceShown = panesOf(currentSpace(state)).glance !== null;
+  // A host that knows `passKeys` lets the shell's shortcuts skip a focused page (`pass-keys.ts`),
+  // and Escape and ❖↩ while the shell does something with them (Zen, Find, a Glance).
+  const live = livePassKeys(state, platform).join(" ");
   const pagePassKeys = useMemo(
-    () =>
-      host?.embedKeys === true
-        ? [...new Set([...passKeys(platform), ...(zen ? ["escape"] : []), ...(glanceShown ? glancePassKeys(platform) : [])])]
-        : undefined,
-    [host, platform, zen, glanceShown],
+    () => (host?.embedKeys === true ? [...new Set([...passKeys(platform), ...(live ? live.split(" ") : [])])] : undefined),
+    [host, platform, live],
   );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const side = sidebarLayout(state.sidebar, held, motion);
@@ -543,6 +539,7 @@ export function Shell({
     // A split's handle with the keyboard moves with the arrows (`Split.tsx`).
     if (handleKeys.current?.(key)) return;
     const action = keyAction(state, platform, key);
+    traceKey(key, action);
     // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
     if (action?.type === "zen" && access.kind !== "none") return;
     if (action) dispatch(action);

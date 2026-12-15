@@ -3,7 +3,10 @@
  * `TOASTI_ACTIONS=<path>` names a file or a FIFO the shell reads actions from, one JSON action
  * a line (`{"type":"focusPane","by":1}`), each dispatched as if pressed, and logged. A line
  * `{"answer":{"id":3,"choice":"openLinkInGlance"}}` answers Chrome's request 3 as a press in it
- * would (a menu's item, a dialog's button). Nothing is read without both variables.
+ * would (a menu's item, a dialog's button). A line `{"key":"ctrl-shift-o"}` presses the key in
+ * the window as the person would (the Metal host's simulated input, `setTraceKeys`): it goes where
+ * the keyboard is, a page or the shell, and the shell logs what it did with each key it hears
+ * (`traceKey`). Nothing is read without both variables.
  */
 import { createReadStream, statSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -24,6 +27,31 @@ export function parseTraceAction(line: string): Action | null {
   } catch {
     return null;
   }
+}
+
+let pressKey: ((keystroke: string) => void) | null = null;
+
+/** How a traced `{"key":…}` line is pressed: the Metal host's simulated keystroke (`main.tsx`). */
+export function setTraceKeys(press: (keystroke: string) => void): void {
+  pressKey = press;
+}
+
+/** A line's key to press (`{"key":"ctrl-shift-o"}`, the host's keystroke text), or null. */
+export function parseTraceKey(line: string): string | null {
+  try {
+    const value: unknown = JSON.parse(line);
+    const key = typeof value === "object" && value !== null ? (value as { key?: unknown }).key : undefined;
+    return typeof key === "string" && key !== "" ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+/** With `TOASTI_TRACE=1`, a key the shell heard and what it did with it. */
+export function traceKey(key: { key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }, did: unknown): void {
+  if (process.env.TOASTI_TRACE !== "1") return;
+  const chord = [key.meta ? "super" : "", key.ctrl ? "ctrl" : "", key.alt ? "alt" : "", key.shift ? "shift" : "", key.key].filter(Boolean).join("+");
+  console.error(`toasti: key heard ${chord} → ${did === null || did === undefined ? "nothing" : JSON.stringify(did)}`);
 }
 
 /** A line's answer to one of Chrome's requests (`{"answer":{"id":…}}`), or null. */
@@ -54,6 +82,12 @@ export function useTraceActions(dispatch: (action: Action) => void, answer?: (an
       if (stopped) return;
       lines = createInterface({ input: createReadStream(path) });
       lines.on("line", (line) => {
+        const key = parseTraceKey(line.trim());
+        if (key !== null) {
+          console.error(`toasti: key pressed ${key}${pressKey ? "" : " (no host to press it)"}`);
+          pressKey?.(key);
+          return;
+        }
         const reply = parseTraceAnswer(line.trim());
         if (reply && answer) {
           console.error(`toasti: answer ← ${JSON.stringify(reply)}`);

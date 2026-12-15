@@ -687,6 +687,8 @@ export function shortcutRows(platform: Platform): { title: string; keys: { name:
   const dashi = platform === "dashi";
   const key = (k: string) => shortcutLabel(platform, k);
   const ctrl = platform === "mac" || platform === "dashi" ? "⌃" : "Ctrl+";
+  // Where Ctrl is the shortcut key, a page keeps save and redo (`shell/pass-keys.ts`, `PAGE_KEEPS`).
+  const ctrlKeys = platform === "linux" || platform === "windows";
   return [
     {
       title: "Tabs",
@@ -715,10 +717,10 @@ export function shortcutRows(platform: Platform): { title: string; keys: { name:
     {
       title: "Window",
       keys: [
-        { name: "Show or hide the sidebar", keys: key("S") },
+        { name: "Show or hide the sidebar", keys: key("S"), ...(ctrlKeys ? { note: "A page with the keyboard keeps Ctrl+S (save)" } : {}) },
         { name: "Find in the page", keys: key("F") },
         { name: "Next match, previous match", keys: `${key("G")}, ${shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+G" : "⇧G")}` },
-        { name: "History", keys: key("Y") },
+        { name: "History", keys: key("Y"), ...(ctrlKeys ? { note: "A page with the keyboard keeps Ctrl+Y (redo)" } : {}) },
         { name: "Library (bookmarks)", keys: shiftShortcutLabel(platform, "O") },
         { name: "Downloads", keys: key("J") },
         { name: "Settings", keys: key(","), ...(dashi ? { note: "On Dashi this opens Dashi's Settings: use the command bar" } : {}) },

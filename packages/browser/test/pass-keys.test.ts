@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { Platform } from "../src/platform.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
-import { DROPPED_KEYS, passKeys } from "../src/shell/pass-keys.ts";
+import { DROPPED_KEYS, livePassKeys, PAGE_KEEPS, passKeys } from "../src/shell/pass-keys.ts";
+import { shortcutRows } from "../src/state/settings-page.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 
@@ -54,5 +55,50 @@ describe("the shortcuts the page passes to the shell", () => {
     }
     // Copy, paste, select all and undo stay the page's.
     for (const key of ["a", "c", "v", "x", "z"]) expect(passKeys("dashi")).not.toContain(`ctrl+${key}`);
+  });
+
+  /** The chords a Settings › Shortcuts label names ("❖1–8, ❖9 the last", "Ctrl+Shift+T", "⌃Tab, ⌃⇧Tab"). */
+  function labelChords(label: string): string[] {
+    const out: string[] = [];
+    for (const part of label.split(/,\s*/)) {
+      let rest = part.split("–")[0]?.split(" ")[0] ?? "";
+      const held: string[] = [];
+      for (;;) {
+        const sign = [["❖", "super"], ["⌘", "super"], ["⌃", "ctrl"], ["⇧", "shift"], ["⌥", "alt"], ["Ctrl+", "ctrl"], ["Shift+", "shift"], ["Alt+", "alt"]].find(([s]) => rest.startsWith(s as string));
+        if (!sign) break;
+        held.push(sign[1] as string);
+        rest = rest.slice((sign[0] as string).length);
+      }
+      if (held.length === 0 || rest === "") continue;
+      const order = ["super", "ctrl", "alt", "shift"].filter((m) => held.includes(m));
+      out.push([...order, rest.toLowerCase()].join("+"));
+    }
+    return out;
+  }
+
+  for (const platform of ["dashi", "linux", "mac"] as Platform[]) {
+    test(`every key in Settings › Shortcuts skips the page (${platform}), but the page's save and redo`, () => {
+      const keys = passKeys(platform);
+      const chords = shortcutRows(platform).flatMap((group) => group.keys.flatMap((entry) => labelChords(entry.keys)));
+      expect(chords.length).toBeGreaterThan(15);
+      for (const chord of chords) {
+        if (platform === "linux" && PAGE_KEEPS.includes(chord)) continue;
+        expect([platform, chord, keys.includes(chord)]).toEqual([platform, chord, true]);
+      }
+    });
+  }
+
+  test("❖⇧O, the Library, which Chrome took for its bookmarks, is the shell's", () => {
+    expect(passKeys("dashi")).toEqual(expect.arrayContaining(["super+shift+o", "ctrl+shift+o"]));
+    expect(passKeys("linux")).toContain("ctrl+shift+o");
+    expect(passKeys("mac")).toContain("super+shift+o");
+  });
+
+  test("Escape skips the page only while the shell does something with it", () => {
+    const stub = stubState();
+    expect(livePassKeys(stub, "dashi")).toEqual([]);
+    expect(livePassKeys(reduce(stub, { type: "openFind" }), "dashi")).toEqual(["escape"]);
+    expect(livePassKeys(reduce(stub, { type: "zen", on: true }), "linux")).toEqual(["escape"]);
+    expect(livePassKeys(reduce(reduce(stub, { type: "toggleSidebar" }), { type: "peekSidebar", open: true }), "linux")).toEqual(["escape"]);
   });
 });
