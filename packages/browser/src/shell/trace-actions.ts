@@ -3,11 +3,16 @@
  * `TOASTI_ACTIONS=<path>` names a file or a FIFO the shell reads actions from, one JSON action
  * a line (`{"type":"focusPane","by":1}`), each dispatched as if pressed, and logged. A line
  * `{"answer":{"id":3,"choice":"openLinkInGlance"}}` answers Chrome's request 3 as a press in it
- * would (a menu's item, a dialog's button). Nothing is read without both variables.
+ * would (a menu's item, a dialog's button). A line `{"sim":{"kind":"key","keystroke":"ctrl-shift-o"}}`
+ * (or `{"kind":"click","x":600,"y":300}`) is input in the window as the person's would be (the
+ * Metal host's simulated input, mirin's `SimCommand`, `setTraceSim`): a key goes where the
+ * keyboard is, a page or the shell, and the shell logs what it did with each key it hears
+ * (`traceKey`). Nothing is read without both variables.
  */
 import { createReadStream, statSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { useEffect } from "react";
+import type { SimCommand } from "@mirinjs/metal";
 import type { Answer } from "../bridge/protocol.ts";
 import type { Action } from "../state/types.ts";
 
@@ -24,6 +29,31 @@ export function parseTraceAction(line: string): Action | null {
   } catch {
     return null;
   }
+}
+
+let simulate: ((command: SimCommand) => void) | null = null;
+
+/** Where a traced `{"sim":…}` line goes: the Metal host's simulated input (`main.tsx`). */
+export function setTraceSim(send: (command: SimCommand) => void): void {
+  simulate = send;
+}
+
+/** A line's simulated input (`{"sim":{"kind":"key","keystroke":"ctrl-shift-o"}}`), or null. */
+export function parseTraceSim(line: string): SimCommand | null {
+  try {
+    const value: unknown = JSON.parse(line);
+    const sim = typeof value === "object" && value !== null ? (value as { sim?: unknown }).sim : undefined;
+    return typeof sim === "object" && sim !== null && typeof (sim as { kind?: unknown }).kind === "string" ? (sim as SimCommand) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** With `TOASTI_TRACE=1`, a key the shell heard and what it did with it. */
+export function traceKey(key: { key: string; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean }, did: unknown): void {
+  if (process.env.TOASTI_TRACE !== "1") return;
+  const chord = [key.meta ? "super" : "", key.ctrl ? "ctrl" : "", key.alt ? "alt" : "", key.shift ? "shift" : "", key.key].filter(Boolean).join("+");
+  console.error(`toasti: key heard ${chord} → ${did === null || did === undefined ? "nothing" : JSON.stringify(did)}`);
 }
 
 /** A line's answer to one of Chrome's requests (`{"answer":{"id":…}}`), or null. */
@@ -54,6 +84,12 @@ export function useTraceActions(dispatch: (action: Action) => void, answer?: (an
       if (stopped) return;
       lines = createInterface({ input: createReadStream(path) });
       lines.on("line", (line) => {
+        const sim = parseTraceSim(line.trim());
+        if (sim !== null) {
+          console.error(`toasti: sim → ${JSON.stringify(sim)}${simulate ? "" : " (no host to take it)"}`);
+          simulate?.(sim);
+          return;
+        }
         const reply = parseTraceAnswer(line.trim());
         if (reply && answer) {
           console.error(`toasti: answer ← ${JSON.stringify(reply)}`);

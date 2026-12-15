@@ -6,7 +6,7 @@ import { tabId } from "../src/state/engine-tabs.ts";
 import { focusPaneItems, keyedPage, keyedTab, MAX_PANES, paneItems, panesOf, paneToFocus, splitItems, splitOf } from "../src/state/panes.ts";
 import { handleKeyStep } from "../src/shell/Split.tsx";
 import { glanceKeepKeys } from "../src/shell/Glance.tsx";
-import { glancePassKeys } from "../src/shell/pass-keys.ts";
+import { livePassKeys } from "../src/shell/pass-keys.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { currentSpace, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -235,8 +235,11 @@ describe("split view and Glance", () => {
   });
 
   test("while a Glance shows, Escape and ❖↩ skip the pages", () => {
-    expect(glancePassKeys("linux")).toEqual(["escape", "ctrl+enter"]);
-    expect(glancePassKeys("dashi")).toEqual(["escape", "super+enter", "ctrl+enter"]);
+    const state = reduce(stubState(), { type: "glance", url: "https://example.org/read", from: currentSpace(stubState()).active ?? undefined });
+    expect(livePassKeys(state, "linux")).toEqual(["escape", "ctrl+enter"]);
+    expect(livePassKeys(state, "dashi")).toEqual(["escape", "super+enter", "ctrl+enter"]);
+    // Without one, they stay the page's.
+    expect(livePassKeys(stubState(), "dashi")).toEqual([]);
     expect(glanceKeepKeys("dashi")).toEqual(["❖", "↵"]);
     expect(glanceKeepKeys("linux")).toEqual(["Ctrl", "↵"]);
   });

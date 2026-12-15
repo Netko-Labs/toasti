@@ -542,10 +542,18 @@ the shell's chooser (see "Files") and sends it, and Chrome asks first.
 
 A press on the page gives it the keyboard, and mirin's embed sends it
 every key, modifier keys alone included. The shell's own shortcuts skip it:
-the page's `<Embed passKeys>` (`shell/pass-keys.ts`) lists ❖L, ❖T, ❖W, ❖F,
-❖G, ❖⇧G, ❖⇧T, ❖J, ❖D, ❖, (Settings), ❖1–9, the Spaces' keys, Ctrl+Tab, ⌃⇧N and ⌃⇧M
-(and ❖S, ❖Y where ❖ is Super; where Ctrl is the shortcut key, the page
-keeps Ctrl+S and Ctrl+Y). F7 goes to the shell too, which drops it
+the page's `<Embed passKeys>` (`shell/pass-keys.ts`, `passKeys`) is read off
+`keyAction` itself, every chord it acts on where each shortcut has
+something to do, so a shortcut the shell gains skips the page with it
+(❖⇧O, the Library, was left off a list kept by hand, and Chrome took it for
+its bookmarks without telling the shell). Today that is ❖L, ❖T, ❖W, ❖F,
+❖G, ❖⇧G, ❖⇧T, ❖⇧O, ❖J, ❖D, ❖\, ❖⌥←/→, ❖, (Settings), ❖1–9, the Spaces' keys,
+Ctrl+Tab, ⌃⇧N and ⌃⇧M (and ❖S, ❖Y where ❖ is Super; where Ctrl is the
+shortcut key, the page keeps Ctrl+S and Ctrl+Y, `PAGE_KEEPS`, and Settings ›
+Shortcuts says so). Escape and ❖↩ skip it only while the shell does
+something with them (`livePassKeys`): Escape closes Find, leaves Zen, puts
+away a Glance or the peeking sidebar; ❖↩ keeps a Glance. Otherwise Escape
+is the page's. F7 goes to the shell too, which drops it
 (`DROPPED_KEYS`): Chrome would ask "Turn on caret browsing?" in a Views
 dialog that holds the keyboard and can't be answered, and the page took no
 more typing until a restart. The shell sends them only to a host whose
@@ -968,7 +976,11 @@ bar has "Close Glance", "Keep Glance as a tab" and "Show Glance beside the
 page"; with `TOASTI_TRACE=1`, "Debug: glance at this page".
 
 **Tried on real pages** (2026-12-14, a throwaway profile, `TOASTI_TRACE=1`
-with `TOASTI_ACTIONS`, `shell/trace-actions.ts`): splitting, resizing,
+with `TOASTI_ACTIONS`, `shell/trace-actions.ts`, whose `{"sim":{…}}` lines
+are mirin's simulated input: `{"kind":"down","x":700,"y":400}` and
+`{"kind":"up"}` press the page, `{"kind":"key","keystroke":"ctrl-shift-o"}`
+types a key where the keyboard is, and the shell logs `key heard …` with
+what it did): splitting, resizing,
 swapping, a page given the whole page and back, the keys moving between
 pages (Chrome reports each window `focused` in turn), a restart bringing
 the split back, and an extension's popup as a Glance all work. "Show

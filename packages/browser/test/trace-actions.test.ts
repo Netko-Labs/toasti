@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseTraceAction, parseTraceAnswer, traceActionsPath } from "../src/shell/trace-actions.ts";
+import { parseTraceAction, parseTraceAnswer, parseTraceSim, traceActionsPath } from "../src/shell/trace-actions.ts";
 
 describe("actions from a trace run", () => {
   test("are read only with the trace on and a path given", () => {
@@ -20,5 +20,13 @@ describe("actions from a trace run", () => {
     expect(parseTraceAnswer('{"answer":{"choice":"x"}}')).toBeNull();
     expect(parseTraceAnswer('{"type":"focusPane"}')).toBeNull();
     expect(parseTraceAnswer("nope")).toBeNull();
+  });
+
+  test("a line of simulated input goes to the host as mirin's SimCommand", () => {
+    expect(parseTraceSim('{"sim":{"kind":"key","keystroke":"ctrl-shift-o"}}')).toEqual({ kind: "key", keystroke: "ctrl-shift-o" });
+    expect(parseTraceSim('{"sim":{"kind":"down","x":700,"y":400}}')).toEqual({ kind: "down", x: 700, y: 400 });
+    expect(parseTraceSim('{"sim":{"keystroke":"x"}}')).toBeNull();
+    expect(parseTraceSim('{"type":"newTab"}')).toBeNull();
+    expect(parseTraceAction('{"sim":{"kind":"up"}}')).toBeNull();
   });
 });
