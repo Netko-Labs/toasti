@@ -3,14 +3,16 @@
  * `TOASTI_ACTIONS=<path>` names a file or a FIFO the shell reads actions from, one JSON action
  * a line (`{"type":"focusPane","by":1}`), each dispatched as if pressed, and logged. A line
  * `{"answer":{"id":3,"choice":"openLinkInGlance"}}` answers Chrome's request 3 as a press in it
- * would (a menu's item, a dialog's button). A line `{"key":"ctrl-shift-o"}` presses the key in
- * the window as the person would (the Metal host's simulated input, `setTraceKeys`): it goes where
- * the keyboard is, a page or the shell, and the shell logs what it did with each key it hears
+ * would (a menu's item, a dialog's button). A line `{"sim":{"kind":"key","keystroke":"ctrl-shift-o"}}`
+ * (or `{"kind":"click","x":600,"y":300}`) is input in the window as the person's would be (the
+ * Metal host's simulated input, mirin's `SimCommand`, `setTraceSim`): a key goes where the
+ * keyboard is, a page or the shell, and the shell logs what it did with each key it hears
  * (`traceKey`). Nothing is read without both variables.
  */
 import { createReadStream, statSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { useEffect } from "react";
+import type { SimCommand } from "@mirinjs/metal";
 import type { Answer } from "../bridge/protocol.ts";
 import type { Action } from "../state/types.ts";
 
@@ -29,19 +31,19 @@ export function parseTraceAction(line: string): Action | null {
   }
 }
 
-let pressKey: ((keystroke: string) => void) | null = null;
+let simulate: ((command: SimCommand) => void) | null = null;
 
-/** How a traced `{"key":…}` line is pressed: the Metal host's simulated keystroke (`main.tsx`). */
-export function setTraceKeys(press: (keystroke: string) => void): void {
-  pressKey = press;
+/** Where a traced `{"sim":…}` line goes: the Metal host's simulated input (`main.tsx`). */
+export function setTraceSim(send: (command: SimCommand) => void): void {
+  simulate = send;
 }
 
-/** A line's key to press (`{"key":"ctrl-shift-o"}`, the host's keystroke text), or null. */
-export function parseTraceKey(line: string): string | null {
+/** A line's simulated input (`{"sim":{"kind":"key","keystroke":"ctrl-shift-o"}}`), or null. */
+export function parseTraceSim(line: string): SimCommand | null {
   try {
     const value: unknown = JSON.parse(line);
-    const key = typeof value === "object" && value !== null ? (value as { key?: unknown }).key : undefined;
-    return typeof key === "string" && key !== "" ? key : null;
+    const sim = typeof value === "object" && value !== null ? (value as { sim?: unknown }).sim : undefined;
+    return typeof sim === "object" && sim !== null && typeof (sim as { kind?: unknown }).kind === "string" ? (sim as SimCommand) : null;
   } catch {
     return null;
   }
@@ -82,10 +84,10 @@ export function useTraceActions(dispatch: (action: Action) => void, answer?: (an
       if (stopped) return;
       lines = createInterface({ input: createReadStream(path) });
       lines.on("line", (line) => {
-        const key = parseTraceKey(line.trim());
-        if (key !== null) {
-          console.error(`toasti: key pressed ${key}${pressKey ? "" : " (no host to press it)"}`);
-          pressKey?.(key);
+        const sim = parseTraceSim(line.trim());
+        if (sim !== null) {
+          console.error(`toasti: sim → ${JSON.stringify(sim)}${simulate ? "" : " (no host to take it)"}`);
+          simulate?.(sim);
           return;
         }
         const reply = parseTraceAnswer(line.trim());
