@@ -1,7 +1,7 @@
 /**
  * What floats over the sidebar for Spaces (`BrowserState.overlay`): a tab's
  * menu (Pin, Rename, Back to the pinned page, Favorites, Move to ›, New
- * Space with these, folders, Close), a folder's menu, the field that renames
+ * Space with these, folders and Move to folder ›, Close), a folder's menu, the field that renames
  * a pinned tab or a folder, a Favorite's menu, the full list of Spaces (a long press or a right click
  * on the Spaces row), the sheet that makes or edits a Space, and the
  * question before one is deleted; and the menus of the Space's heading
@@ -20,7 +20,7 @@ import { otherTabs, tabsBelow } from "../state/menus.ts";
 import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
 import { hasSiteControls } from "../state/site.ts";
-import { awayFromHome, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
+import { awayFromHome, folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -309,6 +309,16 @@ function TabMenu({
       </Menu>
     );
   }
+  const folders = folderTargets(owner, tabs);
+  if (overlay.folders) {
+    return (
+      <Menu look={look} at={place(overlay.x, overlay.y, Math.max(1, folders.length), size)} label="Move to folder">
+        {folders.map((folder) => (
+          <Item key={folder.id} icon="folder" label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
+        ))}
+      </Menu>
+    );
+  }
   const shownTab = activeTab(state);
   if (overlay.splitting) {
     const choices = owner.id === state.space ? splitWithChoices(owner, tab, shownTab, state.engine) : [];
@@ -362,6 +372,9 @@ function TabMenu({
         <Item key="fav" icon="star" label="Add to Favorites" onPress={() => dispatch({ type: "favorite", tab: tab.id })} />
       ),
     );
+  }
+  if (folders.length > 0) {
+    items.push(<Item key="toFolder" icon="folder" label="Move to folder" detail="›" onPress={() => dispatch({ type: "tabMenuFolder" })} />);
   }
   items.push(
     <Item

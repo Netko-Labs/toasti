@@ -17,6 +17,7 @@ import {
   dropTab,
   leaveFolder,
   moveTabs,
+  moveToFolder,
   newFolder,
   normalize,
   ownerOf,
@@ -215,6 +216,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
     case "tabMenuSplit":
       return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, splitting: true } } : state;
+    case "tabMenuFolder":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, folders: true } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
     case "openImport":
@@ -251,6 +254,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return settled(pinTab(state, action.tab, action.pinned));
     case "newFolder":
       return settled(newFolder(state, action.tabs));
+    case "moveToFolder":
+      return settled(moveToFolder(state, action.tabs, action.folder));
     case "toggleFolder":
       return toggleFolder(state, action.folder);
     case "leaveFolder":
