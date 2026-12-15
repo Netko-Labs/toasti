@@ -141,6 +141,7 @@ function Content({
           label="Library"
         >
           <Item icon="bookmark" label="Bookmarks" detail={shiftShortcutLabel(platform, "O")} onPress={() => dispatch({ type: "openPage", page: "library" })} />
+          {state.readingList ? <Item icon="clock" label="Read later" onPress={() => dispatch({ type: "openPage", page: "library", section: "readLater" })} /> : null}
           <Item icon="history" label="History" detail={shortcutLabel(platform, "Y")} onPress={() => dispatch({ type: "openPage", page: "history" })} />
           <Item icon="download" label="Downloads" detail={shortcutLabel(platform, "J")} onPress={() => dispatch({ type: "openPage", page: "downloads" })} />
         </Menu>
@@ -153,6 +154,7 @@ function Content({
       return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} platform={platform} />;
     case "bookmarked":
     case "bookmarkMenu":
+    case "readingMenu":
       return <LibraryMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
     case "extensionMenu":
       return <ExtensionMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;

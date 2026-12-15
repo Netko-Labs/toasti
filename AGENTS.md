@@ -122,7 +122,9 @@ without the owner's answer.
   `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
   `toasti:library`, ❖⇧O, Chrome's bookmarks by folder, as cards or rows
   (kept), reordered by drag inside a folder, where ❖D's
-  "Bookmarked" card sends you, `shell/LibraryPage.tsx`,
+  "Bookmarked" card sends you, with Chrome's reading list as its "Read
+  later" (also in the Library button's menu, a link's menu and the
+  command bar), `shell/LibraryPage.tsx`,
   `shell/LibraryMenus.tsx`, `state/library-page.ts`;
   `toasti:extensions`, Chrome's extensions as cards with their switch,
   site access, pin (the pinned ones' buttons show in the site controls)

@@ -146,6 +146,8 @@ export type Overlay =
   /** The Library's (`shell/LibraryMenus.tsx`): where ❖D put the page; a bookmark's or folder's menu, or its Move to. */
   | { kind: "bookmarked"; url: string }
   | { kind: "bookmarkMenu"; id: string; x: number; y: number; step: "menu" | "move" | "rename" }
+  /** A page's menu in the Library's Read later. */
+  | { kind: "readingMenu"; url: string; x: number; y: number }
   /** An extension's menu on the Extensions page (`shell/ExtensionMenus.tsx`): its more, its site access, its details, or Remove's question. */
   | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" };
 
@@ -341,6 +343,8 @@ export interface BrowserState {
   paneFocus?: { tab: string; n: number };
   /** A Settings section asked for (`openPage` with `section`), again each time `n` grows. */
   settingsAt?: { section: string; n: number };
+  /** The Library's part asked for (`openPage` with `section`: "readLater"), again each time `n` grows. */
+  libraryAt?: { section: string; n: number };
   /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
   duplicating?: string[];
   /** Chrome's bookmarks, once it sends them (`state/library.ts`). */

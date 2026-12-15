@@ -132,8 +132,11 @@ function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
       return { ...state, readingList: action.entries };
     case "readLater":
     case "removeReadLater":
-      // From the command bar, which closes; Chrome reports the list again.
-      return { ...state, command: null };
+    case "markRead":
+      // From the command bar or a page's menu, which close; Chrome reports the list again.
+      return { ...state, command: null, overlay: state.overlay?.kind === "readingMenu" ? null : state.overlay };
+    case "openReadingMenu":
+      return { ...state, command: null, overlay: { kind: "readingMenu", url: action.url, x: action.x, y: action.y } };
     case "engineExtensions": {
       const { loaded, news } = state.extensions ?? {};
       return {

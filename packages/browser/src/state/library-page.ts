@@ -16,6 +16,8 @@ export interface FolderEntry {
 
 /** "All bookmarks": every bookmark, newest first, whatever folder it is in. */
 export const ALL_BOOKMARKS = "all";
+/** "Read later": Chrome's reading list, last in the folders' list (`openPage` section "readLater"). */
+export const READ_LATER = "readLater";
 
 /** How many bookmarks (not folders) `node` holds, all the way down. */
 export function bookmarkCount(node: Bookmark): number {

@@ -3,7 +3,7 @@
  * folder's menu on the Library page (open, copy the link, rename, move to a folder, remove), and
  * the "Bookmarked" card ❖D opens, which says which folder the page went to and lets the person
  * pick another, or remove it. Chrome owns the bookmarks: each change is asked of it, and these
- * show what it sends back.
+ * show what it sends back. A page's menu in Read later (Chrome's reading list) is here too.
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import type { GlassLook } from "../glass.ts";
 import { bookmarksOf, findBookmark, placeOf } from "../state/bookmarks.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { bookmarkCount, folderList, moveTargets, siteOf } from "../state/library-page.ts";
+import { readingEntry } from "../state/reading-list.ts";
 import type { Action, BrowserState, Overlay } from "../state/types.ts";
 import { HEIGHT, RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
@@ -34,12 +35,13 @@ export function LibraryMenus({
   look,
   size,
 }: {
-  overlay: Extract<Overlay, { kind: "bookmarked" | "bookmarkMenu" }>;
+  overlay: Extract<Overlay, { kind: "bookmarked" | "bookmarkMenu" | "readingMenu" }>;
   state: BrowserState;
   dispatch: Dispatch;
   look: GlassLook;
   size: Size;
 }): React.ReactElement | null {
+  if (overlay.kind === "readingMenu") return <ReadingMenu overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
   if (overlay.kind === "bookmarked") return <Bookmarked url={overlay.url} state={state} dispatch={dispatch} look={look} size={size} />;
   return <BookmarkMenu overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
 }
@@ -124,6 +126,53 @@ function BookmarkMenu({
           />
         </>
       )}
+    </Menu>
+  );
+}
+
+/** A page's menu in Read later: open it, mark it read or unread, copy its link, or remove it. */
+function ReadingMenu({
+  overlay,
+  state,
+  dispatch,
+  look,
+  size,
+}: {
+  overlay: Extract<Overlay, { kind: "readingMenu" }>;
+  state: BrowserState;
+  dispatch: Dispatch;
+  look: GlassLook;
+  size: Size;
+}): React.ReactElement | null {
+  const copy = useCopy();
+  const entry = readingEntry(state.readingList, overlay.url);
+  if (!entry) return null;
+  return (
+    <Menu look={look} at={place(overlay.x, overlay.y, 5, size)} label={`${entry.title || entry.url} menu`}>
+      <Item
+        icon="arrow-square-out"
+        label="Open in a new tab"
+        onPress={() => {
+          dispatch({ type: "go", text: entry.url, newTab: true });
+          if (!entry.read) dispatch({ type: "markRead", url: entry.url, read: true });
+          dispatch({ type: "closeOverlay" });
+        }}
+      />
+      <Item
+        icon={entry.read ? "clock" : "check-circle"}
+        label={entry.read ? "Mark as unread" : "Mark as read"}
+        onPress={() => dispatch({ type: "markRead", url: entry.url, read: !entry.read })}
+      />
+      <Item
+        icon="link"
+        label="Copy link"
+        onPress={() => {
+          copy(cleanLink(entry.url));
+          dispatch({ type: "closeOverlay" });
+        }}
+      />
+      <Divider />
+      <Item icon="trash" danger label="Remove from Read later" onPress={() => dispatch({ type: "removeReadLater", url: entry.url })} />
     </Menu>
   );
 }

@@ -9,10 +9,13 @@
  * is kept in the settings file (`libraryView`). A press opens the bookmark in a new tab, or the folder. Chrome owns the bookmarks: every change
  * is asked of it, and the page shows what it sends back.
  *
- * No "Read later": nothing backs it yet (Chrome's reading list isn't on the bridge).
+ * Read later, last in the folders (with how many are unread), is Chrome's reading list
+ * (`state/reading-list.ts`): the unread, then the read, each newest first, as cards or rows; a
+ * press opens the page in a new tab and marks it read, and its ⋯ (or a right click) marks it read
+ * or unread, copies its link or removes it (`LibraryMenus.tsx`).
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Bookmark } from "../state/bookmarks.ts";
 import { findBookmark } from "../state/bookmarks.ts";
 import { canMoveInto } from "../state/library.ts";
@@ -21,12 +24,14 @@ import {
   bookmarkCount,
   type FolderEntry,
   folderList,
+  READ_LATER,
   reorderIndex,
   type ShownBookmark,
   shownBookmarks,
   siteOf,
   totalBookmarks,
 } from "../state/library-page.ts";
+import { type ReadingEntry, readingSections, unreadCount } from "../state/reading-list.ts";
 import type { Action, BrowserState, LibraryView } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import type { Box } from "./drag.ts";
@@ -35,7 +40,7 @@ import { useFieldKeys } from "./field-keys.ts";
 import { faviconsBySite } from "./HistoryPage.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { hostOf } from "./Library.tsx";
-import { EmptyNote, PageButton, PageCard, PageHead, PageSearch } from "./page-parts.tsx";
+import { EmptyNote, PageButton, PageCard, PageHead, PageSearch, SectionLabel } from "./page-parts.tsx";
 import { Favicon } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
@@ -61,7 +66,14 @@ type Mark = "before" | "after" | null;
 export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState(ALL_BOOKMARKS);
+  const [picked, setPicked] = useState(state.libraryAt?.section === READ_LATER ? READ_LATER : ALL_BOOKMARKS);
+  // The Library button's "Read later" shows it, again each time it is asked.
+  const asked = state.libraryAt;
+  useEffect(() => {
+    if (asked?.section !== READ_LATER) return;
+    setQuery("");
+    setPicked(READ_LATER);
+  }, [asked?.n]);
   const view = state.prefs.libraryView;
   const setView = (picked: View_): void => dispatch({ type: "setPrefs", prefs: { libraryView: picked } });
   const [naming, setNaming] = useState(false);
@@ -80,13 +92,14 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
       </Frame>
     );
   }
+  const reading = picked === READ_LATER && state.readingList !== undefined;
   // A folder that went (removed, here or elsewhere) leaves All bookmarks shown.
   const folder = picked !== ALL_BOOKMARKS && findBookmark(tree, picked)?.children ? picked : ALL_BOOKMARKS;
   const folders = folderList(tree);
   const shown = shownBookmarks(tree, folder, query);
   const icons = faviconsBySite(state);
   const searching = query.trim() !== "";
-  const reorderable = !searching && folder !== ALL_BOOKMARKS;
+  const reorderable = !searching && !reading && folder !== ALL_BOOKMARKS;
   const mark = (id: string): Mark => (drag?.near?.target === id ? (drag.near.after ? "after" : "before") : null);
   const place = (id: string) => (box: Box) => itemBoxes.current.set(id, box);
   const into = folder === ALL_BOOKMARKS ? tree.other : (findBookmark(tree, folder) ?? tree.other);
@@ -133,7 +146,7 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
   return (
     <Frame>
       <PageHead title="Library">
-        <PageSearch value={query} hint="Search bookmarks" width={240} onChange={setQuery} />
+        <PageSearch value={query} hint={reading ? "Search Read later" : "Search bookmarks"} width={240} onChange={setQuery} />
         <PageButton label="New folder" icon="plus" onPress={() => setNaming(true)} />
         <ViewSwitch view={view} onPick={setView} />
       </PageHead>
@@ -144,7 +157,7 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
             <FolderRow
               entry={{ id: ALL_BOOKMARKS, title: "All bookmarks", depth: 0, count: totalBookmarks(tree) }}
               icon="bookmark"
-              on={folder === ALL_BOOKMARKS && !searching}
+              on={folder === ALL_BOOKMARKS && !searching && !reading}
               onPress={() => {
                 setQuery("");
                 setPicked(ALL_BOOKMARKS);
@@ -155,7 +168,7 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
                 key={entry.id}
                 entry={entry}
                 icon="folder"
-                on={folder === entry.id && !searching}
+                on={folder === entry.id && !searching && !reading}
                 target={drag?.over === entry.id}
                 onLayout={(box) => boxes.current.set(entry.id, box)}
                 onPress={() => {
@@ -165,11 +178,25 @@ export function LibraryPage({ state, dispatch }: { state: BrowserState; dispatch
                 onMenu={entry.depth > 0 ? (x, y) => menu(entry.id, x, y) : undefined}
               />
             ))}
+            {state.readingList ? (
+              <FolderRow
+                entry={{ id: READ_LATER, title: "Read later", depth: 0, count: unreadCount(state.readingList) }}
+                icon="clock"
+                countLabel="unread"
+                on={reading}
+                onPress={() => {
+                  setQuery("");
+                  setPicked(READ_LATER);
+                }}
+              />
+            ) : null}
           </View>
         </ScrollView>
         <ScrollView style={{ flex: 1, minWidth: 0 }}>
           <View style={{ paddingBottom: SPACE.page }}>
-            {shown.folders.length + shown.bookmarks.length === 0 ? (
+            {reading ? (
+              <ReadingList list={state.readingList ?? []} query={query} view={view} icons={icons} dispatch={dispatch} />
+            ) : shown.folders.length + shown.bookmarks.length === 0 ? (
               searching ? (
                 <EmptyNote title={`No bookmark matches “${query.trim()}”`} note="Try a word from its title or its address." />
               ) : folder === ALL_BOOKMARKS ? (
@@ -262,6 +289,7 @@ function ViewSwitch({ view, onPick }: { view: View_; onPick: (view: View_) => vo
 function FolderRow({
   entry,
   icon,
+  countLabel,
   on,
   target = false,
   onPress,
@@ -270,6 +298,8 @@ function FolderRow({
 }: {
   entry: FolderEntry;
   icon: IconName;
+  /** What the count counts, for the screen reader ("unread"). */
+  countLabel?: string;
   on: boolean;
   /** A bookmark is dragged over it, and may go there. */
   target?: boolean;
@@ -281,7 +311,7 @@ function FolderRow({
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={`${entry.title}, ${entry.count}`}
+      accessibilityLabel={`${entry.title}, ${entry.count}${countLabel ? ` ${countLabel}` : ""}`}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       onLayout={onLayout}
@@ -627,6 +657,86 @@ function ListRow({
       >
         <Icon name="more" size={17} color={theme.mute} />
       </View>
+    </View>
+  );
+}
+
+/** Nothing is dragged in Read later. */
+const NO_DRAG: Dragging = { id: null, move: () => {}, drop: () => {} };
+
+/**
+ * Read later: the unread, then the read, as the bookmarks are shown (cards or rows). A press opens
+ * the page in a new tab and marks it read.
+ */
+function ReadingList({
+  list,
+  query,
+  view,
+  icons,
+  dispatch,
+}: {
+  list: readonly ReadingEntry[];
+  query: string;
+  view: View_;
+  icons: Map<string, string>;
+  dispatch: Dispatch;
+}): React.ReactElement {
+  const { unread, read } = readingSections(list, query);
+  if (unread.length + read.length === 0) {
+    return query.trim() !== "" ? (
+      <EmptyNote title={`Nothing in Read later matches “${query.trim()}”`} note="Try a word from its title or its address." />
+    ) : (
+      <EmptyNote title="Nothing to read later" note="Keep a page from the command bar, or a link from its menu." />
+    );
+  }
+  // As bookmarks, keyed by address, so the cards and rows are the Library's own.
+  const items = (entries: ReadingEntry[]): ShownBookmark[] =>
+    entries.map((entry) => ({ bookmark: { id: entry.url, title: entry.title || entry.url, url: entry.url, added: entry.added }, folders: [] }));
+  const open = (item: Bookmark): void => {
+    if (item.url === undefined) return;
+    dispatch({ type: "go", text: item.url, newTab: true });
+    if (unread.some((entry) => entry.url === item.url)) dispatch({ type: "markRead", url: item.url, read: true });
+  };
+  const menu = (url: string, x: number, y: number): void => dispatch({ type: "openReadingMenu", url, x, y });
+  const part = (entries: ReadingEntry[]): React.ReactElement =>
+    view === "grid" ? (
+      <Grid items={items(entries)} icons={icons} showFolders={false} drag={NO_DRAG} mark={() => null} place={() => () => {}} onOpen={open} onMenu={menu} />
+    ) : (
+      <PageCard>
+        {items(entries).map((item, index) => (
+          <ListRow
+            key={item.bookmark.id}
+            item={item}
+            first={index === 0}
+            favicon={icons.get(hostOf(item.bookmark.id))}
+            showFolders={false}
+            drag={NO_DRAG}
+            mark={null}
+            onLayout={() => {}}
+            onOpen={() => open(item.bookmark)}
+            onMenu={(x, y) => menu(item.bookmark.id, x, y)}
+          />
+        ))}
+      </PageCard>
+    );
+  return (
+    <View>
+      {unread.length > 0 ? (
+        <View>
+          <View style={{ marginTop: -20 }}>
+            <SectionLabel text="Unread" />
+          </View>
+          {part(unread)}
+        </View>
+      ) : null}
+      {read.length > 0 ? (
+        <View>
+          <View style={unread.length > 0 ? undefined : { marginTop: -20 }}>
+            <SectionLabel text="Read" />
+          </View>
+          {part(read)}
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -19,6 +19,7 @@ import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { menuEntries } from "../state/menus.ts";
+import type { ReadingEntry } from "../state/reading-list.ts";
 import type { Action, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
@@ -50,6 +51,8 @@ export interface MenuContext {
   spaces: readonly Space[];
   /** Whether a pane can still be added beside the page. */
   canSplit: boolean;
+  /** Chrome's reading list, for a link's Read later. */
+  readingList?: readonly ReadingEntry[];
   dispatch: (action: Action) => void;
 }
 
@@ -211,6 +214,7 @@ function Menu({
     link: request.link,
     spaces: spaces.length > 0,
     split: context?.canSplit === true,
+    ...(context?.readingList ? { readingList: context.readingList } : {}),
   });
   const dismiss = (): void => answer({ id: request.id });
   if (spacesFor !== null && context) {
@@ -250,6 +254,18 @@ function Menu({
                   icon="link"
                   onPress={() => {
                     copy(cleanLink(entry.url));
+                    dismiss();
+                  }}
+                />
+              );
+            case "readLater":
+              return (
+                <Row
+                  key="readLater"
+                  label={entry.kept ? "Remove from Read later" : "Read later"}
+                  icon="clock"
+                  onPress={() => {
+                    context?.dispatch(entry.kept ? { type: "removeReadLater", url: entry.url } : { type: "readLater", url: entry.url, title: entry.url });
                     dismiss();
                   }}
                 />
