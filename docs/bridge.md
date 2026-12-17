@@ -290,8 +290,8 @@ through other redraws of the shell (mirin #93).
 
 - **Context menu.** The items follow what was clicked: a link (Open link
   in new tab; for a web link Open in Glance, `openLinkInGlance`, and Open
-  in split, `openLinkInSplit`, each a new glance or pane window with the
-  page as its opener, `Panes::Glance` and `Panes::PaneLink`; Copy link; and
+  in split, `openLinkInSplit`, each a new glance or pane window,
+  `Panes::Glance` and `Panes::PaneLink`; Copy link; and
   for a web link Save link as…, `saveLinkAs`, a download that asks where,
   as Chrome's does), an image (Open image in new tab, Save image,
   Copy image, Copy Image Link), an editable field (Cut, Copy, Paste,
@@ -309,6 +309,17 @@ through other redraws of the shell (mirin #93).
   hands the params to `ShowContextMenuInShell`, which does the chosen
   item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
   `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
+  Every item that makes a request (Open link or image in new tab, Glance,
+  split, Save link as…, Save image) sends what Chrome's own menu sends
+  (`CreateReferrer` and `GetOpenURLParamsWithExtraHeaders` in
+  `render_view_context_menu*.cc`): it comes from the clicked frame, that
+  frame the initiator, with the frame's address as referrer only as far as
+  the frame's referrer policy allows, and none for a `rel=noreferrer` link
+  (Blink gives it the policy `never`). A download's request goes out before
+  the chooser asks, so a cancelled Save link as… has sent it too. The
+  shell's own (a `glance` command, Open in Space, a typed address) sends no
+  referrer. `packages/browser/test/engine/referrer.test.ts` reads the
+  headers at two origins for each, on a real Chrome.
   The shell draws it in its own words, with an icon per id and its own keys
   (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
   Copy clean link (the tab's address without trackers) and a zoom row

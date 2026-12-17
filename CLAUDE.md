@@ -236,6 +236,9 @@ without the owner's answer.
 ## Verification
 
 - Docs-only changes: `git diff --check`.
+- Engine tests run a real Chrome (headless, its bridge answered by the test):
+  `TOASTI_ENGINE_TESTS=1 bun test test/engine` in `packages/browser`, with
+  `out/Dev` built (or `CHROMIUM_OUT`); plain `bun test` skips them.
 - Browser behavior is checked in the Dashi VM (`../dashiOS/vm/vm`) and
   driven through `vm/agent` like other Dashi apps. Compositor and shell
   changes are never tried on the host session.
