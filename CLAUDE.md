@@ -184,7 +184,8 @@ without the owner's answer.
   (Claude Code: `claude mcp add toasti -- <repo>/bin/toasti mcp`).
   `bin/toasti open | tabs | read | click | …` drive the running Toasti from
   a terminal (`agents/cli.ts`, `docs/agents.md`, "The command line"), and a
-  lone url goes to the Toasti already running.
+  lone url goes to the Toasti already running; an agent running them is
+  itself, with its own grant, Space and tabs (`agents/caller.ts`).
   `packages/browser/assets/toasti.desktop` is its desktop entry, not
   installed by anything.
 - `packages/browser/src/agents/`: there. `toasti mcp` (`docs/agents.md`):

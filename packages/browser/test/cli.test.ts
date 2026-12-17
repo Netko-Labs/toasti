@@ -31,7 +31,7 @@ describe("toasti's command line", () => {
     expect(plan(["fill", "3", "two words", "--tab", "t2"])).toEqual({ kind: "tool", tool: "fill_element", args: { ref: 3, text: "two words", tab: "t2" } });
     expect(plan(["fill", "3", "--", "--dashes"])).toMatchObject({ args: { text: "--dashes" } });
     expect(plan(["shot", "-o", "a.jpeg"])).toMatchObject({ args: { format: "jpeg" }, file: "a.jpeg" });
-    expect(line("open localhost:3000")).toEqual({ kind: "open", url: "http://localhost:3000", background: false });
+    expect(line("open localhost:3000")).toEqual({ kind: "open", url: "http://localhost:3000", background: false, front: false });
     expect(typedAddress("localhost.example.com")).toBe("localhost.example.com");
   });
 
@@ -58,10 +58,11 @@ describe("the command line and a running Toasti", () => {
   afterEach(() => {
     for (const stop of stops.splice(0)) stop();
   });
+  // A person at a terminal (agents/caller.ts): the test itself may run under an agent.
   const start = async (asker = new Asker(50)) => {
     const path = join(mkdtempSync(join(tmpdir(), "toasti-cli-")), "run", "agents.sock");
     const hub = new AgentHub({ browser: null, grants: new Grants(null), logPath: null, asker });
-    const server = await serveAgents(hub, path);
+    const server = await serveAgents(hub, path, { caller: () => ({ kind: "person", program: "/bin/zsh" }) });
     stops.push(() => server?.stop());
     const said = { out: "", err: "" };
     const io: CliIo = { out: (t) => void (said.out += t), err: (t) => void (said.err += t), save() {} };

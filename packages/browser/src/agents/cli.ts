@@ -3,10 +3,14 @@
  * (docs/agents.md, "The command line"). It speaks to the same socket as
  * `toasti mcp` (paths.ts), one call a run, and prints plain text.
  *
- * `open` is the person's own: the page opens in front, in the Space shown,
- * and nothing is asked. Every other command runs one of the agents' tools
- * (tools.ts), so it keeps their consent, scopes and log: the first one asks
- * in Toasti's window. Without `--tab` a command is about the page in front.
+ * Toasti tells who runs it from the process tree (caller.ts). A person at a
+ * terminal: `open` opens in front, in the Space shown, and nothing is asked;
+ * other commands are about the page in front. An agent (Claude Code, Codex,
+ * a script with no terminal) is itself, with its own grant, Space and tabs:
+ * `open` opens a tab in its Space, and other commands use its last tab, never
+ * the person's unless `--tab` names it. Every command but a person's `open`
+ * runs one of the agents' tools (tools.ts), so it keeps their consent,
+ * scopes and log: the first one asks in Toasti's window.
  *
  * Exit codes: 0 done, 1 Toasti couldn't or wasn't allowed, 2 a command it
  * doesn't know, 3 Toasti isn't running.
@@ -22,7 +26,8 @@ import { SocketWriter } from "./writer.ts";
 
 export const HELP = `toasti: the browser, from a terminal
 
-  toasti open <address> [--background]   open a page in the running Toasti
+  toasti open <address> [--background | --front]
+                                         open a page in the running Toasti
   toasti tabs [--json]                   every tab: id, title, address
   toasti spaces                          your Spaces
   toasti show <tab>                      bring a tab to the front
@@ -42,11 +47,12 @@ export const HELP = `toasti: the browser, from a terminal
   toasti network [--failed]              the page's requests
   toasti eval <function>                 run "() => document.title" in the page
 
-Commands are about the page in front; --tab <tab> names another.
-All but open ask you in Toasti's window the first time.`;
+From a terminal, commands are about the page in front; --tab <tab> names another.
+An agent (Claude Code, Codex, a script) is itself: its own tabs in its own Space,
+never yours unless --tab names it, and Toasti asks you before its first command.`;
 
 export type Plan =
-  | { kind: "open"; url: string; background: boolean }
+  | { kind: "open"; url: string; background: boolean; front: boolean }
   | { kind: "tool"; tool: string; args: Record<string, unknown>; json?: boolean; file?: string | null }
   | { kind: "usage"; message: string };
 
@@ -82,7 +88,7 @@ function split(argv: string[], flags: Record<string, boolean>): { words: string[
 
 /** The flags each command takes, beside `--tab`. */
 const FLAGS: Record<string, Record<string, boolean>> = {
-  open: { "--background": false },
+  open: { "--background": false, "--front": false },
   tabs: { "--json": false },
   spaces: {},
   show: {},
@@ -132,7 +138,8 @@ export function plan(argv: string[]): Plan {
 
   switch (command) {
     case "open":
-      return { kind: "open", url: typedAddress(first), background: given.has("--background") };
+      if (given.has("--background") && given.has("--front")) return usage("toasti open takes --background or --front, not both.");
+      return { kind: "open", url: typedAddress(first), background: given.has("--background"), front: given.has("--front") };
     case "tabs":
       return tool("list_tabs", {}, { json: given.has("--json") });
     case "spaces":
@@ -226,8 +233,12 @@ export async function run(asked: Exclude<Plan, { kind: "usage" }>, request: Requ
     return 1;
   };
   if (asked.kind === "open") {
-    const { error } = await request(OPEN_METHOD, { url: asked.url, background: asked.background });
-    return error ? fail(error.message) : 0;
+    const { result, error } = await request(OPEN_METHOD, { url: asked.url, background: asked.background, front: asked.front });
+    if (error) return fail(error.message);
+    // An agent's open says which tab it opened, for its next commands.
+    const said = (result as { text?: unknown } | undefined)?.text;
+    if (typeof said === "string") io.out(`${said}\n`);
+    return 0;
   }
   const call = async (args: Record<string, unknown>): Promise<ToolResult> => {
     const { result, error } = await request("tools/call", { name: asked.tool, arguments: args });

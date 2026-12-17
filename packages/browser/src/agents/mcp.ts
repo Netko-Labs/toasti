@@ -21,6 +21,16 @@ export const CLI_CLIENT = "toasti-cli";
 /** Toasti's own method, beside MCP's: `toasti open`, the person's own (not in `tools/list`). */
 export const OPEN_METHOD = "toasti/open";
 
+/** The client name of an agent running the command line (caller.ts): `toasti-cli:claude-code`, its grant its own. */
+export const cliAgentClient = (id: string): string => `${CLI_CLIENT}:${id}`;
+export const isCliAgent = (client: string): boolean => client.startsWith(`${CLI_CLIENT}:`);
+
+/** What `toasti open` answers: what went wrong, or what it did (an agent's: the tab it opened). */
+export interface OpenAnswer {
+  error?: string;
+  text?: string;
+}
+
 export interface ClientInfo {
   name: string;
   title?: string;
@@ -30,8 +40,8 @@ export interface ClientInfo {
 export interface McpHandlers {
   initialize?(client: ClientInfo): void;
   callTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
-  /** `toasti open`, on the command line's connections only: what's wrong, or null once the page is opening. */
-  open?(url: string, background: boolean): string | null;
+  /** `toasti open`, on the command line's connections only: once the page is opening, or what went wrong. */
+  open?(url: string, background: boolean, front: boolean): Promise<OpenAnswer>;
 }
 
 type Id = string | number;
@@ -116,8 +126,8 @@ export class McpSession {
             this.write(failure(id, -32601, `${OPEN_METHOD} is for Toasti's command line; use the new_tab tool.`));
             return;
           }
-          const problem = this.handlers.open(typeof params.url === "string" ? params.url : "", params.background === true);
-          this.write(problem === null ? reply(id, {}) : failure(id, -32000, problem));
+          const answer = await this.handlers.open(typeof params.url === "string" ? params.url : "", params.background === true, params.front === true);
+          this.write(answer.error === undefined ? reply(id, answer.text === undefined ? {} : { text: answer.text }) : failure(id, -32000, answer.error));
           return;
         }
         case "resources/list":

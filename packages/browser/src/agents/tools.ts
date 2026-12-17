@@ -30,6 +30,8 @@ export interface AgentContext {
   name: string;
   /** The tab it used last (Toasti's id). */
   lastTab: string | null;
+  /** Never falls back to the tab in front: an agent on the command line uses its own tabs, or one it names. */
+  ownTabs?: boolean;
   /** Says what the agent is doing, for the pill and the log ("Reading example.com"). */
   step(text: string): void;
   /** A tab the agent opened: the shell puts it in the agent's Space. */
@@ -328,7 +330,9 @@ export async function callTool(h: ToolHost, agent: AgentContext, name: string, a
     if (id) return b.tab(id);
     const tabs = b.list();
     const last = agent.lastTab ? tabs.find((t) => t.id === agent.lastTab) : undefined;
-    const chosen = last ?? tabs.filter((t) => t.agent === agent.key).at(-1) ?? (await frontTab());
+    const own = last ?? tabs.filter((t) => t.agent === agent.key).at(-1);
+    if (!own && agent.ownTabs) throw new Refusal("You have no tab of your own yet: open one with toasti open <address> (it opens in your Space), or name one with --tab.");
+    const chosen = own ?? (await frontTab());
     if (!chosen) throw new Refusal("There is no tab: open one with new_tab or open_url.");
     return chosen;
   };
