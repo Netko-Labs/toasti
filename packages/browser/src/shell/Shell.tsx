@@ -9,6 +9,7 @@
  */
 import {
   useHostProtocol,
+  useWindowActive,
   useWindowAppearance,
   useWindowChrome,
   useWindowGlass,
@@ -34,6 +35,7 @@ import { keyedPage, MAX_PANES, panesOf, splitOf, toLayoutPage } from "../state/p
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
+import { arrive, type Box, isMenuOverlay, isPopup, type Owners, sameOwners, shownRequests as showing, stalePopups } from "../state/popups.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
@@ -378,23 +380,61 @@ export function Shell({
   }, [agents, engine, dispatch]);
   const workingSpaces = useWorkingSpaces(agents);
   // What Chrome asks the person (menus, dialogs, logins, permissions), drawn over the page (`Requests`).
+  // A popup belongs to its tab and embed and ends when that page goes, or a newer one comes (`state/popups.ts`).
   const [requests, setRequests] = useState<ShellRequest[]>([]);
-  useEffect(
-    () =>
-      engine?.onRequest((message) => {
-        setRequests((now) =>
-          message.type === "dismiss" ? now.filter((r) => r.id !== message.id) : [...now, message],
-        );
-      }),
-    [engine],
+  const requestsNow = useRef(requests);
+  requestsNow.current = requests;
+  /** The address each popup's page had when it came: a page that navigates takes its popup with it. */
+  const opened = useRef(new Map<number, string>());
+  const tabNow = useCallback(
+    (engineTab: number) => latest.current.spaces.flatMap((space) => space.tabs).find((tab) => tab.id === tabId(engineTab)),
+    [],
   );
   const answer = useCallback(
     (a: Answer) => {
       engine?.send({ type: "answer", ...a });
-      setRequests((now) => now.filter((r) => r.id !== a.id));
+      opened.current.delete(a.id);
+      requestsNow.current = requestsNow.current.filter((r) => r.id !== a.id);
+      setRequests(requestsNow.current);
     },
     [engine],
   );
+  /** Puts away every page popup (a shell menu opened, the window lost the keyboard, a shortcut ran). */
+  const endPopups = useCallback(
+    (why: string) => {
+      for (const r of requestsNow.current.filter(isPopup)) {
+        tracePopup(r.id, why);
+        answer({ id: r.id });
+      }
+    },
+    [answer],
+  );
+  useEffect(
+    () =>
+      engine?.onRequest((message) => {
+        const next = arrive(requestsNow.current, message);
+        if (message.type === "dismiss") opened.current.delete(message.id);
+        else if (isPopup(message)) {
+          const url = tabNow(message.tab)?.url;
+          if (url !== undefined) opened.current.set(message.id, url);
+          // One popup at a time, across the page and the shell: a page's menu puts away the shell's.
+          if (isMenuOverlay(latest.current.overlay)) dispatch({ type: "closeOverlay" });
+        }
+        requestsNow.current = next.requests;
+        setRequests(next.requests);
+        // A newer press won: the older popups are answered as dismissed.
+        for (const id of next.replaced) {
+          tracePopup(id, "a newer one came");
+          engine.send({ type: "answer", id });
+          opened.current.delete(id);
+        }
+      }),
+    [engine, tabNow, dispatch],
+  );
+  // The pages that show and take input, each with its embed's painted box (`Page`'s `onOwners`).
+  const [owners, setOwners] = useState<Owners>(new Map());
+  // The page area in window pixels: Chrome's sheets go over it.
+  const [pageBox, setPageBox] = useState<Box | null>(null);
   useTraceActions(dispatch, answer);
   // Downloads and history (`Library.tsx`).
   const shownPage = activeTab(state) ? internalPage(activeTab(state)?.url ?? "") : null;
@@ -426,8 +466,27 @@ export function Shell({
   // What Chrome says of each tab's site, for the site controls (`SiteControls.tsx`).
   const openTabs = useMemo(() => new Set(state.spaces.flatMap((space) => space.tabs.map((tab) => tab.id))), [state.spaces]);
   const sites = useSites(engine, openTabs);
-  // A file dialog shows over whatever is shown: its tab may be none (a download asking where to save).
-  const shownRequests = requests.filter((r) => r.type === "file" || tabId(r.tab) === shownId);
+  // The requests of the pages that show (a file dialog over whatever is shown: its tab may be none).
+  const shownRequests = showing(requests, owners, tabId);
+  // A popup ends when its page stops showing (another tab or Space, a Glance over it, the split
+  // undone), navigates, crashes or closes.
+  useEffect(() => {
+    for (const id of stalePopups(requests, owners, tabNow, opened.current)) {
+      tracePopup(id, `its page went (${[...owners.keys()].join(" ")})`);
+      answer({ id });
+    }
+  }, [requests, owners, state.spaces, tabNow, answer]);
+  // A shell menu opening puts away the page's popup, and so does the window losing the keyboard (its menus too).
+  const menuUp = isMenuOverlay(state.overlay);
+  useEffect(() => {
+    if (menuUp) endPopups("a shell menu opened");
+  }, [menuUp, endPopups]);
+  const active = useWindowActive();
+  useEffect(() => {
+    if (active) return;
+    endPopups("the window lost the keyboard");
+    if (isMenuOverlay(latest.current.overlay)) dispatch({ type: "closeOverlay" });
+  }, [active, endPopups, dispatch]);
   // Chrome crashing leaves the window up, saying so over the page (`Page`).
   const [engineGone, setEngineGone] = useState(false);
   useEffect(() => engine?.onExit((code) => code !== 0 && setEngineGone(true)), [engine]);
@@ -547,6 +606,7 @@ export function Shell({
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
     if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
+    const popup = frontRequest(shownRequests);
     // Escape leaves fullscreen as it does in the page, when the shell has the keys.
     if (key.key === "escape" && access.kind !== "none" && shownEngine !== null) {
       return engine?.send({ type: "exitFullscreen", tab: shownEngine });
@@ -557,6 +617,11 @@ export function Shell({
     traceKey(key, action);
     // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
     if (action?.type === "zen" && access.kind !== "none") return;
+    // A shortcut puts the page's popup away before it runs (Find never opens behind a menu).
+    if (action && popup && isPopup(popup)) {
+      tracePopup(popup.id, `a shortcut ran (${action.type})`);
+      answer({ id: popup.id });
+    }
     if (action) dispatch(action);
   };
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
@@ -593,7 +658,9 @@ export function Shell({
                 handleKeys={handleKeys}
                 onBox={(box) => {
                   geometry.page = box;
+                  setPageBox((was) => (was && sameOwners(new Map([["", was]]), new Map([["", box]])) ? was : box));
                 }}
+                onOwners={setOwners}
                 platform={platform}
                 dropHint={state.drag?.over !== null && state.drag?.over !== undefined && "split" in state.drag.over}
                 onReload={reload}
@@ -620,26 +687,6 @@ export function Shell({
               <View style={{ position: "absolute", left: pageLeft + SPACE.md, bottom: GUTTER + SPACE.md }}>
                 <ThemeContext.Provider value={raisedTheme}>
                   <NowPlayingPill source={nowPlaying.pill} dispatch={dispatch} look={raised} />
-                </ThemeContext.Provider>
-              </View>
-            ) : null}
-            {shownRequests.length > 0 ? (
-              <View style={{ position: "absolute", left: pageLeft, top: GUTTER, right: pageRight, bottom: GUTTER }}>
-                <ThemeContext.Provider value={raisedTheme}>
-                  <Requests
-                    requests={shownRequests}
-                    answer={answer}
-                    home={homedir()}
-                    menu={{
-                      platform,
-                      tabOf: (id) => (tabId(id) === shownId ? (activeTab(state) ?? undefined) : undefined),
-                      canZoom: engine?.features().has("zoom") === true,
-                      spaces: state.spaces.filter((space) => space.id !== state.space && !space.agent),
-                      canSplit: panesOf(currentSpace(state)).panes.length < MAX_PANES - 1,
-                      ...(state.readingList ? { readingList: state.readingList } : {}),
-                      dispatch,
-                    }}
-                  />
                 </ThemeContext.Provider>
               </View>
             ) : null}
@@ -705,6 +752,26 @@ export function Shell({
               </ThemeContext.Provider>
             ) : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
+            {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}
+            {shownRequests.length > 0 ? (
+              <Requests
+                requests={shownRequests}
+                answer={answer}
+                home={homedir()}
+                owners={owners}
+                area={pageBox}
+                idOf={tabId}
+                menu={{
+                  platform,
+                  tabOf: tabNow,
+                  canZoom: engine?.features().has("zoom") === true,
+                  spaces: state.spaces.filter((space) => space.id !== state.space && !space.agent),
+                  canSplit: panesOf(currentSpace(state)).panes.length < MAX_PANES - 1,
+                  ...(state.readingList ? { readingList: state.readingList } : {}),
+                  dispatch,
+                }}
+              />
+            ) : null}
             <SiteControlsLayer
               state={state}
               tab={activeTab(state)}
@@ -727,6 +794,11 @@ export function Shell({
       </View>
     </ThemeContext.Provider>
   );
+}
+
+/** With TOASTI_TRACE=1, why the shell put a page's popup away. */
+function tracePopup(id: number, why: string): void {
+  if (process.env.TOASTI_TRACE === "1") console.error(`toasti: popup ${id} ends: ${why}`);
 }
 
 /** The shown tab's page when it is one of Toasti's own (`toasti:newtab`), or nothing. */

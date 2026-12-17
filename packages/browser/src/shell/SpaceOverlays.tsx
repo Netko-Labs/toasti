@@ -65,12 +65,19 @@ export function SpaceOverlays({
   );
 }
 
+/**
+ * Under a menu, a popover or a sheet, the whole window: a press there with either button puts it
+ * away, and reaches nothing under it (a page never hears the click that closed a menu).
+ */
 function Scrim({ dim, dispatch }: { dim: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
+  const close = (): void => dispatch({ type: "closeOverlay" });
   return (
     <View
       accessibilityLabel="Close"
-      onPress={() => dispatch({ type: "closeOverlay" })}
+      occlude
+      onPress={close}
+      onContextMenu={close}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dim ? theme.scrim : undefined }}
     />
   );

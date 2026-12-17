@@ -123,7 +123,7 @@ describe("drawing them", () => {
   // as it appears: Escape then reaches the shell, not the page behind it.
   test("the request in front is a trap of its own; quiet chips aren't", () => {
     const traps = (requests: ShellRequest[]) => {
-      const root = Requests({ requests, answer: () => {} }) as ReactElement<{ children: unknown[] }> | null;
+      const root = Requests({ requests, answer: () => {}, owners: new Map([["e1", { x: 0, y: 0, width: 800, height: 600 }]]), idOf: (tab) => `e${tab}` }) as ReactElement<{ children: unknown[] }> | null;
       return (root?.props.children ?? [])
         .flat()
         .filter((child): child is ReactElement<{ focusTrap?: boolean }> => typeof child === "object" && child !== null)

@@ -1,11 +1,12 @@
 /**
  * The pickers a date, time or colour field asks for (the Pickers board;
  * docs/bridge.md, "Pickers"): drawn in Metal under the field (above it when
- * there is no room), in the page area's coordinates, and answered with the
+ * there is no room), and answered with the
  * value HTML writes. Each kind shows what it needs and no more: a month of
  * days (`date`), with week numbers and whole weeks (`week`), with the time
  * under it (`datetime-local`); the months of a year (`month`); hours and
- * minutes (`time`); and the colour picker (`ColourPicker.tsx`). The picker
+ * minutes (`time`); and the colour picker (`ColourPicker.tsx`). Placed in the window from the
+ * field's page (`state/popups.ts`, `inWindow`), kept inside the window. The picker
  * takes the keyboard as it appears: the arrows move the day (a week with ↑ ↓,
  * a month with Page Up and Down, a year with ⇧), Return answers, Escape puts
  * it away and leaves the field as it was.
@@ -48,7 +49,7 @@ const SIZE: Record<PickerRequest["kind"], { width: number; height: number }> = {
 const GAP = 6;
 const EDGE = 8;
 
-/** Where the picker goes in the page area: under the field, above it when only that fits, kept inside. */
+/** Where the picker goes in the window: under the field, above it when only that fits, kept inside. */
 export function placePicker(request: PickerRequest, area: { width: number; height: number }): { left: number; top: number } {
   const { width, height } = SIZE[request.kind];
   const below = request.y + request.height + GAP;
@@ -69,7 +70,7 @@ export function Picker({ request, answer }: { request: PickerRequest; answer: Re
       onLayout={(bounds) => setArea((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <View accessibilityLabel="Close" occlude onPress={dismiss} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View accessibilityLabel="Close" occlude onPress={dismiss} onContextMenu={dismiss} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View style={{ position: "absolute", left: at.left, top: at.top }}>
         {request.kind === "color" ? (
           <ColourPicker request={request} answer={answer} />

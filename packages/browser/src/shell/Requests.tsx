@@ -8,7 +8,9 @@
  * (`Pickers.tsx`). Each is answered by its id (`answer`); a press outside a
  * menu or Escape dismisses it.
  *
- * Laid over the page area: Chrome's places are the page's coordinates.
+ * Laid over the whole window: a popup is placed from the painted box of the embed it came from
+ * (Chrome's places are that page's coordinates, `state/popups.ts`), and its outside covers the
+ * window, the sidebar included; the sheets are laid over the page area.
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
@@ -19,6 +21,7 @@ import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { menuEntries } from "../state/menus.ts";
+import { type Box, inWindow, type Owners } from "../state/popups.ts";
 import type { ReadingEntry } from "../state/reading-list.ts";
 import type { Action, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -61,27 +64,40 @@ export function Requests({
   answer,
   menu,
   home = "/",
+  owners,
+  area = null,
+  idOf,
 }: {
-  /** The shown tab's requests, oldest first. */
+  /** The requests of the pages that show, oldest first (`shownRequests`). */
   requests: readonly ShellRequest[];
   answer: (answer: Answer) => void;
   menu?: MenuContext;
   /** The person's home folder, where a file dialog with no place opens. */
   home?: string;
+  /** Where each showing page's embed is painted, by tab (`Page`'s `onOwners`): a popup goes there. */
+  owners: Owners;
+  /** The page area, in window pixels: the sheets go over it (the whole window until it is known). */
+  area?: Box | null;
+  /** The shell's tab for Chrome's. */
+  idOf: (engineTab: number) => string;
 }): React.ReactElement | null {
   const front = frontRequest(requests);
   const quiet = requests.filter((r) => r.type === "permission" && r.quiet);
   if (!front && quiet.length === 0) return null;
+  const owner = front && (front.type === "menu" || front.type === "select" || front.type === "picker") ? owners.get(idOf(front.tab)) : undefined;
+  const sheets = area ? { position: "absolute", left: area.x, top: area.y, width: area.width, height: area.height } as const : fill;
   return (
     <View style={fill}>
-      {quiet.map((r) => (r.type === "permission" ? <QuietChip key={r.id} request={r} answer={answer} /> : null))}
+      <View style={sheets}>
+        {quiet.map((r) => (r.type === "permission" ? <QuietChip key={r.id} request={r} answer={answer} /> : null))}
+      </View>
       {front ? (
         // A trap, new for each request: as it appears it takes the keyboard from the page, so
         // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
-        <View key={`${front.type}:${front.id}`} focusTrap style={fill}>
-          {front.type === "menu" ? <Menu request={front} answer={answer} context={menu} /> : null}
-          {front.type === "select" ? <Select request={front} answer={answer} /> : null}
-          {front.type === "picker" ? <Picker request={front} answer={answer} /> : null}
+        <View key={`${front.type}:${front.id}`} focusTrap style={owner ? fill : sheets}>
+          {front.type === "menu" && owner ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} /> : null}
+          {front.type === "select" && owner ? <Select request={inWindow(front, owner)} answer={answer} /> : null}
+          {front.type === "picker" && owner ? <Picker request={inWindow(front, owner)} answer={answer} /> : null}
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
@@ -93,9 +109,12 @@ export function Requests({
   );
 }
 
-/** Presses outside a popup put it away. */
-function Outside({ onPress }: { onPress: () => void }): React.ReactElement {
-  return <View accessibilityLabel="Close" occlude onPress={onPress} style={fill} />;
+/**
+ * A popup's outside, over the whole window: a press there, with either button, puts it away and
+ * reaches nothing under it (the page never hears the click that closed its menu).
+ */
+export function Outside({ onPress }: { onPress: () => void }): React.ReactElement {
+  return <View accessibilityLabel="Close" occlude onPress={onPress} onContextMenu={onPress} style={fill} />;
 }
 
 function Popup({ left, top, width, children }: { left: number; top: number; width: number; children: React.ReactNode }) {
