@@ -18,8 +18,8 @@ import { type ActivityRecord, readActivityTail, recordKey } from "./activity.ts"
 import { SocketWriter } from "./writer.ts";
 import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
 import { type Ask, Asker, type Answer, type Grant, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
-import { type ClientInfo, McpSession } from "./mcp.ts";
-import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult } from "./tools.ts";
+import { CLI_CLIENT, type ClientInfo, McpSession } from "./mcp.ts";
+import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult, webAddress } from "./tools.ts";
 
 export interface AgentView {
   key: string;
@@ -88,6 +88,8 @@ export class AgentHub {
   closing: ((target: string) => (() => void) | undefined) | undefined;
   /** The DevTools target of the page the shell shows (`ToolHost.shown`), once it gives it. */
   shown: (() => string | null | undefined) | undefined;
+  /** Opens a page for the person, in the Space shown (`toasti open`), once the shell gives it. */
+  open: ((url: string, background: boolean) => void) | undefined;
   /** This run's log lines, for a hub that keeps no file (tests). */
   #kept: ActivityRecord[] = [];
 
@@ -260,6 +262,15 @@ export class AgentHub {
     return null;
   }
 
+  /** `toasti open`: the person's own, as any browser's command line, so nobody is asked. What's wrong, or null. */
+  openForPerson(text: string, background: boolean): string | null {
+    const url = webAddress(text);
+    if (url === null) return `Only http(s) addresses open: ${JSON.stringify(text)} isn't one.`;
+    if (!this.open) return "Toasti's window isn't up yet; try again in a moment.";
+    this.open(url, background);
+    return null;
+  }
+
   /** One tool call, under the agent's consent, Stop and the log. */
   async call(identity: Identity, client: ClientInfo, name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const agent = this.#agent(identity, client);
@@ -273,6 +284,8 @@ export class AgentHub {
     // Each call names its own step; one that names none shows "Working", not the last call's
     // (unless another call is still running: its step stays).
     if (agent.calls === 0) agent.stepText = null;
+    // A command typed in a terminal is about the page in front, not the last command's.
+    if (identity.client === CLI_CLIENT) agent.lastTab = null;
     agent.calls++;
     this.#changed();
     const started = performance.now();
@@ -337,6 +350,8 @@ interface Connection {
   decoder: TextDecoder;
   session: McpSession | null;
   program: string | null;
+  /** The command line's (cli.ts), by its hello: `toasti mcp` writes its own, so an agent behind it can't say so. */
+  cli: boolean;
   greeted: boolean;
   client: ClientInfo | null;
   writer: SocketWriter;
@@ -362,7 +377,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
     unix: path,
     socket: {
       open(socket) {
-        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, greeted: false, client: null, writer: new SocketWriter(socket) };
+        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, cli: false, greeted: false, client: null, writer: new SocketWriter(socket) };
       },
       data(socket, bytes) {
         const c = socket.data;
@@ -374,6 +389,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
               if (value?.toasti === "hello") hello = value;
             } catch {}
             if (hello) c.program = peerProgram(hello);
+            c.cli = hello?.cli === true;
             c.session = startSession(hub, c);
             if (hello) continue;
           }
@@ -404,13 +420,15 @@ function startSession(hub: AgentHub, c: Connection): McpSession {
   return new McpSession(
     {
       initialize(client) {
-        c.client = client;
+        // The command line's name, and so its grant, is its own.
+        c.client = client.name === CLI_CLIENT && !c.cli ? { ...client, name: "unknown agent" } : client;
         c.greeted = true;
-        hub.connected(identity(), client, 1);
+        hub.connected(identity(), c.client, 1);
       },
       callTool(name, args) {
         return hub.call(identity(), c.client ?? { name: "unknown agent" }, name, args);
       },
+      ...(c.cli ? { open: (url: string, background: boolean) => hub.openForPerson(url, background) } : {}),
     },
     (line) => c.writer.write(line),
   );

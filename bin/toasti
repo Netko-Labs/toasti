@@ -2,6 +2,9 @@
 # toasti: Toasti from this checkout (the alpha runs from the repo).
 #
 #   toasti [url] [--dark | --light] [-- chrome flags]   the browser, on real pages
+#                                                        (a url goes to the Toasti already running)
+#   toasti open | tabs | read | shot | click | …        the running Toasti, from a terminal
+#   toasti help                                          those commands, each in a line
 #   toasti --stub                                        the shell on stub data
 #   toasti mcp                                           the MCP server for agents (stdio)
 #   toasti --version
@@ -65,12 +68,16 @@ case "${1:-}" in
     # exec: Toasti tells agents apart by the program that started this one (its parent).
     exec "$bun" "$browser/src/agents/proxy.ts" "$@"
     ;;
+  # The command line (agents/cli.ts). exec: Toasti knows it by the program that started it.
+  help | tabs | spaces | show | close | back | forward | reload | read | shot | click | fill | select | press | scroll | wait | console | network | eval)
+    exec "$bun" "$browser/src/agents/cli.ts" "$@"
+    ;;
   --version | -v | version)
     version
     exit 0
     ;;
   --help | -h | help)
-    sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,17s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 0
     ;;
   --stub)
@@ -78,6 +85,24 @@ case "${1:-}" in
     exec "$bun" "$browser/src/main.tsx" "$@"
     ;;
 esac
+
+# An address goes to the Toasti already running; with none (3), it starts here.
+send() {
+  local code=0
+  "$bun" "$browser/src/agents/cli.ts" open "$@" || code=$?
+  [[ $code -eq 3 ]] || exit "$code"
+}
+if [[ "${1:-}" == open ]]; then
+  shift
+  send "$@"
+  # What's left for a start is the address; --background means nothing there.
+  for word in "$@"; do
+    [[ "$word" == -* ]] || address=$word
+  done
+  set -- "$address"
+elif [[ $# -eq 1 && "$1" != -* ]]; then
+  send "$1"
+fi
 
 out=$(chromium_out)
 if [[ ! -x "$out/chrome" ]]; then
