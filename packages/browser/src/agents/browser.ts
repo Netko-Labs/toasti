@@ -74,7 +74,19 @@ async function within<T>(pending: Promise<T>, timeoutMs: number | undefined, met
 const COLLECT_WAIT_MS = 2000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export class Refusal extends Error {}
+/**
+ * What a tool call refuses, the agent's to fix; `code` is stable for scripts
+ * (`toasti --json` prints it): no_tab, no_element, crashed, hung,
+ * bad_address, bad_arguments, script_threw, no_picture, refused.
+ */
+export class Refusal extends Error {
+  constructor(
+    message: string,
+    readonly code: string = "refused",
+  ) {
+    super(message);
+  }
+}
 
 export class CdpBrowser {
   readonly #client: CdpClient;
@@ -258,7 +270,7 @@ export class CdpBrowser {
   tab(id: string): BrowserTab {
     const target = this.#byAlias.get(id) ?? id;
     const tab = this.#tabs.get(target);
-    if (!tab) throw new Refusal(`No tab ${JSON.stringify(id)}; list_tabs names them.`);
+    if (!tab) throw new Refusal(`No tab ${JSON.stringify(id)}; list_tabs names them.`, "no_tab");
     return tab;
   }
 
@@ -548,7 +560,7 @@ export class CdpBrowser {
       8_000,
     ).catch((error: unknown) => {
       if (error instanceof CdpError && error.code === -1) {
-        throw new Refusal(`${tab.id} drew no picture in time: a tab in the background may not draw. switch_tab brings it in front, if the person agrees.`);
+        throw new Refusal(`${tab.id} drew no picture in time: a tab in the background may not draw. switch_tab brings it in front, if the person agrees.`, "no_picture");
       }
       throw error;
     });
@@ -565,7 +577,7 @@ export class CdpBrowser {
     const expression = `(async () => { const f = (${fn}); return await f(...${JSON.stringify(args)}); })()`;
     const answer = await this.send(tab, "Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, ...(contextId ? { contextId } : {}) });
     if (answer.exceptionDetails) {
-      throw new Refusal(`It threw: ${answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text}`);
+      throw new Refusal(`It threw: ${answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text}`, "script_threw");
     }
     return answer.result?.value;
   }

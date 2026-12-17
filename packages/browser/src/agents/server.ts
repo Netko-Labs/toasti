@@ -20,7 +20,7 @@ import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
 import { type Ask, Asker, type Answer, type Grant, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
 import { type Caller, findCaller } from "./caller.ts";
 import { CLI_CLIENT, type ClientInfo, cliAgentClient, isCliAgent, McpSession, type OpenAnswer } from "./mcp.ts";
-import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult, webAddress } from "./tools.ts";
+import { type AgentContext, callTool, failed, type SpaceInfo, TOOL_SCOPES, type ToolResult, webAddress } from "./tools.ts";
 
 export interface AgentView {
   key: string;
@@ -209,6 +209,8 @@ export class AgentHub {
         lastTab: null,
         // An agent running the command line works in its own tabs only (docs/agents.md, "The command line").
         ownTabs: isCliAgent(identity.client),
+        // A person's command is about the page in front.
+        person: identity.client === CLI_CLIENT,
         calls: 0,
         stopped: false,
         tookOver: false,
@@ -283,22 +285,23 @@ export class AgentHub {
     const said = opened.content[0]?.type === "text" ? opened.content[0].text : "";
     if (opened.isError) return { error: said || "Toasti couldn't open it." };
     const tab = this.#agents.get(identityKey(identity))?.lastTab;
-    if (!front || !tab) return { text: said };
+    const data = opened.structuredContent;
+    if (!front || !tab) return { text: said, ...(data ? { data } : {}) };
     const shown = await this.call(identity, client, "switch_tab", { tab });
     const more = shown.content[0]?.type === "text" ? shown.content[0].text : "";
-    return shown.isError ? { error: `${said} ${more}` } : { text: `${said} ${more}` };
+    return shown.isError ? { error: `${said} ${more}` } : { text: `${said} ${more}`, ...(data ? { data: { ...data, front: true } } : {}) };
   }
 
   /** One tool call, under the agent's consent, Stop and the log. */
   async call(identity: Identity, client: ClientInfo, name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const agent = this.#agent(identity, client);
     const scope = TOOL_SCOPES.get(name);
-    if (!scope) return { content: [{ type: "text", text: `No tool ${JSON.stringify(name)}.` }], isError: true };
-    if (agent.stopped) return { content: [{ type: "text", text: "Stopped by the person. Wait until they resume you in Toasti." }], isError: true };
+    if (!scope) return failed("no_tool", `No tool ${JSON.stringify(name)}.`);
+    if (agent.stopped) return failed("stopped", "Stopped by the person. Wait until they resume you in Toasti.");
     const browser = this.browser ?? (await this.#browserSoon(15_000));
-    if (!browser) return { content: [{ type: "text", text: "Toasti's engine (Chrome) isn't up right now; try again in a moment." }], isError: true };
+    if (!browser) return failed("engine_down", "Toasti's engine (Chrome) isn't up right now; try again in a moment.");
     const refused = await this.#consent(agent, scope);
-    if (refused) return { content: [{ type: "text", text: refused }], isError: true };
+    if (refused) return failed("not_allowed", refused);
     // Each call names its own step; one that names none shows "Working", not the last call's
     // (unless another call is still running: its step stays).
     if (agent.calls === 0) agent.stepText = null;
@@ -312,12 +315,12 @@ export class AgentHub {
       result = await callTool({ browser, spaces: this.spaces, shown: this.shown, closing: this.closing }, agent, name, args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      result = { content: [{ type: "text", text: error instanceof Refusal ? message : `Toasti couldn't: ${message}` }], isError: true };
+      result = error instanceof Refusal ? failed(error.code, message) : failed("failed", `Toasti couldn't: ${message}`);
     } finally {
       agent.calls--;
       agent.lastActive = Date.now();
     }
-    if (agent.stopped) result = { content: [{ type: "text", text: "Stopped by the person while this ran." }], isError: true };
+    if (agent.stopped) result = failed("stopped", "Stopped by the person while this ran.");
     const tab = agent.lastTab ? browser.list().find((t) => t.id === agent.lastTab) : undefined;
     this.#log(agent, {
       tool: name,

@@ -142,6 +142,25 @@ joins the same socket, makes its calls and prints plain text.
 - This is the person's consent, not a sandbox: any program of the same user
   can write to the socket itself, or leave its agent's tree (a double fork, a
   terminal of its own) and be taken for the person.
+- **Every tool and every argument** has a command (`COMMANDS` in
+  `agents/cli.ts`; a test walks `TOOLS` and fails on any argument or choice
+  no command reaches): `go <address>` navigates a tab (`open_url`), `new`
+  opens one of the command's own (`new_tab`), `read --cursor/--max-chars`
+  reads one part, `scroll --pages`, `shot --format`, `console
+  --text/--limit`, `network --type/--text/--limit`, `eval --args <json>
+  --world page`. `toasti <command> --help` (or `toasti help <command>`) says
+  what each takes. A long value comes from stdin as `-` (`fill 3 -`,
+  `select`, `press`, `wait`, `eval`), less the pipe's last newline.
+- **`--json`** on any command prints the tool's own data, which every tool
+  returns beside its text (MCP's `structuredContent`): `{"tabs": [...]}`,
+  a page's `{tab, title, url, text, cursor, truncated}`, a click's `{tab,
+  ref, element, navigated, loaded, url, title}`. An error is then one JSON
+  line on stderr, `{"error":{"code":…,"message":…}}`, its code stable:
+  `usage`, `not_running`, `not_allowed`, `stopped`, `engine_down`,
+  `no_tab`, `no_element`, `not_shown`, `crashed`, `hung`, `bad_address`,
+  `bad_arguments`, `load_failed`, `no_picture`, `script_threw`, `timeout`
+  (wait), `save_failed`, `refused` (any other refusal) and `failed` (Toasti
+  couldn't). MCP clients get the same data and the same error codes.
 - Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
   read, 3 Toasti isn't running.
 

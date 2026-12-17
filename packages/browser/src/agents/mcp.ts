@@ -29,6 +29,8 @@ export const isCliAgent = (client: string): boolean => client.startsWith(`${CLI_
 export interface OpenAnswer {
   error?: string;
   text?: string;
+  /** An agent's: the tab it opened, as data (`toasti open --json`). */
+  data?: Record<string, unknown>;
 }
 
 export interface ClientInfo {
@@ -127,7 +129,7 @@ export class McpSession {
             return;
           }
           const answer = await this.handlers.open(typeof params.url === "string" ? params.url : "", params.background === true, params.front === true);
-          this.write(answer.error === undefined ? reply(id, answer.text === undefined ? {} : { text: answer.text }) : failure(id, -32000, answer.error));
+          this.write(answer.error === undefined ? reply(id, { ...(answer.text === undefined ? {} : { text: answer.text }), ...(answer.data ? { data: answer.data } : {}) }) : failure(id, -32000, answer.error));
           return;
         }
         case "resources/list":
