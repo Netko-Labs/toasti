@@ -75,9 +75,9 @@ export function Requests({
   owners,
   area = null,
   idOf,
-  window = { width: 1200, height: 800 },
+  window,
 }: {
-  /** The window's size: a popup is kept inside it (`state/place.ts`). */
+  /** The window's size: a popup is kept inside it (`state/place.ts`); measured here until the shell knows it. */
   window?: Size;
   /** The requests of the pages that show, oldest first (`shownRequests`). */
   requests: readonly ShellRequest[];
@@ -94,11 +94,18 @@ export function Requests({
 }): React.ReactElement | null {
   const front = frontRequest(requests);
   const quiet = requests.filter((r) => r.type === "permission" && r.quiet);
+  // The layer covers the window: until the shell says its size, the layer's own is it. A popup waits for one.
+  const [measured, setMeasured] = useState<Size | null>(null);
+  const bounds = window ?? measured;
   if (!front && quiet.length === 0) return null;
-  const owner = front && (front.type === "menu" || front.type === "select" || front.type === "picker") ? owners.get(idOf(front.tab)) : undefined;
+  const owner =
+    bounds && front && (front.type === "menu" || front.type === "select" || front.type === "picker") ? owners.get(idOf(front.tab)) : undefined;
   const sheets = area ? { position: "absolute", left: area.x, top: area.y, width: area.width, height: area.height } as const : fill;
   return (
-    <View style={fill}>
+    <View
+      style={fill}
+      onLayout={(box) => setMeasured((was) => (was && was.width === box.width && was.height === box.height ? was : { width: box.width, height: box.height }))}
+    >
       <View style={sheets}>
         {quiet.map((r) => (r.type === "permission" ? <QuietChip key={r.id} request={r} answer={answer} /> : null))}
       </View>
@@ -106,8 +113,8 @@ export function Requests({
         // A trap, new for each request: as it appears it takes the keyboard from the page, so
         // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
         <View key={`${front.type}:${front.id}`} focusTrap style={owner ? fill : sheets}>
-          {front.type === "menu" && owner ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} bounds={window} /> : null}
-          {front.type === "select" && owner ? <Select request={inWindow(front, owner)} answer={answer} bounds={window} /> : null}
+          {front.type === "menu" && owner && bounds ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} bounds={bounds} /> : null}
+          {front.type === "select" && owner && bounds ? <Select request={inWindow(front, owner)} answer={answer} bounds={bounds} /> : null}
           {front.type === "picker" && owner ? <Picker request={inWindow(front, owner)} answer={answer} /> : null}
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}

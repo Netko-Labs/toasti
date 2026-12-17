@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type ShellRequest, parseEngineLine } from "../src/bridge/protocol.ts";
-import type { ReactElement } from "react";
+import { type NativeTransport, render } from "@mirinjs/metal";
+import { createElement } from "react";
 import { Requests, frontRequest, siteOf, wants } from "../src/shell/Requests.tsx";
 
 const line = (value: unknown) => parseEngineLine(JSON.stringify(value));
@@ -121,18 +122,35 @@ describe("drawing them", () => {
 
   // A page with the keyboard keeps it while the shell redraws (mirin #93), so a request takes it
   // as it appears: Escape then reaches the shell, not the page behind it.
-  test("the request in front is a trap of its own; quiet chips aren't", () => {
-    const traps = (requests: ShellRequest[]) => {
-      const root = Requests({ requests, answer: () => {}, owners: new Map([["e1", { x: 0, y: 0, width: 800, height: 600 }]]), idOf: (tab) => `e${tab}` }) as ReactElement<{ children: unknown[] }> | null;
-      return (root?.props.children ?? [])
-        .flat()
-        .filter((child): child is ReactElement<{ focusTrap?: boolean }> => typeof child === "object" && child !== null)
-        .filter((child) => child.props.focusTrap === true)
-        .map((child) => child.key);
+  test("the request in front is a trap of its own; quiet chips aren't", async () => {
+    const traps = async (requests: ShellRequest[]) => {
+      let frame = "";
+      const transport: NativeTransport = {
+        send(line) {
+          if (line.startsWith('{"type"')) frame = line;
+        },
+        onEvent() {}, onClose() {}, simulate() {}, close() {},
+      };
+      const owners = new Map([["e1", { x: 0, y: 0, width: 800, height: 600 }]]);
+      const root = render(
+        createElement(Requests, { requests, answer: () => {}, owners, idOf: (tab: number) => `e${tab}`, window: { width: 800, height: 600 } }),
+        transport,
+      );
+      await Bun.sleep(30);
+      root.unmount();
+      const found: string[] = [];
+      const walk = (node: { props?: Record<string, unknown>; children?: unknown[] }, inTrap: boolean): void => {
+        const trap = inTrap || node.props?.focusTrap === true;
+        const role = (node.props?.access as { role?: string } | undefined)?.role;
+        if (trap && (role === "menu" || role === "dialog")) found.push(role);
+        for (const child of node.children ?? []) walk(child as typeof node, trap);
+      };
+      if (frame) walk(JSON.parse(frame), false);
+      return found;
     };
-    expect(traps([sheet, menu])).toEqual(["menu:3"]);
-    expect(traps([quiet, sheet])).toEqual(["auth:1"]);
-    expect(traps([quiet])).toEqual([]);
+    expect(await traps([sheet, menu])).toEqual(["menu"]);
+    expect(await traps([quiet, sheet])).toEqual(["dialog"]);
+    expect(await traps([quiet])).toEqual([]);
   });
 
   test("what a site wants, in words", () => {
