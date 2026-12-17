@@ -36,8 +36,6 @@ export function ColourPicker({ request, answer }: { request: PickerRequest; answ
   const [typed, setTyped] = useState<string | null>(null);
   const rgb = hsvToRgb(hsv);
   const hex = toHex(rgb);
-  const area = useRef<Bounds | null>(null);
-  const strip = useRef<Bounds | null>(null);
   const done = (): void => answer({ id: request.id, value: hex });
   const setRgb = (next: Rgb): void => setHsv((was) => {
     const to = rgbToHsv(next);
@@ -57,40 +55,23 @@ export function ColourPicker({ request, answer }: { request: PickerRequest; answ
         else if (key === "enter") done();
       }}
     >
-      <View
-        accessibilityRole="slider"
-        accessibilityLabel={`Saturation ${Math.round(hsv.s * 100)} %, brightness ${Math.round(hsv.v * 100)} %`}
-        onLayout={(bounds) => {
-          area.current = bounds;
-        }}
-        onPointer={(event) => {
-          const at = event.bounds ?? area.current;
-          if (!at) return;
+      <ColourArea
+        hsv={hsv}
+        width={INNER}
+        height={AREA_HEIGHT}
+        onChange={(next) => {
           setTyped(null);
-          setHsv({ h: hsv.h, s: clamp01((event.x - at.x) / at.width), v: 1 - clamp01((event.y - at.y) / at.height) });
+          setHsv(next);
         }}
-        style={{ width: INNER, height: AREA_HEIGHT, borderRadius: RADIUS.frame, overflow: "hidden" }}
-      >
-        <Gradient source={areaImage(hsv.h, INNER, AREA_HEIGHT)} width={INNER} height={AREA_HEIGHT} radius={RADIUS.frame} />
-        <Thumb left={hsv.s * INNER} top={(1 - hsv.v) * AREA_HEIGHT} size={16} color={hex} />
-      </View>
-      <View
-        accessibilityRole="slider"
-        accessibilityLabel={`Hue ${Math.round(hsv.h)}°`}
-        onLayout={(bounds) => {
-          strip.current = bounds;
-        }}
-        onPointer={(event) => {
-          const at = event.bounds ?? strip.current;
-          if (!at) return;
+      />
+      <HueStrip
+        hsv={hsv}
+        width={INNER}
+        onChange={(next) => {
           setTyped(null);
-          setHsv({ ...hsv, h: Math.min(359, clamp01((event.x - at.x) / at.width) * 360) });
+          setHsv(next);
         }}
-        style={{ width: INNER, height: 18, justifyContent: "center" }}
-      >
-        <Gradient source={hueImage(INNER, HUE_HEIGHT)} width={INNER} height={HUE_HEIGHT} radius={HUE_HEIGHT / 2} top={(18 - HUE_HEIGHT) / 2} />
-        <Thumb left={(hsv.h / 360) * INNER} top={9} size={18} color={toHex(hsvToRgb({ h: hsv.h, s: 1, v: 1 }))} />
-      </View>
+      />
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
         {mode === "HEX" ? (
           <Field
@@ -161,6 +142,103 @@ export function ColourPicker({ request, answer }: { request: PickerRequest; answ
   );
 }
 
+/** A pointer phase, as the area and the strip report it: `end` when the button lifts. */
+export type DragPhase = "move" | "end";
+
+/**
+ * The area: saturation across, brightness down, dragged; a slider to a
+ * screen reader. `focusable` and `onFocus` let a panel walk it with the
+ * arrows (`stepArea`).
+ */
+export function ColourArea({
+  hsv,
+  width,
+  height,
+  radius = RADIUS.frame,
+  thumb = 16,
+  onChange,
+  focusable = false,
+  onFocus,
+}: {
+  hsv: Hsv;
+  width: number;
+  height: number;
+  radius?: number;
+  /** The thumb's size: 16 in the page's picker, 18 in the sidebar's panel. */
+  thumb?: number;
+  onChange: (hsv: Hsv, phase: DragPhase) => void;
+  focusable?: boolean;
+  onFocus?: (focused: boolean) => void;
+}): React.ReactElement {
+  const area = useRef<Bounds | null>(null);
+  return (
+    <View
+      accessibilityRole="slider"
+      accessibilityLabel={`Saturation ${Math.round(hsv.s * 100)} %, brightness ${Math.round(hsv.v * 100)} %`}
+      focusable={focusable || undefined}
+      onFocusChange={onFocus ? (event) => onFocus(event.focused) : undefined}
+      onAccessibilityAction={(event) => onChange(stepArea(hsv, "v", event.action === "increment" ? 1 : -1), "end")}
+      onLayout={(bounds) => {
+        area.current = bounds;
+      }}
+      onPointer={(event) => {
+        const at = event.bounds ?? area.current;
+        if (!at || event.phase === "hover") return;
+        const next = { h: hsv.h, s: clamp01((event.x - at.x) / at.width), v: 1 - clamp01((event.y - at.y) / at.height) };
+        onChange(next, event.phase === "up" ? "end" : "move");
+      }}
+      style={{ width, height, borderRadius: radius, overflow: "hidden", flexShrink: 0 }}
+    >
+      <Gradient source={areaImage(hsv.h, width, height)} width={width} height={height} radius={radius} />
+      <Thumb left={hsv.s * width} top={(1 - hsv.v) * height} size={thumb} color={toHex(hsvToRgb(hsv))} />
+    </View>
+  );
+}
+
+/** The hue strip, dragged; a slider to a screen reader. */
+export function HueStrip({
+  hsv,
+  width,
+  onChange,
+  focusable = false,
+  onFocus,
+}: {
+  hsv: Hsv;
+  width: number;
+  onChange: (hsv: Hsv, phase: DragPhase) => void;
+  focusable?: boolean;
+  onFocus?: (focused: boolean) => void;
+}): React.ReactElement {
+  const strip = useRef<Bounds | null>(null);
+  return (
+    <View
+      accessibilityRole="slider"
+      accessibilityLabel={`Hue ${Math.round(hsv.h)}°`}
+      focusable={focusable || undefined}
+      onFocusChange={onFocus ? (event) => onFocus(event.focused) : undefined}
+      onAccessibilityAction={(event) => onChange(stepArea(hsv, "h", event.action === "increment" ? 1 : -1), "end")}
+      onLayout={(bounds) => {
+        strip.current = bounds;
+      }}
+      onPointer={(event) => {
+        const at = event.bounds ?? strip.current;
+        if (!at || event.phase === "hover") return;
+        onChange({ ...hsv, h: Math.min(359, clamp01((event.x - at.x) / at.width) * 360) }, event.phase === "up" ? "end" : "move");
+      }}
+      style={{ width, height: 18, justifyContent: "center", flexShrink: 0 }}
+    >
+      <Gradient source={hueImage(width, HUE_HEIGHT)} width={width} height={HUE_HEIGHT} radius={HUE_HEIGHT / 2} top={(18 - HUE_HEIGHT) / 2} />
+      <Thumb left={(hsv.h / 360) * width} top={9} size={18} color={toHex(hsvToRgb({ h: hsv.h, s: 1, v: 1 }))} />
+    </View>
+  );
+}
+
+/** One keyboard step of the area or the strip: hue by 5°, saturation and brightness by 5 %. */
+export function stepArea(hsv: Hsv, what: "h" | "s" | "v", by: number): Hsv {
+  if (what === "h") return { ...hsv, h: Math.min(359, Math.max(0, hsv.h + by * 5)) };
+  return { ...hsv, [what]: clamp01(hsv[what] + by * 0.05) };
+}
+
 function Gradient({
   source,
   width,
@@ -202,7 +280,7 @@ function Thumb({ left, top, size, color }: { left: number; top: number; size: nu
   );
 }
 
-function Field({
+export function Field({
   label,
   value,
   narrow = false,

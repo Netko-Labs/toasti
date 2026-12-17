@@ -414,8 +414,8 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
     {
       id: "customize",
       group: "Actions",
-      label: "Customize sidebar",
-      detail: "Glass",
+      label: "Sidebar colour",
+      detail: "Customize its colour and glass",
       icon: "palette",
       action: { type: "customize", open: true },
     },

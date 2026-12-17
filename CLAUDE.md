@@ -92,8 +92,11 @@ without the owner's answer.
   its copy-link button copies it without trackers, through the host's
   clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
   address opens the site controls from its sliders, and shows a zoom badge,
-  `shell/SiteControls.tsx`); the sidebar's glass is customized from the
-  Space's menu (the ⋯ by the Space's name over its tabs), and the
+  `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,
+  its words kept readable on any backdrop: `glass.ts`,
+  `docs/research-glass.md`) are customized in one panel
+  (`shell/GlassPanel.tsx`) from the Space's menu (the ⋯ by the Space's
+  name over its tabs), the command bar and Settings, and the
   Library button at the sidebar's foot opens Bookmarks, History and
   Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
   side (left or right) are kept in a settings file (`docs/settings.md`);
@@ -187,7 +190,9 @@ without the owner's answer.
   `bin/toasti open | tabs | read | click | …` drive the running Toasti from
   a terminal (`agents/cli.ts`, `docs/agents.md`, "The command line"), and a
   lone url goes to the Toasti already running; an agent running them is
-  itself, with its own grant, Space and tabs (`agents/caller.ts`).
+  itself, with its own grant, Space and tabs (`agents/caller.ts`);
+  `bin/toasti script <file>` runs several steps in JavaScript over one
+  connection (`agents/cli-script.ts`).
   `packages/browser/assets/toasti.desktop` is its desktop entry, not
   installed by anything.
 - `packages/browser/src/agents/`: there. `toasti mcp` (`docs/agents.md`):
@@ -238,6 +243,9 @@ without the owner's answer.
 ## Verification
 
 - Docs-only changes: `git diff --check`.
+- Engine tests run a real Chrome (headless, its bridge answered by the test):
+  `TOASTI_ENGINE_TESTS=1 bun test test/engine` in `packages/browser`, with
+  `out/Dev` built (or `CHROMIUM_OUT`); plain `bun test` skips them.
 - Browser behavior is checked in the Dashi VM (`../dashiOS/vm/vm`) and
   driven through `vm/agent` like other Dashi apps. Compositor and shell
   changes are never tried on the host session.

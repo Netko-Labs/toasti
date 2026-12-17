@@ -18,7 +18,7 @@
  */
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
-import type { GlassLook } from "./glass.ts";
+import { ACTIVE_BACKING, type GlassLook } from "./glass.ts";
 import { PALETTE } from "./palette.ts";
 import type { ContrastSetting, ThemeSetting } from "./state/types.ts";
 
@@ -260,9 +260,13 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
     ink: look.ink.ink,
     ink2: look.ink.ink,
     mute: look.ink.mute,
+    // Light words on the selected row take the glass's ink, deepened for it (`inkOver`).
+    ...(lightInk ? { activeInk: look.ink.ink } : {}),
     // On glass that takes light words, all of it; on glass that takes dark
     // words, only the active row: white lines and light grey would vanish.
     ...(lightInk ? contrast : pick(contrast, ["active", "activeInk"])),
+    // Where the selected row's white lift would break light words over a white backdrop: a darker backing.
+    ...(look.backing ? { active: ACTIVE_BACKING, activeInk: look.ink.ink } : {}),
   };
 }
 

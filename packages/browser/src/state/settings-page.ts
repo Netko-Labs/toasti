@@ -19,7 +19,7 @@ import {
   spellCheckable,
 } from "./chrome-settings.ts";
 import { formatBytes, kindLook, settingLabel } from "./site.ts";
-import { TINTS, type GlassTint } from "../glass.ts";
+import { tintName } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
 import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { ClearSince, ClearWhat, SiteSetting } from "../bridge/protocol.ts";
@@ -227,7 +227,6 @@ const setPrefs = (prefs: Partial<BrowserState["prefs"]>): Action => ({ type: "se
 
 function appearance(state: BrowserState, context: SettingsContext): Section {
   const prefs = state.prefs;
-  const tint = state.glass.on ? state.glass.tint : null;
   return section("appearance", "Appearance", [
     {
       title: "Theme",
@@ -286,19 +285,8 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         },
         {
           id: "glass",
-          name: "Glass",
-          note: tint === null ? "Solid. Pick a tint to frost it again." : "The tint over the frosted sidebar",
-          control: {
-            kind: "chips",
-            options: TINTS.map((entry) => ({ id: entry.id, label: entry.name })),
-            value: tint ?? "",
-            pick: (id) => ({ type: "setGlass", glass: { on: true, tint: id as GlassTint } }),
-          },
-        },
-        {
-          id: "glassMore",
-          name: "Opacity and blur",
-          note: `"Sidebar colour and glass…" in the Space's menu opens the same panel.`,
+          name: "Colour and glass",
+          note: state.glass.on ? `${tintName(state.glass.tint)}, frosted` : `${tintName(state.glass.tint)}, solid`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },
         {

@@ -151,6 +151,19 @@ joins the same socket, makes its calls and prints plain text.
   --world page`. `toasti <command> --help` (or `toasti help <command>`) says
   what each takes. A long value comes from stdin as `-` (`fill 3 -`,
   `select`, `press`, `wait`, `eval`), less the pipe's last newline.
+- **Fewer steps.** `click`, `fill`, `select`, `press`, `back`, `forward`,
+  `go`, `new` and an agent's `open` (and the same tools over MCP) answer
+  with what changed on the page: the lines gone (`-`) and come (`+`) since
+  the tab's last read, at most 40 each, or a new page's text, at most 3000
+  characters (`changes` in the data). `read --all` (`all` on `read_page`)
+  scrolls down a screen at a time, reading what loads, up to 40 screens or
+  200000 characters, merges the reads (a numbered line anchors the text
+  after it, so a virtualized list that drops what scrolled away reads whole
+  and a growing one isn't read twice) and scrolls the page back. An element
+  the page redrew (its node replaced) keeps its number when there is no
+  doubt which it is: one element gone and one new look alike (tag, kind,
+  names, words) and nothing else on the page does (`adoptRedrawn`,
+  `page/dom.ts`).
 - **`--json`** on any command prints the tool's own data, which every tool
   returns beside its text (MCP's `structuredContent`): `{"tabs": [...]}`,
   a page's `{tab, title, url, text, cursor, truncated}`, a click's `{tab,
@@ -161,6 +174,23 @@ joins the same socket, makes its calls and prints plain text.
   `bad_arguments`, `load_failed`, `no_picture`, `script_threw`, `timeout`
   (wait), `save_failed`, `refused` (any other refusal) and `failed` (Toasti
   couldn't). MCP clients get the same data and the same error codes.
+- **Scripts.** `toasti script <file>` (or `-`, stdin) runs several steps
+  over one connection (`agents/cli-script.ts`). The script is JavaScript, the
+  body of an async function that Bun runs in the caller's own process with
+  `toasti` in scope: each method is one command (`toasti.read()`,
+  `toasti.click(3)`, `toasti.fill(3, "rye", { tab: "t2" })`,
+  `toasti.eval(() => document.title)`), its words first, then an object of
+  the tool's other arguments, answering the tool's data. Steps run in order,
+  even unawaited, and a failed one throws (`StepError`: its step, tool and
+  code), which stops the script with exit 1 unless it catches it.
+  `toasti.withTab(url, fn)` opens a tab of the caller's own in the
+  background, gives `fn` the same methods bound to it, and always closes it;
+  `toasti.pages({ next, max })` reads each page of a list that goes on and
+  clicks its Next (a link or button by name, or a RegExp) until there is
+  none, the page stops changing, or `max` (10, at most 100). The caller is the
+  script's (an agent's script is the agent), so a script has no right its
+  commands lack. MCP has no such tool: an agent already calls tools in turn,
+  and running its code in Toasti would be a new right.
 - Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
   read, 3 Toasti isn't running.
 

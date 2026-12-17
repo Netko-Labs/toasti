@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
-import { floatingLook, glassLook } from "../glass.ts";
+import { floatingLook, type GlassSettings, glassLook, sharpBackdrop } from "../glass.ts";
 import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
@@ -57,7 +57,7 @@ import { ExtensionsPage } from "./ExtensionsPage.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
-import { GlassPanel } from "./GlassPanel.tsx";
+import { GlassPanel, panelPlace } from "./GlassPanel.tsx";
 import { ImportLayer } from "./ImportSheet.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -225,18 +225,21 @@ export function Shell({
   }, []);
   const high = isHighContrast(state.prefs.contrast, desktopContrast);
   const { available, drawing, untinted, tone } = glass;
+  // While the colour panel drags a colour or the opacity, the glass shows it; the settings keep it when the button lifts.
+  const [glassPreview, setGlassPreview] = useState<GlassSettings | null>(null);
+  const shownGlass = state.customize ? (glassPreview ?? state.glass) : state.glass;
   const look = useMemo(
-    () => glassLook(state.glass, dark, { available, drawing, untinted, tone }),
-    [state.glass, dark, available, drawing, untinted, tone],
+    () => glassLook(shownGlass, dark, { available, drawing, untinted, tone }),
+    [shownGlass, dark, available, drawing, untinted, tone],
   );
   // What floats over the page inside the window can't be blurred: an opaque frost (`floatingLook`).
   const floatLook = useMemo(
-    () => floatingLook(state.glass, dark, { available, drawing, untinted, tone }),
-    [state.glass, dark, available, drawing, untinted, tone],
+    () => floatingLook(shownGlass, dark, { available, drawing, untinted, tone }),
+    [shownGlass, dark, available, drawing, untinted, tone],
   );
   const raised = useMemo(
-    () => floatingLook(state.glass, dark, { available, drawing, untinted, tone }, true),
-    [state.glass, dark, available, drawing, untinted, tone],
+    () => floatingLook(shownGlass, dark, { available, drawing, untinted, tone }, true),
+    [shownGlass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
   // The accent and true black pages are the person's (Settings › Appearance).
@@ -567,6 +570,7 @@ export function Shell({
   const pageLeft = right ? GUTTER : side.pageStart;
   const pageRight = right ? side.pageStart : GUTTER;
   const [windowWidth, setWindowWidth] = useState(0);
+  const [windowHeight, setWindowHeight] = useState(0);
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
   useWindowLights({
@@ -630,7 +634,10 @@ export function Shell({
         materialTint={look.materialTint}
         style={{ flex: 1, flexDirection: "row", backgroundColor: theme.toolbar, focusRingColor: theme.focus }}
         onWindowKeyDown={windowKey}
-        onLayout={(bounds) => setWindowWidth(bounds.width)}
+        onLayout={(bounds) => {
+          setWindowWidth(bounds.width);
+          setWindowHeight(bounds.height);
+        }}
         onHoverChange={floating ? peekHover.window : undefined}
       >
         <FieldKeysContext.Provider value={fieldKey}>
@@ -725,7 +732,25 @@ export function Shell({
           </View>
           <ThemeContext.Provider value={raisedTheme}>
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
-            {state.customize ? <GlassPanel glass={state.glass} dark={dark} look={raised} dispatch={dispatch} /> : null}
+            {state.customize ? (
+              // The panel is the theme's own solid panel, whatever the glass: its words always read.
+              <ThemeContext.Provider value={plain}>
+                <GlassPanel
+                  glass={state.glass}
+                  dark={dark}
+                  sharp={sharpBackdrop({ available, drawing, untinted, tone })}
+                  place={panelPlace({
+                    side: sidebarSide,
+                    sidebar: filled || !side.drawn ? "hidden" : floating ? "floating" : "pinned",
+                    windowWidth,
+                    windowHeight,
+                  })}
+                  dispatch={dispatch}
+                  onPreview={setGlassPreview}
+                  onWindowKey={windowKey}
+                />
+              </ThemeContext.Provider>
+            ) : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
             {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}
             {shownRequests.length > 0 ? (

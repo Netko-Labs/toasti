@@ -19,6 +19,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { LineReader } from "../bridge/protocol.ts";
 import { VERSION } from "../version.ts";
+import { compile, scriptApi, StepError } from "./cli-script.ts";
 import { CLI_CLIENT, OPEN_METHOD } from "./mcp.ts";
 import { agentsSocketPath } from "./paths.ts";
 import { TOOLS, type ToolResult } from "./tools.ts";
@@ -125,8 +126,9 @@ export const COMMANDS: Command[] = [
       { name: "--text", value: "text", to: string("text"), help: "for --mode find: the text" },
       { name: "--cursor", value: "n", to: integer("cursor"), help: "one part, from here (a read's last line says where the next starts)" },
       { name: "--max-chars", value: "n", to: integer("max_chars"), help: "one part, at most this long (1000 to 100000)" },
+      { name: "--all", to: set({ all: true }), help: "scroll through a long or lazily loaded list first, reading it whole; the page stays where it was" },
     ],
-    examples: ["read", "read --main", "read --find rye --tab t2", "read --mode all --cursor 10 --max-chars 2000", "read --mode find --text rye"],
+    examples: ["read", "read --main", "read --find rye --tab t2", "read --mode all --cursor 10 --max-chars 2000", "read --mode find --text rye --all"],
   },
   {
     name: "shot",
@@ -267,6 +269,7 @@ export function commandHelp(command: Command): string {
 export const HELP = `toasti: the browser, from a terminal
 
 ${COMMANDS.map((command) => `  ${command.name.padEnd(8)} ${command.summary}`).join("\n")}
+  script   steps in JavaScript, from a file or - (stdin), over one connection
 
 toasti <command> --help says what each takes. --json answers as JSON; errors are then
 one JSON line on stderr: {"error":{"code":"…","message":"…"}}.
@@ -275,6 +278,29 @@ An agent (Claude Code, Codex, a script) is itself: its own tabs in its own Space
 never yours unless --tab names it, and Toasti asks you before its first command.
 Exit codes: 0 done, 1 Toasti couldn't or wasn't allowed, 2 a command it can't read,
 3 Toasti isn't running.`;
+
+export const SCRIPT_HELP = `toasti script [<file> | -] [--json]
+
+  Steps in JavaScript, run by Bun here, over one connection to Toasti. The
+  script is the body of an async function with toasti in scope; each method is
+  one command, run in order, answering the tool's data. A step that fails
+  throws, and the script stops there (exit 1) unless it catches it.
+
+    await toasti.open("example.com")            // as toasti open
+    const page = await toasti.read()            // { tab, title, url, text, … }
+    await toasti.fill(3, "rye"); await toasti.click(4)
+    const tabs = await toasti.tabs()            // also spaces, console, network
+    await toasti.withTab("example.com", async (tab) => {
+      // a tab of its own, in the background, always closed after
+      for await (const p of tab.pages({ next: "Next", max: 5 })) console.log(p.url)
+    })
+    await toasti.eval(() => document.title)     // a function, or its text
+
+  Methods: tabs, spaces, go, new, show, close, back, forward, reload, read, shot,
+  click, fill, select, press, scroll, wait, console, network, eval, open,
+  call(tool, args), withTab, pages.
+  Each takes the command's words, then an object of the tool's other arguments
+  ({ tab: "t3" }, { all: true }, { file: "a.png" } for shot).`;
 
 export type Plan =
   | { kind: "open"; url: string; background: boolean; front: boolean; json: boolean }
@@ -290,6 +316,7 @@ export type Plan =
       /** read: one part (`--cursor`, `--max-chars`), not the whole page. */
       part?: boolean;
     }
+  | { kind: "script"; file: string; json: boolean }
   | { kind: "help"; text: string }
   | { kind: "usage"; message: string };
 
@@ -306,6 +333,13 @@ export function plan(argv: string[]): Plan {
   if (name === "help") {
     const about = rest[0] === undefined ? undefined : byName.get(rest[0]);
     return { kind: "help", text: about ? commandHelp(about) : HELP };
+  }
+  if (name === "script") {
+    if (rest.includes("--help") || rest.includes("-h")) return { kind: "help", text: SCRIPT_HELP };
+    const json = rest.includes("--json");
+    const files = rest.filter((word) => word !== "--json");
+    if (files.length > 1 || files.some((word) => word !== "-" && word.startsWith("-"))) return usage(`toasti script takes a file, or - for stdin: ${SCRIPT_HELP.split("\n")[0]}`);
+    return { kind: "script", file: files[0] ?? "-", json };
   }
   const command = byName.get(name);
   if (!command) return usage(`toasti has no command ${JSON.stringify(name)}.`);
@@ -389,6 +423,13 @@ export interface CliIo {
 /** Exit codes by what went wrong: 2 a command it can't read, 3 no Toasti, 1 the rest. */
 const EXIT: Record<string, number> = { usage: 2, not_running: 3 };
 
+/** A tool's words for a terminal: what an action changed comes between the agents' marks, shown bare here. */
+const bare = (text: string): string =>
+  text
+    .split("\n")
+    .filter((line) => line !== "<page-text>" && line !== "</page-text>")
+    .join("\n");
+
 /** Says what went wrong (one JSON line with --json); the exit code. */
 export function failure(io: CliIo, json: boolean, code: string, message: string): number {
   io.err(json ? `${JSON.stringify({ error: { code, message } })}\n` : `toasti: ${message}\n`);
@@ -398,7 +439,7 @@ export function failure(io: CliIo, json: boolean, code: string, message: string)
 const print = (io: CliIo, value: unknown): void => io.out(`${JSON.stringify(value, null, 2)}\n`);
 
 /** Runs a plan over `request`; the exit code. */
-export async function run(asked: Exclude<Plan, { kind: "usage" | "help" }>, request: Request, io: CliIo): Promise<number> {
+export async function run(asked: Exclude<Plan, { kind: "usage" | "help" | "script" }>, request: Request, io: CliIo): Promise<number> {
   const fail = (code: string, message: string): number => failure(io, asked.json, code, message);
   if (asked.kind === "open") {
     const { result, error } = await request(OPEN_METHOD, { url: asked.url, background: asked.background, front: asked.front });
@@ -406,7 +447,7 @@ export async function run(asked: Exclude<Plan, { kind: "usage" | "help" }>, requ
     // An agent's open says which tab it opened, for its next commands.
     const said = (result as { text?: unknown; data?: unknown } | undefined) ?? {};
     if (asked.json) print(io, said.data ?? { opened: true });
-    else if (typeof said.text === "string") io.out(`${said.text}\n`);
+    else if (typeof said.text === "string") io.out(`${bare(said.text)}\n`);
     return 0;
   }
   const call = async (args: Record<string, unknown>): Promise<ToolResult> => {
@@ -440,7 +481,7 @@ export async function run(asked: Exclude<Plan, { kind: "usage" | "help" }>, requ
     }
     if (asked.tool !== "read_page" || !data) {
       if (asked.json) print(io, data ?? { text: first.text });
-      else io.out(`${first.text}\n`);
+      else io.out(`${bare(first.text)}\n`);
       return 0;
     }
     // A page: its text without the agents' marks, its head line on stderr; the whole page unless a part was asked for.
@@ -512,6 +553,17 @@ export async function main(argv: string[], io: CliIo, path = agentsSocketPath(),
     io.out(`${asked.text}\n`);
     return 0;
   }
+  let script: ReturnType<typeof compile> | null = null;
+  if (asked.kind === "script") {
+    let source: string;
+    try {
+      source = asked.file === "-" ? await stdin() : await Bun.file(asked.file).text();
+    } catch (error) {
+      return failure(io, json, "usage", `couldn't read ${asked.file}: ${error instanceof Error ? error.message : error}`);
+    }
+    script = compile(source);
+    if (typeof script === "string") return failure(io, json, "usage", `the script doesn't parse: ${script}`);
+  }
   if (asked.kind === "tool" && asked.stdin) {
     // A trailing newline is the pipe's, not the text's.
     asked.args = { ...asked.args, [asked.stdin]: (await stdin()).replace(/\r?\n$/, "") };
@@ -523,9 +575,19 @@ export async function main(argv: string[], io: CliIo, path = agentsSocketPath(),
     return 3;
   }
   // The first command waits for the person's answer in the window: say where to look.
-  const hint = setTimeout(() => io.err(json ? "" : "toasti: still waiting. If Toasti asks whether to allow this, answer in its window.\n"), 3000);
+  const hint = setTimeout(() => io.err(json ? "" : "toasti: still working. If Toasti asks whether to allow this, answer in its window.\n"), 5000);
   try {
-    if (asked.kind === "tool") await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
+    if (asked.kind !== "open") await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
+    if (asked.kind === "script" && script !== null && typeof script !== "string") {
+      try {
+        await script(scriptApi(toasti.request, io, () => clearTimeout(hint)));
+        return 0;
+      } catch (error) {
+        if (error instanceof StepError) return failure(io, json, error.code, `step ${error.step} (${error.tool}): ${error.message}`);
+        return failure(io, json, "script_error", `the script threw: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+      }
+    }
+    if (asked.kind === "script") return 1;
     return await run(asked, toasti.request, io);
   } finally {
     clearTimeout(hint);
