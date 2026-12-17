@@ -313,8 +313,26 @@ const SHOWN: readonly string[] = [
   "clearBrowsingData",
 ];
 
-/** A context menu item, or a line between groups. */
-export type MenuItem = { id: string; label: string; enabled: boolean } | { separator: true };
+/** A context menu row, or a line between groups (docs/bridge.md, "Context menu rows"). */
+export type MenuItem = MenuRow | { separator: true };
+
+/** One of the rows Chrome's menu model shows. Rows from before the model carry only `id`, `label` and `enabled`. */
+export interface MenuRow {
+  /** What `answer {choice}` sends back: an id the shell words itself (`openLinkInNewTab`, `copy`, `undo`, …), or `chrome:<n>` for another of Chrome's rows. */
+  id: string;
+  /** Chrome's words for it. */
+  label: string;
+  enabled: boolean;
+  /** A check box's or a radio button's row; `checked` says whether it is on. */
+  check?: "box" | "radio";
+  checked?: boolean;
+  /** Its shortcut in Chrome's words ("Ctrl+Z"). */
+  keys?: string;
+  /** A submenu: the row opens these and runs nothing itself. */
+  items?: MenuItem[];
+  /** The extension that added it (its id). */
+  extension?: string;
+}
 
 /** A `<select>`'s option, a group's label, or a line. */
 export interface SelectItem {
@@ -412,6 +430,13 @@ export interface PickerRequest {
   height: number;
 }
 
+/** Menu `id`'s rows changed while it shows (spelling suggestions arrive late): these replace them. */
+export interface MenuUpdate {
+  type: "menuUpdate";
+  id: number;
+  items: MenuItem[];
+}
+
 /** Chrome put request `id` away (a navigation, the tab closing). */
 export interface Dismiss {
   type: "dismiss";
@@ -457,6 +482,7 @@ export type EngineMessage =
   | LibraryMessage
   | ShellRequest
   | Dismiss
+  | MenuUpdate
   | SiteInfo
   | SiteData;
 
@@ -625,6 +651,24 @@ function parseTab(value: unknown): EngineTab | null {
 }
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** How deep submenus go before the rest is dropped. */
+const MENU_DEPTH = 4;
+
+function menuItems(list: unknown[], depth: number): MenuItem[] {
+  return list.filter(isRecord).map((item): MenuItem => {
+    if (item.separator === true) return { separator: true };
+    const row: MenuRow = { id: str(item.id), label: str(item.label), enabled: item.enabled !== false };
+    if (item.check === "box" || item.check === "radio") {
+      row.check = item.check;
+      row.checked = item.checked === true;
+    }
+    if (typeof item.keys === "string" && item.keys) row.keys = item.keys;
+    if (Array.isArray(item.items) && depth < MENU_DEPTH) row.items = menuItems(item.items, depth + 1);
+    if (typeof item.extension === "string" && item.extension) row.extension = item.extension;
+    return row;
+  });
+}
 const num = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const PERMISSIONS: readonly string[] = ["camera", "microphone", "location", "notifications", "clipboard"];
 const DIALOGS: readonly string[] = ["alert", "confirm", "prompt", "beforeunload"];
@@ -635,11 +679,7 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
   switch (value.type) {
     case "menu": {
       if (!Array.isArray(value.items)) return null;
-      const items: MenuItem[] = value.items.filter(isRecord).map((item) =>
-        item.separator === true
-          ? { separator: true as const }
-          : { id: str(item.id), label: str(item.label), enabled: item.enabled !== false },
-      );
+      const items = menuItems(value.items, 0);
       return { type: "menu", id, tab, x: num(value.x), y: num(value.y), items, link: str(value.link), image: str(value.image), selection: str(value.selection) };
     }
     case "select": {
@@ -747,6 +787,9 @@ export function parseEngineLine(line: string): EngineMessage | null {
   const request = parseRequest(value);
   if (request) return request;
   if (value.type === "dismiss" && typeof value.id === "number") return { type: "dismiss", id: value.id };
+  if (value.type === "menuUpdate" && typeof value.id === "number" && Array.isArray(value.items)) {
+    return { type: "menuUpdate", id: value.id, items: menuItems(value.items, 0) };
+  }
   if (value.type === "exclusiveAccess" && EXCLUSIVE_KINDS.includes(value.kind as string)) {
     return { type: "exclusiveAccess", kind: value.kind as ExclusiveKind, origin: str(value.origin) };
   }

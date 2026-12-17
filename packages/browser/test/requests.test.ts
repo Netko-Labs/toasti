@@ -34,6 +34,60 @@ describe("Chrome's requests", () => {
     });
   });
 
+  test("a menu's rows from Chrome's model keep their checks, keys and submenus", () => {
+    const menu = line({
+      type: "menu",
+      id: 4,
+      tab: 3,
+      x: 0,
+      y: 0,
+      items: [
+        { id: "undo", label: "Undo", enabled: true, keys: "Ctrl+Z" },
+        { id: "chrome:50160", label: "Loop", enabled: true, check: "box", checked: true },
+        {
+          id: "chrome:41010",
+          label: "Writing direction",
+          enabled: true,
+          items: [{ id: "chrome:41011", label: "Default", enabled: true, check: "radio", checked: false }],
+        },
+        { id: "chrome:52000", label: "Bold it", enabled: true, extension: "abcdefghijklmnop", check: "other", keys: 3 },
+      ],
+    });
+    expect(menu?.type === "menu" ? menu.items : null).toEqual([
+      { id: "undo", label: "Undo", enabled: true, keys: "Ctrl+Z" },
+      { id: "chrome:50160", label: "Loop", enabled: true, check: "box", checked: true },
+      {
+        id: "chrome:41010",
+        label: "Writing direction",
+        enabled: true,
+        items: [{ id: "chrome:41011", label: "Default", enabled: true, check: "radio", checked: false }],
+      },
+      { id: "chrome:52000", label: "Bold it", enabled: true, extension: "abcdefghijklmnop" },
+    ]);
+  });
+
+  test("a menu's late rows replace its rows", () => {
+    expect(line({ type: "menuUpdate", id: 4, items: [{ id: "chrome:41000", label: "misspelled", enabled: true }, { separator: true }] })).toEqual({
+      type: "menuUpdate",
+      id: 4,
+      items: [{ id: "chrome:41000", label: "misspelled", enabled: true }, { separator: true }],
+    });
+    expect(line({ type: "menuUpdate", id: 4 })).toBeNull();
+  });
+
+  test("submenus deeper than four levels are cut", () => {
+    let items: unknown[] = [{ id: "leaf", label: "Leaf", enabled: true }];
+    for (let i = 0; i < 8; i++) items = [{ id: `sub${i}`, label: "Sub", enabled: true, items }];
+    const menu = line({ type: "menu", id: 5, tab: 3, x: 0, y: 0, items });
+    let depth = 0;
+    let row = menu?.type === "menu" ? menu.items[0] : undefined;
+    while (row && "items" in row && row.items) {
+      depth++;
+      row = row.items[0];
+    }
+    expect(depth).toBe(4);
+  });
+
   test("a link's menu carries what was clicked", () => {
     const menu = line({ type: "menu", id: 2, tab: 3, x: 0, y: 0, items: [], link: "https://a.test/p", image: "https://a.test/i.png", selection: "words" });
     expect(menu?.type === "menu" ? [menu.link, menu.image, menu.selection] : null).toEqual(["https://a.test/p", "https://a.test/i.png", "words"]);
