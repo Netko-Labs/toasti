@@ -18,7 +18,8 @@ import { type ActivityRecord, readActivityTail, recordKey } from "./activity.ts"
 import { SocketWriter } from "./writer.ts";
 import { type BrowserTab, type CdpBrowser, Refusal } from "./browser.ts";
 import { type Ask, Asker, type Answer, type Grant, Grants, type Identity, identityKey, SCOPE_NAMES, type Scope } from "./consent.ts";
-import { CLI_CLIENT, type ClientInfo, McpSession } from "./mcp.ts";
+import { type Caller, findCaller } from "./caller.ts";
+import { CLI_CLIENT, type ClientInfo, cliAgentClient, isCliAgent, McpSession, type OpenAnswer } from "./mcp.ts";
 import { type AgentContext, callTool, type SpaceInfo, TOOL_SCOPES, type ToolResult, webAddress } from "./tools.ts";
 
 export interface AgentView {
@@ -206,6 +207,8 @@ export class AgentHub {
         name,
         identity,
         lastTab: null,
+        // An agent running the command line works in its own tabs only (docs/agents.md, "The command line").
+        ownTabs: isCliAgent(identity.client),
         calls: 0,
         stopped: false,
         tookOver: false,
@@ -269,6 +272,21 @@ export class AgentHub {
     if (!this.open) return "Toasti's window isn't up yet; try again in a moment.";
     this.open(url, background);
     return null;
+  }
+
+  /**
+   * `toasti open` from an agent (caller.ts): a tab of its own, in its Space and in the background, under its consent,
+   * as new_tab; `front` then shows it to the person (switch_tab).
+   */
+  async openForAgent(identity: Identity, client: ClientInfo, text: string, front: boolean): Promise<OpenAnswer> {
+    const opened = await this.call(identity, client, "new_tab", { url: text });
+    const said = opened.content[0]?.type === "text" ? opened.content[0].text : "";
+    if (opened.isError) return { error: said || "Toasti couldn't open it." };
+    const tab = this.#agents.get(identityKey(identity))?.lastTab;
+    if (!front || !tab) return { text: said };
+    const shown = await this.call(identity, client, "switch_tab", { tab });
+    const more = shown.content[0]?.type === "text" ? shown.content[0].text : "";
+    return shown.isError ? { error: `${said} ${more}` } : { text: `${said} ${more}` };
   }
 
   /** One tool call, under the agent's consent, Stop and the log. */
@@ -352,13 +370,21 @@ interface Connection {
   program: string | null;
   /** The command line's (cli.ts), by its hello: `toasti mcp` writes its own, so an agent behind it can't say so. */
   cli: boolean;
+  /** Who runs the command line (caller.ts), read from the process tree on its hello. */
+  caller: Caller | null;
   greeted: boolean;
   client: ClientInfo | null;
   writer: SocketWriter;
 }
 
+export interface ServeOptions {
+  /** Who runs a command line, from its hello (tests give their own). */
+  caller?: (hello: Record<string, unknown>) => Caller;
+}
+
 /** Serves the hub on the agents socket; returns the way to stop (which removes the socket). */
-export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop(): void } | null> {
+export async function serveAgents(hub: AgentHub, path: string, options: ServeOptions = {}): Promise<{ stop(): void } | null> {
+  const callerOf = options.caller ?? ((hello) => findCaller(hello));
   if (existsSync(path)) {
     // Another Toasti answers there: leave it be. Otherwise it's stale.
     const live = await Bun.connect({ unix: path, socket: { data() {}, open(s) { s.end(); } } }).then(
@@ -377,7 +403,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
     unix: path,
     socket: {
       open(socket) {
-        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, cli: false, greeted: false, client: null, writer: new SocketWriter(socket) };
+        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, cli: false, caller: null, greeted: false, client: null, writer: new SocketWriter(socket) };
       },
       data(socket, bytes) {
         const c = socket.data;
@@ -388,8 +414,11 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
               const value = JSON.parse(line);
               if (value?.toasti === "hello") hello = value;
             } catch {}
-            if (hello) c.program = peerProgram(hello);
             c.cli = hello?.cli === true;
+            if (hello && c.cli) {
+              c.caller = callerOf(hello);
+              c.program = c.caller.program;
+            } else if (hello) c.program = peerProgram(hello);
             c.session = startSession(hub, c);
             if (hello) continue;
           }
@@ -401,7 +430,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
       },
       close(socket) {
         const c = socket.data;
-        if (c?.greeted && c.client) hub.connected({ client: c.client.name, program: c.program }, c.client, -1);
+        if (c?.greeted && c.client) hub.connected(identityOf(c), c.client, -1);
       },
     },
   });
@@ -415,20 +444,39 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
   };
 }
 
+/** Who a connection is: its client's name and program; a command line's, who runs it (caller.ts). */
+function identityOf(c: Connection): Identity {
+  if (c.cli && c.caller?.kind === "agent") return { client: cliAgentClient(c.caller.id), program: c.caller.program };
+  return { client: c.client?.name ?? "unknown agent", program: c.program };
+}
+
 function startSession(hub: AgentHub, c: Connection): McpSession {
-  const identity = (): Identity => ({ client: c.client?.name ?? "unknown agent", program: c.program });
   return new McpSession(
     {
       initialize(client) {
-        // The command line's name, and so its grant, is its own.
-        c.client = client.name === CLI_CLIENT && !c.cli ? { ...client, name: "unknown agent" } : client;
+        if (c.cli) {
+          // Who runs the command line is read from its process tree, never from what it says.
+          const caller = c.caller;
+          c.client = caller?.kind === "agent" ? { name: cliAgentClient(caller.id), title: caller.name } : { name: CLI_CLIENT, title: "Toasti's command line" };
+        } else {
+          // The command line's names, and so their grants, are its own.
+          c.client = client.name === CLI_CLIENT || client.name.startsWith(`${CLI_CLIENT}:`) ? { ...client, name: "unknown agent" } : client;
+        }
         c.greeted = true;
-        hub.connected(identity(), c.client, 1);
+        hub.connected(identityOf(c), c.client, 1);
       },
       callTool(name, args) {
-        return hub.call(identity(), c.client ?? { name: "unknown agent" }, name, args);
+        return hub.call(identityOf(c), c.client ?? { name: "unknown agent" }, name, args);
       },
-      ...(c.cli ? { open: (url: string, background: boolean) => hub.openForPerson(url, background) } : {}),
+      ...(c.cli
+        ? {
+            open: async (url: string, background: boolean, front: boolean): Promise<OpenAnswer> => {
+              if (c.caller?.kind === "agent") return hub.openForAgent(identityOf(c), c.client ?? { name: cliAgentClient(c.caller.id), title: c.caller.name }, url, front);
+              const problem = hub.openForPerson(url, background);
+              return problem === null ? {} : { error: problem };
+            },
+          }
+        : {}),
     },
     (line) => c.writer.write(line),
   );

@@ -103,21 +103,45 @@ stops them.
 for an agent (`agents/cli.ts`; `toasti help` lists the commands). Each run
 joins the same socket, makes its calls and prints plain text.
 
-- **`toasti open <address>`** is the person's own: the page opens in front,
-  in the Space shown (`--background` leaves what shows), and nobody is
-  asked, as with any browser's command line. Only http(s) opens. It goes
-  over the socket as `toasti/open`, a method of Toasti's beside MCP's that
-  `tools/list` doesn't offer and which only the command line's connections
-  have: its hello says so, and `toasti mcp` writes its own hello, so an agent
-  behind it can't. (Any program of the same user can still run `toasti open`
-  or write to the socket itself, as everywhere here.) With no Toasti running, it starts one.
-  `toasti <url>` alone does the same.
-- **Every other command** is one of the tools below, so consent, scopes,
-  Stop and the log hold: the first asks in Toasti's window. The identity is
-  `toasti-cli` and the program that ran it, usually the shell, so Allow
-  covers whatever runs `toasti` from that shell, an agent's commands too.
-- A command is about the page in front, or `--tab <id>`; it doesn't
-  remember the last one's tab.
+- **Who runs it.** Toasti reads it on its own side, from the process tree
+  (`agents/caller.ts`), trusting nothing the command line says but its pid
+  and its parent's: from the parent it walks up past shells and wrappers
+  (`sh -c`, `env`, `timeout`…). The nearest known agent above it (Claude
+  Code, Codex, opencode, Cursor's agent, Gemini, known by their program or
+  script) is that agent. With none, a command in the foreground of a
+  terminal is the **person's**; anything else (a script with no terminal, a
+  cron job) is an **agent named after the first program** above the shells.
+  Linux reads `/proc`; macOS and the BSDs ask `ps` (a `+` in its state is a
+  terminal's foreground). Windows has no walk yet: its caller is "a program
+  Toasti couldn't name", an agent, so nothing reaches the person's page by
+  default there.
+- **A person at a terminal** keeps the command line as it was:
+  `toasti open <address>` opens in front, in the Space shown
+  (`--background` leaves what shows), and nobody is asked, as with any
+  browser's command line; other commands are about the page in front, or
+  `--tab <id>`, and don't remember the last one's tab. Their identity is
+  `toasti-cli` and the program that ran it (their shell).
+- **An agent is itself**: its own identity (`toasti-cli:claude-code` and its
+  program's path, an absolute `argv[0]` when there is one, so an update
+  doesn't ask again), named in the consent sheet ("Claude Code wants to use
+  Toasti", through "the toasti command"), its own grant (a shell's grant
+  never covers an agent under it), its own Space and its own tabs. A command
+  uses its last tab, else its newest, as the MCP server does, and never the
+  person's unless `--tab` names it: with no tab of its own it is refused.
+  `toasti open` from an agent opens a tab in its Space, in the background,
+  under its consent (as `new_tab`) and says the tab's id; `--front` then
+  shows it to the person (as `switch_tab`).
+- Every command but a person's `open` is one of the tools below, so consent,
+  scopes, Stop and the log hold: the first asks in Toasti's window. `open`
+  goes over the socket as `toasti/open`, a method of Toasti's beside MCP's
+  that `tools/list` doesn't offer and which only the command line's
+  connections have: its hello says so, and `toasti mcp` writes its own
+  hello, so an agent behind it can't; nor can an MCP client take a
+  `toasti-cli` name. With no Toasti running, a person's `toasti open` starts
+  one; `toasti <url>` alone does the same.
+- This is the person's consent, not a sandbox: any program of the same user
+  can write to the socket itself, or leave its agent's tree (a double fork, a
+  terminal of its own) and be taken for the person.
 - Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
   read, 3 Toasti isn't running.
 

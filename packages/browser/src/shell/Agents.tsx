@@ -12,6 +12,7 @@ import { createContext, type RefObject, useEffect, useMemo, useState } from "rea
 import { type ActivityTone, activityRow } from "../agents/activity.ts";
 import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "../agents/consent.ts";
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
+import { CLI_CLIENT } from "../agents/mcp.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
 import { closedEntry } from "../state/spaces.ts";
@@ -365,7 +366,9 @@ export function ConsentSheet({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: A
   const listed: Scope[] = first ? ["read", "act", "devtools", "inspect"] : [ask.scope as Scope];
   const [on, setOn] = useState<Set<Scope>>(() => new Set(first ? DEFAULT_SCOPES : [ask.scope as Scope]));
   const title = first ? `${ask.name} wants to use Toasti` : `${ask.name} wants ${SCOPE_NAMES[ask.scope as Scope]}`;
-  const who = `${ask.identity.program ?? "A program Toasti couldn't name"} · toasti mcp, a local socket`;
+  // The command line's callers (agents/caller.ts) come through the toasti command, not toasti mcp.
+  const through = ask.identity.client.startsWith(CLI_CLIENT) ? "the toasti command" : "toasti mcp";
+  const who = `${ask.identity.program ?? "A program Toasti couldn't name"} · ${through}, a local socket`;
   const lead = first
     ? "It connected over Toasti’s socket on this computer (no network port). Its tabs open in its own Space, and Stop is always one click. Allow lasts until you revoke it; Only this session ends when Toasti quits."
     : `A tool it called needs ${SCOPE_NAMES[ask.scope as Scope]}, a scope of its own that starts off. Allowed, it stays on: no question per call.`;
