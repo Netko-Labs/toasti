@@ -185,7 +185,9 @@ without the owner's answer.
   `bin/toasti open | tabs | read | click | …` drive the running Toasti from
   a terminal (`agents/cli.ts`, `docs/agents.md`, "The command line"), and a
   lone url goes to the Toasti already running; an agent running them is
-  itself, with its own grant, Space and tabs (`agents/caller.ts`).
+  itself, with its own grant, Space and tabs (`agents/caller.ts`);
+  `bin/toasti script <file>` runs several steps in JavaScript over one
+  connection (`agents/cli-script.ts`).
   `packages/browser/assets/toasti.desktop` is its desktop entry, not
   installed by anything.
 - `packages/browser/src/agents/`: there. `toasti mcp` (`docs/agents.md`):
