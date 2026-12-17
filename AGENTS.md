@@ -92,8 +92,11 @@ without the owner's answer.
   its copy-link button copies it without trackers, through the host's
   clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
   address opens the site controls from its sliders, and shows a zoom badge,
-  `shell/SiteControls.tsx`); the sidebar's glass is customized from the
-  Space's menu (the ⋯ by the Space's name over its tabs), and the
+  `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,
+  its words kept readable on any backdrop: `glass.ts`,
+  `docs/research-glass.md`) are customized in one panel
+  (`shell/GlassPanel.tsx`) from the Space's menu (the ⋯ by the Space's
+  name over its tabs), the command bar and Settings, and the
   Library button at the sidebar's foot opens Bookmarks, History and
   Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
   side (left or right) are kept in a settings file (`docs/settings.md`);

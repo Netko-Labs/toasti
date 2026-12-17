@@ -154,10 +154,14 @@ describe("Settings", () => {
     expect(themeFor(true, undefined, false, { trueBlack: false }).page).not.toBe("#000000");
     expect(themeFor(true, undefined, false, { trueBlack: true }).page).toBe("#000000");
     expect(themeFor(false, undefined, false, { trueBlack: false }).page).toBe("#FAF9F6");
+    // The sidebar's colour: its name, and the same panel as the Space's menu and the command bar.
     const glass = find("glass");
-    if (glass?.kind !== "chips") throw new Error("the glass is chips");
-    state = reduce(state, glass.pick("jam"));
-    expect(state.glass).toMatchObject({ on: true, tint: "jam" });
+    if (glass?.kind !== "button" || Array.isArray(glass.action) || typeof glass.action === "function") throw new Error("the glass is a button");
+    expect(glass.action).toEqual({ type: "customize", open: true });
+    expect(settingsSections(reduce(state, { type: "setGlass", glass: { tint: "#7A3F8F", on: false } }), context())[0]?.groups.flatMap((g) => g.rows).find((r) => r.id === "glass")?.note).toBe("#7A3F8F, solid");
+    state = reduce(state, glass.action);
+    expect(state.customize).toBe(true);
+    state = reduce(state, { type: "customize", open: false });
     const compact = find("compact");
     if (compact?.kind !== "switch" || typeof compact.action === "function" || Array.isArray(compact.action)) throw new Error("compact is a switch");
     expect(compact.on).toBe(false);

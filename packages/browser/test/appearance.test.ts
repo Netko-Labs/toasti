@@ -75,7 +75,7 @@ describe("light and dark", () => {
     expect(themeFor(false)).toEqual(LIGHT);
     expect(themeFor(true)).toEqual(DARK);
     const host = { available: true, drawing: true };
-    const night = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "night" }, false, host));
+    const night = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "#171B20" }, false, host));
     // Night glass in Light: light words, light fills, the page's colors untouched.
     expect(night).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
     expect(contrast(night.ink, "#FFFFFF")).toBeLessThan(1.2);

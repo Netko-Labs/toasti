@@ -513,8 +513,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "setGlass": {
       const change = action.glass;
       const glass = { ...state.glass, ...change };
-      // A new tint starts at its own opacity, unless one comes with it.
-      if (change.tint !== undefined && change.tint !== state.glass.tint && change.opacity === undefined) glass.opacity = null;
+      // Any colour keeps the opacity set (each colour draws at least at its own floor, `glass.ts`).
       if (glass.opacity !== null) glass.opacity = clampOpacity(glass.opacity);
       return { ...state, glass };
     }

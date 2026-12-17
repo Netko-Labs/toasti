@@ -55,8 +55,12 @@ last change, whole, through a temporary file renamed over it
 - `theme`: `system` (follows the desktop), `light` or `dark`. `--light` and
   `--dark` keep one for that run only: the file keeps its theme until the
   person picks one in the command bar.
-- `glass`: the sidebar's glass (below). `opacity` is a percent, 35 to 95, or
-  `null` for the tint's own default.
+- `glass`: the sidebar's glass (below). `tint` is `auto`, one of Toasti's
+  colours by name (`sky`, `peppermint`, `avocado`, `basil`, `marmalade`,
+  `jam`, `fig`, `crust`, `pepper`) or any colour as `#RRGGBB`; the older
+  names still load (`flour` and `night` as `#FAF9F6` and `#171B20`, Dashi's
+  as below). `opacity` is a percent, 35 to 95, or `null` for the tint's own
+  default; it is what the person set, drawn at least at the colour's floor.
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
 - `sidebarSide`: the side of the window the sidebar sits on, pinned or
@@ -114,8 +118,8 @@ that would be empty is left out:
 
 - **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
   nine swatches, true black pages, high contrast, Classic; the sidebar's
-  side, its glass tint (the chips set the tint and turn the frost on;
-  "Customize…" opens the glass panel for opacity and blur), compact mode
+  side, its colour and glass (its colour's name, frosted or solid;
+  "Customize…" opens the same Sidebar colour panel), compact mode
   (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
   motion.
 - **Tabs**: continue where you left off, and (with a Chrome whose `hello`
@@ -317,54 +321,104 @@ page seen before the record began shows only under All Spaces.
 ## The sidebar's glass
 
 "Sidebar colour and glass…" in the Space's menu (the ⋯ by the Space's name
-over its tabs), or the command bar's "Customize sidebar", opens the "Sidebar glass" panel (the glass mockup,
-https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`). Escape or a
-press outside closes it. Every change applies at once.
+over its tabs), the command bar's "Sidebar colour" and Settings ›
+Appearance's "Customize…" open the "Sidebar colour" panel (the
+colour-panel mockup, `tasks/hifi/colour-panel.mjs`; `shell/GlassPanel.tsx`).
+It stands beside the sidebar on its side (left or right), pinned, peeking
+or hidden, stays inside a small window (narrower, and scrolling when the
+window is shorter than it), and is the theme's own solid panel so its words
+read whatever the glass is. Escape or a press outside closes it. A pick
+applies at once; a drag (the area, the hue strip, the opacity) shows on the
+sidebar as it moves and is kept in the file when the button lifts, so the
+file isn't written on every move. Tab reaches every control (the dots and
+the blur as one stop each, walked with the arrows); the arrows move the
+area (←/→ saturation, ↑/↓ brightness), the hue and the opacity while they
+have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
 
+- **Colour**: ten dots, Match light and dark (Flour `#FAF9F6` by day,
+  Night `#171B20` after dark), then Toasti's nine colours in their deep
+  twins (`palette.ts`; Sky `#2566AD`, Peppermint `#16706E`, Jam `#B02F4E`,
+  Crust `#7A4F2A` are the colours the old tints of those names were); the
+  area (saturation across, brightness down) and the hue strip for any
+  colour, shared with a page's colour field (`shell/ColourPicker.tsx`); its
+  HEX, typed. The colour is kept as picked. A tint saved under an older
+  name loads as the same colour: `flour`, `night` and Dashi's `white`,
+  `graphite` as their HEX, `mizu`, `kombu`, `ume`, `broth` as Sky,
+  Peppermint, Jam, Crust.
 - **Frosted glass**: on, the window's background (the pinned sidebar and
   the gutter) is the compositor's glass, what is behind the window
   blurred, with the tint laid over it (a translucent fill under everything
   else: mirin paints no background on a material view while the
   compositor draws it). The surfaces that float over the page inside the
-  window (the sidebar floating out, the command bar, this panel) can't be
+  window (the sidebar floating out, the command bar, the menus) can't be
   blurred: the compositor blurs only what is behind the window, not what
-  the window draws, so a pane there showed the page sharp through a thin
-  tint. They are an opaque frost instead (`glass.ts`, `floatingLook`): the
-  color the tint at its opacity comes out as over the blurred backdrop
-  (the compositor's `tone` of it, or the base colors below), so they read
-  as the pinned sidebar's frost, and their words keep their contrast
-  whatever the page shows. Off, they are all solid: Auto, Flour and Night as
-  that color (Auto is Flour in Light and Night in Dark), a colored tint
-  mixed 35% into the theme's base (`#E8E6E1` in Light, `#1E232A` in Dark).
-  Where no compositor draws glass (macOS, Windows, other Linux desktops, or
-  before Dashi says it does), the solid look shows too.
-- **Tint**: Auto, Flour `#FAF9F6`, Night `#171B20`, Sky `#2566AD`,
-  Peppermint `#16706E`, Jam `#B02F4E`, Crust `#7A4F2A` (Toasti's own; a
-  tint saved under Dashi's old names, `white`, `graphite`, `mizu`,
-  `kombu`, `ume`, `broth`, loads as Flour, Night, Sky, Peppermint, Jam,
-  Crust). A new tint starts at its own opacity: 58% for the neutral ones
-  in Light, 62% in Dark, 40% for a color.
-- **Opacity**: 35 to 95%. Below 35% the backdrop, not the tint, would decide
-  whether the words read (Zen keeps its window's alpha at 0.35 or more too;
-  the idea only, Zen is MPL and no code is taken).
-- **Blur**: Light, Medium, Strong, the glass levels `thin`, `regular` and
-  `thick`, for the window's background. The command bar and the panel take
-  18 points more of the tint (92% at most).
+  the window draws. They are an opaque frost instead (`glass.ts`,
+  `floatingLook`): the colour the tint at the person's opacity comes out as
+  over the blurred backdrop (the compositor's `tone` of it, or the base
+  colours below), and their words keep their contrast whatever the page
+  shows. Off, they are all solid: Match light and dark, Flour and Night as
+  that colour, any other mixed 35% into the theme's base (`#E8E6E1` in
+  Light, `#1E232A` in Dark). Where no compositor draws glass (macOS,
+  Windows, other Linux desktops, or before Dashi says it does), the solid
+  look shows too.
+- **Opacity** (only while frosted): from the colour's floor (35% at least)
+  to 95%. The floor is the lowest opacity at which the sidebar's words keep
+  their contrast on any backdrop (below); the slider starts there, and an
+  opacity saved under it is drawn at the floor. Match light and dark starts
+  at 58% by day and 62% after dark, a colour at 40%; another colour keeps
+  the opacity set.
+- **Blur** (only while frosted): Light, Medium, Strong, the glass levels
+  `thin`, `regular` and `thick`, for the window's background. The command
+  bar and the menus take 18 points more of the tint (92% at most).
 
-### Contrast
+### Words that read on any backdrop
 
-Words on the glass take dark or light ink by contrast against the color the
-surface comes out as, not by the theme (`glass.ts`, `inkFor`): the tint at
-its opacity over a neutral standing in for the blurred backdrop (the base
-colors above), or the solid color. The softer pair (Collie `#1B2129` and
-Crumb `#5D6570` dark, Milk `#EEF1F5` and Ash `#A4ADB8` light) is kept where it reads; otherwise the
-ink is moved toward black or white until body text keeps 4.5:1 and
-secondary text 3:1, and where even pure white or black of that side can't,
-the other side is taken (one of the two always keeps 4.58:1). The fields,
-the active tab and the command bar's selected row follow the ink. The page
-keeps the plain theme. `test/glass.test.ts` checks every tint in Light and
-Dark at both ends of the slider, frosted and solid, on the sidebar and the
-raised surfaces.
+What is behind the window may be unknown (no compositor `tone`), sharp (no
+blur, or a compositor that may not blur) and busy: a dark wallpaper, a white
+document, a photo, text. So the pinned sidebar's words are judged in the
+worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
+
+1. **The ink.** The tint at opacity *a* comes out, pixel by pixel, between
+   itself over black (`lo`) and over white (`hi`); every backdrop lies
+   between. Words are black or white leaning, from the softer pair (Collie
+   `#1B2129` and Crumb `#5D6570` dark, Milk `#EEF1F5` and Ash `#A4ADB8`
+   light) deepened until body text keeps 4.5:1 and secondary 3:1 over their
+   own worst case (`hi` for light words, `lo` for dark ones). Where both
+   sides read, the one that reads better over the compositor's `tone`.
+2. **The floor.** Where no ink can, the opacity rises: each colour has the
+   lowest opacity at which one side reads over both `lo` and `hi`
+   (`glassFloor`, judged at the alpha byte painted). Unless the compositor
+   has said the blurred backdrop's `tone` (sumi's `glass_tone`: "blurred
+   and lifted, before the tint"), the blur isn't confirmed, and the floor
+   is denser still: the backdrop's own edges seen through the glass stay
+   under 2:1. At 100% one of black and white keeps 4.58:1 on any colour,
+   so every colour has a floor.
+3. **A local backing.** The selected row's white lift under light words
+   would break them over a white backdrop for some colours; there the row
+   takes a darker backing (`#00000033`) instead. Nothing else is
+   recoloured, and nothing is outlined.
+
+What it costs in transparency (lowest opacity drawn, blur confirmed / not):
+
+| Colour | Floor |
+| --- | --- |
+| Match light and dark, by day (Flour) | 47% / 73% |
+| Match light and dark, after dark (Night) | 60% / 81% |
+| Fig, Crust | 82% |
+| Jam, Pepper | 83% |
+| Basil | 85% |
+| Sky, Peppermint, Avocado, Marmalade | 88% |
+| A light colour (`#D8B08A`, `#86B6EC`) | 64–66% / 77% |
+| A mid grey (`#777777`) | 98% |
+
+So a deep colour is nearly solid: a 42% Crust draws at 82%. The defaults
+(58% and 62%) keep their look where the blur is confirmed; where it isn't,
+Night after dark draws at 81%. The solid surfaces and the opaque floating
+ones don't need a floor: their words are read on their own colour (`inkFor`).
+`test/glass.test.ts` proves it over every hue, saturation and brightness on
+a grid, the dots, every opacity from 35 to 95%, Light and Dark, with and
+without `tone`, over black, white, saturated colours and greys, on a row
+and on the selected row.
 
 ### On Dashi
 
