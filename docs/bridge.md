@@ -320,8 +320,19 @@ through other redraws of the shell (mirin #93).
   sends no referrer. `packages/browser/test/engine/referrer.test.ts` reads
   the headers at two origins for each, on a real Chrome, and
   `test/engine/menus.test.ts` checks the rows.
-  The shell draws it in its own words, with an icon per id and its own keys
-  (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
+  The shell draws it in its own words, with an icon per id, where it has
+  them, and Chrome's for the rest: spelling suggestions and Add to
+  dictionary first, a video's checks, a frame's and a PDF's rows, check
+  marks in the icon's place, submenus beside their rows
+  (`state/menus.ts`, `shell/Requests.tsx`). A row's keys are Chrome's in
+  the platform's notation (❖Z, ⌥←), shown for the rows whose keys were
+  seen to work under a focused page (editing, Back, Forward, Reload, View
+  source) and not for a chord the shell takes (❖S). Searching the
+  selection is worded and run with the engine the person picked ("Search
+  DuckDuckGo for “…”", a new tab, searched even when it looks like an
+  address). Picture in picture and Emoji are left out (no surface for
+  them under Toasti), and Language settings opens Toasti's Settings ›
+  Languages instead of Chrome's WebUI page. On the page's own menu it adds
   Copy clean link (the tab's address without trackers) and a zoom row
   (`zoom`, the menu kept open). On a web link's menu it adds Open in Space
   › (the person's other Spaces in the menu's place; `openInSpace {url,
@@ -377,12 +388,23 @@ the shell has its own of). The fields, all optional on top of
   levels deep.
 - `extension`: the id of the extension that added the row
   (`chrome.contextMenus`). Not sent yet: an extension's rows come as
-  `chrome:<n>` with their label, and run in the extension.
+  `chrome:<n>` with their label (several of one extension already as a
+  submenu under its name, Chrome's grouping), and run in the extension.
+  Sending it needs, in `ShellMenuModel::RowsOf`, a command in the
+  extensions' range (`IDC_EXTENSIONS_CONTEXT_CUSTOM_FIRST` to `_LAST`)
+  looked up in `extension_items_.extension_item_map()` (the
+  `RenderViewContextMenu` member, protected, so the subclass reads it),
+  whose `MenuItem::Id::extension_key.extension_id` is the field; and an
+  engine test that loads an unpacked extension with a `contextMenus` item
+  and checks the field and that the answer fires its `onClicked`. The
+  shell then shows the extension's icon by its rows from `extensions`.
 
 `menuUpdate {id, items}` replaces a showing menu's rows when Chrome changes
 them (spelling suggestions arrive after the menu: "Checking spelling…"
 first); `engine.onMenuUpdate` hands it over. A shell that ignores it keeps
-the first rows, whose answers still run.
+the first rows, whose answers still run. The shell replaces the showing
+menu's rows (`updateMenu` in `state/popups.ts`), keeping the row the
+keys or the pointer are on.
 
 A page's popup (a context menu, a `<select>`, a date, time or colour
 picker) belongs to the document it was asked from, as Chrome's own do.

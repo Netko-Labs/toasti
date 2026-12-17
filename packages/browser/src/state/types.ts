@@ -309,7 +309,7 @@ export interface BrowserState {
   /** What Settings sets that the shell's state reads (`docs/settings.md`). */
   prefs: Prefs;
   /** A search waiting for its engine to be picked (none was, at first run): what to search, and where. */
-  askEngine: { query: string; newTab: boolean } | null;
+  askEngine: { query: string; newTab: boolean; search?: boolean } | null;
   /** First run's welcome is up (no settings file at start). */
   welcome: boolean;
   /**
@@ -478,7 +478,8 @@ export type Action =
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }
-  | { type: "go"; text: string; newTab: boolean }
+  /** Typed words or an address; `search`: searched whatever they look like (a menu's "Search … for"). */
+  | { type: "go"; text: string; newTab: boolean; search?: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
   /** A link's menu, "Open in Space": a tab behind, in `space` (Chrome opens it; the shell places it as it reports it). */

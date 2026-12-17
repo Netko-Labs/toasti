@@ -20,7 +20,7 @@ import { FolderPicker } from "./FolderPicker.tsx";
 import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
-import { type MenuEntry, menuEntries } from "../state/menus.ts";
+import { type ChromeEntry, type MenuEntry, menuEntries, type SubEntry } from "../state/menus.ts";
 import { point, type Box as Anchor, type PlaceOptions, type Size } from "../state/place.ts";
 import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
 import { PlacedContent, usePlaced } from "./placed.tsx";
@@ -65,6 +65,10 @@ export interface MenuContext {
   canSplit: boolean;
   /** Chrome's reading list, for a link's Read later. */
   readingList?: readonly ReadingEntry[];
+  /** The search engine the person picked, by name (none yet: the first search asks). */
+  engine?: string | null;
+  /** The chords the shell takes from a page (`passKeys`): Chrome's keys among them aren't shown. */
+  taken?: readonly string[];
   dispatch: (action: Action) => void;
 }
 
@@ -214,6 +218,7 @@ function Row({
   keys,
   enabled = true,
   checked,
+  on,
   muted = false,
   lead,
   onPress,
@@ -234,6 +239,8 @@ function Row({
   enabled?: boolean;
   /** A `<select>`'s chosen option shows a check; undefined leaves no room for one. */
   checked?: boolean;
+  /** A menu's check box or radio row: its check, when on, stands in the icon's place. */
+  on?: boolean;
   muted?: boolean;
   onPress?: () => void;
   /** It opens a submenu beside it (a chevron at the end): `keys`, the keys opened it. */
@@ -270,6 +277,7 @@ function Row({
       accessibilityState={{
         disabled: !enabled,
         ...(role === "option" ? { selected: checked === true } : {}),
+        ...(on !== undefined ? { checked: on } : {}),
         ...(open ? { expanded } : {}),
       }}
       onPress={live ? (onPress ?? (open ? () => open(false) : undefined)) : undefined}
@@ -292,7 +300,10 @@ function Row({
         <View style={{ width: 14 }}>{checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}</View>
       )}
       {lead ? <View style={{ width: 16, alignItems: "center" }}>{lead}</View> : null}
-      {icon === undefined || lead ? null : (
+      {on === undefined || lead ? null : (
+        <View style={{ width: 16, alignItems: "center" }}>{on ? <Icon name="check" size={14} color={enabled ? theme.accentInk : theme.off} weight="bold" /> : null}</View>
+      )}
+      {icon === undefined || lead || on !== undefined ? null : (
         <View style={{ width: 16 }}>{icon ? <Icon name={icon} size={16} color={enabled ? theme.mute : theme.off} /> : null}</View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -330,9 +341,9 @@ function Menu({
   bounds: Size;
 }) {
   const copy = useCopy();
-  // "Open in Space ›" opens the Spaces beside its row; `first`: the keys opened it.
-  const [spacesFor, setSpacesFor] = useState<{ url: string; first: boolean } | null>(null);
-  const opener = useRef<Bounds | null>(null);
+  // The submenu open beside its row ("Open in Space ›", or one of Chrome's); `first`: the keys opened it.
+  const [sub, setSub] = useState<{ row: string; first: boolean } | null>(null);
+  const openers = useRef(new Map<string, Bounds>());
   const tab = context?.tabOf(request.tab);
   const web = tab !== undefined && /^https?:/.test(tab.url);
   const spaces = context?.spaces ?? [];
@@ -343,9 +354,26 @@ function Menu({
     spaces: spaces.length > 0,
     split: context?.canSplit === true,
     ...(context?.readingList ? { readingList: context.readingList } : {}),
+    ...(context?.engine !== undefined ? { engine: context.engine } : {}),
+    ...(context?.taken ? { taken: context.taken } : {}),
   });
   const dismiss = (): void => answer({ id: request.id });
-  const frame = useMenuFrame({ close: dismiss, closeSub: () => setSpacesFor(null) });
+  const choose = (id: string): void => {
+    // Chrome's language settings are a WebUI page: Toasti's own Settings › Languages instead, Chrome told nothing.
+    if (id === "languageSettings") {
+      context?.dispatch({ type: "openPage", page: "settings", section: "languages" });
+      dismiss();
+      return;
+    }
+    // Searching the selection is the shell's, with the engine the person picked (Chrome does nothing with it).
+    if (id === "searchSelection" && request.selection.trim()) {
+      context?.dispatch({ type: "go", text: request.selection, newTab: true, search: true });
+    }
+    answer({ id: request.id, choice: id });
+  };
+  const frame = useMenuFrame({ close: dismiss, closeSub: () => setSub(null) });
+  const opened = sub ? entries.find((entry): entry is ChromeEntry => entry.kind === "chrome" && entry.id === sub.row && entry.items !== undefined) : undefined;
+  const opener = sub ? openers.current.get(sub.row) : undefined;
   return (
     <>
       <Outside onPress={dismiss} />
@@ -386,42 +414,37 @@ function Menu({
                     key="openInSpace"
                     label="Open in Space"
                     icon="stack"
-                    open={(keys) => setSpacesFor({ url: entry.url, first: keys })}
-                    expanded={spacesFor !== null}
+                    open={(keys) => setSub({ row: "openInSpace", first: keys })}
+                    expanded={sub?.row === "openInSpace"}
                     onBox={(box) => {
-                      opener.current = box;
+                      openers.current.set("openInSpace", box);
                     }}
                   />
                 );
               case "zoom":
                 return tab && context ? <ZoomRow key="zoom" tab={tab} dispatch={context.dispatch} /> : null;
               default:
-                return (
-                  <Row
-                    key={entry.id}
-                    label={entry.label}
-                    icon={entry.icon}
-                    keys={entry.keys}
-                    enabled={entry.enabled}
-                    onPress={() => answer({ id: request.id, choice: entry.id })}
-                  />
-                );
+                return <ChromeRow key={entry.id} entry={entry} choose={choose} sub={sub} setSub={setSub} openers={openers.current} />;
             }
           })}
         </Popup>
-        {spacesFor !== null && context && opener.current ? (
-          <SpacesMenu
-            row={opener.current}
-            spaces={spaces}
-            first={spacesFor.first}
-            bounds={bounds}
-            back={() => setSpacesFor(null)}
-            close={dismiss}
-            choose={(space) => {
-              context.dispatch({ type: "openInSpace", url: spacesFor.url, space });
-              dismiss();
-            }}
-          />
+        {sub?.row === "openInSpace" && context && opener ? (
+          <Beside row={opener} label="Open in Space" rows={spaces.length} first={sub.first} bounds={bounds} back={() => setSub(null)} close={dismiss}>
+            {spaces.map((space) => (
+              <Row
+                key={space.id}
+                label={space.name}
+                lead={<SpaceMark space={space} size={16} />}
+                onPress={() => {
+                  context.dispatch({ type: "openInSpace", url: request.link, space: space.id });
+                  dismiss();
+                }}
+              />
+            ))}
+          </Beside>
+        ) : null}
+        {opened?.items && opener ? (
+          <ChromeSubmenu entry={opened} row={opener} first={sub?.first === true} bounds={bounds} back={() => setSub(null)} close={dismiss} choose={choose} />
         ) : null}
       </MenuFrame>
     </>
@@ -429,48 +452,148 @@ function Menu({
 }
 
 /**
- * "Open in Space ›"'s Spaces, beside its row: its first row in line with it, on the side with room.
- * The pointer in it keeps it open (`menu-hands.tsx`); ← or Escape goes back to the menu.
+ * One of Chrome's rows: its words, icon (or its check, for a check box or radio row) and keys; a
+ * submenu's row opens its rows beside it (`ChromeSubmenu`).
  */
-function SpacesMenu({
+function ChromeRow({
+  entry,
+  choose,
+  sub,
+  setSub,
+  openers,
+}: {
+  entry: ChromeEntry;
+  choose: (id: string) => void;
+  sub: { row: string; first: boolean } | null;
+  setSub: (sub: { row: string; first: boolean } | null) => void;
+  /** Where each opener was drawn, for its submenu. */
+  openers: Map<string, Bounds>;
+}): React.ReactElement {
+  if (entry.items) {
+    return (
+      <Row
+        label={entry.label}
+        icon={entry.icon}
+        enabled={entry.enabled}
+        open={(keys) => setSub({ row: entry.id, first: keys })}
+        expanded={sub?.row === entry.id}
+        onBox={(box) => {
+          openers.set(entry.id, box);
+        }}
+      />
+    );
+  }
+  return (
+    <Row
+      label={entry.label}
+      icon={entry.icon}
+      keys={entry.keys}
+      enabled={entry.enabled}
+      {...(entry.check ? { on: entry.checked === true } : {})}
+      onPress={() => choose(entry.id)}
+    />
+  );
+}
+
+/** A submenu of Chrome's beside its row: its rows, and their own submenus beside them (four levels at most, as Chrome sends). */
+function ChromeSubmenu({
+  entry,
   row,
-  spaces,
   first,
   bounds,
   back,
   close,
   choose,
 }: {
+  entry: ChromeEntry;
   row: Bounds;
-  spaces: readonly Space[];
   first: boolean;
   bounds: Size;
   back: () => void;
   close: () => void;
-  choose: (space: string) => void;
+  choose: (id: string) => void;
+}): React.ReactElement {
+  const [sub, setSub] = useState<{ row: string; first: boolean } | null>(null);
+  const openers = useRef(new Map<string, Bounds>());
+  const items = entry.items ?? [];
+  const opened = sub ? items.find((item): item is ChromeEntry => item.kind === "chrome" && item.id === sub.row && item.items !== undefined) : undefined;
+  const opener = sub ? openers.current.get(sub.row) : undefined;
+  return (
+    <Beside
+      row={row}
+      label={entry.label}
+      rows={items}
+      first={first}
+      bounds={bounds}
+      back={back}
+      close={close}
+      closeSub={() => setSub(null)}
+      after={opened && opener ? <ChromeSubmenu entry={opened} row={opener} first={sub?.first === true} bounds={bounds} back={() => setSub(null)} close={close} choose={choose} /> : null}
+    >
+      {items.map((item: SubEntry, i) =>
+        item.kind === "line" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a line has no id
+          <Line key={`line-${i}`} />
+        ) : (
+          <ChromeRow key={item.id} entry={item} choose={choose} sub={sub} setSub={setSub} openers={openers.current} />
+        ),
+      )}
+    </Beside>
+  );
+}
+
+/**
+ * A submenu beside its row: its first row in line with it, on the side with room. The pointer in it
+ * keeps it open (`menu-hands.tsx`); ← or Escape goes back to the menu it came from.
+ */
+function Beside({
+  row,
+  label,
+  rows,
+  first,
+  bounds,
+  back,
+  close,
+  closeSub,
+  after,
+  children,
+}: {
+  row: Bounds;
+  label: string;
+  /** Its rows (or how many), for its height before it is measured. */
+  rows: number | readonly SubEntry[];
+  first: boolean;
+  bounds: Size;
+  back: () => void;
+  close: () => void;
+  /** Close a submenu of its own. */
+  closeSub?: () => void;
+  /** Its own submenu, beside it (in its frame, outside its card). */
+  after?: React.ReactNode;
+  children: React.ReactNode;
 }): React.ReactElement {
   const parent = useFrame();
-  const frame = useMenuFrame({ close, back, first });
+  const frame = useMenuFrame({ close, back, first, ...(closeSub ? { closeSub } : {}) });
   // The parent's frame round the row: the submenu opens past its edge, its first row by the row.
   const edge = PAD + 1;
   const anchor = { x: row.x - edge, y: row.y - edge, width: row.width + 2 * edge, height: row.height };
+  const height = typeof rows === "number" ? CHROME + rows * ROW : CHROME + rows.reduce((sum, item) => sum + (item.kind === "line" ? LINE : ROW), 0);
   return (
     <MenuFrame value={frame}>
       <Popup
         anchor={anchor}
         width={MENU_WIDTH}
-        height={CHROME + spaces.length * ROW}
+        height={height}
         bounds={bounds}
-        label="Open in Space"
+        label={label}
         place={{ side: "beside", gap: 2 }}
         onHoverChange={(hovered) => {
           if (hovered) parent?.stay();
         }}
       >
-        {spaces.map((space) => (
-          <Row key={space.id} label={space.name} lead={<SpaceMark space={space} size={16} />} onPress={() => choose(space.id)} />
-        ))}
+        {children}
       </Popup>
+      {after}
     </MenuFrame>
   );
 }

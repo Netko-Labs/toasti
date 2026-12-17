@@ -6,7 +6,7 @@
  * when the window loses the keyboard, and when a newer one comes. One popup is up at a time, the
  * shell's own menus included; dialogs, logins and permission sheets keep their queue. Pure.
  */
-import type { ShellRequest } from "../bridge/protocol.ts";
+import type { MenuItem, ShellRequest } from "../bridge/protocol.ts";
 import type { Overlay } from "./types.ts";
 
 /** A request that is a popup: anchored to a place in its page, and put away by a press elsewhere. */
@@ -47,6 +47,16 @@ export function arrive(
   if (!isPopup(message)) return { requests: [...requests, message], replaced: [] };
   const replaced = requests.filter(isPopup).map((r) => r.id);
   return { requests: [...requests.filter((r) => !isPopup(r)), message], replaced };
+}
+
+/**
+ * A showing menu's new rows (`menuUpdate`: spelling suggestions, a row Chrome enables once it knows):
+ * they replace its rows; an update for a menu no longer here changes nothing (the same list back).
+ */
+export function updateMenu(requests: readonly ShellRequest[], update: { id: number; items: MenuItem[] }): readonly ShellRequest[] {
+  const at = requests.findIndex((r) => r.id === update.id && r.type === "menu");
+  if (at < 0) return requests;
+  return requests.map((r, i) => (i === at && r.type === "menu" ? { ...r, items: update.items } : r));
 }
 
 /**

@@ -167,7 +167,10 @@ without the owner's answer.
   dimmed page with its buttons and keys (`shell/Glance.tsx`; `docs/bridge.md`,
   "Split view and Glance");
   the page's, a link's and an image's menus
-  (Chrome's, in Toasti's words and icons, `state/menus.ts`; each placed
+  (Chrome's own model's rows, in Toasti's words and icons where it has
+  them: spelling first, Undo, a video's checks, a frame's and a PDF's
+  rows, submenus, the keys that work, searching with the person's engine,
+  `state/menus.ts`; each placed
   from the embed it came from and ended when that page goes, one popup at
   a time with the shell's own, `state/popups.ts`; every popup, the shell's
   too, placed by one function that flips, slides and scrolls to stay in
