@@ -1,7 +1,7 @@
 // A page's popups end with the page (docs/bridge.md, "Popups and dialogs"):
 // a menu or a <select> is dismissed when its document goes or its renderer
-// is lost, an answer after that does nothing, and a newer menu replaces the
-// older. Runs the real Chrome (`harness.ts`).
+// is lost, an answer after that does nothing, and a menu showing holds off
+// another. Runs the real Chrome (`harness.ts`).
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Server as BunServer } from "bun";
@@ -108,15 +108,22 @@ describe.skipIf(!ENGINE_TESTS)("a page's popups end with the page", () => {
     expect(await targetAsked(5_000)).toBe(true);
   }, 30_000);
 
-  test("a newer menu replaces the older, whose answer runs nothing", async () => {
+  test("a second right-click while a menu shows queues no menu; after it closes, one opens", async () => {
     await open("/page-newer");
     const before = engine.messages.length;
     await press(20, 20, "right");
     const first = await request("menu", before);
+    // As in Chrome (WebContentsImpl::ShowContextMenu): a page that stalled
+    // and sent several leaves one menu, not a queue of them.
     const between = engine.messages.length;
     await press(30, 20, "right");
-    const second = await request("menu", between);
-    await dismissed(first.id, before);
+    await Bun.sleep(500);
+    expect(engine.messages.slice(between).some((m) => m.type === "menu")).toBe(false);
+    engine.send({ type: "answer", id: first.id });
+    await Bun.sleep(100);
+    const after = engine.messages.length;
+    await press(30, 20, "right");
+    const second = await request("menu", after);
     asked.length = 0;
     engine.send({ type: "answer", id: first.id, choice: "openLinkInNewTab" });
     expect(await targetAsked(800)).toBe(false);

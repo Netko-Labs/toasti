@@ -288,38 +288,38 @@ through other redraws of the shell (mirin #93).
 | `permission` | `origin`, `kinds` (`camera`, `microphone`, `location`, `notifications`, `clipboard`), `quiet` | `decision`: `"allow"`, `"allowOnce"`, `"block"` or `"dismiss"` |
 | `picker` | `kind`: `date`, `time`, `datetime-local`, `month`, `week` or `color`; `value`, `min`, `max` (as HTML writes them, empty for none), `step` (HTML's, in its unit: ms for dates and times, months, weeks; 0 for a colour), `x`, `y`, `width`, `height` (the field) | `value`: what to put in the field (see "Pickers") |
 
-- **Context menu.** The items follow what was clicked: a link (Open link
-  in new tab; for a web link Open in Glance, `openLinkInGlance`, and Open
-  in split, `openLinkInSplit`, each a new glance or pane window,
-  `Panes::Glance` and `Panes::PaneLink`; Copy link; and
-  for a web link Save link as…, `saveLinkAs`, a download that asks where,
-  as Chrome's does), an image (Open image in new tab, Save image,
-  Copy image, Copy Image Link), an editable field (Cut, Copy, Paste,
-  Select all), a selection (Copy), else Back, Forward, Reload, Save Page
-  As… (`savePage`), Find on Page… (`find`, which opens the shell's find
-  bar as `show` does), Select All and View Source (a `view-source:` tab in
-  front); Inspect is always last. Save Page As… saves the page whole, as
-  MHTML named after its title, in the folder for saved pages
-  (`DownloadPrefs::SaveFilePath`, the download folder unless changed), and
-  shows in `downloads`. With "Ask where to save each file" on, it is
-  Chrome's own Save Page As (`WebContents::OnSavePage`) instead, which asks
-  with a `file` request (see "Files"), suggesting the same MHTML file (the
-  engine passes `--save-page-as-mhtml`).
-  Print stays off (see above) until a Metal print sheet exists. `ChromeWebContentsViewDelegateViews::ShowContextMenu`
-  hands the params to `ShowContextMenuInShell`, which does the chosen
-  item itself (`DevToolsWindow::InspectElement`, `SaveImageAt`, the
-  `RenderFrameHost`'s editing commands, a new tab through `NavigateParams`).
-  Every item that makes a request (Open link or image in new tab, Glance,
-  split, Save link as…, Save image) sends what Chrome's own menu sends
-  (`CreateReferrer` and `GetOpenURLParamsWithExtraHeaders` in
-  `render_view_context_menu*.cc`): it comes from the clicked frame, that
-  frame the initiator, with the frame's address as referrer only as far as
-  the frame's referrer policy allows, and none for a `rel=noreferrer` link
-  (Blink gives it the policy `never`). A download's request goes out before
-  the chooser asks, so a cancelled Save link as… has sent it too. The
-  shell's own (a `glance` command, Open in Space, a typed address) sends no
-  referrer. `packages/browser/test/engine/referrer.test.ts` reads the
-  headers at two origins for each, on a real Chrome.
+- **Context menu.** Chrome's own menu (`RenderViewContextMenu`, as its
+  Views menu builds it, after reading what the clipboard can paste) gives
+  the rows, their order, words, checks, submenus and shortcuts, and runs
+  the chosen command on the frame that was clicked
+  (`dashi_context_menu.cc`; the rows are in "Context menu rows" below).
+  `ChromeWebContentsViewDelegateViews::ShowContextMenu` hands the params to
+  `ShowContextMenuInShell` instead of Views. Toasti's own rows are added
+  where they go: after Open link in new tab, for a web link, Open in
+  Glance (`openLinkInGlance`) and Open in split (`openLinkInSplit`), each a
+  new glance or pane window (`Panes::Glance`, `Panes::PaneLink`); after
+  Save page as…, Find on Page… (`find`, the shell's find bar). Toasti does
+  three of Chrome's its own way: Save page as… (`savePage`) saves the page
+  whole, as MHTML named after its title, in the folder for saved pages
+  (`DownloadPrefs::SaveFilePath`), shown in `downloads`, or with "Ask where
+  to save each file" on, Chrome's own Save Page As (`WebContents::
+  OnSavePage`), which asks with a `file` request suggesting the same MHTML
+  file (the engine passes `--save-page-as-mhtml`); Save image
+  (`saveImage`) of a web image goes to the downloads folder without
+  asking; and searching the selection (`searchSelection`) is the shell's,
+  with Toasti's engine, its row worded "Search for “…”" without an engine's
+  name. Every row that makes a request sends what Chrome's
+  own menu sends (`CreateReferrer` and `GetOpenURLParamsWithExtraHeaders`
+  in `render_view_context_menu*.cc`, and Toasti's Glance, split and Save
+  image the same): it comes from the clicked frame, that frame the
+  initiator, with the frame's address as referrer only as far as the
+  frame's referrer policy allows, and none for a `rel=noreferrer` link
+  (Blink gives it the policy `never`). A download's request goes out
+  before the chooser asks, so a cancelled Save link as… has sent it too.
+  The shell's own (a `glance` command, Open in Space, a typed address)
+  sends no referrer. `packages/browser/test/engine/referrer.test.ts` reads
+  the headers at two origins for each, on a real Chrome, and
+  `test/engine/menus.test.ts` checks the rows.
   The shell draws it in its own words, with an icon per id and its own keys
   (`state/menus.ts`, `shell/Requests.tsx`); on the page's own menu it adds
   Copy clean link (the tab's address without trackers) and a zoom row
@@ -355,7 +355,9 @@ nothing waits on a shell that isn't there.
 Chrome's own menu model (`RenderViewContextMenu`) fills the rows, in its
 order and words, with what it would show minus what Toasti doesn't offer
 (Print, Google's extras, Cast, QR codes, reading mode, incognito, a new
-window). The fields, all optional on top of `{id, label, enabled}`:
+window, other profiles, and Chrome's split view and reading list, which
+the shell has its own of). The fields, all optional on top of
+`{id, label, enabled}`:
 
 - `id`: today's ids where Chrome's command is one the shell words itself
   (`openLinkInNewTab`, `openLinkInGlance`, `openLinkInSplit`, `copyLink`,
@@ -374,7 +376,8 @@ window). The fields, all optional on top of `{id, label, enabled}`:
 - `items`: a submenu's rows (the row itself runs nothing), at most four
   levels deep.
 - `extension`: the id of the extension that added the row
-  (`chrome.contextMenus`).
+  (`chrome.contextMenus`). Not sent yet: an extension's rows come as
+  `chrome:<n>` with their label, and run in the extension.
 
 `menuUpdate {id, items}` replaces a showing menu's rows when Chrome changes
 them (spelling suggestions arrive after the menu: "Checking spelling…"
@@ -388,9 +391,11 @@ current one (a navigation, the page put in the back/forward cache), when
 the renderer is lost or the frame deleted, and when the tab hides or
 closes (`DocumentWatch` in `dashi_shell_ui.cc`). An answer that crosses
 the `dismiss` does nothing: a menu's command doesn't run, a `<select>` is
-cancelled, a picker's value isn't taken. A newer context menu or
-`<select>` replaces the one still open, which is dismissed first, so a
-page that stalls and then sends several menus leaves only the last.
+cancelled, a picker's value isn't taken. A `<select>` replaces a menu
+still open, which is dismissed first. While a menu shows, Chrome ignores
+another menu from the page (`WebContentsImpl::ShowContextMenu`, as with
+its own menus), so a page that stalls and then sends several leaves one;
+the next opens once the shell answers or dismisses it.
 
 ## Downloads
 
