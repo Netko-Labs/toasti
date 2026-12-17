@@ -151,6 +151,19 @@ joins the same socket, makes its calls and prints plain text.
   --world page`. `toasti <command> --help` (or `toasti help <command>`) says
   what each takes. A long value comes from stdin as `-` (`fill 3 -`,
   `select`, `press`, `wait`, `eval`), less the pipe's last newline.
+- **Fewer steps.** `click`, `fill`, `select`, `press`, `back`, `forward`,
+  `go`, `new` and an agent's `open` (and the same tools over MCP) answer
+  with what changed on the page: the lines gone (`-`) and come (`+`) since
+  the tab's last read, at most 40 each, or a new page's text, at most 3000
+  characters (`changes` in the data). `read --all` (`all` on `read_page`)
+  scrolls down a screen at a time, reading what loads, up to 40 screens or
+  200000 characters, merges the reads (a numbered line anchors the text
+  after it, so a virtualized list that drops what scrolled away reads whole
+  and a growing one isn't read twice) and scrolls the page back. An element
+  the page redrew (its node replaced) keeps its number when there is no
+  doubt which it is: one element gone and one new look alike (tag, kind,
+  names, words) and nothing else on the page does (`adoptRedrawn`,
+  `page/dom.ts`).
 - **`--json`** on any command prints the tool's own data, which every tool
   returns beside its text (MCP's `structuredContent`): `{"tabs": [...]}`,
   a page's `{tab, title, url, text, cursor, truncated}`, a click's `{tab,

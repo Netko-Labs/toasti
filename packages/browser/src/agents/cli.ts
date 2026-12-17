@@ -125,8 +125,9 @@ export const COMMANDS: Command[] = [
       { name: "--text", value: "text", to: string("text"), help: "for --mode find: the text" },
       { name: "--cursor", value: "n", to: integer("cursor"), help: "one part, from here (a read's last line says where the next starts)" },
       { name: "--max-chars", value: "n", to: integer("max_chars"), help: "one part, at most this long (1000 to 100000)" },
+      { name: "--all", to: set({ all: true }), help: "scroll through a long or lazily loaded list first, reading it whole; the page stays where it was" },
     ],
-    examples: ["read", "read --main", "read --find rye --tab t2", "read --mode all --cursor 10 --max-chars 2000", "read --mode find --text rye"],
+    examples: ["read", "read --main", "read --find rye --tab t2", "read --mode all --cursor 10 --max-chars 2000", "read --mode find --text rye --all"],
   },
   {
     name: "shot",
@@ -389,6 +390,13 @@ export interface CliIo {
 /** Exit codes by what went wrong: 2 a command it can't read, 3 no Toasti, 1 the rest. */
 const EXIT: Record<string, number> = { usage: 2, not_running: 3 };
 
+/** A tool's words for a terminal: what an action changed comes between the agents' marks, shown bare here. */
+const bare = (text: string): string =>
+  text
+    .split("\n")
+    .filter((line) => line !== "<page-text>" && line !== "</page-text>")
+    .join("\n");
+
 /** Says what went wrong (one JSON line with --json); the exit code. */
 export function failure(io: CliIo, json: boolean, code: string, message: string): number {
   io.err(json ? `${JSON.stringify({ error: { code, message } })}\n` : `toasti: ${message}\n`);
@@ -406,7 +414,7 @@ export async function run(asked: Exclude<Plan, { kind: "usage" | "help" }>, requ
     // An agent's open says which tab it opened, for its next commands.
     const said = (result as { text?: unknown; data?: unknown } | undefined) ?? {};
     if (asked.json) print(io, said.data ?? { opened: true });
-    else if (typeof said.text === "string") io.out(`${said.text}\n`);
+    else if (typeof said.text === "string") io.out(`${bare(said.text)}\n`);
     return 0;
   }
   const call = async (args: Record<string, unknown>): Promise<ToolResult> => {
@@ -440,7 +448,7 @@ export async function run(asked: Exclude<Plan, { kind: "usage" | "help" }>, requ
     }
     if (asked.tool !== "read_page" || !data) {
       if (asked.json) print(io, data ?? { text: first.text });
-      else io.out(`${first.text}\n`);
+      else io.out(`${bare(first.text)}\n`);
       return 0;
     }
     // A page: its text without the agents' marks, its head line on stderr; the whole page unless a part was asked for.
@@ -523,7 +531,7 @@ export async function main(argv: string[], io: CliIo, path = agentsSocketPath(),
     return 3;
   }
   // The first command waits for the person's answer in the window: say where to look.
-  const hint = setTimeout(() => io.err(json ? "" : "toasti: still waiting. If Toasti asks whether to allow this, answer in its window.\n"), 3000);
+  const hint = setTimeout(() => io.err(json ? "" : "toasti: still working. If Toasti asks whether to allow this, answer in its window.\n"), 5000);
   try {
     if (asked.kind === "tool") await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
     return await run(asked, toasti.request, io);
