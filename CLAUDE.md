@@ -182,6 +182,9 @@ without the owner's answer.
   `/tmp`), `bin/toasti --stub` on stub data,
   `bin/toasti --version`, and `bin/toasti mcp` the MCP server for agents
   (Claude Code: `claude mcp add toasti -- <repo>/bin/toasti mcp`).
+  `bin/toasti open | tabs | read | click | …` drive the running Toasti from
+  a terminal (`agents/cli.ts`, `docs/agents.md`, "The command line"), and a
+  lone url goes to the Toasti already running.
   `packages/browser/assets/toasti.desktop` is its desktop entry, not
   installed by anything.
 - `packages/browser/src/agents/`: there. `toasti mcp` (`docs/agents.md`):

@@ -97,6 +97,27 @@ sending), resources, and starting Toasti from `toasti mcp`. Dashi's route
 No AI is built into Toasti. It gives agents tools, and the owner sees and
 stops them.
 
+## The command line
+
+`toasti <command>` does from a terminal or a script what `toasti mcp` does
+for an agent (`agents/cli.ts`; `toasti help` lists the commands). Each run
+joins the same socket, makes its calls and prints plain text.
+
+- **`toasti open <address>`** is the person's own: the page opens in front,
+  in the Space shown (`--background` leaves what shows), and nobody is
+  asked, as with any browser's command line. Only http(s) opens. It goes
+  over the socket as `toasti/open`, a method of Toasti's beside MCP's that
+  `tools/list` doesn't offer. With no Toasti running, it starts one.
+  `toasti <url>` alone does the same.
+- **Every other command** is one of the tools below, so consent, scopes,
+  Stop and the log hold: the first asks in Toasti's window. The identity is
+  `toasti-cli` and the program that ran it, usually the shell, so Allow
+  covers whatever runs `toasti` from that shell, an agent's commands too.
+- A command is about the page in front, or `--tab <id>`; it doesn't
+  remember the last one's tab.
+- Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
+  read, 3 Toasti isn't running.
+
 ## Who connects
 
 | Agent | Route | Whose consent |

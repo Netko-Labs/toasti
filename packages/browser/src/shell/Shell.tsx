@@ -362,6 +362,17 @@ export function Shell({
     return () => clearInterval(timer);
   }, [dispatch]);
   useAgentSpaces(agents, engine, apply, latest);
+  // `toasti open` (`agents/cli.ts`): a page the person asked for from a terminal.
+  useEffect(() => {
+    if (!agents || !engine) return;
+    agents.open = (url, background) => {
+      if (background) engine.send({ type: "go", url, background: true });
+      else dispatch({ type: "go", text: url, newTab: true });
+    };
+    return () => {
+      agents.open = undefined;
+    };
+  }, [agents, engine, dispatch]);
   const workingSpaces = useWorkingSpaces(agents);
   // What Chrome asks the person (menus, dialogs, logins, permissions), drawn over the page (`Requests`).
   const [requests, setRequests] = useState<ShellRequest[]>([]);
