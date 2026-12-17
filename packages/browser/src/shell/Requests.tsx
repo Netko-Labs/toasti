@@ -33,6 +33,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceMark } from "./parts.tsx";
 import { Picker } from "./Pickers.tsx";
+import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
 
 const MENU_WIDTH = 248;
 const ROW = HEIGHT.menu;
@@ -133,11 +134,12 @@ export function Requests({
 }
 
 /**
- * A popup's outside, over the whole window: a press there, with either button, puts it away and
- * reaches nothing under it (the page never hears the click that closed its menu).
+ * A popup's outside, over the whole window: a press there, with either button, puts it away. A left
+ * press reaches nothing under it (the page never hears the click that closed its menu); a right
+ * press goes on to what is under it once the popup is gone, so it opens the menu there (`presses.ts`).
  */
 export function Outside({ onPress }: { onPress: () => void }): React.ReactElement {
-  return <View accessibilityLabel="Close" occlude onPress={onPress} onContextMenu={onPress} style={fill} />;
+  return <View accessibilityLabel="Close" occlude onPress={onPress} onContextMenu={onPress} {...PASS_RIGHT_PRESS} style={fill} />;
 }
 
 /**
@@ -281,6 +283,7 @@ function Row({
         ...(open ? { expanded } : {}),
       }}
       onPress={live ? (onPress ?? (open ? () => open(false) : undefined)) : undefined}
+      {...(live ? CHOOSE_ON_RELEASE : {})}
       onHoverChange={hands.onHoverChange}
       onLayout={(bounds) => {
         hands.onLayout(bounds);

@@ -98,6 +98,11 @@ export async function shown(requests: ShellRequest[], spaces: Space[] = [], cont
       await settle();
     },
     settle,
+    /** An event from the host, as it would send it (a `protocol` line, a `contextmenu`, a `press`). */
+    send: async (event: Record<string, unknown>) => {
+      send(event);
+      await settle();
+    },
     unmount: () => root.unmount(),
   };
 }

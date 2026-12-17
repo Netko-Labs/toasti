@@ -177,7 +177,11 @@ without the owner's answer.
   the window, `state/place.ts`, `shell/placed.tsx`; every menu and list,
   the shell's too, takes the keys and the pointer through one controller,
   its submenus beside their rows, `state/menu-keys.ts`,
-  `shell/menu-hands.tsx`) and the menus
+  `shell/menu-hands.tsx`; a row chooses on a release over it, the
+  right button held from the press that opened the menu, and a right
+  press outside a menu closes it and opens the next one there, page or
+  shell, in one press, through mirin's `pressOnRelease` and
+  `passRightPress`, `shell/presses.ts`) and the menus
   of a tab, the sidebar's empty places and the address
   (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
   page, the address coming back as a pill at the window's top edge, and

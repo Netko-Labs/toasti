@@ -35,6 +35,7 @@ import { placePopup } from "../state/place.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { ColourPicker } from "./ColourPicker.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { PASS_RIGHT_PRESS } from "./presses.ts";
 
 type Respond = (answer: Answer) => void;
 
@@ -65,7 +66,7 @@ export function Picker({ request, answer }: { request: PickerRequest; answer: Re
       onLayout={(bounds) => setArea((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <View accessibilityLabel="Close" occlude onPress={dismiss} onContextMenu={dismiss} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View accessibilityLabel="Close" occlude onPress={dismiss} onContextMenu={dismiss} {...PASS_RIGHT_PRESS} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View style={{ position: "absolute", left: at.left, top: at.top }}>
         {request.kind === "color" ? (
           <ColourPicker request={request} answer={answer} />
