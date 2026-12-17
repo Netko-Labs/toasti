@@ -31,6 +31,7 @@ import {
   todayOf,
   withinLimits,
 } from "../state/pickers.ts";
+import { placePopup } from "../state/place.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { ColourPicker } from "./ColourPicker.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -47,18 +48,12 @@ const SIZE: Record<PickerRequest["kind"], { width: number; height: number }> = {
   color: { width: 276, height: 360 },
 };
 const GAP = 6;
-const EDGE = 8;
 
-/** Where the picker goes in the window: under the field, above it when only that fits, kept inside. */
+/** Where the picker goes in the window: under the field, above it when only that fits, kept inside (`state/place.ts`). */
 export function placePicker(request: PickerRequest, area: { width: number; height: number }): { left: number; top: number } {
-  const { width, height } = SIZE[request.kind];
-  const below = request.y + request.height + GAP;
-  const above = request.y - GAP - height;
-  const top = below + height <= area.height - EDGE || above < EDGE ? below : above;
-  return {
-    left: Math.max(EDGE, Math.min(request.x, area.width - width - EDGE)),
-    top: Math.max(EDGE, Math.min(top, area.height - height - EDGE)),
-  };
+  const field = { x: request.x, y: request.y, width: request.width, height: request.height };
+  const at = placePopup(field, SIZE[request.kind], area, { gap: GAP, least: SIZE[request.kind].height });
+  return { left: at.left, top: at.top };
 }
 
 export function Picker({ request, answer }: { request: PickerRequest; answer: Respond }): React.ReactElement {

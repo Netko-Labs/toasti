@@ -761,6 +761,7 @@ export function Shell({
                 owners={owners}
                 area={pageBox}
                 idOf={tabId}
+                {...(windowWidth > 0 ? { window: { width: windowWidth, height: windowHeight } } : {})}
                 menu={{
                   platform,
                   tabOf: tabNow,
