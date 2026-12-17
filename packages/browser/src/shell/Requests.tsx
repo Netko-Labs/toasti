@@ -12,15 +12,17 @@
  * (Chrome's places are that page's coordinates, `state/popups.ts`), and its outside covers the
  * window, the sidebar included; the sheets are laid over the page area.
  */
-import { Text, TextInput, View } from "@mirinjs/metal";
-import { useState } from "react";
+import { Text, TextInput, View, type ViewHandle } from "@mirinjs/metal";
+import { type Ref, useRef, useState } from "react";
 import type { Answer, FileRequest, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
 import { chooserStart } from "../state/folders.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
-import { menuEntries } from "../state/menus.ts";
+import { type MenuEntry, menuEntries } from "../state/menus.ts";
+import { point, type Box as Anchor, type Size } from "../state/place.ts";
+import { PlacedContent, usePlaced } from "./placed.tsx";
 import { type Box, inWindow, type Owners } from "../state/popups.ts";
 import type { ReadingEntry } from "../state/reading-list.ts";
 import type { Action, Space, Tab } from "../state/types.ts";
@@ -35,6 +37,12 @@ const MENU_WIDTH = 248;
 const ROW = HEIGHT.menu;
 /** A menu's inside edge (the Menus board). */
 const PAD = 6;
+/** What a popup's frame adds round its rows: its inside edge and border, both sides. */
+const CHROME = 2 * PAD + 2;
+/** A line between groups, with its room above and below. */
+const LINE = 11;
+/** The zoom row, a little taller than a row for its steps. */
+const ZOOM_ROW = ROW + 4;
 
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
@@ -67,7 +75,10 @@ export function Requests({
   owners,
   area = null,
   idOf,
+  window = { width: 1200, height: 800 },
 }: {
+  /** The window's size: a popup is kept inside it (`state/place.ts`). */
+  window?: Size;
   /** The requests of the pages that show, oldest first (`shownRequests`). */
   requests: readonly ShellRequest[];
   answer: (answer: Answer) => void;
@@ -95,8 +106,8 @@ export function Requests({
         // A trap, new for each request: as it appears it takes the keyboard from the page, so
         // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
         <View key={`${front.type}:${front.id}`} focusTrap style={owner ? fill : sheets}>
-          {front.type === "menu" && owner ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} /> : null}
-          {front.type === "select" && owner ? <Select request={inWindow(front, owner)} answer={answer} /> : null}
+          {front.type === "menu" && owner ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} bounds={window} /> : null}
+          {front.type === "select" && owner ? <Select request={inWindow(front, owner)} answer={answer} bounds={window} /> : null}
           {front.type === "picker" && owner ? <Picker request={inWindow(front, owner)} answer={answer} /> : null}
           {front.type === "dialog" ? <DialogSheet request={front} answer={answer} /> : null}
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
@@ -117,17 +128,39 @@ export function Outside({ onPress }: { onPress: () => void }): React.ReactElemen
   return <View accessibilityLabel="Close" occlude onPress={onPress} onContextMenu={onPress} style={fill} />;
 }
 
-function Popup({ left, top, width, children }: { left: number; top: number; width: number; children: React.ReactNode }) {
+/**
+ * A popup's card at its anchor (a point for a menu, the field for a list), kept inside the window:
+ * it flips, slides and, when it is still too tall, scrolls (`state/place.ts`).
+ */
+function Popup({
+  anchor,
+  width,
+  height,
+  bounds,
+  role = "menu",
+  onShown,
+  children,
+}: {
+  onShown?: () => void;
+  anchor: Anchor;
+  width: number;
+  /** Its height before it is measured, frame included. */
+  height: number;
+  bounds: Size;
+  role?: "menu" | "listbox";
+  children: React.ReactNode;
+}) {
   const theme = useTheme();
+  const { at, onContent, inner } = usePlaced(anchor, { width, height }, bounds, CHROME, { gap: anchor.height > 0 ? 2 : 0 });
   return (
     <View
-      accessibilityRole="menu"
+      accessibilityRole={role}
       occlude
       style={{
         position: "absolute",
-        left,
-        top,
-        width,
+        left: at.left,
+        top: at.top,
+        width: at.width,
         padding: PAD,
         backgroundColor: theme.panel,
         borderRadius: RADIUS.menu,
@@ -136,9 +169,21 @@ function Popup({ left, top, width, children }: { left: number; top: number; widt
         shadow: SHADOW.pop,
       }}
     >
-      {children}
+      <PlacedContent inner={inner} onContent={onContent} {...(onShown ? { onShown } : {})}>
+        {children}
+      </PlacedContent>
     </View>
   );
+}
+
+/** A menu's height before it is measured: its rows, lines and zoom row, and its frame. */
+export function menuHeight(entries: readonly MenuEntry[]): number {
+  return CHROME + entries.reduce((sum, entry) => sum + (entry.kind === "line" ? LINE : entry.kind === "zoom" ? ZOOM_ROW : ROW), 0);
+}
+
+/** A list's height before it is measured. */
+export function listHeight(items: readonly SelectItem[]): number {
+  return CHROME + items.reduce((sum, item) => sum + (item.kind === "separator" ? LINE : ROW), 0);
 }
 
 function Row({
@@ -151,7 +196,9 @@ function Row({
   lead,
   more = false,
   onPress,
+  rowRef,
 }: {
+  rowRef?: Ref<ViewHandle>;
   label: string;
   /** A menu's item has its icon, or the room for one. */
   icon?: IconName | null;
@@ -169,6 +216,7 @@ function Row({
   const theme = useTheme();
   return (
     <View
+      ref={rowRef}
       accessibilityRole="menuitem"
       accessibilityLabel={label}
       onPress={enabled ? onPress : undefined}
@@ -216,10 +264,12 @@ function Menu({
   request,
   answer,
   context,
+  bounds,
 }: {
   request: Extract<ShellRequest, { type: "menu" }>;
   answer: (a: Answer) => void;
   context: MenuContext | undefined;
+  bounds: Size;
 }) {
   const copy = useCopy();
   // "Open in Space ›" lists the Spaces in the menu's place, as the tab menu's "Move to" does.
@@ -240,7 +290,7 @@ function Menu({
     return (
       <>
         <Outside onPress={dismiss} />
-        <Popup left={request.x} top={request.y} width={MENU_WIDTH}>
+        <Popup anchor={point(request.x, request.y)} width={MENU_WIDTH} height={CHROME + spaces.length * ROW} bounds={bounds}>
           {spaces.map((space) => (
             <Row
               key={space.id}
@@ -259,7 +309,7 @@ function Menu({
   return (
     <>
       <Outside onPress={dismiss} />
-      <Popup left={request.x} top={request.y} width={MENU_WIDTH}>
+      <Popup anchor={point(request.x, request.y)} width={MENU_WIDTH} height={menuHeight(entries)} bounds={bounds}>
         {entries.map((entry, i) => {
           switch (entry.kind) {
             case "line":
@@ -342,11 +392,16 @@ function ZoomRow({ tab, dispatch }: { tab: Tab; dispatch: (action: Action) => vo
   );
 }
 
-function Select({ request, answer }: { request: Extract<ShellRequest, { type: "select" }>; answer: (a: Answer) => void }) {
+/** A `<select>`'s options under the field (above it when only that fits), opened at the chosen one. */
+function Select({ request, answer, bounds }: { request: Extract<ShellRequest, { type: "select" }>; answer: (a: Answer) => void; bounds: Size }) {
+  const chosen = useRef<ViewHandle>(null);
+  // A long list opens scrolled to its chosen option, once the host has laid it out.
+  const shown = (): void => chosen.current?.scrollIntoView();
+  const field = { x: request.x, y: request.y, width: request.width, height: request.height };
   return (
     <>
       <Outside onPress={() => answer({ id: request.id })} />
-      <Popup left={request.x} top={request.y + request.height + 2} width={Math.max(request.width, 160)}>
+      <Popup anchor={field} width={Math.max(request.width, 160)} height={listHeight(request.items)} bounds={bounds} role="listbox" onShown={shown}>
         {request.items.map((item: SelectItem, index) => {
           // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
           if (item.kind === "separator") return <Line key={index} />;
@@ -358,6 +413,7 @@ function Select({ request, answer }: { request: Extract<ShellRequest, { type: "s
               label={item.label}
               enabled={item.enabled}
               checked={index === request.selected || item.checked}
+              {...(index === request.selected ? { rowRef: chosen } : {})}
               onPress={() => answer({ id: request.id, indices: [index] })}
             />
           );

@@ -19,6 +19,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
 import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
+import { type Box, point, type Size } from "../state/place.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
@@ -30,6 +31,7 @@ import { useFieldKeys } from "./field-keys.ts";
 import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
+import { PlacedContent, usePlaced } from "./placed.tsx";
 
 type Dispatch = (action: Action) => void;
 
@@ -144,7 +146,7 @@ function Content({
       return (
         <Menu
           look={look}
-          at={{ left: Math.max(8, overlay.x - MENU_WIDTH), bottom: Math.max(8, size.height - overlay.y) }}
+          at={place(overlay.x - MENU_WIDTH, overlay.y, state.readingList ? 4 : 3, size)}
           label="Library"
         >
           <Item icon="bookmark" label="Bookmarks" detail={shiftShortcutLabel(platform, "O")} onPress={() => dispatch({ type: "openPage", page: "library" })} />
@@ -174,13 +176,20 @@ function Content({
 
 const currentName = (state: BrowserState): string => state.spaces.find((space) => space.id === state.space)?.name ?? "Space";
 
-/** Where a menu of `rows` opens at the pointer, kept inside the window. */
-export function place(x: number, y: number, rows: number, size: { width: number; height: number }): { left: number; top: number } {
-  const height = rows * HEIGHT.menu + 2 * MENU_PAD + 2;
-  return {
-    left: Math.max(8, Math.min(x, size.width - MENU_WIDTH - 8)),
-    top: Math.max(8, Math.min(y, size.height - height - 8)),
-  };
+/** A menu at a point in a window of `bounds`: placed when it is drawn and measured (`state/place.ts`). */
+export interface Spot {
+  anchor: Box;
+  bounds: Size;
+  /** About how many rows it has, for its first place before it is measured. */
+  rows: number;
+}
+
+/** What a menu frame adds round its rows: its inside edge and border, both sides. */
+const MENU_CHROME = 2 * MENU_PAD + 2;
+
+/** Where a menu of about `rows` opens at the pointer: it flips, slides and scrolls to stay inside the window. */
+export function place(x: number, y: number, rows: number, size: Size): Spot {
+  return { anchor: point(x, y), bounds: size, rows };
 }
 
 export function Menu({
@@ -191,12 +200,21 @@ export function Menu({
   children,
 }: {
   look: GlassLook;
-  at: { left?: number; top?: number; bottom?: number };
+  /** A point to open at (`place`), or a fixed place (a card pinned to the window). */
+  at: Spot | { left?: number; top?: number; bottom?: number };
   label: string;
   width?: number;
   children: React.ReactNode;
 }): React.ReactElement {
   const theme = useTheme();
+  const spot = "anchor" in at ? at : null;
+  const placed = usePlaced(
+    spot?.anchor ?? point(0, 0),
+    { width, height: (spot?.rows ?? 0) * HEIGHT.menu + MENU_CHROME },
+    spot?.bounds ?? { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_SAFE_INTEGER },
+    MENU_CHROME,
+  );
+  const position = spot ? { left: placed.at.left, top: placed.at.top } : at;
   return (
     <View
       accessibilityRole="menu"
@@ -206,8 +224,8 @@ export function Menu({
       materialTint={look.materialTint}
       style={{
         position: "absolute",
-        ...at,
-        width,
+        ...position,
+        width: spot ? placed.at.width : width,
         padding: MENU_PAD,
         borderRadius: RADIUS.menu,
         borderWidth: 1,
@@ -217,7 +235,13 @@ export function Menu({
       }}
     >
       <GlassTint color={look.tint} radius={RADIUS.menu - 1} />
-      {children}
+      {spot ? (
+        <PlacedContent inner={placed.inner} onContent={placed.onContent}>
+          {children}
+        </PlacedContent>
+      ) : (
+        children
+      )}
     </View>
   );
 }

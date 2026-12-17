@@ -17,7 +17,7 @@ import { HEIGHT, RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { useFieldKeys } from "./field-keys.ts";
 import { Icon } from "./icons.tsx";
-import { Divider, Item, Menu, MENU_WIDTH, place } from "./SpaceOverlays.tsx";
+import { Divider, Item, Menu, MENU_WIDTH, place, type Spot } from "./SpaceOverlays.tsx";
 
 type Dispatch = (action: Action) => void;
 type Size = { width: number; height: number };
@@ -189,7 +189,7 @@ function RenameBookmark({
   id: string;
   title: string;
   url?: string;
-  at: { left: number; top: number };
+  at: Spot;
   look: GlassLook;
   dispatch: Dispatch;
 }): React.ReactElement {

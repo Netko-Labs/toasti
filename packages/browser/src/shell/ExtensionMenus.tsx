@@ -34,10 +34,7 @@ export function ExtensionMenus({
   const extension = state.extensions?.extensions.find((each) => each.id === overlay.id);
   if (!extension) return null;
   const name = extension.name || extension.id;
-  const card = (rows: number): { left: number; top: number } => {
-    const at = place(overlay.x, overlay.y, rows, size);
-    return { left: Math.max(8, Math.min(at.left, size.width - CARD_WIDTH - 8)), top: at.top };
-  };
+  const card = (rows: number) => place(overlay.x, overlay.y, rows, size);
   switch (overlay.step) {
     case "access": {
       const choices = accessChoices(extension);
