@@ -35,7 +35,8 @@ import { keyedPage, MAX_PANES, panesOf, splitOf, toLayoutPage } from "../state/p
 import { activeTab, blankTab, currentSpace, reduce } from "../state/reduce.ts";
 import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../settings.ts";
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
-import { arrive, type Box, isMenuOverlay, isPopup, type Owners, sameOwners, shownRequests as showing, stalePopups } from "../state/popups.ts";
+import { arrive, type Box, isMenuOverlay, isPopup, type Owners, sameOwners, shownRequests as showing, stalePopups, updateMenu } from "../state/popups.ts";
+import { engineOf } from "../state/search.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
@@ -444,6 +445,17 @@ export function Shell({
       }),
     [engine, tabNow, dispatch],
   );
+  // A showing menu's rows that change (spelling suggestions arrive late): they replace its rows.
+  useEffect(
+    () =>
+      engine?.onMenuUpdate((update) => {
+        const next = updateMenu(requestsNow.current, update);
+        if (next === requestsNow.current) return;
+        requestsNow.current = [...next];
+        setRequests(requestsNow.current);
+      }),
+    [engine],
+  );
   // The pages that show and take input, each with its embed's painted box (`Page`'s `onOwners`).
   const [owners, setOwners] = useState<Owners>(new Map());
   // The page area in window pixels: Chrome's sheets go over it.
@@ -786,6 +798,8 @@ export function Shell({
                   spaces: state.spaces.filter((space) => space.id !== state.space && !space.agent),
                   canSplit: panesOf(currentSpace(state)).panes.length < MAX_PANES - 1,
                   ...(state.readingList ? { readingList: state.readingList } : {}),
+                  engine: state.prefs.search ? engineOf(state.prefs.search).name : null,
+                  taken: pagePassKeys ?? [],
                   dispatch,
                 }}
               />

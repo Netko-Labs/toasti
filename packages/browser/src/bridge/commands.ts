@@ -3,7 +3,7 @@
  * before it. The reducer moves the shell's own state (Spaces, overlays, the
  * shown tab); Chrome changes the tabs and reports them back.
  */
-import { isSearch, toUrl } from "../state/address.ts";
+import { goUrl, isSearch } from "../state/address.ts";
 import { engineId } from "../state/engine-tabs.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
@@ -98,8 +98,8 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       if (!go) return [];
       // No engine yet: the search waits for one to be picked (`pickEngine`).
       const engine = action.type === "pickEngine" ? action.engine : state.prefs.search;
-      if (engine === null && isSearch(go.text)) return [];
-      const url = toUrl(go.text, engine ?? undefined);
+      if (engine === null && isSearch(go.text, go.search)) return [];
+      const url = goUrl(go.text, engine ?? undefined, go.search);
       // Toasti's own pages are the shell's: Chrome never hears of them.
       if (url === null || internalPage(url) !== null) return [];
       // From Chrome's own new tab page (shown as Toasti's), the page loads in that tab.

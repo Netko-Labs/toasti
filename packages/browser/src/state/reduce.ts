@@ -2,7 +2,7 @@
 import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
-import { isSearch, titleFor, toUrl } from "./address.ts";
+import { goUrl, isSearch, titleFor } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, sameUrl, undoImport } from "./import.ts";
@@ -373,10 +373,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     }
     case "go": {
       // No engine picked yet (first run skipped): the first search asks for one, then goes.
-      if (state.prefs.search === null && isSearch(action.text)) {
-        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab } };
+      if (state.prefs.search === null && isSearch(action.text, action.search)) {
+        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab, ...(action.search ? { search: true } : {}) } };
       }
-      const url = toUrl(action.text, state.prefs.search ?? undefined);
+      const url = goUrl(action.text, state.prefs.search ?? undefined, action.search);
       if (url === null) return settled(state);
       const blank = blankTab(state);
       const page = internalPage(url);
@@ -459,7 +459,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "pickEngine": {
       const asked = state.askEngine;
       const picked = { ...state, askEngine: null, prefs: { ...state.prefs, search: action.engine } };
-      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab }) : picked;
+      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab, ...(asked.search ? { search: true } : {}) }) : picked;
     }
     case "cancelEngine":
       return { ...state, askEngine: null };

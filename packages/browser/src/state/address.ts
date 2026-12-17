@@ -27,10 +27,17 @@ export function toUrl(text: string, engine: EngineId = "duckduckgo"): string | n
   return typedAddress(typed) ?? engineOf(engine).url + encodeURIComponent(typed);
 }
 
-/** Whether typed text would be searched rather than opened. */
-export function isSearch(text: string): boolean {
+/** Whether typed text would be searched rather than opened (`search`: it is searched whatever it looks like). */
+export function isSearch(text: string, search = false): boolean {
   const typed = text.trim();
-  return typed !== "" && typedAddress(typed) === null;
+  return typed !== "" && (search || typedAddress(typed) === null);
+}
+
+/** Where `text` goes: searched with `engine` when `search` says so, else as `toUrl` takes it. */
+export function goUrl(text: string, engine: EngineId | undefined, search = false): string | null {
+  const typed = text.trim();
+  if (!search) return toUrl(typed, engine);
+  return typed === "" ? null : engineOf(engine ?? "duckduckgo").url + encodeURIComponent(typed);
 }
 
 export interface ShownAddress {
