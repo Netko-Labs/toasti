@@ -116,7 +116,8 @@ without the owner's answer.
   sheet with its icon grid, `shell/SpaceOverlays.tsx`,
   `shell/SpaceSheet.tsx`; icons in `state/space-icons.ts`), the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
-  `docs/settings.md`, "Spaces");
+  on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when that
+  build exists, else `out/Dev`; set it to `out/Dev` to try engine work, the
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
   row open, with the command bar over it; `toasti:settings`, ❖,;
   `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
