@@ -1,0 +1,150 @@
+/**
+ * The sidebar's colour panel (`shell/GlassPanel.tsx`): where it stands beside the sidebar, its
+ * controls and their names, and a drag that shows the colour at once but keeps it only when the
+ * button lifts.
+ */
+import { describe, expect, test } from "bun:test";
+import { type NativeTransport, render } from "@mirinjs/metal";
+import { DEFAULT_GLASS, type GlassSettings } from "../src/glass.ts";
+import { GlassPanel, PANEL_HEIGHT, PANEL_WIDTH, panelPlace } from "../src/shell/GlassPanel.tsx";
+import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
+import type { Action } from "../src/state/types.ts";
+
+type Node = { type: string; props?: Record<string, unknown>; children?: unknown[] };
+
+function labels(node: unknown, out: string[]): string[] {
+  if (!node || typeof node !== "object") return out;
+  const { props = {}, children = [] } = node as Node;
+  const label = (props.access as { label?: unknown } | undefined)?.label;
+  if (typeof label === "string") out.push(label);
+  for (const child of children) labels(child, out);
+  return out;
+}
+
+async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}): Promise<unknown> {
+  let last = "";
+  const transport: NativeTransport = {
+    send(line) {
+      if (line.startsWith('{"type"')) last = line;
+    },
+    onEvent() {},
+    onClose() {},
+    simulate() {},
+    close() {},
+  };
+  const place = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 });
+  const root = render(
+    <GlassPanel glass={glass} dark={false} sharp place={place} dispatch={dispatch} onPreview={() => {}} />,
+    transport,
+  );
+  await new Promise((done) => setTimeout(done, 20));
+  root.unmount();
+  return JSON.parse(last);
+}
+
+describe("where the colour panel stands", () => {
+  test("beside the sidebar on its side: pinned, peeking or hidden", () => {
+    expect(panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 })).toEqual({
+      edge: "left",
+      offset: SIDEBAR_WIDTH + 12,
+      width: PANEL_WIDTH,
+      tight: false,
+    });
+    expect(panelPlace({ side: "right", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 }).edge).toBe("right");
+    const peeking = panelPlace({ side: "right", sidebar: "floating", windowWidth: 1200, windowHeight: 800 });
+    expect(peeking.offset).toBeGreaterThan(SIDEBAR_WIDTH + 12);
+    expect(panelPlace({ side: "left", sidebar: "hidden", windowWidth: 1200, windowHeight: 800 }).offset).toBeLessThan(40);
+  });
+
+  test("a small window keeps it inside, narrower and scrolling where it must", () => {
+    const narrow = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 420, windowHeight: 800 });
+    expect(narrow.offset + narrow.width).toBeLessThanOrEqual(420 - 8);
+    const tiny = panelPlace({ side: "right", sidebar: "pinned", windowWidth: 220, windowHeight: 300 });
+    expect(tiny.width).toBeLessThanOrEqual(220 - 16);
+    expect(tiny.offset).toBeGreaterThanOrEqual(8);
+    expect(tiny.tight).toBe(true);
+    expect(panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: PANEL_HEIGHT + 40 }).tight).toBe(false);
+  });
+});
+
+describe("the colour panel's controls", () => {
+  test("every control has a name; Opacity and Blur only while frosted; no paragraph", async () => {
+    const on = labels(await tree(DEFAULT_GLASS), []);
+    for (const name of [
+      "Sidebar colour",
+      "Reset sidebar colour",
+      "Match light and dark",
+      "Sky",
+      "Pepper",
+      "Hue",
+      "HEX",
+      "Frosted glass",
+      "Opacity",
+      "Blur: Medium",
+    ]) {
+      expect(on.some((label) => label.startsWith(name))).toBe(true);
+    }
+    expect(on.some((label) => label.startsWith("Saturation"))).toBe(true);
+    const off = labels(await tree({ ...DEFAULT_GLASS, on: false }), []);
+    expect(off).not.toContain("Opacity");
+    expect(off.some((label) => label.startsWith("Blur"))).toBe(false);
+  });
+});
+
+describe("dragging in the colour panel", () => {
+  test("shows the glass at once and keeps it once, when the button lifts", async () => {
+    let last = "";
+    let feed: ((event: unknown) => void) | null = null;
+    const transport = {
+      send(line: string) {
+        if (line.startsWith('{"type"')) last = line;
+      },
+      onEvent(handler: (event: unknown) => void) {
+        feed = handler;
+      },
+      onClose() {},
+      simulate() {},
+      close() {},
+    } as unknown as NativeTransport;
+    const kept: Action[] = [];
+    const previews: (GlassSettings | null)[] = [];
+    const place = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 });
+    const root = render(
+      <GlassPanel
+        glass={{ ...DEFAULT_GLASS, tint: "#FAF9F6" }}
+        dark={false}
+        sharp={false}
+        place={place}
+        dispatch={(action) => kept.push(action)}
+        onPreview={(glass) => previews.push(glass)}
+      />,
+      transport,
+    );
+    await new Promise((done) => setTimeout(done, 20));
+    const find = (node: unknown, label: string): string | null => {
+      if (!node || typeof node !== "object") return null;
+      const { props = {}, children = [] } = node as Node;
+      if ((props.access as { label?: string } | undefined)?.label === label) return String(props.id);
+      for (const child of children) {
+        const id = find(child, label);
+        if (id) return id;
+      }
+      return null;
+    };
+    const slider = find(JSON.parse(last), "Opacity");
+    if (slider === null || feed === null) throw new Error("no opacity slider");
+    const send = feed as (event: unknown) => void;
+    const bounds = { x: 100, y: 0, width: 100, height: 20 };
+    for (const [phase, x] of [["down", 120], ["move", 150], ["move", 180], ["up", 190]] as const) {
+      send({ type: "pointer", nodeId: slider, phase, x, y: 10, bounds });
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    root.unmount();
+    const sets = kept.filter((action) => action.type === "setGlass");
+    expect(sets).toHaveLength(1);
+    expect(previews.filter((glass) => glass !== null).length).toBeGreaterThanOrEqual(3);
+    expect(previews.at(-1)).toBeNull();
+    // Flour's floor, blurred, is 47%: the slider runs 47–95, and 90% of the way is 90%.
+    expect(sets[0]).toEqual({ type: "setGlass", glass: { opacity: 90 } });
+  });
+});

@@ -7,7 +7,7 @@
  * Saved Spaces from before (Dashi's names) load as the nearest of these
  * (`spaceColor`); a custom `#RRGGBB` is still read.
  */
-import { contrast, mix } from "./glass.ts";
+import { contrast, mix } from "./colour.ts";
 
 export interface PaletteColor {
   id: string;
