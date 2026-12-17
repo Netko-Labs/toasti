@@ -61,7 +61,10 @@
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/save_page_type.h"
+#include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/remote.h"
@@ -95,6 +98,72 @@ int32_t TabIdOf(content::WebContents* contents) {
   return contents ? DashiBridge::TabId(contents) : 0;
 }
 
+// What a page's popup (a menu, a <select>, a picker) was asked from: it holds
+// while that document is its frame's current one, live and shown, and calls
+// `gone` once it isn't (a navigation, a lost renderer, the frame deleted,
+// the page put in the back/forward cache, the tab hidden or closed). Chrome's
+// own popups close then; an answer that comes after does nothing.
+class DocumentWatch : public content::WebContentsObserver {
+ public:
+  DocumentWatch(content::RenderFrameHost& frame, base::OnceClosure gone)
+      : content::WebContentsObserver(
+            content::WebContents::FromRenderFrameHost(&frame)),
+        document_(frame.GetWeakDocumentPtr()),
+        gone_(std::move(gone)) {}
+
+  // The frame, while the document still holds.
+  content::RenderFrameHost* Frame() const {
+    content::RenderFrameHost* frame = document_.AsRenderFrameHostIfValid();
+    return frame && frame->IsActive() && frame->IsRenderFrameLive() &&
+                   web_contents()
+               ? frame
+               : nullptr;
+  }
+
+ private:
+  void Check() {
+    if (!Frame()) {
+      Gone();
+    }
+  }
+  // Runs `gone` once; it may delete this.
+  void Gone() {
+    if (gone_) {
+      std::move(gone_).Run();
+    }
+  }
+
+  // content::WebContentsObserver:
+  void RenderFrameDeleted(content::RenderFrameHost*) override { Check(); }
+  void RenderFrameHostChanged(content::RenderFrameHost*,
+                              content::RenderFrameHost*) override {
+    Check();
+  }
+  void RenderFrameHostStateChanged(
+      content::RenderFrameHost*,
+      content::RenderFrameHost::LifecycleState,
+      content::RenderFrameHost::LifecycleState) override {
+    Check();
+  }
+  void DidFinishNavigation(content::NavigationHandle* navigation) override {
+    if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
+      Check();
+    }
+  }
+  void PrimaryMainFrameRenderProcessGone(base::TerminationStatus) override {
+    Check();
+  }
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility == content::Visibility::HIDDEN) {
+      Gone();
+    }
+  }
+  void WebContentsDestroyed() override { Gone(); }
+
+  content::WeakDocumentPtr document_;
+  base::OnceClosure gone_;
+};
+
 bool IsDismissed(const bridge::Answer& answer) {
   return !answer.choice && !answer.indices && !answer.accept &&
          !answer.username && !answer.decision && !answer.value;
@@ -109,7 +178,10 @@ class ContextMenu : public ShellUi::Request {
  public:
   ContextMenu(content::RenderFrameHost& frame,
               const content::ContextMenuParams& params)
-      : frame_(frame.GetGlobalId()), params_(params) {}
+      : frame_(frame.GetGlobalId()),
+        params_(params),
+        document_(frame,
+                  base::BindOnce(&ContextMenu::End, base::Unretained(this))) {}
 
   void Open() {
     content::WebContents* contents = Contents();
@@ -202,7 +274,8 @@ class ContextMenu : public ShellUi::Request {
   }
 
   void Answer(const bridge::Answer& answer) override {
-    if (answer.choice) {
+    // Only on the document it was asked from.
+    if (answer.choice && document_.Frame()) {
       Run(*answer.choice);
     }
   }
@@ -492,6 +565,7 @@ class ContextMenu : public ShellUi::Request {
 
   content::GlobalRenderFrameHostId frame_;
   content::ContextMenuParams params_;
+  DocumentWatch document_;
 };
 
 // ---------------------------------------------------------------------------
@@ -499,9 +573,11 @@ class ContextMenu : public ShellUi::Request {
 
 class SelectPopup : public ShellUi::Request {
  public:
-  explicit SelectPopup(
-      mojo::PendingRemote<blink::mojom::PopupMenuClient> client)
-      : client_(std::move(client)) {}
+  SelectPopup(content::RenderFrameHost& frame,
+              mojo::PendingRemote<blink::mojom::PopupMenuClient> client)
+      : client_(std::move(client)),
+        document_(frame,
+                  base::BindOnce(&SelectPopup::End, base::Unretained(this))) {}
 
   ~SelectPopup() override {
     if (client_.is_bound()) {
@@ -547,7 +623,7 @@ class SelectPopup : public ShellUi::Request {
     if (!client_.is_bound()) {
       return;
     }
-    if (answer.indices) {
+    if (answer.indices && document_.Frame()) {
       client_->DidAcceptIndices(*answer.indices);
     } else {
       client_->DidCancel();
@@ -557,6 +633,7 @@ class SelectPopup : public ShellUi::Request {
 
  private:
   mojo::Remote<blink::mojom::PopupMenuClient> client_;
+  DocumentWatch document_;
 };
 
 // ---------------------------------------------------------------------------
@@ -870,8 +947,8 @@ std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
 
 class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
  public:
-  explicit ShellPicker(content::GlobalRenderFrameHostId frame)
-      : frame_(frame) {}
+  explicit ShellPicker(content::RenderFrameHost& frame)
+      : frame_(frame.GetGlobalId()) {}
 
   ~ShellPicker() override { Reply(false, std::string()); }
 
@@ -883,6 +960,7 @@ class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
     // A newer request replaces one still open.
     Reply(false, std::string());
     Withdraw();
+    document_.reset();
     callback_ = std::move(callback);
     content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
     content::WebContents* contents =
@@ -891,6 +969,9 @@ class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
       Reply(false, std::string());
       return;
     }
+    // Put away when the page goes or hides, as Chrome's own pickers are.
+    document_.emplace(*frame, base::BindOnce(&ShellPicker::Close,
+                                             base::Unretained(this)));
     // The field in the page's coordinates, as the shell places popups.
     gfx::Rect field = request->anchor;
     if (content::RenderWidgetHostView* view =
@@ -918,7 +999,7 @@ class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
 
   // ShellUi::Request:
   void Answer(const bridge::Answer& answer) override {
-    if (answer.value) {
+    if (answer.value && document_ && document_->Frame()) {
       Reply(true, *answer.value);
     } else {
       Reply(false, std::string());
@@ -934,6 +1015,7 @@ class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
 
   content::GlobalRenderFrameHostId frame_;
   OpenCallback callback_;
+  std::optional<DocumentWatch> document_;
 };
 
 void BindPickerForShell(
@@ -941,7 +1023,7 @@ void BindPickerForShell(
     mojo::PendingReceiver<blink::mojom::DashiPicker> receiver) {
   // Lives as long as Blink's end: the field's picker.
   mojo::MakeSelfOwnedReceiver(
-      std::make_unique<ShellPicker>(frame->GetGlobalId()), std::move(receiver));
+      std::make_unique<ShellPicker>(*frame), std::move(receiver));
 }
 
 void ShowSelectInShell(
@@ -1033,6 +1115,19 @@ void ShellUi::Request::Show(base::DictValue message) {
   }
   id_ = ui->Add(this);
   ui->Send(std::move(message).Set("id", id_));
+}
+
+void ShellUi::Request::End() {
+  Withdraw();
+  // Let go after this call (the watch that ends it is its own).
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<Request> request) {
+                       if (request && g_shell_ui) {
+                         g_shell_ui->owned_.erase(request.get());
+                       }
+                     },
+                     weak_factory_.GetWeakPtr()));
 }
 
 void ShellUi::Request::Withdraw() {
@@ -1147,6 +1242,8 @@ void ShellUi::OnTabAdded(content::WebContents* contents) {
 
 bool ShellUi::ShowContextMenu(content::RenderFrameHost& frame,
                               const content::ContextMenuParams& params) {
+  // A newer gesture replaces the menu or list still open.
+  owned_.clear();
   auto menu = std::make_unique<ContextMenu>(frame, params);
   ContextMenu* raw = menu.get();
   Own(std::move(menu));
@@ -1161,7 +1258,8 @@ void ShellUi::ShowSelect(
     int selected_item,
     std::vector<blink::mojom::MenuItemPtr> items,
     bool allow_multiple_selection) {
-  auto popup = std::make_unique<SelectPopup>(std::move(client));
+  owned_.clear();
+  auto popup = std::make_unique<SelectPopup>(*frame, std::move(client));
   SelectPopup* raw = popup.get();
   Own(std::move(popup));
   raw->Open(content::WebContents::FromRenderFrameHost(frame), bounds,

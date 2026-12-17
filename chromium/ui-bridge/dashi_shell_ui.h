@@ -72,6 +72,9 @@ class ShellUi {
     void Show(base::DictValue message);
     // Tells the shell it's gone, if it was showing.
     void Withdraw();
+    // The page took it back (its document went or hid): withdrawn, and let
+    // go if the shell UI owns it.
+    void End();
 
    private:
     friend class ShellUi;
