@@ -30,7 +30,7 @@ export interface ClientInfo {
 export interface McpHandlers {
   initialize?(client: ClientInfo): void;
   callTool(name: string, args: Record<string, unknown>): Promise<ToolResult>;
-  /** `toasti open`: what's wrong, or null once the page is opening. */
+  /** `toasti open`, on the command line's connections only: what's wrong, or null once the page is opening. */
   open?(url: string, background: boolean): string | null;
 }
 
@@ -111,13 +111,13 @@ export class McpSession {
           return;
         }
         case OPEN_METHOD: {
-          // The person's command line only: an agent opens its tabs with new_tab, under its consent.
-          if (this.client?.name !== CLI_CLIENT) {
+          // Only the command line's connections have `open` (server.ts): an agent opens its tabs with new_tab, under its consent.
+          if (!this.handlers.open) {
             this.write(failure(id, -32601, `${OPEN_METHOD} is for Toasti's command line; use the new_tab tool.`));
             return;
           }
-          const problem = this.handlers.open?.(typeof params.url === "string" ? params.url : "", params.background === true);
-          this.write(problem === null ? reply(id, {}) : failure(id, -32000, problem ?? "This Toasti can't open pages from the command line."));
+          const problem = this.handlers.open(typeof params.url === "string" ? params.url : "", params.background === true);
+          this.write(problem === null ? reply(id, {}) : failure(id, -32000, problem));
           return;
         }
         case "resources/list":

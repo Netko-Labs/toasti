@@ -301,7 +301,7 @@ export async function connect(path: string): Promise<{ request: Request; close()
   if (!socket) return null;
   const out = new SocketWriter(socket);
   writer = out;
-  out.write(`${JSON.stringify({ toasti: "hello", pid: process.pid, ppid: process.ppid })}\n`);
+  out.write(`${JSON.stringify({ toasti: "hello", cli: true, pid: process.pid, ppid: process.ppid })}\n`);
   return {
     request: (method, params) =>
       new Promise((answer) => {
@@ -329,8 +329,7 @@ export async function main(argv: string[], io: CliIo, path = agentsSocketPath())
   // The first command waits for the person's answer in the window: say where to look.
   const hint = setTimeout(() => io.err("toasti: still waiting. If Toasti asks whether to allow this, answer in its window.\n"), 3000);
   try {
-    // Toasti takes `open` only from this client (mcp.ts).
-    await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
+    if (asked.kind === "tool") await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
     return await run(asked, toasti.request, io);
   } finally {
     clearTimeout(hint);

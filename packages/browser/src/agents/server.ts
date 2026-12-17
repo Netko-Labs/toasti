@@ -350,6 +350,8 @@ interface Connection {
   decoder: TextDecoder;
   session: McpSession | null;
   program: string | null;
+  /** The command line's (cli.ts), by its hello: `toasti mcp` writes its own, so an agent behind it can't say so. */
+  cli: boolean;
   greeted: boolean;
   client: ClientInfo | null;
   writer: SocketWriter;
@@ -375,7 +377,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
     unix: path,
     socket: {
       open(socket) {
-        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, greeted: false, client: null, writer: new SocketWriter(socket) };
+        socket.data = { reader: new LineReader(), decoder: new TextDecoder(), session: null, program: null, cli: false, greeted: false, client: null, writer: new SocketWriter(socket) };
       },
       data(socket, bytes) {
         const c = socket.data;
@@ -387,6 +389,7 @@ export async function serveAgents(hub: AgentHub, path: string): Promise<{ stop()
               if (value?.toasti === "hello") hello = value;
             } catch {}
             if (hello) c.program = peerProgram(hello);
+            c.cli = hello?.cli === true;
             c.session = startSession(hub, c);
             if (hello) continue;
           }
@@ -417,14 +420,15 @@ function startSession(hub: AgentHub, c: Connection): McpSession {
   return new McpSession(
     {
       initialize(client) {
-        c.client = client;
+        // The command line's name, and so its grant, is its own.
+        c.client = client.name === CLI_CLIENT && !c.cli ? { ...client, name: "unknown agent" } : client;
         c.greeted = true;
-        hub.connected(identity(), client, 1);
+        hub.connected(identity(), c.client, 1);
       },
       callTool(name, args) {
         return hub.call(identity(), c.client ?? { name: "unknown agent" }, name, args);
       },
-      open: (url, background) => hub.openForPerson(url, background),
+      ...(c.cli ? { open: (url: string, background: boolean) => hub.openForPerson(url, background) } : {}),
     },
     (line) => c.writer.write(line),
   );

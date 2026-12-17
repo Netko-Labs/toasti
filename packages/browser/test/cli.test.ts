@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CliIo, HELP, main, pageParts, plan, tabsJson, typedAddress } from "../src/agents/cli.ts";
 import { Asker, Grants } from "../src/agents/consent.ts";
-import { CLI_CLIENT, McpSession, OPEN_METHOD, toolList } from "../src/agents/mcp.ts";
+import { CLI_CLIENT, OPEN_METHOD, toolList } from "../src/agents/mcp.ts";
+import { Proxy } from "../src/agents/proxy.ts";
 import { AgentHub, serveAgents } from "../src/agents/server.ts";
 import { argumentProblem, TOOLS } from "../src/agents/tools.ts";
 
@@ -106,16 +107,27 @@ describe("the command line and a running Toasti", () => {
 
   test("agents aren't offered toasti/open, and are refused it", async () => {
     expect(JSON.stringify(toolList())).not.toContain(OPEN_METHOD);
-    const ask = async (name: string | null) => {
-      const opened: string[] = [];
-      const lines: string[] = [];
-      const session = new McpSession({ callTool: async () => ({ content: [] }), open: (url) => (opened.push(url), null) }, (l) => lines.push(l));
-      if (name) await session.receive(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name } } }));
-      await session.receive(JSON.stringify({ jsonrpc: "2.0", id: 2, method: OPEN_METHOD, params: { url: "https://a.example/" } }));
-      return { opened, error: JSON.parse(lines.at(-1) as string).error?.code };
-    };
-    expect(await ask("claude-code")).toEqual({ opened: [], error: -32601 });
-    expect(await ask(null)).toEqual({ opened: [], error: -32601 });
-    expect(await ask(CLI_CLIENT)).toEqual({ opened: ["https://a.example/"], error: undefined });
+    const { path, hub } = await start();
+    const opened: string[] = [];
+    hub.open = (url) => opened.push(url);
+    const lines: string[] = [];
+    const proxy = new Proxy({
+      out: (l) => lines.push(l),
+      path,
+      hello: { pid: process.pid, ppid: process.ppid },
+      connect: async (at, onData, onClose) => {
+        const socket = await Bun.connect({ unix: at, socket: { data: (_s, bytes) => onData(new TextDecoder().decode(bytes)), close: onClose } });
+        stops.push(() => socket.end());
+        return { write: (text) => socket.write(text), end: () => socket.end() };
+      },
+    });
+    await proxy.connect();
+    // Even under the command line's name.
+    await proxy.fromAgent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: CLI_CLIENT } } }));
+    await proxy.fromAgent(JSON.stringify({ jsonrpc: "2.0", id: 2, method: OPEN_METHOD, params: { url: "https://a.example/" } }));
+    for (let i = 0; i < 100 && lines.length < 2; i++) await Bun.sleep(5);
+    expect(JSON.parse(lines[1] as string).error.code).toBe(-32601);
+    expect(opened).toEqual([]);
+    expect(hub.snapshot().agents.map((agent) => agent.key.split("\n")[0])).toEqual(["unknown agent"]);
   });
 });
