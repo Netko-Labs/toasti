@@ -32,6 +32,7 @@ import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
+import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
 import { PlacedContent, usePlaced } from "./placed.tsx";
 
 type Dispatch = (action: Action) => void;
@@ -70,7 +71,9 @@ export function SpaceOverlays({
 
 /**
  * Under a menu, a popover or a sheet, the whole window: a press there with either button puts it
- * away, and reaches nothing under it (a page never hears the click that closed a menu).
+ * away, and a left one reaches nothing under it (a page never hears the click that closed a menu).
+ * Under a menu or a popover (not a sheet), a right press goes on to what is under it once it has
+ * gone, so it opens the menu there (`presses.ts`).
  */
 function Scrim({ dim, dispatch }: { dim: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
@@ -81,6 +84,7 @@ function Scrim({ dim, dispatch }: { dim: boolean; dispatch: Dispatch }): React.R
       occlude
       onPress={close}
       onContextMenu={close}
+      {...(dim ? {} : PASS_RIGHT_PRESS)}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dim ? theme.scrim : undefined }}
     />
   );
@@ -316,6 +320,7 @@ export function Item({
       accessibilityLabel={label}
       accessibilityState={{ ...(checked === undefined ? {} : { checked }), ...(open ? { expanded } : {}) }}
       onPress={onPress ?? (open ? () => open(false) : undefined)}
+      {...CHOOSE_ON_RELEASE}
       onHoverChange={hands.onHoverChange}
       onLayout={(bounds) => {
         hands.onLayout(bounds);
@@ -776,6 +781,7 @@ function SpaceEntry({
       accessibilityRole="menuitem"
       accessibilityLabel={label}
       onPress={() => dispatch({ type: "switchSpace", space: space.id })}
+      {...CHOOSE_ON_RELEASE}
       onContextMenu={space.agent ? undefined : () => dispatch({ type: "editSpace", space: space.id })}
       onHoverChange={hands.onHoverChange}
       onLayout={hands.onLayout}
