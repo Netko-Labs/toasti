@@ -350,6 +350,17 @@ through other redraws of the shell (mirin #93).
 When the bridge goes, Chrome dismisses every request it had out, so
 nothing waits on a shell that isn't there.
 
+A page's popup (a context menu, a `<select>`, a date, time or colour
+picker) belongs to the document it was asked from, as Chrome's own do.
+Chrome sends `dismiss` for it when that document stops being its frame's
+current one (a navigation, the page put in the back/forward cache), when
+the renderer is lost or the frame deleted, and when the tab hides or
+closes (`DocumentWatch` in `dashi_shell_ui.cc`). An answer that crosses
+the `dismiss` does nothing: a menu's command doesn't run, a `<select>` is
+cancelled, a picker's value isn't taken. A newer context menu or
+`<select>` replaces the one still open, which is dismissed first, so a
+page that stalls and then sends several menus leaves only the last.
+
 ## Downloads
 
 `chrome/browser/dashi/dashi_library.cc` watches the profile's downloads
