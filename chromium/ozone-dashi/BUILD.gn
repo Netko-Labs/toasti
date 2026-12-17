@@ -30,6 +30,8 @@ source_set("dashi") {
     "host/dashi_buffer_manager_connector.h",
     "host/dashi_buffer_manager_host.cc",
     "host/dashi_buffer_manager_host.h",
+    "host/dashi_clipboard.cc",
+    "host/dashi_clipboard.h",
     "host/dashi_input_devices.cc",
     "host/dashi_input_devices.h",
     "host/dashi_input_method.cc",

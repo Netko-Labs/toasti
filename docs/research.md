@@ -500,6 +500,36 @@ Sources: Chromium's GN build configuration page and Linux build docs,
 building ungoogled-chromium on a modern desktop machine", and NativeLink's
 docs.
 
+## The clipboard (2026-12-17)
+
+Checked in a private compositor with real input serials: a headless Weston,
+Xwayland on it, and a second Weston (its x11 backend) for Toasti, driven
+by XTEST, so its presses carried serials the compositor issued. Before the
+change a page's copy never reached `wl-paste`, and `wl-copy`'s text never
+reached a page's paste; Chrome pasted only its own copies
+(`ClipboardNonBacked`, since the dashi platform had no
+`GetPlatformClipboard`). The shell's own "Copy clean link" did publish with
+a real press: the testers' failure there came from simulated input, which
+carries no serial.
+
+Now `host/dashi_clipboard.cc` is the platform's clipboard, over the embed
+link (mirin's `docs/metal.md`, "Embedded surfaces", kinds 6–8, 26 and
+27). A copy goes to the host whole, in a memfd, and the host publishes it
+with the person's last press in the window; a paste is read from the
+owner into a pipe, off the UI thread (5 s without a byte ends it, 64 MiB at
+most). The clipboard and the primary selection (middle-click paste) both
+work this way; text, HTML, PNG and file lists (`text/uri-list`) are just
+MIME types. A copy marked confidential (a password's Copy) carries
+`x-kde-passwordManagerHint: secret`, which Dashi's and KDE's histories
+skip (`chromium/patches/toasti/0024-…`). With an older host, an X11 host,
+or a host that refuses an offer (no press yet), copies stay inside
+Chrome, as before.
+
+A copy lasts as long as the Metal host. Keeping it after Toasti quits
+needs a clipboard manager that takes it over (KDE's, GNOME's): Dashi's
+compositor gives the data-control protocols only to its shell, so the
+host can't hand it on there. Dashi's clipboard history is the place for it.
+
 ## The VM and embeds
 
 Update, 2026-12-12. The limitation below applies to GPU buffer import.
