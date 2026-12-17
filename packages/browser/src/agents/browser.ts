@@ -508,6 +508,15 @@ export class CdpBrowser {
     await this.send(tab, "Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
   }
 
+  /**
+   * Makes a tab draw a frame now: a tab in the background runs no rendering
+   * steps (scroll events, intersection observers) until it draws, so a list
+   * that loads as it scrolls loads nothing (read_page's `all`).
+   */
+  async draw(tab: BrowserTab): Promise<void> {
+    await this.#drawn(tab);
+  }
+
   async insertText(tab: BrowserTab, text: string): Promise<void> {
     await this.#drawn(tab);
     await this.send(tab, "Input.insertText", { text });
