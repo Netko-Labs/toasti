@@ -69,7 +69,7 @@ case "${1:-}" in
     exec "$bun" "$browser/src/agents/proxy.ts" "$@"
     ;;
   # The command line (agents/cli.ts). exec: Toasti knows it by the program that started it.
-  help | tabs | spaces | show | close | back | forward | reload | read | shot | click | fill | select | press | scroll | wait | console | network | eval)
+  help | script | go | new | tabs | spaces | show | close | back | forward | reload | read | shot | click | fill | select | press | scroll | wait | console | network | eval)
     exec "$bun" "$browser/src/agents/cli.ts" "$@"
     ;;
   --version | -v | version)

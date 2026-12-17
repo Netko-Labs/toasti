@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CliIo, HELP, main, pageParts, plan, tabsJson, typedAddress } from "../src/agents/cli.ts";
+import { type CliIo, COMMANDS, commandHelp, HELP, main, plan, typedAddress } from "../src/agents/cli.ts";
+import { Refusal } from "../src/agents/browser.ts";
 import { Asker, Grants } from "../src/agents/consent.ts";
 import { CLI_CLIENT, OPEN_METHOD, toolList } from "../src/agents/mcp.ts";
 import { Proxy } from "../src/agents/proxy.ts";
@@ -10,46 +11,67 @@ import { AgentHub, serveAgents } from "../src/agents/server.ts";
 import { argumentProblem, TOOLS } from "../src/agents/tools.ts";
 
 const line = (text: string) => plan(text.split(" "));
+/** A line as a shell splits it: quoted parts stay whole. */
+const words = (text: string): string[] => [...text.matchAll(/'([^']*)'|(\S+)/g)].map((m) => (m[1] ?? m[2]) as string);
 
 describe("toasti's command line", () => {
-  test("each command is one of the agents' tools, with arguments it takes", () => {
-    const lines = [
-      "tabs", "spaces", "show t1", "close", "close --tab t2", "back", "forward", "reload", "read", "read --main", "read --find rye",
-      "shot", "shot -o a.jpg --full", "click 3", "fill 3 rye", "select 3 rye", "press Return", "press ⇧Tab Return", "scroll", "scroll top",
-      "scroll 4", "wait rye", "wait rye --gone --timeout 3", "console --level error", "network --failed", "eval ()=>1",
-    ];
-    for (const text of lines) {
-      const asked = line(text);
-      if (asked.kind !== "tool") throw new Error(`${text}: ${JSON.stringify(asked)}`);
-      expect(TOOLS.map((tool) => tool.name)).toContain(asked.tool);
-      expect(argumentProblem(asked.tool, asked.args)).toBeNull();
-      expect(HELP).toContain(text.split(" ")[0] as string);
+  test("every tool, every argument and every choice is reachable, as the tool takes it", () => {
+    const reached = new Map<string, Set<string>>();
+    for (const command of COMMANDS) {
+      expect(HELP).toContain(command.name);
+      expect(commandHelp(command)).toContain(`toasti ${command.name}`);
+      for (const example of command.examples) {
+        const asked = plan(words(example));
+        if (command.tool === null) {
+          expect(asked.kind).toBe("open");
+          continue;
+        }
+        if (asked.kind !== "tool") throw new Error(`${example}: ${JSON.stringify(asked)}`);
+        expect(asked.tool).toBe(command.tool);
+        expect(argumentProblem(asked.tool, asked.args)).toBeNull();
+        const tool = TOOLS.find((t) => t.name === asked.tool);
+        const got = reached.get(asked.tool) ?? new Set<string>();
+        for (const [key, value] of Object.entries(asked.args)) {
+          got.add(key);
+          const schema = tool?.inputSchema.properties[key] as { enum?: string[] } | undefined;
+          if (schema?.enum) got.add(`${key}=${value}`);
+        }
+        reached.set(asked.tool, got);
+      }
+    }
+    for (const tool of TOOLS) {
+      const want = Object.entries(tool.inputSchema.properties).flatMap(([key, schema]) => [key, ...((schema as { enum?: string[] }).enum ?? []).map((v) => `${key}=${v}`)]);
+      // read's mode "all" is also its default; text_gone is wait --gone's.
+      const got = reached.get(tool.name) ?? new Set();
+      if (tool.name === "wait_for") got.add("text_gone");
+      expect({ tool: tool.name, missing: want.filter((key) => !got.has(key)) }).toEqual({ tool: tool.name, missing: [] });
     }
   });
 
   test("words, flags and numbers are read as written", () => {
-    expect(plan(["fill", "3", "two words", "--tab", "t2"])).toEqual({ kind: "tool", tool: "fill_element", args: { ref: 3, text: "two words", tab: "t2" } });
+    expect(plan(["fill", "3", "two words", "--tab", "t2"])).toEqual({ kind: "tool", tool: "fill_element", args: { ref: 3, text: "two words", tab: "t2" }, json: false });
     expect(plan(["fill", "3", "--", "--dashes"])).toMatchObject({ args: { text: "--dashes" } });
+    expect(plan(["fill", "3", "-"])).toMatchObject({ args: { ref: 3 }, stdin: "text" });
+    expect(plan(["wait", "-", "--gone"])).toMatchObject({ stdin: "text_gone" });
+    expect(plan(["wait", "rye", "--gone"])).toMatchObject({ args: { text_gone: "rye" } });
     expect(plan(["shot", "-o", "a.jpeg"])).toMatchObject({ args: { format: "jpeg" }, file: "a.jpeg" });
-    expect(line("open localhost:3000")).toEqual({ kind: "open", url: "http://localhost:3000", background: false });
+    expect(plan(["read", "--cursor", "12"])).toMatchObject({ args: { cursor: 12 }, part: true });
+    expect(plan(["read"])).toMatchObject({ args: { max_chars: 100_000 } });
+    expect(plan(["eval", "(a) => a", "--args", '[1,"b"]'])).toMatchObject({ args: { args: [1, "b"] } });
+    expect(plan(["scroll", "4", "up"])).toMatchObject({ args: { ref: 4, direction: "up" } });
+    expect(plan(["tabs", "--json"])).toMatchObject({ json: true });
+    expect(line("open localhost:3000")).toEqual({ kind: "open", url: "http://localhost:3000", background: false, front: false, json: false });
     expect(typedAddress("localhost.example.com")).toBe("localhost.example.com");
+    expect(plan(["click", "--help"])).toMatchObject({ kind: "help" });
+    expect(plan(["help", "read"])).toMatchObject({ kind: "help", text: expect.stringContaining("--cursor") });
   });
 
   test("what it can't read is said, not guessed", () => {
-    for (const text of ["", "toString", "open", "click", "click two", "fill 3", "fill 3 two words", "read --all", "close t2", "scroll left", "wait a --timeout no", "read --find"])
+    for (const text of [
+      "", "toString", "open", "click", "click two", "fill 3", "fill 3 two words", "close t2", "scroll left", "wait a --timeout no", "read --find",
+      "read --main --find a", "open a --front --background", "eval f --args nope", "read --cursor x", "tabs --tab t1", "show t1 --tab t2", "click 3 --tab t1 --tab t2",
+    ])
       expect(line(text).kind).toBe("usage");
-  });
-
-  test("tabs as JSON, a title's quotes and brackets kept", () => {
-    expect(tabsJson('t1 "A \\"loaf\\" (new)" https://a.example/ (front)\nt2 "B" https://b.example/')).toEqual([
-      { id: "t1", title: 'A "loaf" (new)', url: "https://a.example/", front: true },
-      { id: "t2", title: "B", url: "https://b.example/", front: false },
-    ]);
-  });
-
-  test("a page's parts, without the agents' marks", () => {
-    expect(pageParts('t1 "A" https://a/\n<page-text>\none\n\n</page-text>\nMore: read_page with cursor 12.')).toEqual({ head: 't1 "A" https://a/', body: "one\n", cursor: 12, note: null });
-    expect(pageParts("plain").body).toBe("plain");
   });
 });
 
@@ -58,10 +80,11 @@ describe("the command line and a running Toasti", () => {
   afterEach(() => {
     for (const stop of stops.splice(0)) stop();
   });
+  // A person at a terminal (agents/caller.ts): the test itself may run under an agent.
   const start = async (asker = new Asker(50)) => {
     const path = join(mkdtempSync(join(tmpdir(), "toasti-cli-")), "run", "agents.sock");
     const hub = new AgentHub({ browser: null, grants: new Grants(null), logPath: null, asker });
-    const server = await serveAgents(hub, path);
+    const server = await serveAgents(hub, path, { caller: () => ({ kind: "person", program: "/bin/zsh" }) });
     stops.push(() => server?.stop());
     const said = { out: "", err: "" };
     const io: CliIo = { out: (t) => void (said.out += t), err: (t) => void (said.err += t), save() {} };
@@ -93,10 +116,37 @@ describe("the command line and a running Toasti", () => {
     expect(asked).toBe("Toasti's command line");
     expect(said.err).toContain("Not allowed yet");
     hub.asker.onChange((asks) => asks[0] && queueMicrotask(() => hub.answer((asks[0] as { id: number }).id, "session")));
-    const front = { list: () => [{ id: "t1", targetId: "T", title: "A", url: "https://a.example/", agent: null }], refresh: async () => {}, front: async () => null, collect: async () => {}, onAgentPopup: () => () => {} };
+    const front = {
+      list: () => [{ id: "t1", targetId: "T", title: "A", url: "https://a.example/", agent: null }],
+      tab: (id: string) => {
+        throw new Refusal(`No tab ${JSON.stringify(id)}; list_tabs names them.`, "no_tab");
+      },
+      refresh: async () => {},
+      front: async () => null,
+      collect: async () => {},
+      onAgentPopup: () => () => {},
+    };
     hub.browser = front as never;
     expect(await main(["tabs", "--json"], io, path)).toBe(0);
-    expect(JSON.parse(said.out)).toEqual([{ id: "t1", title: "A", url: "https://a.example/", front: false }]);
+    expect(JSON.parse(said.out)).toEqual({ tabs: [{ id: "t1", title: "A", url: "https://a.example/", yours: false, front: false }] });
+    // An error is one JSON line with a stable code.
+    said.err = "";
+    expect(await main(["show", "t9", "--json"], io, path)).toBe(1);
+    expect(JSON.parse(said.err)).toEqual({ error: { code: "no_tab", message: 'No tab "t9"; list_tabs names them.' } });
+    said.err = "";
+    expect(await main(["click", "x", "--json"], io, path)).toBe(2);
+    expect(JSON.parse(said.err).error.code).toBe("usage");
+  });
+
+  test("- reads a long value from stdin, without the pipe's last newline", async () => {
+    const { path, hub, io } = await start();
+    const calls: unknown[] = [];
+    hub.call = async (_identity, _client, name, args) => {
+      calls.push([name, args]);
+      return { content: [{ type: "text", text: "done" }], structuredContent: { tab: "t1" } };
+    };
+    expect(await main(["fill", "3", "-"], io, path, async () => "a long\ntext\n")).toBe(0);
+    expect(calls).toEqual([["fill_element", { ref: 3, text: "a long\ntext" }]]);
   });
 
   test("with no Toasti, the exit code is 3", async () => {

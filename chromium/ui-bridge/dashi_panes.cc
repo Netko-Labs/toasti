@@ -24,8 +24,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
-#include "content/public/common/referrer.h"
-#include "services/network/public/mojom/referrer_policy.mojom-shared.h"
+#include "content/public/browser/page_navigator.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/base/base_window.h"
@@ -159,17 +158,22 @@ void Panes::Unpane(TabStripModel* model, int index, bool activate) {
       activate ? AddTabTypes::ADD_ACTIVE : AddTabTypes::ADD_NONE);
 }
 
-void Panes::Glance(const GURL& url, content::WebContents* opener) {
-  OpenLink(url, opener, Role::kGlance);
+void Panes::Glance(const content::OpenURLParams& link) {
+  OpenLink(link, Role::kGlance);
 }
 
-void Panes::PaneLink(const GURL& url, content::WebContents* opener) {
-  OpenLink(url, opener, Role::kPane);
+void Panes::Glance(const GURL& url) {
+  OpenLink(content::OpenURLParams::CreateBrowserInitiated(
+               url, WindowOpenDisposition::kNewForegroundTab,
+               ui::PAGE_TRANSITION_LINK),
+           Role::kGlance);
 }
 
-void Panes::OpenLink(const GURL& url,
-                     content::WebContents* opener,
-                     Role role) {
+void Panes::PaneLink(const content::OpenURLParams& link) {
+  OpenLink(link, Role::kPane);
+}
+
+void Panes::OpenLink(const content::OpenURLParams& link, Role role) {
   BrowserWindowInterface* home = Home();
   if (!home) {
     return;
@@ -178,14 +182,9 @@ void Panes::OpenLink(const GURL& url,
   if (!glance) {
     return;
   }
-  NavigateParams params(glance, url, ui::PAGE_TRANSITION_LINK);
+  NavigateParams params(glance, link.url, ui::PAGE_TRANSITION_LINK);
+  params.FillNavigateParamsFromOpenURLParams(link);
   params.disposition = WindowOpenDisposition::kNewForegroundTab;
-  if (opener) {
-    params.initiator_origin =
-        opener->GetPrimaryMainFrame()->GetLastCommittedOrigin();
-    params.referrer = content::Referrer(opener->GetLastCommittedURL(),
-                                        network::mojom::ReferrerPolicy::kDefault);
-  }
   Navigate(&params);
   glance->GetWindow()->ShowInactive();
 }
