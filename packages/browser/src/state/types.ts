@@ -395,6 +395,8 @@ export type Action =
   | { type: "tabMenuSplit" }
   /** The tab menu's "Move to folder ›": its Space's folders, in the menu's place. */
   | { type: "tabMenuFolder" }
+  /** The tab menu's submenu closes, back to the menu. */
+  | { type: "tabMenuBack" }
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }

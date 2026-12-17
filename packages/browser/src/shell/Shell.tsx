@@ -78,6 +78,7 @@ import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
 import { useWindowLights } from "./window-lights.ts";
+import { MenuKeysContext, newMenuKeys } from "./menu-hands.tsx";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
 /** The pinned Chromium, for Settings › About. */
 const CHROMIUM = chromiumVersion();
@@ -399,6 +400,18 @@ export function Shell({
     },
     [engine],
   );
+  /** The keys go back to a page when what it asked is answered from the shell (a menu, a dialog), as `n` changes. */
+  const [keysBack, setKeysBack] = useState<{ tab: string; n: number } | undefined>(undefined);
+  /** Answered by the person, in the shell: the page that asked gets the keyboard back, its selection as it was. */
+  const answerHere = useCallback(
+    (a: Answer) => {
+      const asked = requestsNow.current.find((r) => r.id === a.id);
+      answer(a);
+      if (asked) setKeysBack((was) => ({ tab: tabId(asked.tab), n: (was?.n ?? 0) + 1 }));
+    },
+    [answer],
+  );
+  const menuKeys = useMemo(newMenuKeys, []);
   /** Puts away every page popup (a shell menu opened, the window lost the keyboard, a shortcut ran). */
   const endPopups = useCallback(
     (why: string) => {
@@ -603,9 +616,11 @@ export function Shell({
   const geometry = useMemo(newGeometry, []);
   const nowPlaying = useNowPlaying(engine, state, state.sidebar === "hidden" && !filled, !side.drawn);
   const windowKey = (key: WindowKeyInfo): void => {
+    // The menu in front takes its keys first: the arrows, typing, Enter, Escape (`menu-hands.tsx`).
+    if (menuKeys.key(key)) return;
     // Escape puts away what Chrome asked first (a quiet request stays until answered).
     const front = key.key === "escape" ? frontRequest(shownRequests) : null;
-    if (front) return answer({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
+    if (front) return answerHere({ id: front.id, ...(front.type === "dialog" ? { accept: false } : {}) });
     const popup = frontRequest(shownRequests);
     // Escape leaves fullscreen as it does in the page, when the shell has the keys.
     if (key.key === "escape" && access.kind !== "none" && shownEngine !== null) {
@@ -627,7 +642,8 @@ export function Shell({
   // A focused field keeps the window's keys: Escape, ↑ and ↓ come back from it (`field-keys.ts`).
   const fieldKey = (key: FieldKey): void => windowKey(fieldKeyInfo(key));
   return (
-    <ThemeContext.Provider value={theme}>
+    // The menus in front hear the window's keys first (`windowKey`).
+    <MenuKeysContext.Provider value={menuKeys}><ThemeContext.Provider value={theme}>
       <View
         // The window's background is the sidebar's glass (the tint over it), or solid.
         material={look.material}
@@ -652,6 +668,7 @@ export function Shell({
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
                 focus={state.paneFocus}
+                {...(keysBack ? { keysBack } : {})}
                 layout={splitOf(currentSpace(state))}
                 keyed={keyedLayoutPage(state)}
                 dispatch={dispatch}
@@ -756,7 +773,7 @@ export function Shell({
             {shownRequests.length > 0 ? (
               <Requests
                 requests={shownRequests}
-                answer={answer}
+                answer={answerHere}
                 home={homedir()}
                 owners={owners}
                 area={pageBox}
@@ -793,7 +810,7 @@ export function Shell({
           </ThemeContext.Provider>
         </FieldKeysContext.Provider>
       </View>
-    </ThemeContext.Provider>
+    </ThemeContext.Provider></MenuKeysContext.Provider>
   );
 }
 
