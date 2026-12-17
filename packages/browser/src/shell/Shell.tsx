@@ -796,12 +796,12 @@ export function Shell({
   );
 }
 
-/** The shown tab's page when it is one of Toasti's own (`toasti:newtab`), or nothing. */
 /** With TOASTI_TRACE=1, why the shell put a page's popup away. */
 function tracePopup(id: number, why: string): void {
   if (process.env.TOASTI_TRACE === "1") console.error(`toasti: popup ${id} ends: ${why}`);
 }
 
+/** The shown tab's page when it is one of Toasti's own (`toasti:newtab`), or nothing. */
 function ownPage(
   state: BrowserState,
   dispatch: (action: Action) => void,
