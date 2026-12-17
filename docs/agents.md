@@ -174,6 +174,23 @@ joins the same socket, makes its calls and prints plain text.
   `bad_arguments`, `load_failed`, `no_picture`, `script_threw`, `timeout`
   (wait), `save_failed`, `refused` (any other refusal) and `failed` (Toasti
   couldn't). MCP clients get the same data and the same error codes.
+- **Scripts.** `toasti script <file>` (or `-`, stdin) runs several steps
+  over one connection (`agents/cli-script.ts`). The script is JavaScript, the
+  body of an async function that Bun runs in the caller's own process with
+  `toasti` in scope: each method is one command (`toasti.read()`,
+  `toasti.click(3)`, `toasti.fill(3, "rye", { tab: "t2" })`,
+  `toasti.eval(() => document.title)`), its words first, then an object of
+  the tool's other arguments, answering the tool's data. Steps run in order,
+  even unawaited, and a failed one throws (`StepError`: its step, tool and
+  code), which stops the script with exit 1 unless it catches it.
+  `toasti.withTab(url, fn)` opens a tab of the caller's own in the
+  background, gives `fn` the same methods bound to it, and always closes it;
+  `toasti.pages({ next, max })` reads each page of a list that goes on and
+  clicks its Next (a link or button by name, or a RegExp) until there is
+  none, the page stops changing, or `max` (10, at most 100). The caller is the
+  script's (an agent's script is the agent), so a script has no right its
+  commands lack. MCP has no such tool: an agent already calls tools in turn,
+  and running its code in Toasti would be a new right.
 - Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
   read, 3 Toasti isn't running.
 
