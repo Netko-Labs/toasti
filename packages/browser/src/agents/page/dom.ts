@@ -15,6 +15,10 @@ export const DOC = Math.random().toString(36).slice(2, 10);
 
 const numbers = new WeakMap<Node, number>();
 const byNumber = new Map<number, WeakRef<Element>>();
+/** What each numbered element looked like, to know it again once the page redraws it (`adoptRedrawn`). */
+const signatures = new Map<number, string>();
+/** The numbers this read gave out, while a read runs. */
+let fresh: number[] | null = null;
 let next = 1;
 
 /** The element's number in this document, the same every time. */
@@ -23,9 +27,58 @@ export function refOf(node: Node): number {
   if (ref === undefined) {
     ref = next++;
     numbers.set(node, ref);
-    if (node instanceof Element) byNumber.set(ref, new WeakRef(node));
+    if (node instanceof Element) {
+      byNumber.set(ref, new WeakRef(node));
+      signatures.set(ref, signature(node));
+      fresh?.push(ref);
+    }
   }
   return ref;
+}
+
+/** An element as it would be known again: its tag, kind, names and words, not its value. */
+function signature(element: Element): string {
+  const attrs = ["type", "id", "name", "role", "aria-label", "placeholder", "href", "title"].map((name) => element.getAttribute(name) ?? "");
+  return [element.tagName, ...attrs, (element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80)].join("\u0001");
+}
+
+/** Starts noting the numbers a read gives out. */
+export function noteFresh(): void {
+  fresh = [];
+}
+
+/**
+ * After a read: an element the page redrew (its node replaced by a new one)
+ * keeps its number when there is no doubt which it is: exactly one element
+ * that has gone and exactly one this read numbered look alike, and nothing
+ * else on the page does. `text` is the read's, its marks rewritten to match.
+ */
+export function adoptRedrawn(text: string, mark: (ref: number) => string): string {
+  const made = new Set(fresh ?? []);
+  fresh = null;
+  if (made.size === 0) return text;
+  const groups = new Map<string, { fresh: number[]; gone: number[]; live: number }>();
+  for (const [ref, sig] of signatures) {
+    const group = groups.get(sig) ?? { fresh: [], gone: [], live: 0 };
+    if (made.has(ref)) group.fresh.push(ref);
+    else if (elementOf(ref) === null) group.gone.push(ref);
+    else group.live++;
+    groups.set(sig, group);
+  }
+  for (const [sig, group] of groups) {
+    const [now] = group.fresh;
+    const [was] = group.gone;
+    if (group.fresh.length !== 1 || group.gone.length !== 1 || group.live !== 0 || now === undefined || was === undefined) continue;
+    const element = byNumber.get(now)?.deref();
+    if (!element) continue;
+    numbers.set(element, was);
+    byNumber.set(was, new WeakRef(element));
+    byNumber.delete(now);
+    signatures.delete(now);
+    signatures.set(was, sig);
+    text = text.split(mark(now)).join(mark(was));
+  }
+  return text;
 }
 
 /** The element a number names, if it is still in the page. */
