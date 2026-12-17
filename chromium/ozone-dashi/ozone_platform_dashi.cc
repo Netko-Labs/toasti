@@ -31,6 +31,7 @@
 #include "ui/ozone/platform/dashi/gpu/dashi_surface_factory.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_connector.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
+#include "ui/ozone/platform/dashi/host/dashi_clipboard.h"
 #include "ui/ozone/platform/dashi/host/dashi_input_devices.h"
 #include "ui/ozone/platform/dashi/host/dashi_screen.h"
 #include "ui/ozone/platform/dashi/host/dashi_window.h"
@@ -127,6 +128,11 @@ class OzonePlatformDashi : public OzonePlatform {
         ime_key_event_dispatcher, window_manager_->GetWindow(widget));
   }
   bool IsWindowCompositingSupported() const override { return true; }
+  // Always one: without a host that keeps the desktop's selections it keeps
+  // copies inside Chrome, as Ozone's stub would.
+  PlatformClipboard* GetPlatformClipboard() override {
+    return clipboard_.get();
+  }
   PlatformGLEGLUtility* GetPlatformGLEGLUtility() override {
     if (!gl_egl_utility_) {
       gl_egl_utility_ = std::make_unique<DashiGLEGLUtility>();
@@ -186,6 +192,8 @@ class OzonePlatformDashi : public OzonePlatform {
     }
 
     window_manager_ = std::make_unique<DashiWindowManager>();
+    clipboard_ = std::make_unique<DashiClipboard>();
+    window_manager_->set_clipboard(clipboard_.get());
     buffer_manager_host_ =
         std::make_unique<DashiBufferManagerHost>(window_manager_.get());
     connector_ = std::make_unique<DashiBufferManagerConnector>(
@@ -228,6 +236,8 @@ class OzonePlatformDashi : public OzonePlatform {
 
  private:
   // Browser process.
+  // Before the window manager, which points at it, so it goes after.
+  std::unique_ptr<DashiClipboard> clipboard_;
   std::unique_ptr<DashiWindowManager> window_manager_;
   std::unique_ptr<DashiBufferManagerHost> buffer_manager_host_;
   std::unique_ptr<DashiBufferManagerConnector> connector_;

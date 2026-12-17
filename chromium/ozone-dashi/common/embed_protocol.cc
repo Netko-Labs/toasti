@@ -20,6 +20,9 @@ enum Kind : uint32_t {
   kRetire = 3,
   kCursor = 4,
   kTextInput = 5,
+  kClipboardOffer = 6,
+  kClipboardRead = 7,
+  kClipboardTypes = 8,
   kConfigure = 16,
   kRelease = 17,
   kPointer = 18,
@@ -30,6 +33,8 @@ enum Kind : uint32_t {
   kModifiers = 23,
   kCompose = 24,
   kCommit = 25,
+  kClipboard = 26,
+  kSelection = 27,
 };
 
 class Writer {
@@ -140,6 +145,44 @@ std::vector<uint8_t> EncodeTextInput(const TextInput& text_input) {
       .Take();
 }
 
+std::vector<uint8_t> EncodeClipboardOffer(Selection selection, bool secret) {
+  return Writer(kClipboardOffer)
+      .U32(static_cast<uint32_t>(selection))
+      .U32(secret ? 1 : 0)
+      .Take();
+}
+
+std::vector<uint8_t> EncodeClipboardRead(Selection selection,
+                                         const std::string& mime) {
+  std::vector<uint8_t> out =
+      Writer(kClipboardRead).U32(static_cast<uint32_t>(selection)).Take();
+  // A type longer than the field isn't one the host could name: cut, it
+  // names none, and the page reads nothing.
+  std::string value = mime.size() < kMimeBytes ? mime : std::string();
+  out.insert(out.end(), value.begin(), value.end());
+  out.resize(out.size() + kMimeBytes - value.size(), 0);
+  return out;
+}
+
+std::vector<uint8_t> EncodeClipboardTypes(Selection selection) {
+  return Writer(kClipboardTypes).U32(static_cast<uint32_t>(selection)).Take();
+}
+
+std::vector<uint8_t> EncodeClipboardData(
+    const std::vector<std::pair<std::string, base::span<const uint8_t>>>&
+        entries) {
+  std::vector<uint8_t> out;
+  for (const auto& [mime, data] : entries) {
+    auto length = base::U32ToLittleEndian(static_cast<uint32_t>(mime.size()));
+    out.insert(out.end(), length.begin(), length.end());
+    out.insert(out.end(), mime.begin(), mime.end());
+    length = base::U32ToLittleEndian(static_cast<uint32_t>(data.size()));
+    out.insert(out.end(), length.begin(), length.end());
+    out.insert(out.end(), data.begin(), data.end());
+  }
+  return out;
+}
+
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
   Reader reader(packet);
   auto kind = reader.U32();
@@ -203,6 +246,21 @@ std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet) {
       auto interval_ns = reader.U32();
       if (sequence && time_ns && interval_ns) {
         message = Presented{*sequence, *time_ns, *interval_ns};
+      }
+      break;
+    }
+    case kClipboard: {
+      if (auto flags = reader.U32()) {
+        message = Clipboard{(*flags & 1) != 0, (*flags & 2) != 0};
+      }
+      break;
+    }
+    case kSelection: {
+      auto selection = reader.U32();
+      auto state = reader.U32();
+      if (selection && *selection <= 1 && state && *state <= 2) {
+        message = SelectionChanged{static_cast<Selection>(*selection),
+                                   static_cast<SelectionState>(*state)};
       }
       break;
     }
@@ -321,6 +379,17 @@ std::vector<uint8_t> EncodeHostMessageForTest(const HostMessage& message) {
       std::string value = text.substr(0, kTextBytes);
       out.insert(out.end(), value.begin(), value.end());
       out.resize(out.size() + kTextBytes - value.size(), 0);
+    }
+    std::vector<uint8_t> operator()(const Clipboard& m) {
+      return Writer(kClipboard)
+          .U32((m.clipboard ? 1 : 0) | (m.primary ? 2 : 0))
+          .Take();
+    }
+    std::vector<uint8_t> operator()(const SelectionChanged& m) {
+      return Writer(kSelection)
+          .U32(static_cast<uint32_t>(m.selection))
+          .U32(static_cast<uint32_t>(m.state))
+          .Take();
     }
     std::vector<uint8_t> operator()(const Presented& m) {
       return Writer(kPresented)

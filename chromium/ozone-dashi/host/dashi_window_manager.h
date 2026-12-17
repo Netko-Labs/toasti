@@ -11,6 +11,7 @@
 
 namespace ui {
 
+class DashiClipboard;
 class DashiWindow;
 
 // The browser process's windows, by widget, and where each one's socket is.
@@ -43,10 +44,15 @@ class DashiWindowManager {
   void RemoveObserver(Observer* observer);
   void NotifyScaleChanged(DashiWindow* window, float scale);
 
+  // The desktop's clipboard, which the windows' hosts keep (the platform's).
+  DashiClipboard* clipboard() const { return clipboard_; }
+  void set_clipboard(DashiClipboard* clipboard) { clipboard_ = clipboard; }
+
  private:
   base::flat_map<gfx::AcceleratedWidget, raw_ptr<DashiWindow>> windows_;
   gfx::AcceleratedWidget next_widget_ = 1;
   base::ObserverList<Observer> observers_;
+  raw_ptr<DashiClipboard> clipboard_ = nullptr;
 };
 
 }  // namespace ui
