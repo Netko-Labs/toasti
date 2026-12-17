@@ -329,9 +329,8 @@ export async function main(argv: string[], io: CliIo, path = agentsSocketPath())
   // The first command waits for the person's answer in the window: say where to look.
   const hint = setTimeout(() => io.err("toasti: still waiting. If Toasti asks whether to allow this, answer in its window.\n"), 3000);
   try {
-    if (asked.kind === "tool") {
-      await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
-    }
+    // Toasti takes `open` only from this client (mcp.ts).
+    await toasti.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: CLI_CLIENT, title: "Toasti's command line", version: VERSION } });
     return await run(asked, toasti.request, io);
   } finally {
     clearTimeout(hint);

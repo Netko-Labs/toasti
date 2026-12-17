@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CliIo, HELP, main, pageParts, plan, tabsJson, typedAddress } from "../src/agents/cli.ts";
 import { Asker, Grants } from "../src/agents/consent.ts";
-import { toolList } from "../src/agents/mcp.ts";
+import { CLI_CLIENT, McpSession, OPEN_METHOD, toolList } from "../src/agents/mcp.ts";
 import { AgentHub, serveAgents } from "../src/agents/server.ts";
 import { argumentProblem, TOOLS } from "../src/agents/tools.ts";
 
@@ -79,7 +79,6 @@ describe("the command line and a running Toasti", () => {
     expect(await main(["open", "javascript:alert(1)"], io, path)).toBe(1);
     expect(opened).toHaveLength(2);
     expect(hub.asker.pending()).toEqual([]);
-    expect(hub.snapshot().agents).toEqual([]);
   });
 
   test("the other commands wait for the person's consent", async () => {
@@ -105,7 +104,18 @@ describe("the command line and a running Toasti", () => {
     expect(said.err).toContain("isn't running");
   });
 
-  test("agents aren't offered toasti/open", () => {
-    expect(JSON.stringify(toolList())).not.toContain("toasti/open");
+  test("agents aren't offered toasti/open, and are refused it", async () => {
+    expect(JSON.stringify(toolList())).not.toContain(OPEN_METHOD);
+    const ask = async (name: string | null) => {
+      const opened: string[] = [];
+      const lines: string[] = [];
+      const session = new McpSession({ callTool: async () => ({ content: [] }), open: (url) => (opened.push(url), null) }, (l) => lines.push(l));
+      if (name) await session.receive(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name } } }));
+      await session.receive(JSON.stringify({ jsonrpc: "2.0", id: 2, method: OPEN_METHOD, params: { url: "https://a.example/" } }));
+      return { opened, error: JSON.parse(lines.at(-1) as string).error?.code };
+    };
+    expect(await ask("claude-code")).toEqual({ opened: [], error: -32601 });
+    expect(await ask(null)).toEqual({ opened: [], error: -32601 });
+    expect(await ask(CLI_CLIENT)).toEqual({ opened: ["https://a.example/"], error: undefined });
   });
 });

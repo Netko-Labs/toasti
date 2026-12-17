@@ -111,6 +111,11 @@ export class McpSession {
           return;
         }
         case OPEN_METHOD: {
+          // The person's command line only: an agent opens its tabs with new_tab, under its consent.
+          if (this.client?.name !== CLI_CLIENT) {
+            this.write(failure(id, -32601, `${OPEN_METHOD} is for Toasti's command line; use the new_tab tool.`));
+            return;
+          }
           const problem = this.handlers.open?.(typeof params.url === "string" ? params.url : "", params.background === true);
           this.write(problem === null ? reply(id, {}) : failure(id, -32000, problem ?? "This Toasti can't open pages from the command line."));
           return;

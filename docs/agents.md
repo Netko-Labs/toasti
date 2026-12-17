@@ -107,7 +107,9 @@ joins the same socket, makes its calls and prints plain text.
   in the Space shown (`--background` leaves what shows), and nobody is
   asked, as with any browser's command line. Only http(s) opens. It goes
   over the socket as `toasti/open`, a method of Toasti's beside MCP's that
-  `tools/list` doesn't offer. With no Toasti running, it starts one.
+  `tools/list` doesn't offer and which answers only the client named
+  `toasti-cli`: an agent's session is refused. (A program of the same user
+  could take that name, or run `toasti open`.) With no Toasti running, it starts one.
   `toasti <url>` alone does the same.
 - **Every other command** is one of the tools below, so consent, scopes,
   Stop and the log hold: the first asks in Toasti's window. The identity is
