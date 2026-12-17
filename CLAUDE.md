@@ -116,8 +116,7 @@ without the owner's answer.
   sheet with its icon grid, `shell/SpaceOverlays.tsx`,
   `shell/SpaceSheet.tsx`; icons in `state/space-icons.ts`), the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
-  on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when that
-  build exists, else `out/Dev`; set it to `out/Dev` to try engine work, the
+  `docs/settings.md`, "Spaces");
   Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
   row open, with the command bar over it; `toasti:settings`, ❖,;
   `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
@@ -176,7 +175,8 @@ without the owner's answer.
   `bun test` and `bun run typecheck` there check it.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
   `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
-  on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Dev`, the
+  on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when
+  that build exists, else `out/Dev`; set it to try engine work in Dev; the
   main checkout's from a worktree; the shell's and the Metal host's output
   go to `~/.local/state/toasti/toasti.log`, at most 32 MiB a run, never to
   `/tmp`), `bin/toasti --stub` on stub data,
