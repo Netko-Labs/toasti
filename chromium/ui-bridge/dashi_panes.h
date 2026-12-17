@@ -16,6 +16,7 @@ class TabStripModel;
 struct SplitTabChange;
 
 namespace content {
+struct OpenURLParams;
 class WebContents;
 }
 
@@ -47,11 +48,13 @@ class Panes {
   // Moves `contents` back into the main window, at the end; shown there
   // with `activate`. Its window closes once empty.
   void Unpane(TabStripModel* model, int index, bool activate);
-  // Opens `url` in a new glance window, as a link from `opener` (or none).
-  void Glance(const GURL& url, content::WebContents* opener);
-  // Opens `url` in a new pane window, as a link from `opener` (the link
-  // menu's "Open in split").
-  void PaneLink(const GURL& url, content::WebContents* opener);
+  // Opens `link` in a new glance window: its url, and its referrer and
+  // initiator as the page's menu sends them (none for the shell's own).
+  void Glance(const content::OpenURLParams& link);
+  // Opens `url` in a new glance window as the shell's own: no referrer.
+  void Glance(const GURL& url);
+  // Opens `link` in a new pane window (the link menu's "Open in split").
+  void PaneLink(const content::OpenURLParams& link);
   // Chrome made a split of two tabs (Ctrl+⌥-click, or ⌥-click with
   // DashiAltClickGlance): the new one becomes a Glance instead.
   void OnSplitAdded(const SplitTabChange& change);
@@ -63,8 +66,8 @@ class Panes {
   // Moves the tab at `index` of `model` into `to` and shows `to`.
   void MoveInto(TabStripModel* model, int index, BrowserWindowInterface* to);
   void GlanceTab(SessionID tab);
-  // Opens `url` in a new window for `role`, as a link from `opener`.
-  void OpenLink(const GURL& url, content::WebContents* opener, Role role);
+  // Opens `link` in a new window for `role`.
+  void OpenLink(const content::OpenURLParams& link, Role role);
 
   // By window: the ones made here. Gone windows' ids are never reused.
   std::map<SessionID, Role> roles_;

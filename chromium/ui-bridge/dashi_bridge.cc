@@ -901,7 +901,8 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     case bridge::CommandKind::kGlance:
-      panes_.Glance(command.url, found ? found->contents.get() : nullptr);
+      // The shell's own, as an address typed is: no referrer.
+      panes_.Glance(command.url);
       return;
     case bridge::CommandKind::kExtensionAction:
       // An extension's popup is its own page: shown in a Glance over the tab
@@ -909,7 +910,7 @@ void DashiBridge::Handle(const bridge::Command& command) {
       if (extensions_) {
         if (std::optional<GURL> popup =
                 extensions_->Handle(command, found->contents)) {
-          panes_.Glance(*popup, nullptr);
+          panes_.Glance(*popup);
         }
       }
       return;

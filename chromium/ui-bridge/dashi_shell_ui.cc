@@ -53,11 +53,12 @@
 #include "content/public/browser/dashi_picker.h"
 #include "content/public/browser/dashi_popup_menu.h"
 #include "content/public/browser/download_manager.h"
-#include "content/public/browser/download_request_utils.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/page_navigator.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/save_page_type.h"
 #include "content/public/browser/web_contents.h"
@@ -66,9 +67,10 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "net/base/auth.h"
+#include "net/http/http_request_headers.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
-#include "services/network/public/mojom/referrer_policy.mojom-shared.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+#include "third_party/blink/public/common/loader/network_utils.h"
 #include "third_party/blink/public/mojom/choosers/dashi_picker.mojom.h"
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
@@ -267,7 +269,38 @@ class ContextMenu : public ShellUi::Request {
            !params_.page_url.SchemeIs(content::kViewSourceScheme);
   }
 
-  void OpenInNewTab(const GURL& url, bool in_front = false) {
+  // The referrer Chrome's own menu sends for `url` (its CreateReferrer): the
+  // clicked frame's address, never the top page's, as far as the frame's
+  // referrer policy lets it go; none for a rel=noreferrer link, which Blink
+  // gives the policy kNever.
+  content::Referrer ReferrerFor(const GURL& url) const {
+    return content::Referrer::SanitizeForRequest(
+        url, content::Referrer(params_.frame_url.GetAsReferrer(),
+                               params_.referrer_policy));
+  }
+
+  // A link opened as Chrome's menu opens one (RenderViewContextMenuBase::
+  // GetOpenURLParamsWithExtraHeaders): from the clicked frame, its origin the
+  // initiator, with ReferrerFor's referrer.
+  content::OpenURLParams FromFrame(const GURL& url,
+                                   WindowOpenDisposition disposition) const {
+    content::OpenURLParams open = content::OpenURLParams::CreateBrowserInitiated(
+        url, disposition, ui::PAGE_TRANSITION_LINK, ReferrerFor(url),
+        /*started_from_context_menu=*/true);
+    open.initiator_origin = params_.frame_origin;
+    if (content::RenderFrameHost* frame =
+            content::RenderFrameHost::FromID(frame_)) {
+      open.source_render_process_id = frame->GetProcess()->GetDeprecatedID();
+      open.source_render_frame_id = frame->GetRoutingID();
+      open.initiator_frame_token = frame->GetFrameToken();
+      open.initiator_process_id = frame->GetProcess()->GetDeprecatedID();
+      open.source_site_instance = frame->GetSiteInstance();
+    }
+    return open;
+  }
+
+  // A link or an image in a new tab of the tab's own window, from the frame.
+  void OpenInNewTab(const GURL& url) {
     content::WebContents* contents = Contents();
     tabs::TabInterface* tab =
         contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
@@ -276,16 +309,43 @@ class ContextMenu : public ShellUi::Request {
     }
     NavigateParams params(tab->GetBrowserWindowInterface(), url,
                           ui::PAGE_TRANSITION_LINK);
-    params.disposition = in_front ? WindowOpenDisposition::kNewForegroundTab
-                                  : WindowOpenDisposition::kNewBackgroundTab;
-    params.referrer = content::Referrer(params_.page_url,
-                                        network::mojom::ReferrerPolicy::kDefault);
-    params.source_contents = contents;
-    if (content::RenderFrameHost* frame =
-            content::RenderFrameHost::FromID(frame_)) {
-      params.initiator_origin = frame->GetLastCommittedOrigin();
-    }
+    params.FillNavigateParamsFromOpenURLParams(
+        FromFrame(url, WindowOpenDisposition::kNewBackgroundTab));
     Navigate(&params);
+  }
+
+  // The page's source in a new tab in front, as the shell's own: no referrer.
+  void OpenSource(const GURL& url) {
+    content::WebContents* contents = Contents();
+    tabs::TabInterface* tab =
+        contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+    if (!tab || !url.is_valid()) {
+      return;
+    }
+    NavigateParams params(tab->GetBrowserWindowInterface(), url,
+                          ui::PAGE_TRANSITION_LINK);
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
+    Navigate(&params);
+  }
+
+  // A download from the clicked frame, with ReferrerFor's referrer, as
+  // Chrome's Save link as sends it (ExecSaveLinkAs).
+  std::unique_ptr<download::DownloadUrlParameters> DownloadFromFrame(
+      const GURL& url,
+      const net::NetworkTrafficAnnotationTag& annotation) const {
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    if (!frame) {
+      return nullptr;
+    }
+    std::unique_ptr<download::DownloadUrlParameters> download =
+        frame->CreateDownloadUrlParameters(url, annotation);
+    const content::Referrer referrer = ReferrerFor(url);
+    download->set_referrer(referrer.url);
+    download->set_referrer_policy(
+        content::Referrer::ReferrerPolicyForUrlRequest(referrer.policy));
+    download->set_referrer_encoding(params_.frame_charset);
+    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
+    return download;
   }
 
   // Save Link As: a download that asks where to save it, as Chrome's does
@@ -297,7 +357,7 @@ class ContextMenu : public ShellUi::Request {
             sender: "Toasti's context menu"
             description: "Saves what a link points to, asking where."
             trigger: "The person picks Save link as in a link's context menu."
-            data: "The link's URL, and the page's as the referrer."
+            data: "The link's URL, and the referrer the frame's policy allows."
             destination: WEBSITE
           }
           policy {
@@ -307,12 +367,12 @@ class ContextMenu : public ShellUi::Request {
             policy_exception_justification: "Not implemented."
           })");
     std::unique_ptr<download::DownloadUrlParameters> download =
-        content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
-            contents, url, kSaveLink);
-    download->set_referrer(params_.page_url);
+        DownloadFromFrame(url, kSaveLink);
+    if (!download) {
+      return;
+    }
     download->set_suggested_name(params_.suggested_filename);
     download->set_prompt(true);
-    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
     contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
         std::move(download));
   }
@@ -326,7 +386,7 @@ class ContextMenu : public ShellUi::Request {
             sender: "Toasti's context menu"
             description: "Saves an image from the page to the downloads folder."
             trigger: "The person picks Save Image in the page's context menu."
-            data: "The image's URL, and the page's as the referrer."
+            data: "The image's URL, and the referrer the frame's policy allows."
             destination: WEBSITE
           }
           policy {
@@ -336,11 +396,14 @@ class ContextMenu : public ShellUi::Request {
             policy_exception_justification: "Not implemented."
           })");
     std::unique_ptr<download::DownloadUrlParameters> download =
-        content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
-            contents, url, kSaveImage);
-    download->set_referrer(params_.page_url);
+        DownloadFromFrame(url, kSaveImage);
+    if (!download) {
+      return;
+    }
+    // As Chrome asks for an image it saves (ExecSaveAs).
+    download->add_request_header(net::HttpRequestHeaders::kAccept,
+                                 blink::network_utils::ImageAcceptHeader());
     download->set_prompt(false);
-    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
     contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
         std::move(download));
   }
@@ -362,10 +425,12 @@ class ContextMenu : public ShellUi::Request {
       ShellUi* ui = ShellUi::Get();
       if (ui && params_.link_url.SchemeIsHTTPOrHTTPS()) {
         Panes& panes = ui->bridge()->panes();
+        const content::OpenURLParams link = FromFrame(
+            params_.link_url, WindowOpenDisposition::kNewForegroundTab);
         if (choice == "openLinkInGlance") {
-          panes.Glance(params_.link_url, contents);
+          panes.Glance(link);
         } else {
-          panes.PaneLink(params_.link_url, contents);
+          panes.PaneLink(link);
         }
       }
     } else if (choice == "saveLinkAs") {
@@ -417,9 +482,8 @@ class ContextMenu : public ShellUi::Request {
       }
     } else if (choice == "viewSource") {
       if (CanViewSource()) {
-        OpenInNewTab(GURL(base::StrCat({content::kViewSourceScheme, ":",
-                                        params_.page_url.spec()})),
-                     /*in_front=*/true);
+        OpenSource(GURL(base::StrCat(
+            {content::kViewSourceScheme, ":", params_.page_url.spec()})));
       }
     } else if (choice == "inspect") {
       DevToolsWindow::InspectElement(frame, params_.x, params_.y);
