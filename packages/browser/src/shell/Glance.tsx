@@ -39,7 +39,9 @@ export function GlanceLayer({
   const close = (): void => dispatch({ type: "close", tab: glance.id });
   const title = glance.title || glance.url;
   return (
-    <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
+    // The Glance covers what is behind it for every button and the wheel: the pages under it hear
+    // nothing (their own menus included) while it is up; the card's page, drawn over it, hears all.
+    <View occlude style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }}>
       {/* The page under it, dimmed; a press there puts the Glance away. */}
       <View
         accessibilityRole="button"

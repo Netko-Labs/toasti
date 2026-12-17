@@ -164,7 +164,9 @@ without the owner's answer.
   dimmed page with its buttons and keys (`shell/Glance.tsx`; `docs/bridge.md`,
   "Split view and Glance");
   the page's, a link's and an image's menus
-  (Chrome's, in Toasti's words and icons, `state/menus.ts`) and the menus
+  (Chrome's, in Toasti's words and icons, `state/menus.ts`; each placed
+  from the embed it came from and ended when that page goes, one popup at
+  a time with the shell's own, `state/popups.ts`) and the menus
   of a tab, the sidebar's empty places and the address
   (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
   page, the address coming back as a pill at the window's top edge, and

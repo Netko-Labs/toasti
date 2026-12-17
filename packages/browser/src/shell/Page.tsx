@@ -13,6 +13,10 @@ import { PANE_RADIUS, PaneChrome, SplitGrip } from "./Split.tsx";
 import { GlanceLayer } from "./Glance.tsx";
 import type { Platform } from "../platform.ts";
 import { MAX_PANES } from "../state/panes.ts";
+import { type Box, type Owners, sameOwners } from "../state/popups.ts";
+
+/** The Glance's place, for its embed's box (a pane's is its tab, the page area's `MAIN`). */
+const GLANCE = "glance:";
 
 const LINE_WIDTHS = [92, 85, 96, 70, 88, 64, 90, 78];
 
@@ -34,7 +38,13 @@ export function Page({
   onBox,
   dropHint = false,
   platform = "linux",
+  onOwners,
 }: {
+  /**
+   * The pages that show and take input, by tab, each with its embed's painted box in window
+   * pixels: where their popups go (`state/popups.ts`). Under a Glance, the Glance alone. Told when it changes.
+   */
+  onOwners?: (owners: Owners) => void;
   /** For the keys a Glance shows under its card. */
   platform?: Platform;
   /** The page area's box in window pixels, as it is painted (a tab dropped there opens in split view). */
@@ -87,6 +97,31 @@ export function Page({
     else embeds.current.delete(id);
   };
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
+  // Each embed's painted box, by its place (the page area's own, a pane's, the Glance's): a box is
+  // told only when it changes, so it is kept by place and given to whichever tab shows there now.
+  const placed = useRef(new Map<string, Box>());
+  const [, setPlaced] = useState(0);
+  /** The tabs that show and take input, each with its place; decided as they're drawn. */
+  const showing = useRef<{ tab: string; place: string }[]>([]);
+  const told = useRef<Owners>(new Map());
+  showing.current = [];
+  useEffect(() => {
+    const owners = new Map<string, Box>();
+    for (const { tab: id, place: at } of showing.current) {
+      const box = placed.current.get(at);
+      if (box) owners.set(id, box);
+    }
+    if (sameOwners(owners, told.current)) return;
+    told.current = owners;
+    onOwners?.(owners);
+  });
+  /** Keeps where the embed at a place was painted, for its popups. */
+  const place = (id: string) => (bounds: Box) => {
+    const was = placed.current.get(id);
+    if (was && sameOwners(new Map([[id, was]]), new Map([[id, bounds]]))) return;
+    placed.current.set(id, { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
+    setPlaced((n) => n + 1);
+  };
   const stub = pageSocket === undefined;
   const split = layout !== null && panes.length > 0;
   if (stub && !split && !glance) {
@@ -113,6 +148,18 @@ export function Page({
   const glancing = glance !== null && (Boolean(glance.pane?.socket) || stub);
   // Toasti's own page shows in the page area's place: the whole area, or its pane in a split.
   const ownInPane = split && own !== undefined && own !== null;
+  // What takes input: the Glance over everything, or each page with an embed, unless a page of the
+  // shell's own (or Chrome having stopped, or the page crashed) covers it.
+  const glanceEmbed = glancing && glance?.pane?.socket ? glance.id : null;
+  if (engineGone) showing.current = [];
+  else if (glanceEmbed) showing.current = [{ tab: glanceEmbed, place: GLANCE }];
+  else {
+    showing.current = pages.flatMap(({ page, tab: shown, socket }) => {
+      const drawn = rects ? rects.some((r) => r.page === page) : page === MAIN;
+      const covered = page === MAIN && own !== undefined && own !== null;
+      return drawn && socket !== undefined && shown && !covered ? [{ tab: shown.id, place: page }] : [];
+    });
+  }
   const closePane = (page: string, id: string | undefined): void => {
     if (!dispatch || id === undefined) return;
     dispatch({ type: "close", tab: id });
@@ -135,6 +182,9 @@ export function Page({
           if (rect === undefined) return null;
           return (
             <View key={page} style={rect ? at(rect) : fill}>
+              {/* Where the embed is painted, told by a box under it: a view with `onLayout` round an embed
+                  stops the embed hearing the pointer once it is drawn again (seen with a new tab). */}
+              {socket !== undefined ? <View style={fill} onLayout={place(page)} /> : null}
               {socket !== undefined ? (
                 <Embed ref={handle(shown?.id)} socket={socket} passKeys={passKeys} style={{ flex: 1, borderRadius: radius }} />
               ) : shown ? (
@@ -162,13 +212,17 @@ export function Page({
         area && dispatch ? (
           <GlanceLayer glance={glance} area={area} canSplit={panes.length < MAX_PANES - 1} platform={platform} dispatch={dispatch}>
             {glance.pane?.socket ? (
-              <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card - 1 }} />
+              <>
+                <View style={fill} onLayout={place(GLANCE)} />
+                <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card - 1 }} />
+              </>
             ) : (
               <StubPage tab={glance} radius={RADIUS.card - 1} onPress={() => dispatch({ type: "focusPane", tab: glance.id })} />
             )}
           </GlanceLayer>
         ) : glance.pane?.socket ? (
-          <View style={glanceBox(area, at, fill)}>
+          <View occlude style={glanceBox(area, at, fill)}>
+            <View style={fill} onLayout={place(GLANCE)} />
             <Embed ref={handle(glance.id)} socket={glance.pane.socket} passKeys={passKeys} style={{ flex: 1, borderRadius: RADIUS.card }} />
           </View>
         ) : null
