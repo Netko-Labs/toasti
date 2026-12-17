@@ -31,6 +31,7 @@ export function Page({
   own,
   passKeys,
   focus,
+  keysBack,
   layout = null,
   keyed,
   dispatch,
@@ -55,6 +56,8 @@ export function Page({
   layout?: SplitLayout | null;
   /** The page to give the keys to, again each time `n` changes (`BrowserState.paneFocus`). */
   focus?: { tab: string; n: number };
+  /** The page whose menu or dialog was answered: it gets the keys back, as `n` changes. */
+  keysBack?: { tab: string; n: number };
   /** The page with the keys, as the layout names it (`MAIN` or a pane's tab): its ring and toolbar show. */
   keyed?: string;
   /** What the split's toolbar, handles and stand-ins do. */
@@ -90,6 +93,10 @@ export function Page({
     const again = setTimeout(() => embeds.current.get(focus.tab)?.focus(), 150);
     return () => clearTimeout(again);
   }, [focusN]);
+  const backN = keysBack?.n;
+  useEffect(() => {
+    if (keysBack) embeds.current.get(keysBack.tab)?.focus();
+  }, [backN]);
   /** Keeps each embed's handle by its tab, for `focus`. */
   const handle = (id: string | undefined) => (embed: EmbedHandle | null) => {
     if (id === undefined) return;

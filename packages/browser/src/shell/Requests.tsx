@@ -12,8 +12,8 @@
  * (Chrome's places are that page's coordinates, `state/popups.ts`), and its outside covers the
  * window, the sidebar included; the sheets are laid over the page area.
  */
-import { Text, TextInput, View, type ViewHandle } from "@mirinjs/metal";
-import { type Ref, useRef, useState } from "react";
+import { type Bounds, Text, TextInput, View, type ViewHandle } from "@mirinjs/metal";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Answer, FileRequest, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
 import { chooserStart } from "../state/folders.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
@@ -21,7 +21,8 @@ import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { type MenuEntry, menuEntries } from "../state/menus.ts";
-import { point, type Box as Anchor, type Size } from "../state/place.ts";
+import { point, type Box as Anchor, type PlaceOptions, type Size } from "../state/place.ts";
+import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
 import { PlacedContent, usePlaced } from "./placed.tsx";
 import { type Box, inWindow, type Owners } from "../state/popups.ts";
 import type { ReadingEntry } from "../state/reading-list.ts";
@@ -145,9 +146,17 @@ function Popup({
   height,
   bounds,
   role = "menu",
+  label,
+  place,
+  onHoverChange,
   onShown,
   children,
 }: {
+  /** What a screen reader calls it. */
+  label?: string;
+  /** How it sits by its anchor: under it (a menu, a list), or beside it (a submenu by its row). */
+  place?: PlaceOptions;
+  onHoverChange?: (hovered: boolean) => void;
   onShown?: () => void;
   anchor: Anchor;
   width: number;
@@ -158,10 +167,12 @@ function Popup({
   children: React.ReactNode;
 }) {
   const theme = useTheme();
-  const { at, onContent, inner } = usePlaced(anchor, { width, height }, bounds, CHROME, { gap: anchor.height > 0 ? 2 : 0 });
+  const { at, onContent, inner } = usePlaced(anchor, { width, height }, bounds, CHROME, place ?? { gap: anchor.height > 0 ? 2 : 0 });
   return (
     <View
       accessibilityRole={role}
+      {...(label ? { accessibilityLabel: label } : {})}
+      {...(onHoverChange ? { onHoverChange } : {})}
       occlude
       style={{
         position: "absolute",
@@ -193,6 +204,10 @@ export function listHeight(items: readonly SelectItem[]): number {
   return CHROME + items.reduce((sum, item) => sum + (item.kind === "separator" ? LINE : ROW), 0);
 }
 
+/**
+ * A row of a menu or a list: highlighted while the pointer is on it or the keys reached it (one
+ * highlight, `menu-hands.tsx`), chosen with a press, Enter or Space.
+ */
 function Row({
   label,
   icon,
@@ -201,32 +216,68 @@ function Row({
   checked,
   muted = false,
   lead,
-  more = false,
   onPress,
+  open,
+  expanded = false,
+  chosen = false,
+  role = "menuitem",
+  onBox,
   rowRef,
 }: {
-  rowRef?: Ref<ViewHandle>;
+  rowRef?: RefObject<ViewHandle | null>;
   label: string;
   /** A menu's item has its icon, or the room for one. */
   icon?: IconName | null;
   /** Drawn in the icon's place (a Space's mark). */
   lead?: React.ReactNode;
-  /** It opens more choices (a chevron at the end). */
-  more?: boolean;
   keys?: string | null;
   enabled?: boolean;
   /** A `<select>`'s chosen option shows a check; undefined leaves no room for one. */
   checked?: boolean;
   muted?: boolean;
   onPress?: () => void;
+  /** It opens a submenu beside it (a chevron at the end): `keys`, the keys opened it. */
+  open?: (keys: boolean) => void;
+  /** Its submenu is open. */
+  expanded?: boolean;
+  /** Highlighted as the list opens (its chosen option). */
+  chosen?: boolean;
+  role?: "menuitem" | "option";
+  /** Where it was drawn, in window pixels (a submenu opens beside it). */
+  onBox?: (bounds: Bounds) => void;
 }): React.ReactElement {
   const theme = useTheme();
+  const live = enabled && !muted && (onPress !== undefined || open !== undefined);
+  const hands = useMenuRow({
+    label,
+    enabled: live,
+    ...(onPress ? { choose: onPress } : {}),
+    ...(open ? { open } : {}),
+    expanded,
+    chosen,
+  });
+  // A row the keys reach in a long list is scrolled into view (one the pointer is on already shows).
+  const own = useRef<ViewHandle>(null);
+  const handle = rowRef ?? own;
+  useEffect(() => {
+    if (hands.active) handle.current?.scrollIntoView();
+  }, [hands.active]);
   return (
     <View
-      ref={rowRef}
-      accessibilityRole="menuitem"
+      ref={handle}
+      accessibilityRole={muted ? "text" : role}
       accessibilityLabel={label}
-      onPress={enabled ? onPress : undefined}
+      accessibilityState={{
+        disabled: !enabled,
+        ...(role === "option" ? { selected: checked === true } : {}),
+        ...(open ? { expanded } : {}),
+      }}
+      onPress={live ? (onPress ?? (open ? () => open(false) : undefined)) : undefined}
+      onHoverChange={hands.onHoverChange}
+      onLayout={(bounds) => {
+        hands.onLayout(bounds);
+        onBox?.(bounds);
+      }}
       style={{
         height: ROW,
         flexDirection: "row",
@@ -234,7 +285,7 @@ function Row({
         gap: 10,
         paddingHorizontal: 10,
         borderRadius: RADIUS.item,
-        hoverBackgroundColor: enabled && onPress ? theme.panelHover : undefined,
+        backgroundColor: live && (hands.active || expanded) ? theme.panelHover : undefined,
       }}
     >
       {checked === undefined ? null : (
@@ -257,14 +308,14 @@ function Row({
         </Text>
       </View>
       {keys ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{keys}</Text> : null}
-      {more ? <Icon name="chevronRight" size={14} color={theme.mute} /> : null}
+      {open ? <Icon name="chevronRight" size={14} color={theme.mute} /> : null}
     </View>
   );
 }
 
 function Line(): React.ReactElement {
   const theme = useTheme();
-  return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
+  return <View accessibilityRole="separator" style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }
 
 function Menu({
@@ -279,8 +330,9 @@ function Menu({
   bounds: Size;
 }) {
   const copy = useCopy();
-  // "Open in Space ›" lists the Spaces in the menu's place, as the tab menu's "Move to" does.
-  const [spacesFor, setSpacesFor] = useState<string | null>(null);
+  // "Open in Space ›" opens the Spaces beside its row; `first`: the keys opened it.
+  const [spacesFor, setSpacesFor] = useState<{ url: string; first: boolean } | null>(null);
+  const opener = useRef<Bounds | null>(null);
   const tab = context?.tabOf(request.tab);
   const web = tab !== undefined && /^https?:/.test(tab.url);
   const spaces = context?.spaces ?? [];
@@ -293,78 +345,133 @@ function Menu({
     ...(context?.readingList ? { readingList: context.readingList } : {}),
   });
   const dismiss = (): void => answer({ id: request.id });
-  if (spacesFor !== null && context) {
-    return (
-      <>
-        <Outside onPress={dismiss} />
-        <Popup anchor={point(request.x, request.y)} width={MENU_WIDTH} height={CHROME + spaces.length * ROW} bounds={bounds}>
-          {spaces.map((space) => (
-            <Row
-              key={space.id}
-              label={space.name}
-              lead={<SpaceMark space={space} size={16} />}
-              onPress={() => {
-                context.dispatch({ type: "openInSpace", url: spacesFor, space: space.id });
-                dismiss();
-              }}
-            />
-          ))}
-        </Popup>
-      </>
-    );
-  }
+  const frame = useMenuFrame({ close: dismiss, closeSub: () => setSpacesFor(null) });
   return (
     <>
       <Outside onPress={dismiss} />
-      <Popup anchor={point(request.x, request.y)} width={MENU_WIDTH} height={menuHeight(entries)} bounds={bounds}>
-        {entries.map((entry, i) => {
-          switch (entry.kind) {
-            case "line":
-              // biome-ignore lint/suspicious/noArrayIndexKey: a line has no id
-              return <Line key={`line-${i}`} />;
-            case "cleanLink":
-              return (
-                <Row
-                  key="cleanLink"
-                  label="Copy clean link"
-                  icon="link"
-                  onPress={() => {
-                    copy(cleanLink(entry.url));
-                    dismiss();
-                  }}
-                />
-              );
-            case "readLater":
-              return (
-                <Row
-                  key="readLater"
-                  label={entry.kept ? "Remove from Read later" : "Read later"}
-                  icon="clock"
-                  onPress={() => {
-                    context?.dispatch(entry.kept ? { type: "removeReadLater", url: entry.url } : { type: "readLater", url: entry.url, title: entry.url });
-                    dismiss();
-                  }}
-                />
-              );
-            case "openInSpace":
-              return <Row key="openInSpace" label="Open in Space" icon="stack" more onPress={() => setSpacesFor(entry.url)} />;
-            case "zoom":
-              return tab && context ? <ZoomRow key="zoom" tab={tab} dispatch={context.dispatch} /> : null;
-            default:
-              return (
-                <Row
-                  key={entry.id}
-                  label={entry.label}
-                  icon={entry.icon}
-                  keys={entry.keys}
-                  enabled={entry.enabled}
-                  onPress={() => answer({ id: request.id, choice: entry.id })}
-                />
-              );
-          }
-        })}
-      </Popup>
+      <MenuFrame value={frame}>
+        <Popup anchor={point(request.x, request.y)} width={MENU_WIDTH} height={menuHeight(entries)} bounds={bounds}>
+          {entries.map((entry, i) => {
+            switch (entry.kind) {
+              case "line":
+                // biome-ignore lint/suspicious/noArrayIndexKey: a line has no id
+                return <Line key={`line-${i}`} />;
+              case "cleanLink":
+                return (
+                  <Row
+                    key="cleanLink"
+                    label="Copy clean link"
+                    icon="link"
+                    onPress={() => {
+                      copy(cleanLink(entry.url));
+                      dismiss();
+                    }}
+                  />
+                );
+              case "readLater":
+                return (
+                  <Row
+                    key="readLater"
+                    label={entry.kept ? "Remove from Read later" : "Read later"}
+                    icon="clock"
+                    onPress={() => {
+                      context?.dispatch(entry.kept ? { type: "removeReadLater", url: entry.url } : { type: "readLater", url: entry.url, title: entry.url });
+                      dismiss();
+                    }}
+                  />
+                );
+              case "openInSpace":
+                return (
+                  <Row
+                    key="openInSpace"
+                    label="Open in Space"
+                    icon="stack"
+                    open={(keys) => setSpacesFor({ url: entry.url, first: keys })}
+                    expanded={spacesFor !== null}
+                    onBox={(box) => {
+                      opener.current = box;
+                    }}
+                  />
+                );
+              case "zoom":
+                return tab && context ? <ZoomRow key="zoom" tab={tab} dispatch={context.dispatch} /> : null;
+              default:
+                return (
+                  <Row
+                    key={entry.id}
+                    label={entry.label}
+                    icon={entry.icon}
+                    keys={entry.keys}
+                    enabled={entry.enabled}
+                    onPress={() => answer({ id: request.id, choice: entry.id })}
+                  />
+                );
+            }
+          })}
+        </Popup>
+        {spacesFor !== null && context && opener.current ? (
+          <SpacesMenu
+            row={opener.current}
+            spaces={spaces}
+            first={spacesFor.first}
+            bounds={bounds}
+            back={() => setSpacesFor(null)}
+            close={dismiss}
+            choose={(space) => {
+              context.dispatch({ type: "openInSpace", url: spacesFor.url, space });
+              dismiss();
+            }}
+          />
+        ) : null}
+      </MenuFrame>
     </>
+  );
+}
+
+/**
+ * "Open in Space ›"'s Spaces, beside its row: its first row in line with it, on the side with room.
+ * The pointer in it keeps it open (`menu-hands.tsx`); ← or Escape goes back to the menu.
+ */
+function SpacesMenu({
+  row,
+  spaces,
+  first,
+  bounds,
+  back,
+  close,
+  choose,
+}: {
+  row: Bounds;
+  spaces: readonly Space[];
+  first: boolean;
+  bounds: Size;
+  back: () => void;
+  close: () => void;
+  choose: (space: string) => void;
+}): React.ReactElement {
+  const parent = useFrame();
+  const frame = useMenuFrame({ close, back, first });
+  // The parent's frame round the row: the submenu opens past its edge, its first row by the row.
+  const edge = PAD + 1;
+  const anchor = { x: row.x - edge, y: row.y - edge, width: row.width + 2 * edge, height: row.height };
+  return (
+    <MenuFrame value={frame}>
+      <Popup
+        anchor={anchor}
+        width={MENU_WIDTH}
+        height={CHROME + spaces.length * ROW}
+        bounds={bounds}
+        label="Open in Space"
+        place={{ side: "beside", gap: 2 }}
+        onHoverChange={(hovered) => {
+          if (hovered) parent?.stay();
+        }}
+      >
+        {spaces.map((space) => (
+          <Row key={space.id} label={space.name} lead={<SpaceMark space={space} size={16} />} onPress={() => choose(space.id)} />
+        ))}
+      </Popup>
+    </MenuFrame>
   );
 }
 
@@ -399,33 +506,44 @@ function ZoomRow({ tab, dispatch }: { tab: Tab; dispatch: (action: Action) => vo
   );
 }
 
-/** A `<select>`'s options under the field (above it when only that fits), opened at the chosen one. */
+/**
+ * A `<select>`'s options under the field (above it when only that fits), opened at the chosen one,
+ * which is highlighted: the arrows, Home and End, typing an option's first letters, Enter and Space
+ * work as in a page's own list (`menu-hands.tsx`).
+ */
 function Select({ request, answer, bounds }: { request: Extract<ShellRequest, { type: "select" }>; answer: (a: Answer) => void; bounds: Size }) {
   const chosen = useRef<ViewHandle>(null);
+  const dismiss = (): void => answer({ id: request.id });
+  const frame = useMenuFrame({ close: dismiss });
   // A long list opens scrolled to its chosen option, once the host has laid it out.
   const shown = (): void => chosen.current?.scrollIntoView();
   const field = { x: request.x, y: request.y, width: request.width, height: request.height };
   return (
     <>
-      <Outside onPress={() => answer({ id: request.id })} />
-      <Popup anchor={field} width={Math.max(request.width, 160)} height={listHeight(request.items)} bounds={bounds} role="listbox" onShown={shown}>
-        {request.items.map((item: SelectItem, index) => {
-          // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
-          if (item.kind === "separator") return <Line key={index} />;
-          if (item.kind === "group") return <Row key={index} label={item.label} muted />;
-          return (
-            <Row
-              // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
-              key={index}
-              label={item.label}
-              enabled={item.enabled}
-              checked={index === request.selected || item.checked}
-              {...(index === request.selected ? { rowRef: chosen } : {})}
-              onPress={() => answer({ id: request.id, indices: [index] })}
-            />
-          );
-        })}
-      </Popup>
+      <Outside onPress={dismiss} />
+      <MenuFrame value={frame}>
+        <Popup anchor={field} width={Math.max(request.width, 160)} height={listHeight(request.items)} bounds={bounds} role="listbox" onShown={shown}>
+          {request.items.map((item: SelectItem, index) => {
+            // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
+            if (item.kind === "separator") return <Line key={index} />;
+            // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
+            if (item.kind === "group") return <Row key={index} label={item.label} muted />;
+            return (
+              <Row
+                // biome-ignore lint/suspicious/noArrayIndexKey: options are by index
+                key={index}
+                label={item.label}
+                role="option"
+                enabled={item.enabled}
+                checked={index === request.selected || item.checked}
+                chosen={index === request.selected}
+                {...(index === request.selected ? { rowRef: chosen } : {})}
+                onPress={() => answer({ id: request.id, indices: [index] })}
+              />
+            );
+          })}
+        </Popup>
+      </MenuFrame>
     </>
   );
 }

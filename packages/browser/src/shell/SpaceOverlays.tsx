@@ -10,8 +10,8 @@
  * the address (the Menus board). Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
-import { Text, TextInput, View } from "@mirinjs/metal";
-import { useState } from "react";
+import { type Bounds, Text, TextInput, View } from "@mirinjs/metal";
+import { useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
@@ -19,7 +19,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
 import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
-import { type Box, point, type Size } from "../state/place.ts";
+import { type Box, type PlaceOptions, point, type Size } from "../state/place.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
@@ -31,6 +31,7 @@ import { useFieldKeys } from "./field-keys.ts";
 import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
+import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
 import { PlacedContent, usePlaced } from "./placed.tsx";
 
 type Dispatch = (action: Action) => void;
@@ -182,6 +183,8 @@ export interface Spot {
   bounds: Size;
   /** About how many rows it has, for its first place before it is measured. */
   rows: number;
+  /** Beside its anchor (a submenu by its row), not under it. */
+  options?: PlaceOptions;
 }
 
 /** What a menu frame adds round its rows: its inside edge and border, both sides. */
@@ -192,57 +195,87 @@ export function place(x: number, y: number, rows: number, size: Size): Spot {
   return { anchor: point(x, y), bounds: size, rows };
 }
 
+/** Where a submenu of about `rows` opens beside its row (drawn at `row`): its first row by it, on the side with room. */
+export function beside(row: Bounds, rows: number, size: Size): Spot {
+  const edge = MENU_PAD + 1;
+  return { anchor: { x: row.x - edge, y: row.y - edge, width: row.width + 2 * edge, height: row.height }, bounds: size, rows, options: { side: "beside", gap: 2 } };
+}
+
+/**
+ * A menu's card with its rows (`Item`), which the keys and the pointer share (`menu-hands.tsx`):
+ * Escape is the window's (it closes the overlay), unless it is a submenu (`back`).
+ */
 export function Menu({
   look,
   at,
   label,
   width = MENU_WIDTH,
+  back,
+  first = false,
+  closeSub,
+  after,
   children,
 }: {
   look: GlassLook;
-  /** A point to open at (`place`), or a fixed place (a card pinned to the window). */
+  /** A point to open at (`place`), beside a row (`beside`), or a fixed place (a card pinned to the window). */
   at: Spot | { left?: number; top?: number; bottom?: number };
   label: string;
   width?: number;
+  /** It is a submenu: ← and Escape close it, back to the menu it came from. */
+  back?: () => void;
+  /** It opens with its first row highlighted (the keys opened it). */
+  first?: boolean;
+  /** Close its submenu (`after`) when the keys or the pointer move off its row. */
+  closeSub?: () => void;
+  /** Its submenu, drawn after it. */
+  after?: React.ReactNode;
   children: React.ReactNode;
 }): React.ReactElement {
   const theme = useTheme();
+  const parent = useFrame();
+  const frame = useMenuFrame({ ...(back ? { back } : {}), ...(closeSub ? { closeSub } : {}), first });
   const spot = "anchor" in at ? at : null;
   const placed = usePlaced(
     spot?.anchor ?? point(0, 0),
     { width, height: (spot?.rows ?? 0) * HEIGHT.menu + MENU_CHROME },
     spot?.bounds ?? { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_SAFE_INTEGER },
     MENU_CHROME,
+    spot?.options,
   );
   const position = spot ? { left: placed.at.left, top: placed.at.top } : at;
   return (
-    <View
-      accessibilityRole="menu"
-      accessibilityLabel={label}
-      occlude
-      material={look.material}
-      materialTint={look.materialTint}
-      style={{
-        position: "absolute",
-        ...position,
-        width: spot ? placed.at.width : width,
-        padding: MENU_PAD,
-        borderRadius: RADIUS.menu,
-        borderWidth: 1,
-        borderColor: theme.popLine,
-        backgroundColor: look.solid,
-        shadow: SHADOW.pop,
-      }}
-    >
-      <GlassTint color={look.tint} radius={RADIUS.menu - 1} />
-      {spot ? (
-        <PlacedContent inner={placed.inner} onContent={placed.onContent}>
-          {children}
-        </PlacedContent>
-      ) : (
-        children
-      )}
-    </View>
+    <MenuFrame value={frame}>
+      <View
+        accessibilityRole="menu"
+        accessibilityLabel={label}
+        // A submenu with the pointer in it stays open.
+        {...(back && parent ? { onHoverChange: (hovered: boolean) => (hovered ? parent.stay() : undefined) } : {})}
+        occlude
+        material={look.material}
+        materialTint={look.materialTint}
+        style={{
+          position: "absolute",
+          ...position,
+          width: spot ? placed.at.width : width,
+          padding: MENU_PAD,
+          borderRadius: RADIUS.menu,
+          borderWidth: 1,
+          borderColor: theme.popLine,
+          backgroundColor: look.solid,
+          shadow: SHADOW.pop,
+        }}
+      >
+        <GlassTint color={look.tint} radius={RADIUS.menu - 1} />
+        {spot ? (
+          <PlacedContent inner={placed.inner} onContent={placed.onContent}>
+            {children}
+          </PlacedContent>
+        ) : (
+          children
+        )}
+      </View>
+      {after}
+    </MenuFrame>
   );
 }
 
@@ -254,7 +287,16 @@ export function Item({
   danger = false,
   checked,
   onPress,
+  open,
+  expanded = false,
+  onBox,
 }: {
+  /** It opens a submenu beside it instead (`keys`: the keys opened it); a chevron shows. */
+  open?: (keys: boolean) => void;
+  /** Its submenu is open. */
+  expanded?: boolean;
+  /** Where it was drawn, in window pixels (its submenu opens beside it). */
+  onBox?: (bounds: Bounds) => void;
   icon?: IconName;
   label: string;
   detail?: string;
@@ -263,16 +305,22 @@ export function Item({
   /** Drawn in the icon's place (a Space's tile). */
   lead?: React.ReactNode;
   danger?: boolean;
-  onPress: () => void;
+  onPress?: () => void;
 }): React.ReactElement {
   const theme = useTheme();
   const ink = danger ? theme.danger : theme.ink;
+  const hands = useMenuRow({ label, enabled: true, ...(onPress ? { choose: onPress } : {}), ...(open ? { open } : {}), expanded });
   return (
     <View
       accessibilityRole={checked === undefined ? "menuitem" : "menuitemcheckbox"}
       accessibilityLabel={label}
-      accessibilityState={checked === undefined ? undefined : { checked }}
-      onPress={onPress}
+      accessibilityState={{ ...(checked === undefined ? {} : { checked }), ...(open ? { expanded } : {}) }}
+      onPress={onPress ?? (open ? () => open(false) : undefined)}
+      onHoverChange={hands.onHoverChange}
+      onLayout={(bounds) => {
+        hands.onLayout(bounds);
+        onBox?.(bounds);
+      }}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -280,7 +328,7 @@ export function Item({
         height: HEIGHT.menu,
         paddingHorizontal: 10,
         borderRadius: RADIUS.item,
-        hoverBackgroundColor: theme.panelHover,
+        backgroundColor: hands.active || expanded ? theme.panelHover : undefined,
       }}
     >
       {lead ?? (icon ? <Icon name={icon} size={16} color={danger ? theme.danger : theme.mute} /> : <View style={{ width: 16 }} />)}
@@ -291,13 +339,14 @@ export function Item({
       </View>
       {checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}
       {detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{detail}</Text> : null}
+      {open ? <Icon name="chevronRight" size={14} color={theme.mute} /> : null}
     </View>
   );
 }
 
 export function Divider(): React.ReactElement {
   const theme = useTheme();
-  return <View style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
+  return <View accessibilityRole="separator" style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
 }
 
 function TabMenu({
@@ -318,6 +367,8 @@ function TabMenu({
   features: ReadonlySet<string> | null;
 }): React.ReactElement | null {
   const copy = useCopy();
+  const rowsAt = useRef(new Map<string, Bounds>());
+  const [keysOpened, setKeysOpened] = useState(false);
   const owner = ownerOf(state, overlay.tab);
   const tab = owner?.tabs.find((t) => t.id === overlay.tab);
   if (!owner || !tab) return null;
@@ -325,9 +376,28 @@ function TabMenu({
   const tabs = state.selected.includes(tab.id) ? state.selected : [tab.id];
   const many = tabs.length > 1;
   const others = state.spaces.filter((space) => space.id !== owner.id && !space.agent);
+  const folders = folderTargets(owner, tabs);
+  const shownTab = activeTab(state);
+  // "Move to ›", "Move to folder ›" and "Split with ›" open beside their rows (`beside`): which is
+  // open is the overlay's, where its row was drawn and whether the keys opened it are here.
+  const opener = (key: string, action: Action) => ({
+    open: (keys: boolean) => {
+      setKeysOpened(keys);
+      dispatch(action);
+    },
+    onBox: (box: Bounds) => {
+      rowsAt.current.set(key, box);
+    },
+  });
+  const back = (): void => dispatch({ type: "tabMenuBack" });
+  const subAt = (key: string, rows: number) => {
+    const row = rowsAt.current.get(key);
+    return row ? beside(row, rows, size) : place(overlay.x, overlay.y, rows, size);
+  };
+  let sub: React.ReactElement | null = null;
   if (overlay.moving) {
-    return (
-      <Menu look={look} at={place(overlay.x, overlay.y, others.length + 1, size)} label="Move to">
+    sub = (
+      <Menu look={look} at={subAt("move", others.length + 1)} label="Move to" back={back} first={keysOpened}>
         {others.map((space) => (
           <Item
             key={space.id}
@@ -339,22 +409,18 @@ function TabMenu({
         <Item icon="plus" label="New Space with these…" onPress={() => dispatch({ type: "newSpace", tabs })} />
       </Menu>
     );
-  }
-  const folders = folderTargets(owner, tabs);
-  if (overlay.folders) {
-    return (
-      <Menu look={look} at={place(overlay.x, overlay.y, Math.max(1, folders.length), size)} label="Move to folder">
+  } else if (overlay.folders) {
+    sub = (
+      <Menu look={look} at={subAt("toFolder", Math.max(1, folders.length))} label="Move to folder" back={back} first={keysOpened}>
         {folders.map((folder) => (
           <Item key={folder.id} icon="folder" label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
         ))}
       </Menu>
     );
-  }
-  const shownTab = activeTab(state);
-  if (overlay.splitting) {
+  } else if (overlay.splitting) {
     const choices = owner.id === state.space ? splitWithChoices(owner, tab, shownTab, state.engine) : [];
-    return (
-      <Menu look={look} at={place(overlay.x, overlay.y, Math.max(1, choices.length), size)} label="Split with">
+    sub = (
+      <Menu look={look} at={subAt("splitWith", Math.max(1, choices.length))} label="Split with" back={back} first={keysOpened}>
         {choices.map((other) => (
           <Item
             key={other.id}
@@ -405,15 +471,16 @@ function TabMenu({
     );
   }
   if (folders.length > 0) {
-    items.push(<Item key="toFolder" icon="folder" label="Move to folder" detail="›" onPress={() => dispatch({ type: "tabMenuFolder" })} />);
+    items.push(<Item key="toFolder" icon="folder" label="Move to folder" expanded={overlay.folders === true} {...opener("toFolder", { type: "tabMenuFolder" })} />);
   }
   items.push(
     <Item
       key="move"
       icon="move"
       label={many ? `Move ${tabs.length} tabs to` : "Move to"}
-      detail={`${ctrlShiftLabel(platform, "M")}  ›`}
-      onPress={() => dispatch({ type: "tabMenuMove" })}
+      detail={ctrlShiftLabel(platform, "M")}
+      expanded={overlay.moving}
+      {...opener("move", { type: "tabMenuMove" })}
     />,
     <Item
       key="space"
@@ -468,7 +535,7 @@ function TabMenu({
       page.push(<Item key="split" icon="split" label="Open in split" onPress={() => dispatch({ type: "splitWith", tab: tab.id })} />);
     }
     if (!many && splitWithChoices(owner, tab, shownTab, state.engine).length > 0) {
-      page.push(<Item key="splitWith" icon="split" label="Split with" detail="›" onPress={() => dispatch({ type: "tabMenuSplit" })} />);
+      page.push(<Item key="splitWith" icon="split" label="Split with" expanded={overlay.splitting === true} {...opener("splitWith", { type: "tabMenuSplit" })} />);
     }
     if (!many && shown && panes.length > 0) {
       page.push(<Item key="unsplit" icon="split" label="Unsplit" onPress={() => dispatch({ type: "unsplit", tabs: panes.map((t) => t.id) })} />);
@@ -496,7 +563,13 @@ function TabMenu({
   };
   const rows = items.length + page.length + 1 + (below.length > 0 ? 1 : 0) + (rest.length > 0 ? 1 : 0);
   return (
-    <Menu look={look} at={place(overlay.x, overlay.y, rows + (page.length > 0 ? 1 : 0), size)} label={`${tabLabel(tab)} menu`}>
+    <Menu
+      look={look}
+      at={place(overlay.x, overlay.y, rows + (page.length > 0 ? 1 : 0), size)}
+      label={`${tabLabel(tab)} menu`}
+      closeSub={back}
+      after={sub}
+    >
       {items}
       {page.length > 0 ? <Divider /> : null}
       {page}
@@ -659,45 +732,96 @@ function SpacesList({
   const yours = row.filter((space) => !space.agent);
   const agents = row.filter((space) => space.agent);
   const current = state.spaces.find((space) => space.id === state.space);
-  const entry = (space: Space, index: number | null): React.ReactElement => {
-    const on = space.id === state.space;
-    const pinned = space.tabs.filter((tab) => tab.pinned).length;
-    const note = space.agent
-      ? "Where agents work, apart from yours"
-      : `${count(space.tabs.length, "tab")}${pinned > 0 ? ` · ${pinned} pinned` : ""}`;
-    return (
-      <View
-        key={space.id}
-        accessibilityRole="menuitem"
-        accessibilityLabel={`${space.name}, ${note}${on ? ", showing" : ""}`}
-        onPress={() => dispatch({ type: "switchSpace", space: space.id })}
-        onContextMenu={space.agent ? undefined : () => dispatch({ type: "editSpace", space: space.id })}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          height: 48,
-          gap: SPACE.md,
-          paddingLeft: SPACE.md,
-          paddingRight: 10,
-          borderRadius: 24,
-          backgroundColor: on ? theme.panelHover : undefined,
-          hoverBackgroundColor: on ? undefined : theme.panelHover,
-        }}
-      >
-        <SpaceMark space={space} size={22} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "semibold", color: theme.ink }}>
-            {space.name}
-          </Text>
-          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
-            {note}
-          </Text>
-        </View>
-        {on ? <Icon name="check" size={15} color={theme.accentInk} weight="bold" /> : null}
-        {index !== null && index < 9 ? <Keycaps label={spaceKeyLabel(platform, index + 1)} /> : null}
+  // Its rows take the keys and the pointer as a menu's do (`menu-hands.tsx`); Escape is the window's.
+  const frame = useMenuFrame({});
+  const entry = (space: Space, index: number | null): React.ReactElement => (
+    <SpaceEntry key={space.id} space={space} index={index} on={space.id === state.space} dispatch={dispatch} platform={platform} />
+  );
+  return (
+    <MenuFrame value={frame}>
+      <SpacesCard state={state} dispatch={dispatch} platform={platform} look={look} current={current}>
+        {yours.map((space, index) => entry(space, index))}
+        {agents.length > 0 ? (
+          <>
+            <View style={{ height: 1, backgroundColor: theme.line, marginTop: 6, marginBottom: 6, marginLeft: SPACE.md, marginRight: SPACE.md }} />
+            {agents.map((space) => entry(space, null))}
+          </>
+        ) : null}
+      </SpacesCard>
+    </MenuFrame>
+  );
+}
+
+/** A Space in All Spaces: its icon, name and counts, a check on the one showing, and its key. */
+function SpaceEntry({
+  space,
+  index,
+  on,
+  dispatch,
+  platform,
+}: {
+  space: Space;
+  index: number | null;
+  on: boolean;
+  dispatch: Dispatch;
+  platform: Platform;
+}): React.ReactElement {
+  const theme = useTheme();
+  const pinned = space.tabs.filter((tab) => tab.pinned).length;
+  const note = space.agent ? "Where agents work, apart from yours" : `${count(space.tabs.length, "tab")}${pinned > 0 ? ` · ${pinned} pinned` : ""}`;
+  const label = `${space.name}, ${note}${on ? ", showing" : ""}`;
+  const hands = useMenuRow({ label: space.name, enabled: true, choose: () => dispatch({ type: "switchSpace", space: space.id }) });
+  return (
+    <View
+      accessibilityRole="menuitem"
+      accessibilityLabel={label}
+      onPress={() => dispatch({ type: "switchSpace", space: space.id })}
+      onContextMenu={space.agent ? undefined : () => dispatch({ type: "editSpace", space: space.id })}
+      onHoverChange={hands.onHoverChange}
+      onLayout={hands.onLayout}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        height: 48,
+        gap: SPACE.md,
+        paddingLeft: SPACE.md,
+        paddingRight: 10,
+        borderRadius: 24,
+        backgroundColor: on || hands.active ? theme.panelHover : undefined,
+      }}
+    >
+      <SpaceMark space={space} size={22} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "semibold", color: theme.ink }}>
+          {space.name}
+        </Text>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.caption, color: theme.mute }}>
+          {note}
+        </Text>
       </View>
-    );
-  };
+      {on ? <Icon name="check" size={15} color={theme.accentInk} weight="bold" /> : null}
+      {index !== null && index < 9 ? <Keycaps label={spaceKeyLabel(platform, index + 1)} /> : null}
+    </View>
+  );
+}
+
+/** All Spaces' card over the track, with its header's buttons. */
+function SpacesCard({
+  state,
+  dispatch,
+  platform,
+  look,
+  current,
+  children,
+}: {
+  state: BrowserState;
+  dispatch: Dispatch;
+  platform: Platform;
+  look: GlassLook;
+  current: Space | undefined;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const theme = useTheme();
   return (
     <View
       accessibilityRole="menu"
@@ -729,13 +853,7 @@ function SpacesList({
         ) : null}
         <HeaderButton icon="plus" label={`New Space (${ctrlShiftLabel(platform, "N")})`} onPress={() => dispatch({ type: "newSpace" })} />
       </View>
-      {yours.map((space, index) => entry(space, index))}
-      {agents.length > 0 ? (
-        <>
-          <View style={{ height: 1, backgroundColor: theme.line, marginTop: 6, marginBottom: 6, marginLeft: SPACE.md, marginRight: SPACE.md }} />
-          {agents.map((space) => entry(space, null))}
-        </>
-      ) : null}
+      {children}
     </View>
   );
 }
