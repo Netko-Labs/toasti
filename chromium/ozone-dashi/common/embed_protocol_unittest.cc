@@ -226,6 +226,11 @@ TEST(EmbedProtocolTest, ClipboardMessages) {
       EncodeClipboardRead(Selection::kClipboard, std::string(200, 'a'));
   ASSERT_EQ(long_read.size(), 8 + kMimeBytes);
   EXPECT_EQ(long_read[8], 0);
+  // One that fills the field exactly is sent whole.
+  std::vector<uint8_t> full_read =
+      EncodeClipboardRead(Selection::kClipboard, std::string(kMimeBytes, 'a'));
+  ASSERT_EQ(full_read.size(), 8 + kMimeBytes);
+  EXPECT_EQ(full_read.back(), 'a');
 
   const std::vector<uint8_t> text = {'h', 'i'};
   EXPECT_EQ(EncodeClipboardData({{"text/plain", text}}),

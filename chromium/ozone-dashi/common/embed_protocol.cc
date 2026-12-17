@@ -157,8 +157,8 @@ std::vector<uint8_t> EncodeClipboardRead(Selection selection,
   std::vector<uint8_t> out =
       Writer(kClipboardRead).U32(static_cast<uint32_t>(selection)).Take();
   // A type longer than the field isn't one the host could name: cut, it
-  // names none, and the page reads nothing.
-  std::string value = mime.size() < kMimeBytes ? mime : std::string();
+  // names none, and the page reads nothing. One that fills it needs no zero.
+  std::string value = mime.size() <= kMimeBytes ? mime : std::string();
   out.insert(out.end(), value.begin(), value.end());
   out.resize(out.size() + kMimeBytes - value.size(), 0);
   return out;
