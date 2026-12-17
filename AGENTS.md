@@ -171,7 +171,10 @@ without the owner's answer.
   from the embed it came from and ended when that page goes, one popup at
   a time with the shell's own, `state/popups.ts`; every popup, the shell's
   too, placed by one function that flips, slides and scrolls to stay in
-  the window, `state/place.ts`, `shell/placed.tsx`) and the menus
+  the window, `state/place.ts`, `shell/placed.tsx`; every menu and list,
+  the shell's too, takes the keys and the pointer through one controller,
+  its submenus beside their rows, `state/menu-keys.ts`,
+  `shell/menu-hands.tsx`) and the menus
   of a tab, the sidebar's empty places and the address
   (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
   page, the address coming back as a pill at the window's top edge, and
