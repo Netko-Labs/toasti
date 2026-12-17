@@ -281,7 +281,7 @@ through other redraws of the shell (mirin #93).
 
 | Request | Fields | Answer |
 | --- | --- | --- |
-| `menu` | `x`, `y` (the pointer), `items`: `{id, label, enabled}` or `{separator: true}`; what was clicked: `link` (the link's address as the page wrote it), `image` (the image's, empty for a `data:` one), `selection` (the selected text, at most 1000 characters), each empty for none | `choice`: an item's `id` |
+| `menu` | `x`, `y` (the pointer), `items`: rows `{id, label, enabled}` (with Chrome's model also `check`, `checked`, `keys`, `items`, `extension`: "Context menu rows") or `{separator: true}`; what was clicked: `link` (the link's address as the page wrote it), `image` (the image's, empty for a `data:` one), `selection` (the selected text, at most 1000 characters), each empty for none | `choice`: an item's `id` |
 | `select` | `x`, `y`, `width`, `height` (the field), `selected`, `multiple`, `items`: `{label, kind: "option" \| "group" \| "separator", enabled, checked}` | `indices`: the chosen options' indices |
 | `dialog` | `kind`: `"alert"`, `"confirm"`, `"prompt"` or `"beforeunload"`; `title`, `message`, `default` (a prompt's text), `reload` (beforeunload on a reload) | `accept` (OK, Leave) and `text` |
 | `auth` | `authority`, `explanation`, `proxy` | `username` and `password` (signs in); neither cancels |
@@ -349,6 +349,37 @@ through other redraws of the shell (mirin #93).
 
 When the bridge goes, Chrome dismisses every request it had out, so
 nothing waits on a shell that isn't there.
+
+### Context menu rows
+
+Chrome's own menu model (`RenderViewContextMenu`) fills the rows, in its
+order and words, with what it would show minus what Toasti doesn't offer
+(Print, Google's extras, Cast, QR codes, reading mode, incognito, a new
+window). The fields, all optional on top of `{id, label, enabled}`:
+
+- `id`: today's ids where Chrome's command is one the shell words itself
+  (`openLinkInNewTab`, `openLinkInGlance`, `openLinkInSplit`, `copyLink`,
+  `saveLinkAs`, `openImageInNewTab`, `saveImage`, `copyImage`,
+  `copyImageAddress`, `cut`, `copy`, `paste`, `selectAll`, `back`,
+  `forward`, `reload`, `savePage`, `find`, `viewSource`, `inspect`), and
+  new ones: `undo`, `redo`, `pasteAsPlainText`, and `searchSelection`
+  (searching the selection: the shell does it with Toasti's engine and
+  `selection`, and Chrome does nothing with the answer). Any other of
+  Chrome's rows is `chrome:<n>`, shown with its `label`; the answer runs
+  it on the frame the menu came from.
+- `check`: `"box"` or `"radio"` for a row with a check mark or a radio dot,
+  and `checked` whether it shows (Loop, Show all controls, a writing
+  direction).
+- `keys`: the row's shortcut in Chrome's words (`Ctrl+Z`).
+- `items`: a submenu's rows (the row itself runs nothing), at most four
+  levels deep.
+- `extension`: the id of the extension that added the row
+  (`chrome.contextMenus`).
+
+`menuUpdate {id, items}` replaces a showing menu's rows when Chrome changes
+them (spelling suggestions arrive after the menu: "Checking spelling…"
+first); `engine.onMenuUpdate` hands it over. A shell that ignores it keeps
+the first rows, whose answers still run.
 
 A page's popup (a context menu, a `<select>`, a date, time or colour
 picker) belongs to the document it was asked from, as Chrome's own do.

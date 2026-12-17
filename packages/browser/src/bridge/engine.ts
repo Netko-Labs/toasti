@@ -15,6 +15,7 @@ import { describeExit } from "../exits.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
 import {
   type Dismiss,
+  type MenuUpdate,
   type EngineCommand,
   type EngineTab,
   type ExclusiveAccess,
@@ -43,6 +44,8 @@ export interface Engine {
   onMedia(listener: (media: TabMedia) => void): () => void;
   /** Calls `listener` with each menu, popup, dialog or prompt Chrome asks to show, and each it puts away. */
   onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
+  /** Calls `listener` with a showing menu's new rows (`menuUpdate`: spelling suggestions arrive late). */
+  onMenuUpdate(listener: (update: MenuUpdate) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
   onFindResult(listener: (result: FindResult) => void): () => void;
   /**
@@ -165,6 +168,7 @@ export function startEngine(options: EngineOptions): Engine {
   const libraryListeners: ((message: LibraryMessage) => void)[] = [];
   const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
   const siteListeners = new Set<(message: SiteInfo | SiteData) => void>();
+  const menuUpdateListeners = new Set<(update: MenuUpdate) => void>();
   // TOASTI_PICKER_ANSWER=<value> answers every picker with that value at once (a debug hook until
   // the shell draws pickers: `2026-12-25`, `#2566ad`); `cancel` dismisses each.
   const pickerAnswer = process.env.TOASTI_PICKER_ANSWER;
@@ -223,6 +227,7 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "printed"
           )
             for (const listener of libraryListeners) listener(message);
+          else if (message?.type === "menuUpdate") for (const listener of menuUpdateListeners) listener(message);
           else if (message) for (const listener of requestListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
@@ -313,6 +318,10 @@ export function startEngine(options: EngineOptions): Engine {
         const index = requestListeners.indexOf(listener);
         if (index !== -1) requestListeners.splice(index, 1);
       };
+    },
+    onMenuUpdate(listener) {
+      menuUpdateListeners.add(listener);
+      return () => menuUpdateListeners.delete(listener);
     },
     onExclusiveAccess(listener) {
       exclusiveListeners.add(listener);
