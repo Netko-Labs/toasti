@@ -202,8 +202,6 @@ export interface Prefs {
   sidebarSide: SidebarSide;
   /** The accent: one of the palette's colours (`palette.ts`), Marmalade on macOS and Sky elsewhere by default. */
   accent: string;
-  /** Toasti's own pages true black in Dark; off, they take Collie night's ground. */
-  trueBlack: boolean;
   /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
   tabRows: TabRows;
   /** Motion: the sidebar slides where the host can, or moves at once (`reduced`). */
@@ -236,7 +234,6 @@ export const DEFAULT_PREFS: Prefs = {
   contrast: "system",
   sidebarSide: "left",
   accent: process.platform === "darwin" ? "marmalade" : "sky",
-  trueBlack: process.platform !== "darwin",
   tabRows: "roomy",
   motion: "full",
   pinnedExtensions: [],

@@ -38,7 +38,7 @@ describe("high contrast", () => {
   test("a bright backdrop keeps the opaque high-contrast selection", () => {
     const look = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, tone: "#FFFFFF" });
     expect(look.backing).toBe(true);
-    const theme = themeFor(true, look, true, { accent: "marmalade", trueBlack: false });
+    const theme = themeFor(true, look, true, { accent: "marmalade" });
     expect(theme.active).toBe(DARK_HIGH_CONTRAST.active ?? "");
     expect(contrast(theme.activeInk, theme.active)).toBeGreaterThanOrEqual(7);
   });

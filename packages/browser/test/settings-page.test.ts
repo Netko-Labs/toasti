@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { WindowKeyInfo } from "@mirinjs/metal";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { parseChromiumVersion } from "../src/chromium-version.ts";
-import { DEFAULT_SETTINGS, isFirstRun, loadSettings, parseSettings, prefsOf, settingsSaver, writeSettings } from "../src/settings.ts";
+import { DEFAULT_SETTINGS, isFirstRun, loadSettings, parseSettings, prefsOf, serializeSettings, settingsSaver, writeSettings } from "../src/settings.ts";
 import { keyAction } from "../src/shell/Shell.tsx";
 import { titleFor, toUrl } from "../src/state/address.ts";
 import { commandItems } from "../src/state/commands.ts";
@@ -117,7 +117,6 @@ describe("Settings", () => {
     expect(state.prefs.classic).toBe(true);
     const theme = find("theme")?.control;
     if (theme?.kind !== "themes") throw new Error("Theme is thumbnails");
-    expect(theme.trueBlack).toBe(state.prefs.trueBlack);
     state = reduce(state, theme.pick("dark"));
     expect(state.theme).toBe("dark");
     const ecosia = find("engine:ecosia")?.control;
@@ -135,7 +134,7 @@ describe("Settings", () => {
     expect(state.prefs.restore).toBe(false);
   });
 
-  test("Appearance: accent, true black pages, glass, compact mode, tab rows and motion all change the state", () => {
+  test("Appearance: accent, glass, compact mode, tab rows and motion all change the state", () => {
     let state = stubState();
     const find = (id: string) =>
       settingsSections(state, context())
@@ -151,13 +150,7 @@ describe("Settings", () => {
     expect(themeFor(false, undefined, false, { accent: "basil" })).toMatchObject({ accent: basil.light, accentInk: basil.light, focus: basil.light });
     expect(themeFor(true, undefined, false, { accent: "basil" })).toMatchObject({ accent: basil.light, accentInk: basil.dark });
     expect(themeFor(true).accentInk).toBe(themeFor(true, undefined, false, { accent: "sky" }).accentInk);
-    const black = find("trueBlack");
-    if (black?.kind !== "switch" || typeof black.action === "function" || Array.isArray(black.action)) throw new Error("true black is a switch");
-    state = reduce(state, black.action);
-    expect(state.prefs.trueBlack).toBe(!DEFAULT_SETTINGS.trueBlack);
-    expect(themeFor(true, undefined, false, { trueBlack: false }).page).not.toBe("#000000");
-    expect(themeFor(true, undefined, false, { trueBlack: true }).page).toBe("#000000");
-    expect(themeFor(false, undefined, false, { trueBlack: false }).page).toBe(LIGHT.page);
+    expect(find("trueBlack")).toBeUndefined();
     // The sidebar's colour: its name, and the same panel as the Space's menu and the command bar.
     const glass = find("glass");
     if (glass?.kind !== "button" || Array.isArray(glass.action) || typeof glass.action === "function") throw new Error("the glass is a button");
@@ -263,9 +256,17 @@ describe("search engines", () => {
 });
 
 describe("first run and the settings file", () => {
-  test("personal colour choices survive a change of defaults", () => {
-    expect(parseSettings('{"accent":"sky","trueBlack":true}')).toMatchObject({ accent: "sky", trueBlack: true });
-    expect(parseSettings('{"accent":"fig","trueBlack":false}')).toMatchObject({ accent: "fig", trueBlack: false });
+  test("legacy page preferences cannot turn off true black or change the chosen accent", () => {
+    for (const trueBlack of [true, false]) {
+      const parsed = parseSettings(JSON.stringify({ trueBlack, accent: "fig" }));
+      expect(parsed.accent).toBe("fig");
+      expect(parsed).not.toHaveProperty("trueBlack");
+      expect(serializeSettings(parsed)).not.toContain("trueBlack");
+      const prefs = prefsOf(parsed);
+      expect(themeFor(true, undefined, false, prefs).page).toBe("#000000");
+      expect(themeFor(true, undefined, true, prefs).page).toBe("#000000");
+      expect(themeFor(false, undefined, false, prefs).page).toBe(LIGHT.page);
+    }
   });
 
   test("prefs are kept, and what's wrong of them is the default", () => {
@@ -280,7 +281,6 @@ describe("first run and the settings file", () => {
       contrast: "high",
       sidebarSide: "right",
       accent: process.platform === "darwin" ? "marmalade" : "sky",
-      trueBlack: process.platform !== "darwin",
       tabRows: "roomy",
       motion: "full",
       pinnedExtensions: [],
@@ -292,13 +292,12 @@ describe("first run and the settings file", () => {
     // Pinned extensions: Chrome's ids only, each once.
     const id = "ghbmnnjooekpmoecnnnilnnbdlolhkhi";
     expect(prefsOf(parseSettings(JSON.stringify({ pinnedExtensions: [id, "nope", id, 3] }))).pinnedExtensions).toEqual([id]);
-    expect(prefsOf(parseSettings('{"accent":"jam","trueBlack":false,"tabRows":"snug","motion":"reduced"}'))).toMatchObject({
+    expect(prefsOf(parseSettings('{"accent":"jam","tabRows":"snug","motion":"reduced"}'))).toMatchObject({
       accent: "jam",
-      trueBlack: false,
       tabRows: "snug",
       motion: "reduced",
     });
-    expect(prefsOf(parseSettings('{"accent":"butter","trueBlack":0,"tabRows":"tiny","motion":"none"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
+    expect(prefsOf(parseSettings('{"accent":"butter","tabRows":"tiny","motion":"none"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(
       prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top"}')),
     ).toEqual(prefsOf(DEFAULT_SETTINGS));

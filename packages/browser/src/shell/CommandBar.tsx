@@ -15,7 +15,7 @@
 import { ScrollView, Text, TextInput, type TextSelection, View, type ViewHandle } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { spaceInk } from "../palette.ts";
+import { over } from "../colour.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
 import { internalPage } from "../state/internal.ts";
@@ -257,12 +257,14 @@ function Row({
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
   const chosen = selectedLook(theme, wash);
+  const ground = selected ? over(chosen.fill, theme.panel) : theme.panel;
+  const high = selected && chosen.fill === DARK_HIGH_CONTRAST.active;
   const page = item.tab && internalPage(item.tab.url);
   return (
     <View
       ref={ref}
       accessibilityRole="button"
-      accessibilityLabel={item.label}
+      accessibilityLabel={item.tab && item.space ? `${item.label}, ${item.space.name}` : item.label}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={{
@@ -278,16 +280,16 @@ function Row({
     >
       <View style={{ width: 24, alignItems: "center", flexShrink: 0 }}>
         {page ? (
-          <Icon name={PAGE_ICONS[page]} size={18} color={theme.accentInk} weight="fill" />
+          <Icon name={PAGE_ICONS[page]} size={18} color={high ? chosen.ink : theme.accentInk} weight="fill" />
         ) : item.tab ? (
           <Favicon favicon={item.tab.favicon} />
         ) : item.space ? (
-          <SpaceMark space={item.space} size={20} />
+          <SpaceMark space={item.space} size={20} ground={ground} />
         ) : (
           <Icon
             name={item.icon ?? "globe"}
             size={mac ? 18 : 20}
-            color={selected ? theme.accentInk : theme.mute}
+            color={high ? chosen.ink : selected ? theme.accentInk : theme.mute}
             weight={selected ? "fill" : mac ? "bold" : "regular"}
           />
         )}
@@ -297,14 +299,12 @@ function Row({
           {item.label}
         </Text>
       </View>
-      {item.tab && item.space ? (
-        <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agentInk : spaceInk(item.space.color, theme.dark, theme.panel) }} />
-      ) : null}
+      {item.tab && item.space ? <SpaceMark space={item.space} size={14} ground={ground} /> : null}
       {item.detail ? (
         isShortcut(item.detail) ? (
           <Keycaps label={item.detail} mac={mac} />
         ) : (
-          <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text>
+          <Text style={{ fontSize: TYPE.caption, color: high ? chosen.ink : theme.mute }}>{item.detail}</Text>
         )
       ) : null}
     </View>

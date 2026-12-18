@@ -193,9 +193,10 @@ and Help. Minimize with the yellow button or ⌘M. Click the Dock icon
 or use **Window → Bring to Front** to restore the same window. The red
 button closes the only window and ends this instance of Toasti.
 
-New Mac profiles start with Marmalade accents, warm light surfaces and
-charcoal dark pages. **Toasti → Settings → Appearance** lets you choose
-another accent or turn on true black pages. Saved choices take precedence.
+Toasti's own pages use warm paper in Light and true black in Dark. The
+sidebar keeps its glass tint in both themes. New Mac profiles start with
+Marmalade accents. Choose an accent in **Toasti → Settings → Appearance**
+and set each workspace's icon and colour separately in **Edit Space**.
 Controls and body text use the Mac system font. Headings use Bricolage
 Grotesque.
 

@@ -9,13 +9,13 @@
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { isSpaceColor, PALETTE, spaceInk } from "../palette.ts";
+import { colorName, isSpaceColor, SPACE_PALETTE, spaceInk } from "../palette.ts";
 import { type Platform, spaceKeyLabel } from "../platform.ts";
 import { guessSpaceIcon, searchSpaceIcons } from "../state/space-icons.ts";
 import type { Action, BrowserState, CleanupAfter, SpaceDraft, SpaceIcon } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
-import { GlassTint, SheetButton } from "./parts.tsx";
+import { GlassTint, SheetButton, surfaceIsDark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
@@ -63,9 +63,11 @@ export function SpaceSheet({
   // The last of your Spaces stays.
   const mine = state.spaces.filter((space) => !space.agent);
   const deletable = editing !== undefined && mine.length > 1;
-  const custom = !PALETTE.some((entry) => entry.id === draft.color);
+  const custom = !SPACE_PALETTE.some((entry) => entry.id === draft.color);
   const icon = draft.icon ?? guessSpaceIcon(draft.name);
-  const ink = spaceInk(draft.color, theme.dark, theme.panel);
+  const dark = surfaceIsDark(theme);
+  const ink = spaceInk(draft.color, dark, theme.panel);
+  const previewInk = spaceInk(draft.color, dark, theme.panelHover);
   const icons = gridIcons(query, icon);
   // ⌃1–9 open your Spaces in order; a new one goes last of yours.
   const place = editing ? mine.indexOf(editing) + 1 : mine.length + 1;
@@ -94,7 +96,7 @@ export function SpaceSheet({
             accessibilityLabel={`Icon: ${icon}`}
             style={{ width: 48, height: 48, flexShrink: 0, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: theme.panelHover }}
           >
-            <Icon name={icon} size={26} color={ink} weight="fill" />
+            <Icon name={icon} size={26} color={previewInk} weight="fill" />
           </View>
           <TextInput
             value={draft.name}
@@ -115,7 +117,7 @@ export function SpaceSheet({
               paddingRight: SPACE.lg,
               borderRadius: 22,
               borderColor: "#00000000",
-              focusBorderColor: theme.focus,
+              focusBorderColor: previewInk,
             }}
           />
         </View>
@@ -156,24 +158,26 @@ export function SpaceSheet({
                       justifyContent: "center",
                       borderWidth: 2,
                       borderColor: on ? ink : "#00000000",
-                      backgroundColor: on ? theme.accentWash : undefined,
+                      backgroundColor: on ? theme.panelHover : undefined,
                       hoverBackgroundColor: on ? undefined : theme.panelHover,
                     }}
                   >
-                    <Icon name={name} size={20} color={on ? ink : theme.mute} weight={on ? "fill" : "regular"} />
+                    <Icon name={name} size={20} color={on ? previewInk : theme.mute} weight={on ? "fill" : "regular"} />
                   </View>
                 </View>
               );
             })
           )}
         </View>
-        <Label text="Colour" />
+        <Label text="Colour">
+          <Text style={{ fontSize: TYPE.caption, color: theme.ink }}>{colorName(draft.color)}</Text>
+        </Label>
         <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 3 }}>
-          {PALETTE.map((entry) => (
+          {SPACE_PALETTE.map((entry) => (
             <Swatch
               key={entry.id}
               label={entry.name}
-              color={spaceInk(entry.id, theme.dark, theme.panel)}
+              color={spaceInk(entry.id, dark, theme.panel)}
               on={draft.color === entry.id}
               onPress={() => change({ color: entry.id, custom: null })}
             />
@@ -202,8 +206,8 @@ export function SpaceSheet({
               paddingLeft: SPACE.md,
               paddingRight: SPACE.sm,
               borderRadius: RADIUS.control,
-              borderColor: custom ? theme.focus : "#00000000",
-              focusBorderColor: theme.focus,
+              borderColor: custom ? previewInk : "#00000000",
+              focusBorderColor: previewInk,
             }}
           />
         </View>
@@ -224,7 +228,7 @@ export function SpaceSheet({
                   borderRadius: RADIUS.chip,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: on ? theme.panel : undefined,
+                  backgroundColor: on ? (dark ? theme.panel : LIGHT.card) : undefined,
                   hoverBackgroundColor: on ? undefined : theme.fieldHover,
                   shadow: on ? SHADOW.lift : undefined,
                 }}

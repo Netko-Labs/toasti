@@ -2,7 +2,7 @@
  * The shell's look: Toasti's own (decided 2026-12-14, docs/decisions.md,
  * "Toasti's own look"; drawn on the high-fidelity canvas, `tasks/hifi`'s
  * `theme()` and `COLORS`). Flour by day, Collie night after dark, with
- * optional true black pages. Colour only where it counts: the
+ * true black pages. Colour only where it counts: the
  * accent is the person's, a Space's colour shows only on
  * its own icon, Blueberry marks agents and nothing else. No yellow.
  *
@@ -18,6 +18,7 @@
  */
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
+import { over } from "./colour.ts";
 import { ACTIVE_BACKING, BACKDROP, type GlassLook, INK } from "./glass.ts";
 import { BLUEBERRY, PALETTE, swatch } from "./palette.ts";
 import type { ContrastSetting, ThemeSetting } from "./state/types.ts";
@@ -40,6 +41,8 @@ export interface Theme {
   dark: boolean;
   /** The compositor draws the glass now, the tint laid over it. */
   glass: boolean;
+  /** The least favourable background for coloured glyphs on translucent glass. */
+  glassGround?: string;
   /** Behind everything: the sidebar sits on it (glass's solid twin). */
   toolbar: string;
   /** Fields and the Favorites shelf on the sidebar. */
@@ -49,7 +52,7 @@ export interface Theme {
   panel: string;
   /** A hovered item, or a field, on a raised thing. */
   panelHover: string;
-  /** Toasti's own pages' ground, optionally true black in Dark. */
+  /** Toasti's own pages' ground, true black in Dark. */
   page: string;
   /** A card on Toasti's own pages. */
   card: string;
@@ -202,6 +205,7 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
     fieldHover: "#FFF8EF1F",
     active: "#FFFFFF26",
     inset: "#00000000",
+    panelHover: DARK.panelHover,
     off: DARK.off,
     line: DARK.line,
     popLine: DARK.popLine,
@@ -215,6 +219,7 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
     active: "#FFFFFFE6",
     activeInk: LIGHT.activeInk,
     inset: "#00000000",
+    panelHover: LIGHT.field,
     off: LIGHT.off,
     line: LIGHT.line,
     popLine: LIGHT.popLine,
@@ -223,16 +228,10 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
   },
 };
 
-/** What the person picks of the look in Settings › Appearance (`Prefs`): the accent, and true black pages. */
+/** The accent selected in Appearance. Unknown colours default to Sky. */
 export interface ThemeStyle {
-  /** A palette colour's id (`palette.ts`); Sky when unknown. */
   accent?: string;
-  /** True black pages in Dark when selected, Collie night's ground when off. */
-  trueBlack?: boolean;
 }
-
-/** Toasti's own pages in Dark without true black: Collie night's ground, its cards a step up. */
-const DARK_PAGES: Partial<Theme> = { page: DARK.toolbar, card: DARK.field, pageField: DARK.fieldHover, pageHover: "#3A3532" };
 
 /**
  * The colors for light or dark: the plain ones (the page's), or, given a
@@ -245,21 +244,20 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
   const contrast = dark && high ? DARK_HIGH_CONTRAST : {};
   const base = dark && high ? { ...DARK, ...contrast } : dark ? DARK : LIGHT;
   const accent = PALETTE.find((entry) => entry.id === style.accent) ?? SKY;
-  const pages = dark && style.trueBlack === false ? DARK_PAGES : {};
   if (!look) {
     const ink = dark ? accent.dark : accent.light;
-    return { ...base, ...pages, accent: accent.light, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
+    return { ...base, accent: accent.light, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
   }
   const lightInk = look.ink.light;
   const ink = lightInk ? accent.dark : accent.light;
   return {
     ...base,
-    ...pages,
     ...ON_INK[lightInk ? "light" : "dark"],
     accent: accent.light,
     accentInk: ink,
     focus: ink,
     glass: look.tint !== null,
+    glassGround: look.tint ? over(look.tint, lightInk ? "#FFFFFF" : "#000000") : undefined,
     toolbar: look.solid,
     panel: look.solid,
     ink: look.ink.ink,

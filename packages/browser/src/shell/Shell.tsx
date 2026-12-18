@@ -247,9 +247,8 @@ export function Shell({
     [shownGlass, dark, available, drawing, untinted, tone],
   );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
-  // The accent and true black pages are the person's (Settings › Appearance).
-  const { accent, trueBlack } = state.prefs;
-  const style = useMemo(() => ({ accent, trueBlack }), [accent, trueBlack]);
+  const { accent } = state.prefs;
+  const style = useMemo(() => ({ accent }), [accent]);
   const theme = useMemo(() => themeFor(dark, look, high, style), [dark, look, high, style]);
   const floatTheme = useMemo(() => themeFor(dark, floatLook, high, style), [dark, floatLook, high, style]);
   const raisedTheme = useMemo(() => themeFor(dark, raised, high, style), [dark, raised, high, style]);

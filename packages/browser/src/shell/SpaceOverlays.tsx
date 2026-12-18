@@ -793,10 +793,10 @@ function SpaceEntry({
         paddingLeft: SPACE.md,
         paddingRight: 10,
         borderRadius: 24,
-        backgroundColor: on || hands.active ? theme.panelHover : undefined,
+        backgroundColor: hands.active ? theme.panelHover : undefined,
       }}
     >
-      <SpaceMark space={space} size={22} />
+      <SpaceMark space={space} size={22} ground={hands.active ? theme.panelHover : theme.panel} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "semibold", color: theme.ink }}>
           {space.name}

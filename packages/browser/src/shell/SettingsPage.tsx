@@ -3,8 +3,8 @@
  * high-fidelity canvas's Settings and SettingsLight boards: sections on the
  * left with a search that looks across all of them, grouped rows on the
  * right. What the rows are and do is `state/settings-page.ts`. Its look is
- * the boards': the page's own ground (true black in Dark unless the person
- * turns it off, Flour in Light), pill sections with the one showing washed
+ * the boards' page background (true black in Dark, Flour in Light),
+ * pill sections with the one showing washed
  * and its icon filled, the theme as thumbnails, and the rows in cards.
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
@@ -31,7 +31,7 @@ import { PermissionChip, PermissionChoices } from "./SiteControls.tsx";
 
 const NAV = 232;
 
-/** The page's own colours (the theme's: true black or Collie night in Dark, Flour in Light), and a picked segment's. */
+/** Page surfaces and the selected segment. */
 function pageLook(theme: ReturnType<typeof useTheme>) {
   return {
     page: theme.page,
@@ -281,8 +281,8 @@ const THEMES: { id: ThemeSetting; label: string }[] = [
 ];
 
 /** A window in little, by day or after dark: the sidebar's lines and the page. */
-function MiniWindow({ dark, trueBlack = false }: { dark: boolean; trueBlack?: boolean }): React.ReactElement {
-  const preview = themeFor(dark, undefined, false, { trueBlack });
+function MiniWindow({ dark }: { dark: boolean }): React.ReactElement {
+  const preview = themeFor(dark);
   const bar = preview.fieldHover;
   const line = preview.line;
   return (
@@ -292,12 +292,12 @@ function MiniWindow({ dark, trueBlack = false }: { dark: boolean; trueBlack?: bo
         <View style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: line }} />
         <View style={{ width: 26, height: 4, borderRadius: 2, backgroundColor: line }} />
       </View>
-      <View style={{ flex: 1, borderRadius: 5, backgroundColor: preview.card }} />
+      <View style={{ flex: 1, borderRadius: 5, backgroundColor: preview.page }} />
     </View>
   );
 }
 
-function ThemeThumbs({ value, trueBlack, pick, dispatch }: { value: ThemeSetting; trueBlack: boolean; pick: (id: ThemeSetting) => Action; dispatch: (action: Action) => void }): React.ReactElement {
+function ThemeThumbs({ value, pick, dispatch }: { value: ThemeSetting; pick: (id: ThemeSetting) => Action; dispatch: (action: Action) => void }): React.ReactElement {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: 14 }}>
@@ -317,10 +317,10 @@ function ThemeThumbs({ value, trueBlack, pick, dispatch }: { value: ThemeSetting
                 {option.id === "system" ? (
                   <>
                     <MiniWindow dark={false} />
-                    <MiniWindow dark trueBlack={trueBlack} />
+                    <MiniWindow dark />
                   </>
                 ) : (
-                  <MiniWindow dark={option.id === "dark"} trueBlack={trueBlack} />
+                  <MiniWindow dark={option.id === "dark"} />
                 )}
               </View>
             </View>
@@ -354,7 +354,7 @@ function ControlView({
   const segments = useMemo(() => (control.kind === "choice" ? control.options : []), [control]);
   switch (control.kind) {
     case "themes":
-      return <ThemeThumbs value={control.value} trueBlack={control.trueBlack} pick={control.pick} dispatch={dispatch} />;
+      return <ThemeThumbs value={control.value} pick={control.pick} dispatch={dispatch} />;
     case "swatches":
       return (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 2 }}>

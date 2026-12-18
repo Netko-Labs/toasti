@@ -103,10 +103,11 @@ without the owner's answer.
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
-  bridge (Linux). Toasti uses warm paper by day and charcoal after dark
-  (`theme.ts`, `palette.ts`). New Mac profiles start with Marmalade and
-  charcoal pages. Other platforms start with Sky and true black pages.
-  Keep yellow out of the palette. Use bare Phosphor icons, regular at
+  bridge (Linux). Toasti's own pages use warm paper in Light and always
+  use true black in Dark, with charcoal for the surrounding controls.
+  New Mac profiles start with Marmalade accents and other platforms
+  with Sky. Space icons have their own shades in `SPACE_PALETTE`
+  (`palette.ts`). Keep yellow out of both palettes. Use bare Phosphor icons, regular at
   rest and filled when selected (`shell/icons.tsx`, vendored by
   `scripts/phosphor.ts`), and pills and circles for controls. Pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;

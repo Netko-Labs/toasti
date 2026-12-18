@@ -1,7 +1,7 @@
 /**
  * The Spaces track at the sidebar's foot (the SpacesWays board, "Track"):
  * your Spaces as bare icons in one pill. The one showing stands raised,
- * filled and in its colour; the rest stay quiet. The pointer or the
+ * filled in its colour. The rest use coloured outlines. The pointer or the
  * keyboard on one names it in a tip above, with its key (⌃1–9), so nothing
  * moves under the pointer. Those that don't fit go behind a `+N` that opens
  * All Spaces; when all fit, a + makes a new one. A press switches; a long
@@ -20,6 +20,7 @@ import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { Keycaps, SpaceMark } from "./parts.tsx";
+import { spaceMarkColor, spaceSelection } from "./space-colors.ts";
 import { TRACK_ICON, TRACK_INSET, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
@@ -193,6 +194,8 @@ function SpaceIcon({
   );
   // A tab in it plays sound (and isn't muted): a speaker by the icon, so sound is never from nowhere.
   const playing = playsSound(space);
+  const preview = named || target;
+  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? "#5149B838" : undefined;
   return (
     <View
       accessibilityRole="tab"
@@ -226,17 +229,16 @@ function SpaceIcon({
         alignItems: "center",
         justifyContent: "center",
         // A dragged tab over it: the focus colour's ring.
-        borderWidth: target ? 2 : 0,
-        borderColor: target ? theme.focus : undefined,
-        backgroundColor: on ? theme.active : target ? theme.accentWash : working ? "#5149B838" : undefined,
-        hoverBackgroundColor: on ? undefined : theme.fieldHover,
+        borderWidth: target ? 2 : on ? 1 : 0,
+        borderColor: target ? theme.focus : theme.line,
+        backgroundColor: fill,
         shadow: on ? SHADOW.lift : undefined,
       }}
     >
-      <SpaceMark space={space} size={17} on={on} />
+      <SpaceMark space={space} size={17} on={on} ground={fill ?? theme.field} />
       {playing ? (
         <View style={{ position: "absolute", top: -2, right: -2 }}>
-          <Icon name="sound" size={11} color={theme.accentInk} weight="fill" />
+          <Icon name="sound" size={11} color={on ? theme.activeInk : theme.accentInk} weight="fill" />
         </View>
       ) : null}
       {named ? <Tip text={space.name} keyLabel={keyLabel} /> : null}
@@ -282,6 +284,7 @@ function playsSound(space: Space): boolean {
 /** Three agents or more: one robot that opens All Spaces, with their count. */
 function AgentsIcon({ count, on, working, dispatch }: { count: number; on: boolean; working: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
+  const fill = on ? spaceSelection(theme) : undefined;
   return (
     <View
       accessibilityRole="button"
@@ -294,12 +297,14 @@ function AgentsIcon({ count, on, working, dispatch }: { count: number; on: boole
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: on ? theme.active : working ? "#5149B838" : undefined,
+        borderWidth: on ? 1 : 0,
+        borderColor: theme.line,
+        backgroundColor: fill ?? (working ? "#5149B838" : undefined),
         hoverBackgroundColor: on ? undefined : theme.fieldHover,
         shadow: on ? SHADOW.lift : undefined,
       }}
     >
-      <Icon name="robot" size={17} color={theme.agentInk} weight={on ? "fill" : "regular"} />
+      <Icon name="robot" size={17} color={spaceMarkColor(theme, { agent: true, color: theme.agent }, fill ?? theme.field)} weight={on ? "fill" : "regular"} />
       <View style={{ position: "absolute", top: -2, right: -4, minWidth: 14, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: theme.agent }}>
         <Text style={{ fontSize: 9, fontWeight: "bold", color: "#FFFFFF" }}>{`${count}`}</Text>
       </View>

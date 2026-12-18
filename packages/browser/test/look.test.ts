@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { faviconFile, parseFaviconUrl } from "../src/favicon-files.ts";
 import { contrast, mix } from "../src/glass.ts";
-import { BLUEBERRY, isSpaceColor, PALETTE, spaceColor, spaceInk } from "../src/palette.ts";
+import { BLUEBERRY, isSpaceColor, PALETTE, SPACE_PALETTE, spaceColor, spaceInk } from "../src/palette.ts";
 import { MARKS, markOf } from "../src/shell/marks.ts";
 import { DARK, LIGHT, SWITCH_OFF, themeFor } from "../src/theme.ts";
 
@@ -13,8 +13,7 @@ const over = (color: string, ground: string): string =>
   color.length === 9 ? mix(color.slice(0, 7), ground, Number.parseInt(color.slice(7), 16) / 255) : color;
 
 describe("Toasti's own tokens", () => {
-  const night = themeFor(true, undefined, false, { trueBlack: false, accent: "marmalade" });
-  for (const [name, theme] of Object.entries({ Light: LIGHT, Dark: night, "True black": DARK })) {
+  for (const [name, theme] of Object.entries({ Light: LIGHT, Dark: DARK })) {
     test(`${name} keeps the switch track visible against the knob and settings surfaces`, () => {
       for (const ground of ["#FFFFFF", theme.card, theme.page, theme.pageHover, theme.pageField]) {
         expect(contrast(SWITCH_OFF, ground)).toBeGreaterThanOrEqual(3);
@@ -39,9 +38,8 @@ describe("Toasti's own tokens", () => {
     });
   }
 
-  test("warm neutrals with optional black pages and 14–18% pop-up edges", () => {
+  test("warm neutrals with true black pages and 14–18% pop-up edges", () => {
     expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#1B1918", "#252220", "#000000", "#131110"]);
-    expect([night.page, night.card, night.pageField]).toEqual([DARK.toolbar, DARK.field, DARK.fieldHover]);
     expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F3EEE8", "#FBF8F4", "#282421"]);
     const alpha = Number.parseInt(DARK.popLine.slice(7), 16) / 255;
     expect(alpha).toBeGreaterThanOrEqual(0.14);
@@ -60,7 +58,7 @@ describe("Toasti's own tokens", () => {
       return (h * 60 + 360) % 360;
     };
     const colors = [LIGHT, DARK].flatMap((theme) => Object.values(theme).filter((v): v is string => typeof v === "string"));
-    for (const entry of [...PALETTE, BLUEBERRY]) colors.push(entry.light, entry.dark);
+    for (const entry of [...PALETTE, ...SPACE_PALETTE, BLUEBERRY]) colors.push(entry.light, entry.dark);
     for (const color of colors) {
       const h = hue(color);
       if (h !== null) expect(h < 40 || h > 65).toBe(true);
@@ -71,9 +69,12 @@ describe("Toasti's own tokens", () => {
 describe("a Space's colours", () => {
   test("nine, each keeping 3:1 as an icon on the sidebar by day and by night", () => {
     expect(PALETTE.map((entry) => entry.id)).toEqual(["sky", "peppermint", "avocado", "basil", "marmalade", "jam", "fig", "crust", "pepper"]);
-    for (const entry of PALETTE) {
-      expect(contrast(spaceInk(entry.id, false), LIGHT.toolbar)).toBeGreaterThanOrEqual(3);
-      expect(contrast(spaceInk(entry.id, true), DARK.toolbar)).toBeGreaterThanOrEqual(3);
+    expect(SPACE_PALETTE.map((entry) => entry.id).sort()).toEqual(PALETTE.map((entry) => entry.id).sort());
+    for (const entry of SPACE_PALETTE) {
+      expect(spaceInk(entry.id, false)).toBe(entry.light);
+      expect(spaceInk(entry.id, true)).toBe(entry.dark);
+      expect(contrast(entry.light, LIGHT.toolbar)).toBeGreaterThanOrEqual(3);
+      expect(contrast(entry.dark, DARK.toolbar)).toBeGreaterThanOrEqual(3);
     }
   });
 
@@ -89,9 +90,9 @@ describe("a Space's colours", () => {
   });
 
   test("Blueberry stays the agents' own, apart from every Space colour", () => {
-    expect(PALETTE.some((entry) => entry.id === BLUEBERRY.id)).toBe(false);
+    expect(SPACE_PALETTE.some((entry) => entry.id === BLUEBERRY.id)).toBe(false);
     expect(isSpaceColor(BLUEBERRY.id)).toBe(false);
-    const twins = [...PALETTE, BLUEBERRY].flatMap((entry) => [entry.light, entry.dark]);
+    const twins = [...SPACE_PALETTE, BLUEBERRY].flatMap((entry) => [entry.light, entry.dark]);
     expect(new Set(twins).size).toBe(twins.length);
   });
 

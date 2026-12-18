@@ -2,7 +2,7 @@
 import { Image, Svg, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { faviconFile } from "../favicon-files.ts";
-import { BLUEBERRY, spaceInk } from "../palette.ts";
+import { spaceMarkColor } from "./space-colors.ts";
 import type { InternalPage } from "../state/internal.ts";
 import type { Space } from "../state/types.ts";
 import { luminance } from "../glass.ts";
@@ -132,23 +132,24 @@ export function spaceIconName(space: Pick<Space, "icon" | "agent">): IconName {
 
 /**
  * A Space's icon, bare (no tile): filled and in its colour when it is the
- * one showing (`on`), else regular in the quiet ink. An agent's is in
- * Blueberry (docs/decisions.md, "Colour only where it counts").
+ * one showing (`on`). Other Spaces keep their colour in the outline.
+ * Agent Spaces use Blueberry.
  */
 export function SpaceMark({
   space,
   size = 18,
   on = true,
+  ground,
 }: {
   space: Pick<Space, "color" | "icon" | "agent">;
   size?: number;
   on?: boolean;
+  ground?: string;
 }): React.ReactElement {
   const theme = useTheme();
-  const dark = surfaceIsDark(theme);
-  const color = space.agent ? (dark ? BLUEBERRY.dark : BLUEBERRY.light) : spaceInk(space.color, dark, theme.toolbar);
+  const color = spaceMarkColor(theme, space, ground);
   const weight: IconWeight = on ? "fill" : "regular";
-  return <Icon name={spaceIconName(space)} size={size} color={on ? color : theme.mute} weight={weight} />;
+  return <Icon name={spaceIconName(space)} size={size} color={color} weight={weight} />;
 }
 
 export function SheetButton({

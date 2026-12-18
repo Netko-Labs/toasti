@@ -29,7 +29,6 @@ last change, whole, through a temporary file renamed over it
   "contrast": "system",
   "sidebarSide": "left",
   "accent": "sky",
-  "trueBlack": true,
   "tabRows": "roomy",
   "motion": "full",
   "pinnedExtensions": ["ghbmnnjooekpmoecnnnilnnbdlolhkhi"],
@@ -94,10 +93,6 @@ last change, whole, through a temporary file renamed over it
   (white on it), and its Light or Dark twin is the ink of links, the
   selected icon and the focus ring, by the ink each surface takes
   (`themeFor` in `theme.ts`).
-- `trueBlack` controls the background of Toasti's own pages in Dark.
-  New Mac profiles use charcoal (`false`). Other platforms start with
-  true black (`true`). Light always uses warm paper. Saved values for
-  this setting and the accent take precedence over platform defaults.
 - `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
   `snug` (28 px).
 - `motion`: `full` (the sidebar slides in and out where the host eases
@@ -112,6 +107,10 @@ last change, whole, through a temporary file renamed over it
   were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti
   draws no toolbar.
 
+Toasti's own pages always use true black (`#000000`) in Dark and warm
+paper in Light. Toasti ignores the former `trueBlack` preference and
+omits it on the next save. Web pages choose their own backgrounds.
+
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
 (`state/settings-page.ts`, `shell/SettingsPage.tsx`, the canvas's Settings
@@ -119,7 +118,7 @@ and SettingsLight boards). A row is there only if it works, and a section
 that would be empty is left out:
 
 - **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
-  nine swatches, true black pages, high contrast, Classic; the sidebar's
+  nine swatches, high contrast, Classic; the sidebar's
   side, its colour and glass (its colour's name, frosted or solid;
   "Customize…" opens the same Sidebar colour panel), compact mode
   (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
@@ -172,9 +171,13 @@ A Space holds tabs, its own pinned tabs and one-level folders, with an
 icon and a colour (the owner's picks,
 https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj, and Toasti's own look,
 `docs/decisions.md`, 2026-12-14; `state/spaces.ts`). Its colour shows
-only on its own icon, never as a tile: filled and in its colour on the
-Space showing in the track at the sidebar's foot, quiet on the rest.
-The track names a Space and its key (⌃1–9) on hover; those that don't
+on its own icon. The current Space has a filled icon in the sidebar's
+bottom row. Other Spaces show coloured outlines. A high-contrast selection uses
+black ink on Sky. The Space picker shows the colour's name or hex
+value. Each of the nine choices has separate light and dark shades
+for Space icons, independent of the app accent and the glass tint.
+
+Hovering shows the Space name and shortcut (⌃1–9). Spaces that don't
 fit go behind a `+N` that opens All Spaces (its long press and right
 click open it too); the agents' come after a thin line. New Space and
 Edit Space pick the icon from a grid with a search (by Phosphor's names

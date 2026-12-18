@@ -68,7 +68,7 @@ export type Control =
   | { kind: "switch"; on: boolean; action: Press }
   | { kind: "choice"; options: { id: string; label: string }[]; value: string | null; pick: (id: string) => Action }
   /** Theme thumbnails: Auto (half and half), Light and Dark, drawn as the window. */
-  | { kind: "themes"; value: ThemeSetting; trueBlack: boolean; pick: (id: ThemeSetting) => Action }
+  | { kind: "themes"; value: ThemeSetting; pick: (id: ThemeSetting) => Action }
   /** Colour swatches: each option's colour by day and after dark. */
   | { kind: "swatches"; options: { id: string; label: string; light: string; dark: string }[]; value: string; pick: (id: string) => Action }
   /** A row of pill chips, the one picked washed in the accent. */
@@ -236,7 +236,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
           id: "theme",
           name: "Theme",
           note: "Auto follows the desktop. Sites that support it are told Dark too.",
-          control: { kind: "themes", value: state.theme, trueBlack: prefs.trueBlack, pick: (id) => ({ type: "setTheme", theme: id }) },
+          control: { kind: "themes", value: state.theme, pick: (id) => ({ type: "setTheme", theme: id }) },
         },
       ],
     },
@@ -253,12 +253,6 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
             value: prefs.accent,
             pick: (id) => setPrefs({ accent: id }),
           },
-        },
-        {
-          id: "trueBlack",
-          name: "True black pages",
-          note: "New tab, Settings and Toasti's other pages, in Dark",
-          control: { kind: "switch", on: prefs.trueBlack, action: setPrefs({ trueBlack: !prefs.trueBlack }) },
         },
         {
           id: "contrast",
