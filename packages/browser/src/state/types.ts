@@ -214,6 +214,8 @@ export interface Prefs {
   bookmarkFolder: string | null;
   /** The Library shows bookmarks as cards (`grid`) or rows (`list`). */
   libraryView: LibraryView;
+  /** On a TV: how large a page starts, in percent, read from across a room (`state/tv-zoom.ts`). */
+  tvZoom: number;
 }
 
 export type LibraryView = "grid" | "list";
@@ -242,6 +244,7 @@ export const DEFAULT_PREFS: Prefs = {
   pinnedExtensions: [],
   bookmarkFolder: null,
   libraryView: "grid",
+  tvZoom: 150,
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */

@@ -277,7 +277,10 @@ describe("first run and the settings file", () => {
       pinnedExtensions: [],
       bookmarkFolder: null,
       libraryView: "grid",
+      tvZoom: 150,
     });
+    expect(prefsOf(parseSettings('{"tvZoom":125}')).tvZoom).toBe(125);
+    expect(prefsOf(parseSettings('{"tvZoom":140}')).tvZoom).toBe(150);
     expect(prefsOf(parseSettings('{"libraryView":"list"}')).libraryView).toBe("list");
     expect(prefsOf(parseSettings('{"libraryView":"tiles"}')).libraryView).toBe("grid");
     // Pinned extensions: Chrome's ids only, each once.

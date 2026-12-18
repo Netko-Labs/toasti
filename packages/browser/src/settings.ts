@@ -24,6 +24,7 @@ import {
   type ThemeSetting,
 } from "./state/types.ts";
 import { PALETTE } from "./palette.ts";
+import { TV_ZOOMS } from "./state/tv-zoom.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -58,6 +59,8 @@ export interface Settings {
   bookmarkFolder: string | null;
   /** The Library as cards or rows. */
   libraryView: LibraryView;
+  /** On a TV: how large a page starts, in percent. */
+  tvZoom: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -77,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
   bookmarkFolder: DEFAULT_PREFS.bookmarkFolder,
   libraryView: DEFAULT_PREFS.libraryView,
+  tvZoom: DEFAULT_PREFS.tvZoom,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -94,6 +98,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
   pinnedExtensions: settings.pinnedExtensions,
   bookmarkFolder: settings.bookmarkFolder,
   libraryView: settings.libraryView,
+  tvZoom: settings.tvZoom,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
@@ -153,6 +158,7 @@ export function parseSettings(text: string): Settings {
     pinnedExtensions: extensionIds(read.get("pinnedExtensions")),
     bookmarkFolder: typeof read.get("bookmarkFolder") === "string" && /^\d+$/.test(read.get("bookmarkFolder") as string) ? (read.get("bookmarkFolder") as string) : null,
     libraryView: LIBRARY_VIEWS.find((value) => value === read.get("libraryView")) ?? DEFAULT_SETTINGS.libraryView,
+    tvZoom: TV_ZOOMS.find((value) => value === read.get("tvZoom")) ?? DEFAULT_SETTINGS.tvZoom,
   };
 }
 
