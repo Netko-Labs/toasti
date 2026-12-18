@@ -154,8 +154,8 @@ export type Overlay =
 /** A tab being dragged: where it would land. */
 export interface DragState {
   tab: string;
-  /** A Space's dot it is over, a place in this Space's list (before that index), or the page (split view). */
-  over: { space: string } | { index: number } | { split: true } | null;
+  /** A Space, folder, position in the list (before that index), or page (split view). */
+  over: { space: string } | { folder: string } | { index: number } | { split: true } | null;
 }
 
 export interface CommandState {

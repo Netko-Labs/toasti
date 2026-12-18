@@ -266,8 +266,12 @@ every Space tagged with theirs.
 onto a Space's pill, and "New Space with these" from a selection (⇧ click
 a range, ❖ click one more; Ctrl click off Dashi and macOS). A moved tab
 goes to the top of its new Space's Today, unpinned and out of any folder.
-Dragging a tab within the list moves it, and it takes the section it lands
-in (pinned, a folder, Today).
+Dragging a tab within the list moves it into the section it lands in
+(pinned, a folder or Today). Drop a tab on a folder name to put it at
+the end of the folder. The folder highlights under the pointer and
+opens on drop, even if it was empty or collapsed. Dragging a selected
+tab onto a folder moves the selection together in sidebar order. Press
+Escape before releasing to cancel.
 
 Agents' Spaces sit after a divider in the row, unnumbered, each a
 Blueberry pill, folded into one pill past two.

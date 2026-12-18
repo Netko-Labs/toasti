@@ -6,8 +6,8 @@
  * New tab is the sidebar's, just under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
  * the selection and ❖ click (Ctrl elsewhere) toggles one; a right click
  * opens the tab's menu (`SpaceOverlays.tsx`). Pressing a tab and moving
- * drags it: to a place in the list, or onto a Space's pill to move it
- * there (with the selection, if it is in it). Escape drops nothing.
+ * drags it to a place in the list, a folder or another Space. A folder
+ * or Space takes the selection with it. Escape cancels the drag.
  */
 import { Text, View } from "@mirinjs/metal";
 import { createContext, useContext, useEffect, useRef } from "react";
@@ -49,6 +49,7 @@ export function SpaceTabs({
   const pinned = rows.filter((tab) => tab.pinned);
   const today = rows.filter((tab) => !tab.pinned && tab.folder === undefined);
   const drag = state.drag;
+  const destination = drag?.over && "folder" in drag.over ? drag.over.folder : null;
   // The line where the dragged tab would land: before the tab at that place (counted without it).
   const rest = drag ? space.tabs.filter((tab) => tab.id !== drag.tab) : [];
   const landing = drag?.over && "index" in drag.over ? (rest[drag.over.index]?.id ?? "end") : null;
@@ -73,7 +74,13 @@ export function SpaceTabs({
       {pinned.map((tab) => row(tab))}
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
-          <FolderRow folder={folder} count={space.tabs.filter((tab) => tab.folder === folder.id).length} dispatch={dispatch} />
+          <FolderRow
+            folder={folder}
+            count={space.tabs.filter((tab) => tab.folder === folder.id).length}
+            target={destination === folder.id}
+            geometry={geometry}
+            dispatch={dispatch}
+          />
           {folder.open ? rows.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
         </View>
       ))}
@@ -107,14 +114,22 @@ function DropLine(): React.ReactElement {
   return <View style={{ height: 2, marginLeft: SPACE.sm, marginRight: SPACE.sm, borderRadius: 1, backgroundColor: theme.focus }} />;
 }
 
-function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number; dispatch: Dispatch }): React.ReactElement {
+function FolderRow({ folder, count, target, geometry, dispatch }: {
+  folder: Folder;
+  count: number;
+  target: boolean;
+  geometry: Geometry;
+  dispatch: Dispatch;
+}): React.ReactElement {
   const theme = useTheme();
   const height = useContext(RowHeight);
+  useEffect(() => () => void geometry.folders.delete(folder.id), [geometry, folder.id]);
   return (
     <View
       accessibilityRole="button"
-      accessibilityLabel={`Folder ${folder.name}, ${count} tabs`}
+      accessibilityLabel={`Folder ${folder.name}, ${count} ${count === 1 ? "tab" : "tabs"}`}
       accessibilityState={{ expanded: folder.open }}
+      onLayout={(bounds) => geometry.folders.set(folder.id, bounds)}
       onPress={() => dispatch({ type: "toggleFolder", folder: folder.id })}
       onContextMenu={(event) => dispatch({ type: "openFolderMenu", folder: folder.id, x: event.x, y: event.y })}
       style={{
@@ -125,16 +140,25 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
         paddingLeft: 10,
         paddingRight: SPACE.xs,
         borderRadius: RADIUS.pill,
-        hoverBackgroundColor: theme.fieldHover,
+        backgroundColor: target ? theme.accentWash : undefined,
+        hoverBackgroundColor: target ? undefined : theme.fieldHover,
       }}
     >
-      <Icon name={folder.open ? "folder-open" : "folder"} size={17} color={theme.mute} weight="fill" />
+      {target ? (
+        <View style={{
+          position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+          borderRadius: RADIUS.pill, borderWidth: 2, borderColor: theme.focus,
+        }} />
+      ) : null}
+      <Icon name={folder.open || target ? "folder-open" : "folder"} size={17} color={target ? theme.accentInk : theme.mute} weight="fill" />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
           {folder.name}
         </Text>
       </View>
-      {count === 0 ? (
+      {target ? (
+        <Icon name="plus" size={16} color={theme.accentInk} weight="bold" />
+      ) : count === 0 ? (
         <IconButton icon="trash" label={`Delete folder ${folder.name}`} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
@@ -175,13 +199,17 @@ function TabRow({
   const press = useRef<{ x: number; y: number; dragging: boolean; over: string } | null>(null);
   const draggedLast = useRef(false);
   useEffect(() => () => void geometry.rows.delete(tab.id), [geometry, tab.id]);
+  // After Escape, ignore further movement until the next press.
+  useEffect(() => {
+    if (!dragged && press.current?.dragging) press.current = null;
+  }, [dragged]);
   const toggleKey = shortcutKey(platform) === "super" ? "super" : "control";
   return (
     <View
       accessibilityRole="tab"
       accessibilityLabel={asleep ? `${tabLabel(tab)}, asleep` : tabLabel(tab)}
       accessibilityState={{ selected: active }}
-      onLayout={(bounds) => geometry.rows.set(tab.id, bounds)}
+      onLayout={(bounds) => geometry.rows.set(tab.id, { ...bounds, folder: tab.folder })}
       onPress={(info) => {
         if (draggedLast.current) {
           draggedLast.current = false;
@@ -298,7 +326,7 @@ function SplitRow({
       accessibilityRole="tab"
       accessibilityLabel={`Split view: ${tabs.map(tabLabel).join(", ")}`}
       accessibilityState={{ selected: true }}
-      onLayout={(bounds) => geometry.rows.set(shown.id, bounds)}
+      onLayout={(bounds) => geometry.rows.set(shown.id, { ...bounds, folder: shown.folder })}
       style={{
         flexDirection: "row",
         alignItems: "center",

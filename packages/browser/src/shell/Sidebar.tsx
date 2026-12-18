@@ -128,7 +128,10 @@ export function Sidebar({
       <Address state={state} dispatch={dispatch} width={inner} />
       {state.pins.length > 0 ? <Shelf state={state} dispatch={dispatch} /> : null}
       <View
-        onLayout={(bounds) => setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height))}
+        onLayout={(bounds) => {
+          geometry.viewport = bounds;
+          setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height));
+        }}
         style={{ flex: 1, gap: 2, overflow: "scroll" }}
       >
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
