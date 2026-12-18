@@ -2,16 +2,20 @@
 #include "chrome/browser/toasti/browser_mac.h"
 #import <AppKit/AppKit.h>
 #include <map>
+#include "base/base64.h"
 #include "base/command_line.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
+#include "chrome/browser/favicon/favicon_utils.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/toasti/channel_mac.h"
 #include "chrome/browser/toasti/dialogs_mac.h"
 #include "chrome/common/chrome_switches.h"
+#include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_widget_host_view.h"
@@ -21,6 +25,9 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/gfx/codec/png_codec.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_skia_rep.h"
 #include "ui/native_theme/native_theme.h"
 
 namespace toasti {
@@ -56,6 +63,18 @@ class Tab final : public content::WebContentsObserver {
             .Set("loading", owner_->IsLoading())
             .Set("audible", owner_->IsCurrentlyAudible())
             .Set("muted", owner_->IsAudioMuted());
+    // NavigationStateChanged also fires for icon downloads, replacements
+    // and deletions. Never send every tab's PNG on every title update.
+    gfx::ImageSkia image;
+    auto* entry = nav.GetLastCommittedEntry();
+    if (entry && entry == nav.GetVisibleEntry() && entry->GetFavicon().valid &&
+        !entry->GetFavicon().image.IsEmpty()) {
+      image = entry->GetFavicon().image.AsImageSkia();
+    }
+    if (!image.BackedBySameObjectAs(sent_favicon_)) {
+      sent_favicon_ = image;
+      value.Set("favicon", EncodeFavicon(image));
+    }
     if (owner_->IsCrashed()) {
       value.Set("crashed",
                 owner_->GetCrashedStatus() == base::TERMINATION_STATUS_OOM
@@ -66,6 +85,22 @@ class Tab final : public content::WebContentsObserver {
   }
 
  private:
+  // Chromium selects and decodes the 16 DIP favicon. Send its Retina
+  // representation, with transparency, or explicitly clear the old icon.
+  static std::string EncodeFavicon(const gfx::ImageSkia& image) {
+    if (image.isNull())
+      return {};
+    const auto& bitmap = image.GetRepresentation(2.0f).GetBitmap();
+    if (bitmap.drawsNothing() || bitmap.width() > 64 || bitmap.height() > 64)
+      return {};
+    auto png = gfx::PNGCodec::EncodeBGRASkBitmap(
+        bitmap, /*discard_transparency=*/false);
+    if (!png || png->empty())
+      return {};
+    return "data:image/png;base64," + base::Base64Encode(*png);
+  }
+
+  gfx::ImageSkia sent_favicon_;
   std::unique_ptr<Contents> owner_;
   base::RepeatingClosure update_;
   base::RepeatingClosure layout_;
@@ -77,7 +112,10 @@ Tab::Tab(std::unique_ptr<Contents> page,
     : content::WebContentsObserver(page.get()),
       owner_(std::move(page)),
       update_(std::move(update)),
-      layout_(std::move(layout)) {}
+      layout_(std::move(layout)) {
+  // Toasti creates bare WebContents outside Chrome's normal tab helpers.
+  favicon::CreateContentFaviconDriverForWebContents(owner_.get());
+}
 
 Tab::~Tab() {
   Observe(nullptr);

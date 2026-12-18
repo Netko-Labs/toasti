@@ -155,6 +155,12 @@ visibility, focus, text and pointer input, dialogs and muting. There is no
 DevTools session or debugging port. The shell uses its existing private
 Unix socket to receive viewport and input events from Mirin.
 
+Chromium's favicon driver handles icon discovery, downloads and caching
+for each page. The bridge sends the selected icon to the sidebar as a
+PNG, including changes made by the page after it loads. The sidebar
+falls back to the globe when a page has no icon. A Favorite saved before
+its icon arrives picks it up when the matching URL supplies one.
+
 For remote layers, Mirin includes precision, contact and momentum in
 the scroll packet. Toasti forwards the signed logical deltas at every
 display scale. Chromium uses its macOS wheel direction filter per tab
@@ -228,7 +234,7 @@ real Toasti item. It writes a disposable cookie in a fresh profile.
 
 The native tests drive
 pointer and keyboard input through Mirin, exercise Command-L in the
-shell, and check page titles, resizing, navigation, tabs and glass. They
+shell, and check page titles, favicon changes, resizing, navigation, tabs and glass. They
 also check that pinning the sidebar and dismissing the glass panel leave
 the input underneath unfocused. The trackpad test replays contact and
 momentum through the page socket on a 2× viewport. It checks scroll

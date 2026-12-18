@@ -46,6 +46,7 @@ export class NativePages {
   #closed = false;
   #tab = 0;
   #layer?: Layer;
+  #favicons?: Map<number, string>;
   #size: Viewport | null = null;
   features = new Set<string>();
 
@@ -94,11 +95,12 @@ export class NativePages {
   }
 
   #receive(line: string) {
-    const message = parseEngineLine(line) ?? parseLayer(line);
+    const message = parseEngineLine(line, this.#favicons) ?? parseLayer(line);
     switch (message?.type) {
       case "hello":
         if (this.features.size || message.version !== 1 || !message.features.includes("webContents")) return false;
         this.features = new Set(message.features);
+        if (this.features.has("faviconDeltas")) this.#favicons = new Map();
         this.#ready.resolve();
         break;
       case "clear":
@@ -112,7 +114,16 @@ export class NativePages {
           this.surface.layer(message);
         }
         break;
-      case "tabs": this.publish(message.tabs); break;
+      case "tabs":
+        if (this.#favicons) {
+          // Rebuild from live tabs only, so closing a tab releases its bytes.
+          this.#favicons.clear();
+          for (const tab of message.tabs) {
+            if (tab.favicon) this.#favicons.set(tab.id, tab.favicon);
+          }
+        }
+        this.publish(message.tabs);
+        break;
       case "dialog":
       case "dismiss": this.request(message); break;
       default: return false;

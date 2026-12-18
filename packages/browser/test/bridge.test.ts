@@ -26,6 +26,21 @@ const tab = (id: number, url: string, active = false, title = ""): EngineTab => 
 });
 
 describe("protocol", () => {
+  test("only an omitted favicon can inherit the same live tab's image", () => {
+    const icon = "data:image/png;base64,iVBORw==";
+    const previous = new Map([[5, icon]]);
+    const current = tab(5, "https://a.test/");
+    const read = (patch: Partial<EngineTab>) => {
+      const line = JSON.stringify({ type: "tabs", tabs: [{ ...current, favicon: undefined, ...patch }] });
+      const snapshot = parseEngineLine(line, previous);
+      return snapshot?.type === "tabs" && snapshot.tabs[0]?.favicon;
+    };
+    expect(read({ title: "Updated" })).toBe(icon);
+    expect(read({ id: 6 })).toBe("");
+    expect(read({ favicon: "" })).toBe("");
+    expect(read({ favicon: "https://a.test/icon.png" })).toBe("");
+  });
+
   test("reads Chrome's lines, and nothing malformed", () => {
     expect(parseEngineLine('{"type":"hello","version":1}')).toEqual({ type: "hello", version: 1, features: [] });
     expect(parseEngineLine('{"type":"hello","version":1,"features":["clearData",3]}')).toEqual({
@@ -114,6 +129,19 @@ describe("Chrome's tabs in Spaces", () => {
     state = reduce(state, { type: "engineTabs", tabs: [{ ...tab(1, "https://a.example/", true), title: "Next song", audible: true }] });
     expect(state.space).toBe("weekend");
     expect(state.spaces.find((s) => s.id === "home")?.tabs[0]).toMatchObject({ title: "Next song", audible: true });
+  });
+
+  test("a Favorite saved before its icon loads keeps the exact page's latest image", () => {
+    const url = "https://example.test/inbox";
+    const pin = { id: "p1", url, title: "Inbox" };
+    const original = { ...stubState(true), pins: [pin] };
+    const favicon = "data:image/png;base64,iVBORw==";
+    const other = { ...tab(2, url + "/other"), favicon: "data:image/png;base64,AAAA" };
+    const pending = reduce(original, { type: "engineTabs", tabs: [tab(1, url, true), other] });
+    expect(pending.pins).toBe(original.pins);
+    const loaded = reduce(pending, { type: "engineTabs", tabs: [{ ...tab(1, url, true), favicon }, other] });
+    expect(loaded.pins).toEqual([{ ...pin, favicon }]);
+    expect(reduce(loaded, { type: "engineTabs", tabs: [other] }).pins).toBe(loaded.pins);
   });
 
   test("a closed tab leaves its Space, and an untitled one is named by its site", () => {

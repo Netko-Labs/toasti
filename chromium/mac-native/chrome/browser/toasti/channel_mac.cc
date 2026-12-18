@@ -38,7 +38,10 @@ void Channel::StartReading() {
            .Set("type", "hello")
            .Set("version", 1)
            .Set("features",
-                base::ListValue().Append("webContents").Append("mute")));
+                base::ListValue()
+                    .Append("webContents")
+                    .Append("mute")
+                    .Append("faviconDeltas")));
 }
 
 void Channel::Send(const base::DictValue& message) {
