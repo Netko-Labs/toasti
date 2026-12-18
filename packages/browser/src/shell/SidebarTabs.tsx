@@ -1,25 +1,48 @@
 /**
- * The Space's tabs in the sidebar, as the Spaces board draws them: its
- * pinned tabs, its folders (one level, opened and closed from their row),
- * then Today's (headed only when it has tabs); New tab is the sidebar's, just
- * under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
+ * The Space's tabs in the sidebar, as the high-fidelity screens draw them
+ * (`tasks/hifi`, `Main`): pill rows, under the Space's own heading (the
+ * sidebar's): its pinned tabs, its folders (one level, opened and closed
+ * from their row), then a line and Today's (headed only when it has tabs);
+ * New tab is the sidebar's, just under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
  * the selection and ❖ click (Ctrl elsewhere) toggles one; a right click
  * opens the tab's menu (`SpaceOverlays.tsx`). Pressing a tab and moving
  * drags it: to a place in the list, or onto a Space's pill to move it
  * there (with the selection, if it is in it). Escape drops nothing.
  */
 import { Text, View } from "@mirinjs/metal";
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
-import { currentSpace } from "../state/reduce.ts";
+import { activeTab, currentSpace } from "../state/reduce.ts";
+import { type InternalPage, internalPage } from "../state/internal.ts";
+import { fromLayoutPage, keyedPage, MAX_PANES, panesOf, splitCandidates, splitOf } from "../state/panes.ts";
+import { pagesIn } from "../state/split.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
-import type { Action, BrowserState, Folder, Space, Tab } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
-import { Icon } from "./icons.tsx";
+import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
 
+/** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
+const PAGE_ICONS: Record<InternalPage, IconName> = {
+  newtab: "paw-print",
+  settings: "gear-six",
+  history: "clock-counter-clockwise",
+  downloads: "download-simple",
+  about: "info",
+  library: "books",
+  extensions: "puzzle-piece",
+};
+
 type Dispatch = (action: Action) => void;
+
+/** A drag over the page, as the row keeps it (`dropTarget`'s `{ split: true }`). */
+const SPLIT_OVER = JSON.stringify({ split: true });
+
+/** A row in the list: a pill, 34 px (the mockups'), or 28 px with snug tab rows (Settings › Appearance). */
+export const rowHeight = (rows: TabRows): number => (rows === "snug" ? 28 : 34);
+
+const RowHeight = createContext(rowHeight("roomy"));
 
 export function SpaceTabs({
   state,
@@ -40,23 +63,24 @@ export function SpaceTabs({
   // The line where the dragged tab would land: before the tab at that place (counted without it).
   const rest = drag ? space.tabs.filter((tab) => tab.id !== drag.tab) : [];
   const landing = drag?.over && "index" in drag.over ? (rest[drag.over.index]?.id ?? "end") : null;
-  const row = (tab: Tab, indent = 0): React.ReactElement => (
-    <View key={tab.id}>
-      {landing === tab.id ? <DropLine /> : null}
-      <TabRow
-        tab={tab}
-        space={space}
-        state={state}
-        indent={indent}
-        dispatch={dispatch}
-        platform={platform}
-        geometry={geometry}
-      />
-    </View>
-  );
+  // A split is one row, at the shown tab's place; its panes and a Glance have no rows of their own.
+  const split = splitOf(space);
+  const shown = space.tabs.find((tab) => tab.id === space.active) ?? null;
+  const row = (tab: Tab, indent = 0): React.ReactElement | null => {
+    if (tab.pane) return null;
+    return (
+      <View key={tab.id}>
+        {landing === tab.id ? <DropLine /> : null}
+        {split && shown && tab.id === shown.id ? (
+          <SplitRow space={space} shown={shown} pages={pagesIn(split.tree)} dispatch={dispatch} geometry={geometry} indent={indent} />
+        ) : (
+          <TabRow tab={tab} space={space} state={state} indent={indent} dispatch={dispatch} platform={platform} geometry={geometry} />
+        )}
+      </View>
+    );
+  };
   return (
-    <>
-      {pinned.length > 0 ? <Heading text={`Pinned in ${space.name}`} /> : null}
+    <RowHeight.Provider value={rowHeight(state.prefs.tabRows)}>
       {pinned.map((tab) => row(tab))}
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
@@ -64,17 +88,24 @@ export function SpaceTabs({
           {folder.open ? rows.filter((tab) => !tab.pinned && tab.folder === folder.id).map((tab) => row(tab, 1)) : null}
         </View>
       ))}
+      {today.length > 0 && (pinned.length > 0 || space.folders.length > 0) ? <Line /> : null}
       {today.length > 0 ? <Heading text="Today" /> : null}
       {today.map((tab) => row(tab))}
       {landing === "end" ? <DropLine /> : null}
-    </>
+    </RowHeight.Provider>
   );
+}
+
+/** The line between what the Space keeps and Today's tabs. */
+function Line(): React.ReactElement {
+  const theme = useTheme();
+  return <View style={{ height: 1, marginTop: SPACE.sm, marginLeft: 10, marginRight: 10, backgroundColor: theme.line }} />;
 }
 
 function Heading({ text }: { text: string }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ height: 24, justifyContent: "flex-end", paddingLeft: SPACE.sm, paddingBottom: SPACE.xs }}>
+    <View style={{ height: 30, justifyContent: "flex-end", paddingLeft: 10, paddingBottom: 6 }}>
       <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>
         {text}
       </Text>
@@ -89,6 +120,7 @@ function DropLine(): React.ReactElement {
 
 function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
+  const height = useContext(RowHeight);
   return (
     <View
       accessibilityRole="button"
@@ -99,26 +131,26 @@ function FolderRow({ folder, count, dispatch }: { folder: Folder; count: number;
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm,
+        gap: 10,
+        height,
+        paddingLeft: 10,
         paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name={folder.open ? "chevronDown" : "chevronRight"} size={12} color={theme.mute} />
-      <Icon name="folder" size={15} color={theme.mute} />
+      <Icon name={folder.open ? "folder-open" : "folder"} size={17} color={theme.mute} weight="fill" />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
           {folder.name}
         </Text>
       </View>
       {count === 0 ? (
         <IconButton icon="trash" label={`Delete folder ${folder.name}`} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
       ) : (
-        <View style={{ paddingRight: SPACE.sm }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
           <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{count}</Text>
+          <Icon name={folder.open ? "chevronDown" : "chevronRight"} size={12} color={theme.mute} weight="bold" />
         </View>
       )}
     </View>
@@ -143,9 +175,13 @@ function TabRow({
   geometry: Geometry;
 }): React.ReactElement {
   const theme = useTheme();
+  const height = useContext(RowHeight);
+  const page = internalPage(tab.url);
   const active = tab.id === space.active;
   const selected = state.selected.includes(tab.id);
   const dragged = state.drag?.tab === tab.id;
+  // Asleep: Chrome let its page go to save memory, and loads it again when it's shown (the Tab row states).
+  const asleep = tab.sleep === "discarded" && !active;
   // A press that became a drag is not also a click.
   const press = useRef<{ x: number; y: number; dragging: boolean; over: string } | null>(null);
   const draggedLast = useRef(false);
@@ -154,7 +190,7 @@ function TabRow({
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={tabLabel(tab)}
+      accessibilityLabel={asleep ? `${tabLabel(tab)}, asleep` : tabLabel(tab)}
       accessibilityState={{ selected: active }}
       onLayout={(bounds) => geometry.rows.set(tab.id, bounds)}
       onPress={(info) => {
@@ -179,7 +215,9 @@ function TabRow({
           if (!held.dragging && !pastSlop(held, event.x, event.y)) return;
           held.dragging = true;
           draggedLast.current = true;
-          const over = dropTarget(geometry, event.x, event.y, tab.id, space.tabs.map((t) => t.id), space.id);
+          const canSplit =
+            panesOf(space).panes.length < MAX_PANES - 1 && splitCandidates(space, activeTab(state), state.engine).some((t) => t.id === tab.id);
+          const over = dropTarget(geometry, event.x, event.y, tab.id, space.tabs.map((t) => t.id), space.id, canSplit);
           const key = JSON.stringify(over);
           if (key !== held.over) {
             held.over = key;
@@ -188,33 +226,151 @@ function TabRow({
           return;
         }
         press.current = null;
-        if (held.dragging) dispatch({ type: "dropTab" });
+        if (!held.dragging) return;
+        dispatch({ type: "dropTab" });
+        // Dropped on the page: it shows beside it.
+        if (held.over === SPLIT_OVER) dispatch({ type: "splitWith", tab: tab.id });
       }}
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingLeft: SPACE.sm + indent * SPACE.lg,
+        gap: 10,
+        height,
+        marginLeft: indent * 18,
+        paddingLeft: 10,
         paddingRight: SPACE.xs,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         opacity: dragged ? 0.5 : 1,
         backgroundColor: active ? theme.active : selected ? theme.accentWash : undefined,
         hoverBackgroundColor: active || selected ? undefined : theme.fieldHover,
         shadow: active && !surfaceIsDark(theme) ? SHADOW.lift : undefined,
       }}
     >
-      <Favicon favicon={tab.favicon} />
+      {page ? (
+        <View style={{ width: 17, height: 17, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={PAGE_ICONS[page]} size={17} color={theme.accentInk} weight="fill" />
+        </View>
+      ) : (
+        <View style={{ opacity: asleep ? 0.45 : 1, flexShrink: 0 }}>
+          <Favicon favicon={tab.favicon} size={17} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: active ? theme.activeInk : theme.ink }}>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : asleep ? theme.mute : theme.ink }}
+        >
           {tabLabel(tab)}
         </Text>
       </View>
       {tab.audible || tab.muted ? <SoundTile tab={tab} dispatch={dispatch} /> : null}
-      {tab.pinned ? <Icon name="pin" size={12} color={theme.mute} /> : null}
+      {asleep ? <Icon name="moon" size={14} color={theme.off} /> : null}
+      {tab.pinned ? <Icon name="pin" size={13} color={theme.mute} /> : null}
       {active && !tab.pinned ? (
-        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} onPress={() => dispatch({ type: "close", tab: tab.id })} />
+        <IconButton icon="close" label={`Close ${tabLabel(tab)}`} size={26} onPress={() => dispatch({ type: "close", tab: tab.id })} />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A split's row (the `Split` board): one pill for the pages shown at once, in their reading order.
+ * The page with the keys shows its title; the others are their favicons, and a press gives one
+ * the keys. A right click opens that tab's menu.
+ */
+function SplitRow({
+  space,
+  shown,
+  pages,
+  dispatch,
+  geometry,
+  indent,
+}: {
+  space: Space;
+  shown: Tab;
+  pages: readonly string[];
+  dispatch: Dispatch;
+  geometry: Geometry;
+  indent: number;
+}): React.ReactElement {
+  const theme = useTheme();
+  const height = useContext(RowHeight);
+  const tabs = pages.flatMap((page) => {
+    const id = fromLayoutPage(shown, page);
+    const tab = space.tabs.find((t) => t.id === id);
+    return tab ? [tab] : [];
+  });
+  // While a Glance has the keys, the page area's page keeps its title here.
+  const keyedId = keyedPage(space, shown)?.id;
+  const keyed = tabs.some((tab) => tab.id === keyedId) ? keyedId : shown.id;
+  useEffect(() => () => void geometry.rows.delete(shown.id), [geometry, shown.id]);
+  return (
+    <View
+      accessibilityRole="tab"
+      accessibilityLabel={`Split view: ${tabs.map(tabLabel).join(", ")}`}
+      accessibilityState={{ selected: true }}
+      onLayout={(bounds) => geometry.rows.set(shown.id, bounds)}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 3,
+        height,
+        marginLeft: indent * 18,
+        paddingLeft: SPACE.xs,
+        paddingRight: 10,
+        borderRadius: RADIUS.pill,
+        backgroundColor: theme.active,
+        shadow: surfaceIsDark(theme) ? undefined : SHADOW.lift,
+      }}
+    >
+      {tabs.map((tab) =>
+        tab.id === keyed ? (
+          <View
+            key={tab.id}
+            accessibilityRole="tab"
+            accessibilityLabel={`${tabLabel(tab)}, has the keys`}
+            accessibilityState={{ selected: true }}
+            onContextMenu={(event) => dispatch({ type: "openTabMenu", tab: tab.id, x: event.x, y: event.y })}
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACE.sm,
+              height: height - 8,
+              paddingHorizontal: 9,
+              borderRadius: RADIUS.pill,
+              backgroundColor: theme.fieldHover,
+            }}
+          >
+            <Favicon favicon={tab.favicon} size={16} />
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.activeInk }}>
+                {tabLabel(tab)}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View
+            key={tab.id}
+            accessibilityRole="tab"
+            accessibilityLabel={tabLabel(tab)}
+            onPress={() => dispatch({ type: "focusPane", tab: tab.id })}
+            onContextMenu={(event) => dispatch({ type: "openTabMenu", tab: tab.id, x: event.x, y: event.y })}
+            style={{
+              width: 30,
+              height: height - 8,
+              flexShrink: 0,
+              borderRadius: RADIUS.pill,
+              alignItems: "center",
+              justifyContent: "center",
+              hoverBackgroundColor: theme.fieldHover,
+            }}
+          >
+            <Favicon favicon={tab.favicon} size={16} />
+          </View>
+        ),
+      )}
+      <Icon name="split" size={15} color={theme.mute} />
     </View>
   );
 }
@@ -236,31 +392,20 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
         width: HEIGHT.small,
         height: HEIGHT.small,
         flexShrink: 0,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <View
-        style={{
-          width: 20,
-          height: 20,
-          flexShrink: 0,
-          borderRadius: squircle(20),
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: muted ? theme.field : theme.accentWash,
-        }}
-      >
-        <Icon name={muted ? "muted" : "sound"} size={12} color={muted ? theme.mute : theme.accentInk} />
-      </View>
+      <Icon name={muted ? "muted" : "sound"} size={15} color={muted ? theme.mute : theme.accentInk} weight={muted ? "regular" : "fill"} />
     </View>
   );
 }
 
-export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: Platform }): React.ReactElement {
+export function NewTab({ dispatch, platform, rows = "roomy" }: { dispatch: Dispatch; platform: Platform; rows?: TabRows }): React.ReactElement {
   const theme = useTheme();
+  const height = rowHeight(rows);
   return (
     <View
       accessibilityRole="button"
@@ -269,18 +414,20 @@ export function NewTab({ dispatch, platform }: { dispatch: Dispatch; platform: P
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.control,
+        gap: 10,
+        height,
+        marginTop: 2,
+        paddingLeft: 10,
+        paddingRight: 12,
+        borderRadius: RADIUS.pill,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name="plus" size={14} color={theme.mute} />
+      <Icon name="plus" size={16} color={theme.mute} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: TYPE.row, color: theme.mute }}>New tab</Text>
+        <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>New tab</Text>
       </View>
-      <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
+      <Text style={{ fontSize: 11, fontWeight: "medium", color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
     </View>
   );
 }

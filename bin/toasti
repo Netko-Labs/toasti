@@ -2,13 +2,18 @@
 # toasti: Toasti from this checkout (the alpha runs from the repo).
 #
 #   toasti [url] [--dark | --light] [-- chrome flags]   the browser, on real pages
+#                                                        (a url goes to the Toasti already running)
+#   toasti open | tabs | read | shot | click | …        the running Toasti, from a terminal
+#   toasti help                                          those commands, each in a line
 #   toasti --stub                                        the shell on stub data
 #   toasti mcp                                           the MCP server for agents (stdio)
 #   toasti --version
 #
-# CHROMIUM_OUT names Chrome's build (signed Perf on macOS, otherwise out/Dev in this
-# checkout, or in the main checkout when this is a git worktree, which has no
-# Chromium tree). MIRIN_METAL_HOST names the Metal host, BUN the Bun to run.
+# CHROMIUM_OUT overrides the signed macOS engine. Linux uses the performance build
+# (chromium/src/out/Perf) when there is one, else the development build
+# (out/Dev), in this checkout or in the main checkout when this is a git
+# worktree, which has no Chromium tree. MIRIN_METAL_HOST names the Metal host,
+# BUN the Bun to run.
 set -euo pipefail
 
 bin=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
@@ -38,19 +43,32 @@ chromium_out() {
     cat "$selected"
     return
   fi
-  local here="$repo/chromium/src/out/Dev"
-  if [[ -x "$here/chrome" ]]; then
-    echo "$here"
-    return
-  fi
   # A worktree: Chromium's tree is only in the main checkout.
-  local common
+  local common main=""
   common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-  if [[ -n "$common" && -x "$(dirname "$common")/chromium/src/out/Dev/chrome" ]]; then
-    echo "$(dirname "$common")/chromium/src/out/Dev"
-    return
+  [[ -n "$common" ]] && main=$(dirname "$common")
+  local root build
+  for root in "$repo" "$main"; do
+    [[ -n "$root" ]] || continue
+    for build in Perf Dev; do
+      if [[ -x "$root/chromium/src/out/$build/chrome" ]]; then
+        echo "$root/chromium/src/out/$build"
+        return
+      fi
+    done
+  done
+  echo "$repo/chromium/src/out/Dev"
+}
+
+# The performance build is rebuilt by hand: say so when the engine's own
+# sources here are newer than it, since the shell may expect what it lacks.
+warn_if_old() {
+  local built changed
+  built=$(stat -c %Y "$1/chrome" 2>/dev/null || stat -f %m "$1/chrome" 2>/dev/null || echo 0)
+  changed=$(git -C "$repo" log -1 --format=%ct -- chromium/patches chromium/ozone-dashi chromium/ui-bridge chromium/args 2>/dev/null || true)
+  if [[ -n "$changed" ]] && ((changed > built)); then
+    echo "toasti: $1 is older than the engine's last change; rebuild it with scripts/build-chromium perf chrome" >&2
   fi
-  echo "$here"
 }
 
 case "${1:-}" in
@@ -59,12 +77,16 @@ case "${1:-}" in
     # exec: Toasti tells agents apart by the program that started this one (its parent).
     exec "$bun" "$browser/src/agents/proxy.ts" "$@"
     ;;
+  # The command line (agents/cli.ts). exec: Toasti knows it by the program that started it.
+  help | script | go | new | tabs | spaces | show | close | back | forward | reload | read | shot | click | fill | select | press | scroll | wait | console | network | eval)
+    exec "$bun" "$browser/src/agents/cli.ts" "$@"
+    ;;
   --version | -v | version)
     version
     exit 0
     ;;
   --help | -h | help)
-    sed -n '2,12s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,17s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
     exit 0
     ;;
   --stub)
@@ -72,6 +94,24 @@ case "${1:-}" in
     exec "$bun" "$browser/src/main.tsx" "$@"
     ;;
 esac
+
+# An address goes to the Toasti already running; with none (3), it starts here.
+send() {
+  local code=0
+  "$bun" "$browser/src/agents/cli.ts" open "$@" || code=$?
+  [[ $code -eq 3 ]] || exit "$code"
+}
+if [[ "${1:-}" == open ]]; then
+  shift
+  send "$@"
+  # What's left for a start is the address; --background means nothing there.
+  for word in "$@"; do
+    [[ "$word" == -* ]] || address=$word
+  done
+  set -- "$address"
+elif [[ $# -eq 1 && "$1" != -* ]]; then
+  send "$1"
+fi
 
 out=$(chromium_out)
 if [[ $(uname -s) == Darwin ]]; then
@@ -83,6 +123,7 @@ elif [[ ! -x "$out/chrome" ]]; then
   echo "toasti: no Chrome at $out/chrome (scripts/build-chromium dev chrome, or set CHROMIUM_OUT)" >&2
   exit 1
 fi
+[[ "$out" == */out/Perf ]] && warn_if_old "$out"
 # A first argument that isn't a flag is the page to open.
 url=()
 if [[ $# -gt 0 && "$1" != -* ]]; then

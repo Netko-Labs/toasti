@@ -31,6 +31,11 @@ export function shortcutLabel(platform: Platform, key: string): string {
   return `Ctrl+${name}`;
 }
 
+/** A shortcut with Shift, as this platform writes it: "❖⇧O", "⌘⇧O", "Ctrl+Shift+O". */
+export function shiftShortcutLabel(platform: Platform, key: string): string {
+  return shortcutLabel(platform, platform === "linux" || platform === "windows" ? `Shift+${key.toUpperCase()}` : `⇧${key.toUpperCase()}`);
+}
+
 /** Whether a key event holds this platform's shortcut key (and no other but Shift). */
 export function holdsShortcutKey(
   platform: Platform,

@@ -5,15 +5,16 @@
  * session's (`session.ts`, beside this file).
  * Read leniently: what is valid is kept, the rest dropped.
  */
-import { isSpaceColor } from "../palette.ts";
+import { spaceColor } from "../palette.ts";
 import { normalize } from "./spaces.ts";
+import { spaceIconFor } from "./space-icons.ts";
 import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceIcon } from "./types.ts";
 
 export interface SavedSpace {
   id: string;
   name: string;
   color: string;
-  icon: SpaceIcon | null;
+  icon: SpaceIcon;
   cleanup: CleanupAfter;
   folders: Folder[];
 }
@@ -25,7 +26,6 @@ export interface SavedSpaces {
   cleaned: CleanedTab[];
 }
 
-export const SPACE_ICONS: readonly SpaceIcon[] = ["home", "bag", "book", "code", "plane", "star", "cart", "leaf"];
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 /** Guards against a file grown past reason. */
 const MOST = { spaces: 64, favorites: 32, cleaned: 200 };
@@ -57,13 +57,16 @@ function parseSpace(value: unknown): SavedSpace | null {
   if (!isRecord(value)) return null;
   const id = text(value.id, 64);
   const name = text(value.name);
-  if (!id || !name || !isSpaceColor(value.color)) return null;
-  const icon = SPACE_ICONS.find((entry) => entry === value.icon) ?? null;
+  // Colours saved under Dashi's names load as Toasti's nearest (`palette.ts`).
+  const color = spaceColor(value.color);
+  if (!id || !name || color === null) return null;
+  // A letter or an old line icon loads as the nearest Phosphor icon (`space-icons.ts`).
+  const icon = spaceIconFor(value.icon, name);
   const cleanup = CLEANUPS.find((entry) => entry === value.cleanup) ?? "off";
   const folders = list(value.folders, 64)
     .map(parseFolder)
     .filter((folder): folder is Folder => folder !== null);
-  return { id, name, color: value.color, icon, cleanup, folders };
+  return { id, name, color, icon, cleanup, folders };
 }
 
 function parsePin(value: unknown): Pin | null {

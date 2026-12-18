@@ -8,23 +8,32 @@
 
 #include "base/command_line.h"
 #include "base/containers/fixed_flat_map.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/containers/flat_set.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/i18n/file_util_icu.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/dashi/chrome_browser_main_extra_parts_dashi.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_context_menu.h"
+#include "chrome/browser/dashi/dashi_file_chooser.h"
 #include "chrome/browser/devtools/devtools_window.h"
+#include "chrome/browser/download/download_prefs.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/login/login_handler.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/tab_contents/chrome_web_contents_menu_helper.h"
 #include "components/download/public/common/download_source.h"
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/infobars/core/confirm_infobar_delegate.h"
@@ -43,27 +52,39 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/context_menu_params.h"
+#include "content/public/browser/dashi_picker.h"
 #include "content/public/browser/dashi_popup_menu.h"
 #include "content/public/browser/download_manager.h"
-#include "content/public/browser/download_request_utils.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/page_navigator.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_process_host.h"
+#include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/save_page_type.h"
+#include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "net/base/auth.h"
+#include "net/http/http_request_headers.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
-#include "services/network/public/mojom/referrer_policy.mojom-shared.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+#include "third_party/blink/public/common/loader/network_utils.h"
+#include "third_party/blink/public/mojom/choosers/dashi_picker.mojom.h"
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
+#include "ui/shell_dialogs/select_file_dialog_factory.h"
 #include "url/gurl.h"
 
 namespace dashi {
@@ -72,13 +93,82 @@ namespace {
 
 ShellUi* g_shell_ui = nullptr;
 
+// The most of a selection a context menu request carries.
+constexpr size_t kSelectionMax = 1000;
+
 int32_t TabIdOf(content::WebContents* contents) {
   return contents ? DashiBridge::TabId(contents) : 0;
 }
 
+// What a page's popup (a menu, a <select>, a picker) was asked from: it holds
+// while that document is its frame's current one, live and shown, and calls
+// `gone` once it isn't (a navigation, a lost renderer, the frame deleted,
+// the page put in the back/forward cache, the tab hidden or closed). Chrome's
+// own popups close then; an answer that comes after does nothing.
+class DocumentWatch : public content::WebContentsObserver {
+ public:
+  DocumentWatch(content::RenderFrameHost& frame, base::OnceClosure gone)
+      : content::WebContentsObserver(
+            content::WebContents::FromRenderFrameHost(&frame)),
+        document_(frame.GetWeakDocumentPtr()),
+        gone_(std::move(gone)) {}
+
+  // The frame, while the document still holds.
+  content::RenderFrameHost* Frame() const {
+    content::RenderFrameHost* frame = document_.AsRenderFrameHostIfValid();
+    return frame && frame->IsActive() && frame->IsRenderFrameLive() &&
+                   web_contents()
+               ? frame
+               : nullptr;
+  }
+
+ private:
+  void Check() {
+    if (!Frame()) {
+      Gone();
+    }
+  }
+  // Runs `gone` once; it may delete this.
+  void Gone() {
+    if (gone_) {
+      std::move(gone_).Run();
+    }
+  }
+
+  // content::WebContentsObserver:
+  void RenderFrameDeleted(content::RenderFrameHost*) override { Check(); }
+  void RenderFrameHostChanged(content::RenderFrameHost*,
+                              content::RenderFrameHost*) override {
+    Check();
+  }
+  void RenderFrameHostStateChanged(
+      content::RenderFrameHost*,
+      content::RenderFrameHost::LifecycleState,
+      content::RenderFrameHost::LifecycleState) override {
+    Check();
+  }
+  void DidFinishNavigation(content::NavigationHandle* navigation) override {
+    if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
+      Check();
+    }
+  }
+  void PrimaryMainFrameRenderProcessGone(base::TerminationStatus) override {
+    Check();
+  }
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility == content::Visibility::HIDDEN) {
+      Gone();
+    }
+  }
+  void WebContentsDestroyed() override { Gone(); }
+
+  content::WeakDocumentPtr document_;
+  base::OnceClosure gone_;
+};
+
 bool IsDismissed(const bridge::Answer& answer) {
   return !answer.choice && !answer.indices && !answer.accept &&
-         !answer.username && !answer.decision;
+         !answer.username && !answer.decision && !answer.value;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,80 +179,56 @@ bool IsDismissed(const bridge::Answer& answer) {
 class ContextMenu : public ShellUi::Request {
  public:
   ContextMenu(content::RenderFrameHost& frame,
-              const content::ContextMenuParams& params)
-      : frame_(frame.GetGlobalId()), params_(params) {}
+              const content::ContextMenuParams& params,
+              bool paste,
+              bool paste_plain)
+      : frame_(frame.GetGlobalId()),
+        params_(params),
+        document_(frame,
+                  base::BindOnce(&ContextMenu::End, base::Unretained(this))),
+        model_(frame,
+               params,
+               paste,
+               paste_plain,
+               base::BindRepeating(&ContextMenu::Changed,
+                                   base::Unretained(this))) {
+    model_.Init();
+  }
 
   void Open() {
-    content::WebContents* contents = Contents();
-    base::ListValue items;
-    auto add = [&items](std::string_view id, std::string_view label,
-                        bool enabled = true) {
-      items.Append(base::DictValue()
-                       .Set("id", id)
-                       .Set("label", label)
-                       .Set("enabled", enabled));
-    };
-    auto separator = [&items] {
-      if (!items.empty() &&
-          !items.back().GetDict().FindBool("separator").value_or(false)) {
-        items.Append(base::DictValue().Set("separator", true));
-      }
-    };
+    model_.Show();
+    rows_ = model_.Rows();
     const bool link = params_.link_url.is_valid();
     const bool image =
         params_.media_type == blink::mojom::ContextMenuDataMediaType::kImage;
-    const bool selection = !params_.selection_text.empty();
-    const int edit = params_.edit_flags;
-    if (link) {
-      add("openLinkInNewTab", "Open Link in New Tab");
-      add("copyLink", "Copy Link Address");
-      separator();
-    }
-    if (image) {
-      if (params_.src_url.is_valid() && !params_.src_url.SchemeIs("data")) {
-        add("openImageInNewTab", "Open Image in New Tab");
-      }
-      add("saveImage", "Save Image");
-      add("copyImage", "Copy Image");
-      if (params_.src_url.is_valid() && !params_.src_url.SchemeIs("data")) {
-        add("copyImageAddress", "Copy Image Address");
-      }
-      separator();
-    }
-    if (params_.is_editable) {
-      add("cut", "Cut", edit & blink::kCanCut);
-      add("copy", "Copy", edit & blink::kCanCopy);
-      add("paste", "Paste", edit & blink::kCanPaste);
-      add("selectAll", "Select All", edit & blink::kCanSelectAll);
-      separator();
-    } else if (selection) {
-      add("copy", "Copy");
-      separator();
-    }
-    if (!link && !image && !selection && !params_.is_editable && contents) {
-      add("back", "Back", contents->GetController().CanGoBack());
-      add("forward", "Forward", contents->GetController().CanGoForward());
-      add("reload", "Reload");
-      separator();
-      add("selectAll", "Select All");
-      if (CanViewSource()) {
-        add("viewSource", "View Page Source");
-      }
-      separator();
-    }
-    add("inspect", "Inspect");
+    // What was clicked, for the shell's own items (Open in Space, Copy clean
+    // link, searching the selection): the link's address as the page wrote
+    // it, the image's (none for a data: image) and the selected text, at
+    // most 1000 characters.
+    const GURL& link_url = params_.unfiltered_link_url.is_valid()
+                               ? params_.unfiltered_link_url
+                               : params_.link_url;
     Show(base::DictValue()
              .Set("type", "menu")
-             .Set("tab", TabIdOf(contents))
+             .Set("tab", TabIdOf(Contents()))
              .Set("x", params_.x)
              .Set("y", params_.y)
-             .Set("items", std::move(items)));
+             .Set("link", link ? link_url.spec() : std::string())
+             .Set("image", image && params_.src_url.is_valid() &&
+                                   !params_.src_url.SchemeIs("data")
+                               ? params_.src_url.spec()
+                               : std::string())
+             .Set("selection", base::UTF16ToUTF8(params_.selection_text.substr(
+                                   0, kSelectionMax)))
+             .Set("items", rows_.Clone()));
   }
 
   void Answer(const bridge::Answer& answer) override {
-    if (answer.choice) {
+    // Only on the document it was asked from.
+    if (answer.choice && document_.Frame()) {
       Run(*answer.choice);
     }
+    model_.Close();
   }
 
  private:
@@ -171,34 +237,130 @@ class ContextMenu : public ShellUi::Request {
     return frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
   }
 
-  bool CanViewSource() const {
-    return params_.page_url.is_valid() &&
-           !params_.page_url.SchemeIs(content::kViewSourceScheme);
-  }
-
-  void OpenInNewTab(const GURL& url, bool in_front = false) {
-    content::WebContents* contents = Contents();
-    tabs::TabInterface* tab =
-        contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
-    if (!tab || !url.is_valid()) {
+  // Chrome changed the rows while the menu shows: the shell gets them again,
+  // once for a burst of changes.
+  void Changed() {
+    if (!showing() || update_pending_) {
       return;
     }
-    NavigateParams params(tab->GetBrowserWindowInterface(), url,
-                          ui::PAGE_TRANSITION_LINK);
-    params.disposition = in_front ? WindowOpenDisposition::kNewForegroundTab
-                                  : WindowOpenDisposition::kNewBackgroundTab;
-    params.referrer = content::Referrer(params_.page_url,
-                                        network::mojom::ReferrerPolicy::kDefault);
-    params.source_contents = contents;
-    if (content::RenderFrameHost* frame =
-            content::RenderFrameHost::FromID(frame_)) {
-      params.initiator_origin = frame->GetLastCommittedOrigin();
-    }
-    Navigate(&params);
+    update_pending_ = true;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&ContextMenu::SendRows,
+                                  weak_factory_.GetWeakPtr()));
   }
 
-  // Into the downloads folder without asking where: Chrome's own Save
-  // Image asks with a file chooser, which the shell doesn't draw yet.
+  void SendRows() {
+    update_pending_ = false;
+    base::ListValue rows = model_.Rows();
+    ShellUi* ui = ShellUi::Get();
+    if (!showing() || !ui || rows == rows_) {
+      return;
+    }
+    rows_ = rows.Clone();
+    ui->Send(base::DictValue()
+                 .Set("type", "menuUpdate")
+                 .Set("id", id())
+                 .Set("items", std::move(rows)));
+  }
+
+  // With "Ask where to save each file" on, Chrome's own Save Page As: its
+  // file picker is the shell's chooser (dashi_file_chooser.cc), and it
+  // suggests one MHTML file (the engine passes --save-page-as-mhtml).
+  // Otherwise into the folder Chrome saves pages in (the downloads folder
+  // unless the person picked another), as one MHTML file named after the
+  // page, without asking. Either shows in the downloads as it saves.
+  static void SavePage(content::WebContents* contents) {
+    Profile* profile =
+        Profile::FromBrowserContext(contents->GetBrowserContext());
+    if (DownloadPrefs::FromBrowserContext(profile)->PromptForDownload()) {
+      contents->OnSavePage();
+      return;
+    }
+    base::FilePath::StringType name =
+        base::UTF16ToUTF8(contents->GetTitle()).substr(0, 120);
+    if (name.empty()) {
+      name = contents->GetLastCommittedURL().host();
+    }
+    base::i18n::ReplaceIllegalCharactersInPath(&name, '_');
+    if (name.empty()) {
+      name = "page";
+    }
+    const base::FilePath path = DownloadPrefs::FromBrowserContext(profile)
+                                    ->SaveFilePath()
+                                    .Append(name)
+                                    .AddExtension("mhtml");
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock()},
+        base::BindOnce(
+            [](const base::FilePath& path) {
+              // A new profile's folder may not be there yet.
+              base::CreateDirectory(path.DirName());
+              return base::GetUniquePath(path);
+            },
+            path),
+        base::BindOnce(
+            [](base::WeakPtr<content::WebContents> contents,
+               const base::FilePath& unique) {
+              if (contents && !unique.empty()) {
+                contents->SavePage(unique, unique.DirName(),
+                                   content::SAVE_PAGE_TYPE_AS_MHTML);
+              }
+            },
+            contents->GetWeakPtr()));
+  }
+
+  // The referrer Chrome's own menu sends for `url` (its CreateReferrer): the
+  // clicked frame's address, never the top page's, as far as the frame's
+  // referrer policy lets it go; none for a rel=noreferrer link, which Blink
+  // gives the policy kNever.
+  content::Referrer ReferrerFor(const GURL& url) const {
+    return content::Referrer::SanitizeForRequest(
+        url, content::Referrer(params_.frame_url.GetAsReferrer(),
+                               params_.referrer_policy));
+  }
+
+  // A link opened as Chrome's menu opens one (RenderViewContextMenuBase::
+  // GetOpenURLParamsWithExtraHeaders): from the clicked frame, its origin the
+  // initiator, with ReferrerFor's referrer.
+  content::OpenURLParams FromFrame(const GURL& url,
+                                   WindowOpenDisposition disposition) const {
+    content::OpenURLParams open = content::OpenURLParams::CreateBrowserInitiated(
+        url, disposition, ui::PAGE_TRANSITION_LINK, ReferrerFor(url),
+        /*started_from_context_menu=*/true);
+    open.initiator_origin = params_.frame_origin;
+    if (content::RenderFrameHost* frame =
+            content::RenderFrameHost::FromID(frame_)) {
+      open.source_render_process_id = frame->GetProcess()->GetDeprecatedID();
+      open.source_render_frame_id = frame->GetRoutingID();
+      open.initiator_frame_token = frame->GetFrameToken();
+      open.initiator_process_id = frame->GetProcess()->GetDeprecatedID();
+      open.source_site_instance = frame->GetSiteInstance();
+    }
+    return open;
+  }
+
+  // A download from the clicked frame, with ReferrerFor's referrer, as
+  // Chrome's Save link as sends it (ExecSaveLinkAs).
+  std::unique_ptr<download::DownloadUrlParameters> DownloadFromFrame(
+      const GURL& url,
+      const net::NetworkTrafficAnnotationTag& annotation) const {
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    if (!frame) {
+      return nullptr;
+    }
+    std::unique_ptr<download::DownloadUrlParameters> download =
+        frame->CreateDownloadUrlParameters(url, annotation);
+    const content::Referrer referrer = ReferrerFor(url);
+    download->set_referrer(referrer.url);
+    download->set_referrer_policy(
+        content::Referrer::ReferrerPolicyForUrlRequest(referrer.policy));
+    download->set_referrer_encoding(params_.frame_charset);
+    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
+    return download;
+  }
+
+  // Into the downloads folder without asking where, as Toasti's Save image
+  // always has (Chrome's own asks with a file chooser).
   void SaveWithoutAsking(content::WebContents* contents, const GURL& url) {
     static constexpr net::NetworkTrafficAnnotationTag kSaveImage =
         net::DefineNetworkTrafficAnnotation("toasti_save_image", R"(
@@ -206,7 +368,7 @@ class ContextMenu : public ShellUi::Request {
             sender: "Toasti's context menu"
             description: "Saves an image from the page to the downloads folder."
             trigger: "The person picks Save Image in the page's context menu."
-            data: "The image's URL, and the page's as the referrer."
+            data: "The image's URL, and the referrer the frame's policy allows."
             destination: WEBSITE
           }
           policy {
@@ -216,76 +378,63 @@ class ContextMenu : public ShellUi::Request {
             policy_exception_justification: "Not implemented."
           })");
     std::unique_ptr<download::DownloadUrlParameters> download =
-        content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
-            contents, url, kSaveImage);
-    download->set_referrer(params_.page_url);
+        DownloadFromFrame(url, kSaveImage);
+    if (!download) {
+      return;
+    }
+    // As Chrome asks for an image it saves (ExecSaveAs).
+    download->add_request_header(net::HttpRequestHeaders::kAccept,
+                                 blink::network_utils::ImageAcceptHeader());
     download->set_prompt(false);
-    download->set_download_source(download::DownloadSource::CONTEXT_MENU);
     contents->GetBrowserContext()->GetDownloadManager()->DownloadUrl(
         std::move(download));
   }
 
-  static void CopyText(const GURL& url) {
-    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
-        .WriteText(base::UTF8ToUTF16(url.spec()));
-  }
-
+  // Toasti's own rows, and Chrome's where Toasti does it its own way; the
+  // rest are Chrome's commands, run by its model on the clicked frame.
   void Run(const std::string& choice) {
     content::WebContents* contents = Contents();
-    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    content::RenderFrameHost* frame = document_.Frame();
     if (!contents || !frame) {
       return;
     }
-    if (choice == "openLinkInNewTab") {
-      OpenInNewTab(params_.link_url);
-    } else if (choice == "copyLink") {
-      CopyText(params_.unfiltered_link_url.is_valid()
-                   ? params_.unfiltered_link_url
-                   : params_.link_url);
-    } else if (choice == "openImageInNewTab") {
-      OpenInNewTab(params_.src_url);
-    } else if (choice == "saveImage") {
-      if (params_.src_url.SchemeIsHTTPOrHTTPS()) {
-        SaveWithoutAsking(contents, params_.src_url);
-      } else {
-        // data: and blob: images only the renderer has; Chrome asks where.
-        frame->SaveImageAt(params_.x, params_.y);
+    if (choice == "openLinkInGlance" || choice == "openLinkInSplit") {
+      ShellUi* ui = ShellUi::Get();
+      if (ui && params_.link_url.SchemeIsHTTPOrHTTPS()) {
+        Panes& panes = ui->bridge()->panes();
+        const content::OpenURLParams link = FromFrame(
+            params_.link_url, WindowOpenDisposition::kNewForegroundTab);
+        if (choice == "openLinkInGlance") {
+          panes.Glance(link);
+        } else {
+          panes.PaneLink(link);
+        }
       }
-    } else if (choice == "copyImage") {
-      frame->CopyImageAt(params_.x, params_.y);
-    } else if (choice == "copyImageAddress") {
-      CopyText(params_.src_url);
-    } else if (choice == "cut") {
-      contents->Cut();
-    } else if (choice == "copy") {
-      contents->Copy();
-    } else if (choice == "paste") {
-      contents->Paste();
-    } else if (choice == "selectAll") {
-      contents->SelectAll();
-    } else if (choice == "back") {
-      if (contents->GetController().CanGoBack()) {
-        contents->GetController().GoBack();
+    } else if (choice == "find") {
+      if (ShellUi* ui = ShellUi::Get()) {
+        ui->Show("find");
       }
-    } else if (choice == "forward") {
-      if (contents->GetController().CanGoForward()) {
-        contents->GetController().GoForward();
+    } else if (choice == "searchSelection") {
+      // The shell searches with Toasti's engine itself.
+    } else if (choice == "savePage") {
+      if (contents->IsSavable()) {
+        SavePage(contents);
       }
-    } else if (choice == "reload") {
-      contents->GetController().Reload(content::ReloadType::NORMAL, true);
-    } else if (choice == "viewSource") {
-      if (CanViewSource()) {
-        OpenInNewTab(GURL(base::StrCat({content::kViewSourceScheme, ":",
-                                        params_.page_url.spec()})),
-                     /*in_front=*/true);
-      }
-    } else if (choice == "inspect") {
-      DevToolsWindow::InspectElement(frame, params_.x, params_.y);
+    } else if (choice == "saveImage" && params_.src_url.SchemeIsHTTPOrHTTPS()) {
+      SaveWithoutAsking(contents, params_.src_url);
+    } else {
+      model_.Run(choice);
     }
   }
 
   content::GlobalRenderFrameHostId frame_;
   content::ContextMenuParams params_;
+  DocumentWatch document_;
+  ShellMenuModel model_;
+  // The rows the shell was last sent.
+  base::ListValue rows_;
+  bool update_pending_ = false;
+  base::WeakPtrFactory<ContextMenu> weak_factory_{this};
 };
 
 // ---------------------------------------------------------------------------
@@ -293,9 +442,11 @@ class ContextMenu : public ShellUi::Request {
 
 class SelectPopup : public ShellUi::Request {
  public:
-  explicit SelectPopup(
-      mojo::PendingRemote<blink::mojom::PopupMenuClient> client)
-      : client_(std::move(client)) {}
+  SelectPopup(content::RenderFrameHost& frame,
+              mojo::PendingRemote<blink::mojom::PopupMenuClient> client)
+      : client_(std::move(client)),
+        document_(frame,
+                  base::BindOnce(&SelectPopup::End, base::Unretained(this))) {}
 
   ~SelectPopup() override {
     if (client_.is_bound()) {
@@ -341,7 +492,7 @@ class SelectPopup : public ShellUi::Request {
     if (!client_.is_bound()) {
       return;
     }
-    if (answer.indices) {
+    if (answer.indices && document_.Frame()) {
       client_->DidAcceptIndices(*answer.indices);
     } else {
       client_->DidCancel();
@@ -351,6 +502,7 @@ class SelectPopup : public ShellUi::Request {
 
  private:
   mojo::Remote<blink::mojom::PopupMenuClient> client_;
+  DocumentWatch document_;
 };
 
 // ---------------------------------------------------------------------------
@@ -658,6 +810,91 @@ std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
   return std::make_unique<PermissionPrompt>(contents, delegate);
 }
 
+// ---------------------------------------------------------------------------
+// Date, time and colour pickers: Blink asks with the DashiShellPickers
+// feature (third_party/blink/.../dashi_picker.h), one per field opened.
+
+class ShellPicker : public blink::mojom::DashiPicker, public ShellUi::Request {
+ public:
+  explicit ShellPicker(content::RenderFrameHost& frame)
+      : frame_(frame.GetGlobalId()) {}
+
+  ~ShellPicker() override { Reply(false, std::string()); }
+
+  // blink::mojom::DashiPicker:
+  void Open(blink::mojom::DashiPickerParamsPtr request,
+            OpenCallback callback) override {
+    static constexpr auto kKinds = base::MakeFixedFlatSet<std::string_view>(
+        {"date", "time", "datetime-local", "month", "week", "color"});
+    // A newer request replaces one still open.
+    Reply(false, std::string());
+    Withdraw();
+    document_.reset();
+    callback_ = std::move(callback);
+    content::RenderFrameHost* frame = content::RenderFrameHost::FromID(frame_);
+    content::WebContents* contents =
+        frame ? content::WebContents::FromRenderFrameHost(frame) : nullptr;
+    if (!contents || !kKinds.contains(request->kind)) {
+      Reply(false, std::string());
+      return;
+    }
+    // Put away when the page goes or hides, as Chrome's own pickers are.
+    document_.emplace(*frame, base::BindOnce(&ShellPicker::Close,
+                                             base::Unretained(this)));
+    // The field in the page's coordinates, as the shell places popups.
+    gfx::Rect field = request->anchor;
+    if (content::RenderWidgetHostView* view =
+            contents->GetRenderWidgetHostView()) {
+      field.Offset(-view->GetViewBounds().OffsetFromOrigin());
+    }
+    Show(base::DictValue()
+             .Set("type", "picker")
+             .Set("tab", TabIdOf(contents))
+             .Set("kind", request->kind)
+             .Set("value", request->value)
+             .Set("min", request->min)
+             .Set("max", request->max)
+             .Set("step", request->step)
+             .Set("x", field.x())
+             .Set("y", field.y())
+             .Set("width", field.width())
+             .Set("height", field.height()));
+  }
+
+  void Close() override {
+    Reply(false, std::string());
+    Withdraw();
+  }
+
+  // ShellUi::Request:
+  void Answer(const bridge::Answer& answer) override {
+    if (answer.value && document_ && document_->Frame()) {
+      Reply(true, *answer.value);
+    } else {
+      Reply(false, std::string());
+    }
+  }
+
+ private:
+  void Reply(bool chosen, const std::string& value) {
+    if (callback_) {
+      std::move(callback_).Run(chosen, value);
+    }
+  }
+
+  content::GlobalRenderFrameHostId frame_;
+  OpenCallback callback_;
+  std::optional<DocumentWatch> document_;
+};
+
+void BindPickerForShell(
+    content::RenderFrameHost* frame,
+    mojo::PendingReceiver<blink::mojom::DashiPicker> receiver) {
+  // Lives as long as Blink's end: the field's picker.
+  mojo::MakeSelfOwnedReceiver(
+      std::make_unique<ShellPicker>(*frame), std::move(receiver));
+}
+
 void ShowSelectInShell(
     content::RenderFrameHost* frame,
     mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
@@ -749,6 +986,19 @@ void ShellUi::Request::Show(base::DictValue message) {
   ui->Send(std::move(message).Set("id", id_));
 }
 
+void ShellUi::Request::End() {
+  Withdraw();
+  // Let go after this call (the watch that ends it is its own).
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<Request> request) {
+                       if (request && g_shell_ui) {
+                         g_shell_ui->owned_.erase(request.get());
+                       }
+                     },
+                     weak_factory_.GetWeakPtr()));
+}
+
 void ShellUi::Request::Withdraw() {
   if (id_ == 0) {
     return;
@@ -763,13 +1013,19 @@ void ShellUi::Request::Withdraw() {
 ShellUi::ShellUi(DashiBridge* bridge) : bridge_(bridge) {
   g_shell_ui = this;
   content::SetDashiPopupMenuHandler(base::BindRepeating(&ShowSelectInShell));
+  content::SetDashiPickerBinder(base::BindRepeating(&BindPickerForShell));
   javascript_dialogs::AppModalDialogManager::GetInstance()
       ->SetNativeDialogFactory(base::BindRepeating(&AppDialog::Create));
+  // Chrome's file dialogs ask the shell (dashi_file_chooser.cc).
+  ui::SelectFileDialog::SetFactory(MakeShellFileDialogFactory());
 }
 
 ShellUi::~ShellUi() {
   DismissAll();
   content::SetDashiPopupMenuHandler(content::DashiPopupMenuHandler());
+  content::SetDashiPickerBinder(content::DashiPickerBinder());
+  // Back to the desktop's file dialogs.
+  ui::SelectFileDialog::SetFactory(nullptr);
   g_shell_ui = nullptr;
 }
 
@@ -855,11 +1111,37 @@ void ShellUi::OnTabAdded(content::WebContents* contents) {
 
 bool ShellUi::ShowContextMenu(content::RenderFrameHost& frame,
                               const content::ContextMenuParams& params) {
-  auto menu = std::make_unique<ContextMenu>(frame, params);
+  // A newer gesture replaces the menu or list still open, and one still
+  // being built.
+  owned_.clear();
+  const uint64_t gesture = ++gesture_;
+  // Chrome's own params, as its Views menu gets them.
+  const content::ContextMenuParams full =
+      AddContextMenuParamsPropertiesFromPreferences(
+          content::WebContents::FromRenderFrameHost(&frame), params);
+  ReadPasteState(
+      frame, full,
+      base::BindOnce(&ShellUi::OpenContextMenu, weak_factory_.GetWeakPtr(),
+                     frame.GetGlobalId(), frame.GetWeakDocumentPtr(), full,
+                     gesture));
+  return true;
+}
+
+void ShellUi::OpenContextMenu(content::GlobalRenderFrameHostId frame_id,
+                              content::WeakDocumentPtr document,
+                              const content::ContextMenuParams& params,
+                              uint64_t gesture,
+                              bool paste,
+                              bool paste_plain) {
+  content::RenderFrameHost* frame = document.AsRenderFrameHostIfValid();
+  if (gesture != gesture_ || !frame || frame->GetGlobalId() != frame_id ||
+      !frame->IsActive() || !frame->IsRenderFrameLive()) {
+    return;
+  }
+  auto menu = std::make_unique<ContextMenu>(*frame, params, paste, paste_plain);
   ContextMenu* raw = menu.get();
   Own(std::move(menu));
   raw->Open();
-  return true;
 }
 
 void ShellUi::ShowSelect(
@@ -869,7 +1151,9 @@ void ShellUi::ShowSelect(
     int selected_item,
     std::vector<blink::mojom::MenuItemPtr> items,
     bool allow_multiple_selection) {
-  auto popup = std::make_unique<SelectPopup>(std::move(client));
+  owned_.clear();
+  ++gesture_;
+  auto popup = std::make_unique<SelectPopup>(*frame, std::move(client));
   SelectPopup* raw = popup.get();
   Own(std::move(popup));
   raw->Open(content::WebContents::FromRenderFrameHost(frame), bounds,

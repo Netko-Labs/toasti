@@ -97,6 +97,103 @@ sending), resources, and starting Toasti from `toasti mcp`. Dashi's route
 No AI is built into Toasti. It gives agents tools, and the owner sees and
 stops them.
 
+## The command line
+
+`toasti <command>` does from a terminal or a script what `toasti mcp` does
+for an agent (`agents/cli.ts`; `toasti help` lists the commands). Each run
+joins the same socket, makes its calls and prints plain text.
+
+- **Who runs it.** Toasti reads it on its own side, from the process tree
+  (`agents/caller.ts`), trusting nothing the command line says but its pid
+  and its parent's: from the parent it walks up past shells and wrappers
+  (`sh -c`, `env`, `timeout`…). The nearest known agent above it (Claude
+  Code, Codex, opencode, Cursor's agent, Gemini, known by their program or
+  script) is that agent. With none, a command in the foreground of a
+  terminal is the **person's**; anything else (a script with no terminal, a
+  cron job) is an **agent named after the first program** above the shells.
+  Linux reads `/proc`; macOS and the BSDs ask `ps` (a `+` in its state is a
+  terminal's foreground). Windows has no walk yet: its caller is "a program
+  Toasti couldn't name", an agent, so nothing reaches the person's page by
+  default there.
+- **A person at a terminal** keeps the command line as it was:
+  `toasti open <address>` opens in front, in the Space shown
+  (`--background` leaves what shows), and nobody is asked, as with any
+  browser's command line; other commands are about the page in front, or
+  `--tab <id>`, and don't remember the last one's tab. Their identity is
+  `toasti-cli` and the program that ran it (their shell).
+- **An agent is itself**: its own identity (`toasti-cli:claude-code` and its
+  program's path, an absolute `argv[0]` when there is one, so an update
+  doesn't ask again), named in the consent sheet ("Claude Code wants to use
+  Toasti", through "the toasti command"), its own grant (a shell's grant
+  never covers an agent under it), its own Space and its own tabs. A command
+  uses its last tab, else its newest, as the MCP server does, and never the
+  person's unless `--tab` names it: with no tab of its own it is refused.
+  `toasti open` from an agent opens a tab in its Space, in the background,
+  under its consent (as `new_tab`) and says the tab's id; `--front` then
+  shows it to the person (as `switch_tab`).
+- Every command but a person's `open` is one of the tools below, so consent,
+  scopes, Stop and the log hold: the first asks in Toasti's window. `open`
+  goes over the socket as `toasti/open`, a method of Toasti's beside MCP's
+  that `tools/list` doesn't offer and which only the command line's
+  connections have: its hello says so, and `toasti mcp` writes its own
+  hello, so an agent behind it can't; nor can an MCP client take a
+  `toasti-cli` name. With no Toasti running, a person's `toasti open` starts
+  one; `toasti <url>` alone does the same.
+- This is the person's consent, not a sandbox: any program of the same user
+  can write to the socket itself, or leave its agent's tree (a double fork, a
+  terminal of its own) and be taken for the person.
+- **Every tool and every argument** has a command (`COMMANDS` in
+  `agents/cli.ts`; a test walks `TOOLS` and fails on any argument or choice
+  no command reaches): `go <address>` navigates a tab (`open_url`), `new`
+  opens one of the command's own (`new_tab`), `read --cursor/--max-chars`
+  reads one part, `scroll --pages`, `shot --format`, `console
+  --text/--limit`, `network --type/--text/--limit`, `eval --args <json>
+  --world page`. `toasti <command> --help` (or `toasti help <command>`) says
+  what each takes. A long value comes from stdin as `-` (`fill 3 -`,
+  `select`, `press`, `wait`, `eval`), less the pipe's last newline.
+- **Fewer steps.** `click`, `fill`, `select`, `press`, `back`, `forward`,
+  `go`, `new` and an agent's `open` (and the same tools over MCP) answer
+  with what changed on the page: the lines gone (`-`) and come (`+`) since
+  the tab's last read, at most 40 each, or a new page's text, at most 3000
+  characters (`changes` in the data). `read --all` (`all` on `read_page`)
+  scrolls down a screen at a time, reading what loads, up to 40 screens or
+  200000 characters, merges the reads (a numbered line anchors the text
+  after it, so a virtualized list that drops what scrolled away reads whole
+  and a growing one isn't read twice) and scrolls the page back. An element
+  the page redrew (its node replaced) keeps its number when there is no
+  doubt which it is: one element gone and one new look alike (tag, kind,
+  names, words) and nothing else on the page does (`adoptRedrawn`,
+  `page/dom.ts`).
+- **`--json`** on any command prints the tool's own data, which every tool
+  returns beside its text (MCP's `structuredContent`): `{"tabs": [...]}`,
+  a page's `{tab, title, url, text, cursor, truncated}`, a click's `{tab,
+  ref, element, navigated, loaded, url, title}`. An error is then one JSON
+  line on stderr, `{"error":{"code":…,"message":…}}`, its code stable:
+  `usage`, `not_running`, `not_allowed`, `stopped`, `engine_down`,
+  `no_tab`, `no_element`, `not_shown`, `crashed`, `hung`, `bad_address`,
+  `bad_arguments`, `load_failed`, `no_picture`, `script_threw`, `timeout`
+  (wait), `save_failed`, `refused` (any other refusal) and `failed` (Toasti
+  couldn't). MCP clients get the same data and the same error codes.
+- **Scripts.** `toasti script <file>` (or `-`, stdin) runs several steps
+  over one connection (`agents/cli-script.ts`). The script is JavaScript, the
+  body of an async function that Bun runs in the caller's own process with
+  `toasti` in scope: each method is one command (`toasti.read()`,
+  `toasti.click(3)`, `toasti.fill(3, "rye", { tab: "t2" })`,
+  `toasti.eval(() => document.title)`), its words first, then an object of
+  the tool's other arguments, answering the tool's data. Steps run in order,
+  even unawaited, and a failed one throws (`StepError`: its step, tool and
+  code), which stops the script with exit 1 unless it catches it.
+  `toasti.withTab(url, fn)` opens a tab of the caller's own in the
+  background, gives `fn` the same methods bound to it, and always closes it;
+  `toasti.pages({ next, max })` reads each page of a list that goes on and
+  clicks its Next (a link or button by name, or a RegExp) until there is
+  none, the page stops changing, or `max` (10, at most 100). The caller is the
+  script's (an agent's script is the agent), so a script has no right its
+  commands lack. MCP has no such tool: an agent already calls tools in turn,
+  and running its code in Toasti would be a new right.
+- Exit codes: 0 done, 1 couldn't or not allowed, 2 a command it can't
+  read, 3 Toasti isn't running.
+
 ## Who connects
 
 | Agent | Route | Whose consent |

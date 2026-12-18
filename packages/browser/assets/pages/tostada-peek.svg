@@ -11,12 +11,7 @@
     <path d="M98 30C103 24 106 17 106 11C108 10 111 11 113 13C112 7 108 3 102 3C93 4 84 11 77 18Z" fill="#2E1D15" stroke="#5A2E14" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M97 25C100 21 101 16 100 12C95 12 89 15 84 19Z" fill="#6B4A3A"/>
     <path d="M30 104Q22 104 22 96L22 52C10 46 12 22 34 20C42 12 78 12 86 20C108 22 110 46 98 52L98 96Q98 104 90 104Z" fill="#C9712B" stroke="#5A2E14" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M30 104Q22 104 22 96L22 52C10 46 12 22 34 20C42 12 78 12 86 20C108 22 110 46 98 52L98 96Q98 104 90 104Z" fill="#F4CD8A" transform="translate(60 62) scale(.84) translate(-60 -62)"/>
-    <g transform="rotate(-8 60 13)">
-      <rect x="50" y="7" width="20" height="12" rx="3" fill="#FFD95E" stroke="#5A2E14" stroke-width="1.6"/>
-      <rect x="51.5" y="8.4" width="17" height="4" rx="2" fill="#FFF0A8"/>
-      <path d="M64 18.5v4.5a1.8 1.8 0 0 0 3.6 0v-4.5Z" fill="#FFD95E"/>
-    </g>
+    <path d="M30 104Q22 104 22 96L22 52C10 46 12 22 34 20C42 12 78 12 86 20C108 22 110 46 98 52L98 96Q98 104 90 104Z" fill="#F2B285" transform="translate(60 62) scale(.84) translate(-60 -62)"/>
     <path d="M60 18C56 28 55 38 55 45C44 49 42 70 60 74C78 70 76 49 65 45C65 38 64 28 60 18Z" fill="#FFF8EC"/>
     <circle cx="41.4" cy="44.5" r="6" fill="#24140C"/>
     <circle cx="43.4" cy="42.5" r="1.8" fill="#FFFFFF"/>

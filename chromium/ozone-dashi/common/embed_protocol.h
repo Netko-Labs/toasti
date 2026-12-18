@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -22,7 +23,7 @@ namespace ui::embed {
 inline constexpr uint32_t kVersion = 1;
 
 // The most bytes a message takes, ancillary data aside.
-inline constexpr size_t kMaxMessage = 64;
+inline constexpr size_t kMaxMessage = 160;
 
 // DRM fourccs the host draws.
 inline constexpr uint32_t kArgb8888 = 0x34325241;  // 'AR24'
@@ -88,6 +89,29 @@ struct TextInput {
   float height = 0;
 };
 std::vector<uint8_t> EncodeTextInput(const TextInput& text_input);
+
+// The desktop's selections, for the clipboard (host/dashi_clipboard.cc).
+enum class Selection : uint32_t { kClipboard = 0, kPrimary = 1 };
+
+// The bytes a clipboard read gives its MIME type.
+inline constexpr size_t kMimeBytes = 128;
+
+// The page copied: `selection` offered whole, in a file (a memfd) sent with
+// it, of entries each a u32 length and a MIME type, then a u32 length and its
+// bytes, from the file's start (EncodeClipboardData). `secret`: a clipboard
+// history should not keep it (a password).
+std::vector<uint8_t> EncodeClipboardOffer(Selection selection, bool secret);
+// The page pastes: the host writes `selection`'s `mime` into the pipe whose
+// writing end goes with it, and closes it (at once when there is none).
+std::vector<uint8_t> EncodeClipboardRead(Selection selection,
+                                         const std::string& mime);
+// The host writes `selection`'s MIME types, one per line, into the pipe whose
+// writing end goes with it.
+std::vector<uint8_t> EncodeClipboardTypes(Selection selection);
+// An offer's file: `entries` as EncodeClipboardOffer describes it.
+std::vector<uint8_t> EncodeClipboardData(
+    const std::vector<std::pair<std::string, base::span<const uint8_t>>>&
+        entries);
 
 // What the host sends.
 struct Configure {
@@ -178,6 +202,24 @@ struct Modifiers {
   std::vector<uint64_t> modifiers;
 };
 
+// The host keeps the desktop's selections for the page: `clipboard`, and
+// `primary` (selected text, the middle button). Sent as it connects; an older
+// host never does, and the page keeps its copies to itself.
+struct Clipboard {
+  bool clipboard = false;
+  bool primary = false;
+};
+
+// What became of a selection: another program's (or the host's own) now, the
+// page's offer published, or the page's offer refused (nothing to take it
+// with: the page keeps it to itself).
+enum class SelectionState : uint32_t { kAnothers = 0, kOurs = 1, kRefused = 2 };
+
+struct SelectionChanged {
+  Selection selection = Selection::kClipboard;
+  SelectionState state = SelectionState::kAnothers;
+};
+
 using HostMessage = std::variant<Configure,
                                  Release,
                                  Pointer,
@@ -187,7 +229,9 @@ using HostMessage = std::variant<Configure,
                                  Key,
                                  Modifiers,
                                  Compose,
-                                 Commit>;
+                                 Commit,
+                                 Clipboard,
+                                 SelectionChanged>;
 
 // One packet from the host; nullopt for a malformed or unknown one.
 std::optional<HostMessage> ParseHostMessage(base::span<const uint8_t> packet);

@@ -43,7 +43,7 @@ describe("the settings file", () => {
       ...DEFAULT_SETTINGS,
       theme: "dark",
       sidebar: "hidden",
-      glass: { ...DEFAULT_GLASS, tint: "broth", opacity: 70 },
+      glass: { ...DEFAULT_GLASS, tint: "crust", opacity: 70 },
     });
     expect(parseSettings('{"theme":"sepia","sidebar":"peek"}')).toEqual(DEFAULT_SETTINGS);
   });
@@ -55,7 +55,7 @@ describe("the settings file", () => {
       ...DEFAULT_SETTINGS,
       theme: "light",
       sidebar: "hidden",
-      glass: { on: false, tint: "kombu", opacity: 50, blur: "thin" },
+      glass: { on: false, tint: "peppermint", opacity: 50, blur: "thin" },
     };
     expect(writeSettings(settings, path)).toBe(true);
     expect(loadSettings(path)).toEqual(settings);

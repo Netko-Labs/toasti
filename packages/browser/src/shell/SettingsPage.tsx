@@ -1,38 +1,49 @@
 /**
  * Settings (`toasti:settings`, ❖,), drawn by Metal in the page area as the
- * experience canvas's Settings board: sections on the left with a search
- * that looks across all of them, grouped rows on the right. What the rows
- * are and do is `state/settings-page.ts`.
+ * high-fidelity canvas's Settings and SettingsLight boards: sections on the
+ * left with a search that looks across all of them, grouped rows on the
+ * right. What the rows are and do is `state/settings-page.ts`. Its look is
+ * the boards': the page's own ground (true black in Dark unless the person
+ * turns it off, Flour in Light), pill sections with the one showing washed
+ * and its icon filled, the theme as thumbnails, and the rows in cards.
  */
-import { ScrollView, Svg, Text, TextInput, View } from "@mirinjs/metal";
-import { useMemo, useState } from "react";
+import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
+import { useEffect, useMemo, useState } from "react";
 import {
   type Control,
+  NO_LOCAL,
   type Group,
+  type Press,
   type Row,
   type SectionId,
   type SettingsContext,
+  type SettingsLocal,
   searchSettings,
   settingsSections,
 } from "../state/settings-page.ts";
-import type { Action, BrowserState } from "../state/types.ts";
+import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
-import { Icon } from "./icons.tsx";
+import { Icon, isIconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { PageSearch } from "./page-parts.tsx";
+import { PermissionChip, PermissionChoices } from "./SiteControls.tsx";
 
 const NAV = 232;
 
-const glyph = (d: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-
-/** The page's own grounds, from the canvas: white and cream in Light, graphite in Dark. */
-function pageLook(dark: boolean) {
-  return dark
-    ? { page: "#2C2C2E", nav: "#242426", line: "#FFFFFF1A", field: "#3A3A3C", seg: "#1E1E20", off: "#8E8E93", navOn: "#3A3A3C" }
-    : { page: "#FFFFFF", nav: "#FBF7F1", line: "#EFE7DC", field: "#F4EEE5", seg: "#FFFFFF", off: "#8F8174", navOn: "#FFFFFF" };
+/** The page's own colours (the theme's: true black or Collie night in Dark, Flour in Light), and a picked segment's. */
+function pageLook(theme: ReturnType<typeof useTheme>) {
+  return {
+    page: theme.page,
+    line: theme.pageLine,
+    field: theme.pageField,
+    hover: theme.pageHover,
+    seg: theme.dark ? "#2A313B" : "#FFFFFF",
+    off: theme.dark ? "#2A313B" : "#D3CFC7",
+  };
 }
 type Look = ReturnType<typeof pageLook>;
+type Run = (press: Press) => void;
 
 export function SettingsPage({
   state,
@@ -45,37 +56,57 @@ export function SettingsPage({
 }): React.ReactElement {
   const theme = useTheme();
   const fieldKeys = useFieldKeys();
-  const look = pageLook(theme.dark);
-  const [current, setCurrent] = useState<SectionId>("appearance");
+  const look = pageLook(theme);
+  const [current, setCurrent] = useState<SectionId>((state.settingsAt?.section as SectionId | undefined) ?? "appearance");
   const [query, setQuery] = useState("");
+  // Sites' search and the language being looked for, while the page is open.
+  const [local, setLocalState] = useState<SettingsLocal>(NO_LOCAL);
+  const setLocal = (change: Partial<SettingsLocal>) => setLocalState((was) => ({ ...was, ...change }));
+  // "All site settings" (and the like) open a section, again each time it is asked.
+  const asked = state.settingsAt;
+  useEffect(() => {
+    if (!asked) return;
+    setCurrent(asked.section as SectionId);
+    setQuery("");
+  }, [asked?.n]);
+  // Chrome is asked for the sites each time Sites shows.
+  const refreshSites = context.chrome?.refreshSites;
+  useEffect(() => {
+    if (current === "sites" && query.trim() === "") refreshSites?.();
+  }, [current, query === "", refreshSites]);
   // The downloads folder's picker, open over the page.
   const [picking, setPicking] = useState(false);
   const folder = context.downloadFolder;
   const setFolder = context.setDownloadFolder;
-  const sections = settingsSections(state, setFolder ? { ...context, chooseDownloadFolder: () => setPicking(true) } : context);
+  const withPage: SettingsContext = { ...context, local, setLocal, ...(setFolder ? { chooseDownloadFolder: () => setPicking(true) } : {}) };
+  const sections = settingsSections(state, withPage);
   const shown = sections.find((section) => section.id === current) ?? sections[0];
   const searching = query.trim() !== "";
   const groups: Group[] = searching ? searchSettings(sections, query) : (shown?.groups ?? []);
-  const run = (action: Action | (() => void)): void => (typeof action === "function" ? action() : dispatch(action));
+  const run: Run = (press) => {
+    if (typeof press === "function") return press();
+    for (const action of Array.isArray(press) ? press : [press]) dispatch(action);
+  };
   return (
     <View style={{ flex: 1, flexDirection: "row", borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: look.page }}>
-      <View style={{ width: NAV, paddingTop: SPACE.xl, paddingHorizontal: SPACE.md, paddingBottom: SPACE.lg, gap: SPACE.xs, backgroundColor: look.nav }}>
-        <View style={{ paddingHorizontal: SPACE.sm, paddingBottom: SPACE.md }}>
-          <Text style={{ fontSize: TYPE.section, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>Settings</Text>
-        </View>
+      <View
+        accessibilityLabel="Settings"
+        style={{ width: NAV, paddingTop: 20, paddingHorizontal: SPACE.md, paddingBottom: SPACE.lg, gap: 2, borderRightWidth: 1, borderColor: look.line }}
+      >
         <View
           style={{
             flexDirection: "row",
             alignItems: "center",
-            gap: SPACE.sm,
+            gap: 9,
             height: 36,
-            paddingLeft: SPACE.sm,
-            marginBottom: SPACE.sm,
-            borderRadius: RADIUS.control,
+            paddingLeft: SPACE.md,
+            paddingRight: SPACE.md,
+            marginBottom: 10,
+            borderRadius: 18,
             backgroundColor: look.field,
           }}
         >
-          <Icon name="search" size={14} color={theme.mute} />
+          <Icon name="search" size={16} color={theme.mute} />
           <View style={{ flex: 1 }}>
             <TextInput
               value={query}
@@ -87,9 +118,9 @@ export function SettingsPage({
                 fontSize: TYPE.row,
                 color: theme.ink,
                 placeholderColor: theme.mute,
-                backgroundColor: look.field,
-                borderColor: look.field,
-                focusBorderColor: look.field,
+                backgroundColor: "#00000000",
+                borderColor: "#00000000",
+                focusBorderColor: "#00000000",
               }}
             />
           </View>
@@ -109,36 +140,27 @@ export function SettingsPage({
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: SPACE.sm,
-                height: 36,
-                paddingHorizontal: SPACE.sm,
-                borderRadius: RADIUS.control,
-                backgroundColor: on ? look.navOn : undefined,
+                gap: 11,
+                height: 34,
+                paddingHorizontal: SPACE.md,
+                borderRadius: 17,
+                backgroundColor: on ? theme.accentWash : undefined,
                 hoverBackgroundColor: on ? undefined : look.field,
-                shadow: on && !theme.dark ? SHADOW.lift : undefined,
               }}
             >
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  flexShrink: 0,
-                  borderRadius: 7,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: on ? theme.accent : look.field,
-                }}
-              >
-                <Svg markup={glyph(section.icon)} size={13} color={on ? "#FFFFFF" : theme.mute} />
-              </View>
-              <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: theme.ink }}>{section.name}</Text>
+              <Icon name={section.icon} size={18} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
+              <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: on ? theme.ink : theme.mute }}>{section.name}</Text>
             </View>
           );
         })}
       </View>
       <ScrollView style={{ flex: 1 }}>
-        <View style={{ paddingTop: SPACE.xl, paddingHorizontal: SPACE.xxl, paddingBottom: SPACE.xxl, gap: SPACE.lg, maxWidth: 760 }}>
-          <Text style={{ fontSize: TYPE.section, fontWeight: "semibold", color: theme.ink }}>{searching ? "Results" : (shown?.name ?? "")}</Text>
+        <View style={{ paddingTop: 22, paddingHorizontal: 44, paddingBottom: SPACE.xxl, maxWidth: 820 }}>
+          <View style={{ height: 44, justifyContent: "center" }}>
+            <Text style={{ fontSize: TYPE.page, fontFamily: "display", fontWeight: "semibold", color: theme.ink }}>
+              {searching ? "Results" : (shown?.name ?? "")}
+            </Text>
+          </View>
           {groups.map((group) => (
             <GroupCard key={group.title} group={group} look={look} run={run} dispatch={dispatch} />
           ))}
@@ -168,28 +190,22 @@ export function SettingsPage({
   );
 }
 
-function GroupCard({
-  group,
-  look,
-  run,
-  dispatch,
-}: {
-  group: Group;
-  look: Look;
-  run: (action: Action | (() => void)) => void;
-  dispatch: (action: Action) => void;
-}): React.ReactElement {
+function GroupCard({ group, look, run, dispatch }: { group: Group; look: Look; run: Run; dispatch: (action: Action) => void }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ gap: SPACE.xs }}>
-      <View style={{ paddingHorizontal: SPACE.xs }}>
+    <View>
+      <View style={{ height: 20, justifyContent: "center", marginTop: 20, marginBottom: SPACE.sm, paddingHorizontal: SPACE.xs }}>
         <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{group.title}</Text>
       </View>
-      <View style={{ borderRadius: RADIUS.sheet, borderWidth: 1, borderColor: look.line, overflow: "hidden" }}>
-        {group.rows.map((row, index) => (
-          <RowView key={row.id} row={row} first={index === 0} look={look} run={run} dispatch={dispatch} />
-        ))}
-      </View>
+      {group.bare ? (
+        group.rows.map((row) => <ControlView key={row.id} control={row.control} name={row.name} look={look} run={run} dispatch={dispatch} />)
+      ) : (
+        <View style={{ borderRadius: RADIUS.card, borderWidth: 1, borderColor: look.line, backgroundColor: theme.card, overflow: "hidden" }}>
+          {group.rows.map((row, index) => (
+            <RowView key={row.id} row={row} first={index === 0} look={look} run={run} dispatch={dispatch} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -204,7 +220,7 @@ function RowView({
   row: Row;
   first: boolean;
   look: Look;
-  run: (action: Action | (() => void)) => void;
+  run: Run;
   dispatch: (action: Action) => void;
 }): React.ReactElement {
   const theme = useTheme();
@@ -219,19 +235,25 @@ function RowView({
         flexDirection: "row",
         alignItems: "center",
         gap: SPACE.lg,
-        paddingVertical: SPACE.md,
-        paddingHorizontal: SPACE.lg,
-        borderTopWidth: first ? 0 : 1,
+        minHeight: row.icon !== undefined ? 46 : 54,
+        paddingVertical: row.icon !== undefined ? 6 : 10,
+        paddingLeft: row.icon !== undefined ? SPACE.lg + 22 : SPACE.lg,
+        paddingRight: SPACE.lg,
+        // A site's permission sits under its site, with no line between them.
+        borderTopWidth: first || row.icon !== undefined ? 0 : 1,
         borderColor: look.line,
         hoverBackgroundColor: radio ? look.field : undefined,
       }}
     >
       {row.control.kind === "radio" ? <Dot on={row.control.on} look={look} /> : null}
-      <View style={{ flex: 1, gap: SPACE.xs }}>
+      {row.icon !== undefined ? <Icon name={isIconName(row.icon) ? row.icon : "sliders-horizontal"} size={17} color={theme.mute} /> : null}
+      <View style={{ flex: 1, minWidth: 160, gap: 1 }}>
         <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.ink }}>{row.name}</Text>
-        {row.note ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{row.note}</Text> : null}
+        {row.note ? <Text style={{ fontSize: TYPE.caption, fontWeight: "medium", color: theme.mute }}>{row.note}</Text> : null}
       </View>
-      <ControlView control={row.control} name={row.name} look={look} run={run} dispatch={dispatch} />
+      <View style={{ flexShrink: 1 }}>
+        <ControlView control={row.control} name={row.name} look={look} run={run} dispatch={dispatch} />
+      </View>
     </View>
   );
 }
@@ -252,6 +274,66 @@ function Dot({ on, look }: { on: boolean; look: Look }): React.ReactElement {
   );
 }
 
+const THEMES: { id: ThemeSetting; label: string }[] = [
+  { id: "system", label: "Auto" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+
+/** A window in little, by day or after dark: the sidebar's lines and the page. */
+function MiniWindow({ dark }: { dark: boolean }): React.ReactElement {
+  const bar = dark ? "#283039" : "#DCD8D0";
+  const line = dark ? "#283039" : "#E8E6E1";
+  return (
+    <View style={{ flex: 1, flexDirection: "row", gap: 5, padding: 6, backgroundColor: dark ? "#15191E" : "#F4F3F0" }}>
+      <View style={{ width: 30, gap: 4 }}>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: bar }} />
+        <View style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: line }} />
+        <View style={{ width: 26, height: 4, borderRadius: 2, backgroundColor: line }} />
+      </View>
+      <View style={{ flex: 1, borderRadius: 5, backgroundColor: dark ? "#000000" : "#FFFFFF" }} />
+    </View>
+  );
+}
+
+function ThemeThumbs({ value, pick, dispatch }: { value: ThemeSetting; pick: (id: ThemeSetting) => Action; dispatch: (action: Action) => void }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", gap: 14 }}>
+      {THEMES.map((option) => {
+        const on = option.id === value;
+        return (
+          <View
+            key={option.id}
+            accessibilityRole="radio"
+            accessibilityLabel={`Theme: ${option.label}`}
+            accessibilityState={{ checked: on }}
+            onPress={() => dispatch(pick(option.id))}
+            style={{ flex: 1, gap: SPACE.sm }}
+          >
+            <View style={{ height: 88, padding: 2, borderRadius: 14, borderWidth: 2, borderColor: on ? theme.accentInk : "#00000000" }}>
+              <View style={{ flex: 1, flexDirection: "row", borderRadius: 10, overflow: "hidden", borderWidth: on ? 0 : 1, borderColor: theme.pageLine }}>
+                {option.id === "system" ? (
+                  <>
+                    <MiniWindow dark={false} />
+                    <MiniWindow dark />
+                  </>
+                ) : (
+                  <MiniWindow dark={option.id === "dark"} />
+                )}
+              </View>
+            </View>
+            <View style={{ flexDirection: "row", gap: 6, justifyContent: "center", alignItems: "center" }}>
+              {on ? <Icon name="check" size={13} color={theme.accentInk} weight="bold" /> : null}
+              <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "medium", color: on ? theme.ink : theme.mute }}>{option.label}</Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function ControlView({
   control,
   name,
@@ -262,13 +344,72 @@ function ControlView({
   control: Control;
   name: string;
   look: Look;
-  run: (action: Action | (() => void)) => void;
+  run: Run;
   dispatch: (action: Action) => void;
 }): React.ReactElement | null {
   const theme = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [open, setOpen] = useState(false);
   const segments = useMemo(() => (control.kind === "choice" ? control.options : []), [control]);
   switch (control.kind) {
+    case "themes":
+      return <ThemeThumbs value={control.value} pick={control.pick} dispatch={dispatch} />;
+    case "swatches":
+      return (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 2 }}>
+          {control.options.map((option) => {
+            const on = option.id === control.value;
+            return (
+              <View
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityLabel={`${name}: ${option.label}`}
+                accessibilityState={{ checked: on }}
+                onPress={() => dispatch(control.pick(option.id))}
+                style={{
+                  width: 30,
+                  height: 30,
+                  flexShrink: 0,
+                  borderRadius: 15,
+                  borderWidth: 2,
+                  borderColor: on ? theme.accentInk : "#00000000",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <View style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 11, backgroundColor: theme.dark ? option.dark : option.light }} />
+              </View>
+            );
+          })}
+        </View>
+      );
+    case "chips":
+      return (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}>
+          {control.options.map((option) => {
+            const on = option.id === control.value;
+            return (
+              <View
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityLabel={`${name}: ${option.label}`}
+                accessibilityState={{ checked: on }}
+                onPress={() => dispatch(control.pick(option.id))}
+                style={{
+                  height: 26,
+                  paddingHorizontal: 10,
+                  borderRadius: 13,
+                  justifyContent: "center",
+                  backgroundColor: on ? theme.accentWash : look.field,
+                  hoverBackgroundColor: on ? undefined : look.hover,
+                }}
+              >
+                <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: on ? theme.accentInk : theme.mute }}>{option.label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      );
     case "switch":
       return (
         <View
@@ -294,7 +435,7 @@ function ControlView({
       );
     case "choice":
       return (
-        <View style={{ flexDirection: "row", gap: SPACE.xs, padding: SPACE.xs, borderRadius: RADIUS.control, backgroundColor: look.field }}>
+        <View style={{ flexDirection: "row", gap: SPACE.xs, padding: 3, borderRadius: RADIUS.control, backgroundColor: look.field }}>
           {segments.map((option) => {
             const on = option.id === control.value;
             return (
@@ -313,7 +454,7 @@ function ControlView({
                   shadow: on ? SHADOW.lift : undefined,
                 }}
               >
-                <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>{option.label}</Text>
+                <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "medium", color: on ? theme.ink : theme.mute }}>{option.label}</Text>
               </View>
             );
           })}
@@ -333,20 +474,65 @@ function ControlView({
             run(control.action);
           }}
           style={{
-            height: 28,
+            height: 30,
             paddingHorizontal: SPACE.md,
             borderRadius: RADIUS.control,
             justifyContent: "center",
-            backgroundColor: armed || control.danger ? theme.danger : look.field,
-            hoverBackgroundColor: armed || control.danger ? undefined : theme.fieldHover,
+            backgroundColor: armed ? theme.dangerFill : look.field,
+            hoverBackgroundColor: armed ? undefined : look.hover,
           }}
         >
-          <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: armed || control.danger ? "#FFFFFF" : theme.ink }}>{label}</Text>
+          <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: armed ? "#FFFFFF" : control.danger ? theme.danger : theme.ink }}>{label}</Text>
         </View>
       );
     }
     case "text":
       return <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>{control.text}</Text>;
+    case "actions":
+      return (
+        <View style={{ flexDirection: "row", gap: 2 }}>
+          {control.items.map((item) => (
+            <View
+              key={item.label}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              accessibilityState={{ disabled: item.disabled === true }}
+              onPress={item.disabled ? undefined : () => run(item.press)}
+              style={{
+                width: 30,
+                height: 30,
+                flexShrink: 0,
+                borderRadius: 15,
+                alignItems: "center",
+                justifyContent: "center",
+                hoverBackgroundColor: item.disabled ? undefined : look.hover,
+                opacity: item.disabled ? 0.35 : 1,
+              }}
+            >
+              <Icon name={item.icon} size={16} color={theme.mute} />
+            </View>
+          ))}
+        </View>
+      );
+    case "search":
+      return <PageSearch value={control.value} hint={control.hint} width={320} onChange={control.change} />;
+    case "permission":
+      return (
+        <View style={{ alignItems: "flex-end", gap: 6 }}>
+          <PermissionChip label={name} setting={control.setting} open={open} toggle={() => setOpen(!open)} />
+          {open ? (
+            <PermissionChoices
+              options={control.options}
+              setting={control.setting}
+              own
+              set={(setting) => {
+                setOpen(false);
+                control.set(setting);
+              }}
+            />
+          ) : null}
+        </View>
+      );
     default:
       return null;
   }

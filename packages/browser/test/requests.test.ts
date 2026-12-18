@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type ShellRequest, parseEngineLine } from "../src/bridge/protocol.ts";
-import type { ReactElement } from "react";
+import { type NativeTransport, render } from "@mirinjs/metal";
+import { createElement } from "react";
 import { Requests, frontRequest, siteOf, wants } from "../src/shell/Requests.tsx";
 
 const line = (value: unknown) => parseEngineLine(JSON.stringify(value));
@@ -27,7 +28,69 @@ describe("Chrome's requests", () => {
         { separator: true },
         { id: "reload", label: "Reload", enabled: true },
       ],
+      link: "",
+      image: "",
+      selection: "",
     });
+  });
+
+  test("a menu's rows from Chrome's model keep their checks, keys and submenus", () => {
+    const menu = line({
+      type: "menu",
+      id: 4,
+      tab: 3,
+      x: 0,
+      y: 0,
+      items: [
+        { id: "undo", label: "Undo", enabled: true, keys: "Ctrl+Z" },
+        { id: "chrome:50160", label: "Loop", enabled: true, check: "box", checked: true },
+        {
+          id: "chrome:41010",
+          label: "Writing direction",
+          enabled: true,
+          items: [{ id: "chrome:41011", label: "Default", enabled: true, check: "radio", checked: false }],
+        },
+        { id: "chrome:52000", label: "Bold it", enabled: true, extension: "abcdefghijklmnop", check: "other", keys: 3 },
+      ],
+    });
+    expect(menu?.type === "menu" ? menu.items : null).toEqual([
+      { id: "undo", label: "Undo", enabled: true, keys: "Ctrl+Z" },
+      { id: "chrome:50160", label: "Loop", enabled: true, check: "box", checked: true },
+      {
+        id: "chrome:41010",
+        label: "Writing direction",
+        enabled: true,
+        items: [{ id: "chrome:41011", label: "Default", enabled: true, check: "radio", checked: false }],
+      },
+      { id: "chrome:52000", label: "Bold it", enabled: true, extension: "abcdefghijklmnop" },
+    ]);
+  });
+
+  test("a menu's late rows replace its rows", () => {
+    expect(line({ type: "menuUpdate", id: 4, items: [{ id: "chrome:41000", label: "misspelled", enabled: true }, { separator: true }] })).toEqual({
+      type: "menuUpdate",
+      id: 4,
+      items: [{ id: "chrome:41000", label: "misspelled", enabled: true }, { separator: true }],
+    });
+    expect(line({ type: "menuUpdate", id: 4 })).toBeNull();
+  });
+
+  test("submenus deeper than four levels are cut", () => {
+    let items: unknown[] = [{ id: "leaf", label: "Leaf", enabled: true }];
+    for (let i = 0; i < 8; i++) items = [{ id: `sub${i}`, label: "Sub", enabled: true, items }];
+    const menu = line({ type: "menu", id: 5, tab: 3, x: 0, y: 0, items });
+    let depth = 0;
+    let row = menu?.type === "menu" ? menu.items[0] : undefined;
+    while (row && "items" in row && row.items) {
+      depth++;
+      row = row.items[0];
+    }
+    expect(depth).toBe(4);
+  });
+
+  test("a link's menu carries what was clicked", () => {
+    const menu = line({ type: "menu", id: 2, tab: 3, x: 0, y: 0, items: [], link: "https://a.test/p", image: "https://a.test/i.png", selection: "words" });
+    expect(menu?.type === "menu" ? [menu.link, menu.image, menu.selection] : null).toEqual(["https://a.test/p", "https://a.test/i.png", "words"]);
   });
 
   test("a select's options, groups and choice", () => {
@@ -103,7 +166,7 @@ describe("drawing them", () => {
     kinds: ["notifications"],
     quiet: true,
   };
-  const menu: ShellRequest = { type: "menu", id: 3, tab: 1, x: 0, y: 0, items: [] };
+  const menu: ShellRequest = { type: "menu", id: 3, tab: 1, x: 0, y: 0, items: [], link: "", image: "", selection: "" };
 
   test("a menu comes first, then the oldest sheet; a quiet request is never in front", () => {
     expect(frontRequest([sheet, menu])?.id).toBe(3);
@@ -113,18 +176,35 @@ describe("drawing them", () => {
 
   // A page with the keyboard keeps it while the shell redraws (mirin #93), so a request takes it
   // as it appears: Escape then reaches the shell, not the page behind it.
-  test("the request in front is a trap of its own; quiet chips aren't", () => {
-    const traps = (requests: ShellRequest[]) => {
-      const root = Requests({ requests, answer: () => {} }) as ReactElement<{ children: unknown[] }> | null;
-      return (root?.props.children ?? [])
-        .flat()
-        .filter((child): child is ReactElement<{ focusTrap?: boolean }> => typeof child === "object" && child !== null)
-        .filter((child) => child.props.focusTrap === true)
-        .map((child) => child.key);
+  test("the request in front is a trap of its own; quiet chips aren't", async () => {
+    const traps = async (requests: ShellRequest[]) => {
+      let frame = "";
+      const transport: NativeTransport = {
+        send(line) {
+          if (line.startsWith('{"type"')) frame = line;
+        },
+        onEvent() {}, onClose() {}, simulate() {}, close() {},
+      };
+      const owners = new Map([["e1", { x: 0, y: 0, width: 800, height: 600 }]]);
+      const root = render(
+        createElement(Requests, { requests, answer: () => {}, owners, idOf: (tab: number) => `e${tab}`, window: { width: 800, height: 600 } }),
+        transport,
+      );
+      await Bun.sleep(30);
+      root.unmount();
+      const found: string[] = [];
+      const walk = (node: { props?: Record<string, unknown>; children?: unknown[] }, inTrap: boolean): void => {
+        const trap = inTrap || node.props?.focusTrap === true;
+        const role = (node.props?.access as { role?: string } | undefined)?.role;
+        if (trap && (role === "menu" || role === "dialog")) found.push(role);
+        for (const child of node.children ?? []) walk(child as typeof node, trap);
+      };
+      if (frame) walk(JSON.parse(frame), false);
+      return found;
     };
-    expect(traps([sheet, menu])).toEqual(["menu:3"]);
-    expect(traps([quiet, sheet])).toEqual(["auth:1"]);
-    expect(traps([quiet])).toEqual([]);
+    expect(await traps([sheet, menu])).toEqual(["menu"]);
+    expect(await traps([quiet, sheet])).toEqual(["dialog"]);
+    expect(await traps([quiet])).toEqual([]);
   });
 
   test("what a site wants, in words", () => {

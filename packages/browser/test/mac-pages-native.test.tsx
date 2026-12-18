@@ -221,10 +221,15 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       host.simulate({ kind: "down", x, y });
       host.simulate({ kind: "up" });
     }
+    async function openCommand(query: string) {
+      host.simulate({ kind: "key", keystroke: "cmd-l" });
+      await waitForControl("Command bar");
+      host.simulate({ kind: "type", text: query });
+    }
     async function waitForControl(label: string) {
       const end = Date.now() + 3000;
       while (!root.lastTree()?.includes(`"label":"${label}"`)) {
-        if (Date.now() > end) throw new Error(`Missing sidebar control: ${label}`);
+        if (Date.now() > end) throw new Error(`Missing shell control: ${label}`);
         await Bun.sleep(30);
       }
     }
@@ -242,20 +247,21 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       await waitForControl("Hide sidebar");
       // Dismissing the glass panel over the same input must also consume the press.
       await Bun.sleep(300);
-      click(225, 790);
-      await waitForControl("Sidebar glass");
+      await openCommand("Sidebar colour");
+      await waitForControl("Sidebar colour");
+      // The action follows the web search result.
+      host.simulate({ kind: "key", keystroke: "down" });
+      host.simulate({ kind: "key", keystroke: "enter" });
+      await waitForControl("Reset sidebar colour");
       click(380, 100);
       // Chromium publishes title changes on a 500 ms timer.
       await Bun.sleep(700);
-      expect(root.lastTree()).not.toContain('"label":"Sidebar glass"');
+      expect(root.lastTree()).not.toContain('"label":"Reset sidebar colour"');
       expect(title).toBe("Ready");
       click(380, 100);
       await waitFor("In page");
-      host.simulate({ kind: "key", keystroke: "cmd-l" });
-      const end = Date.now() + 3000;
-      while (!root.lastTree()?.includes('"type":"input"') && Date.now() < end) await Bun.sleep(30);
-      host.simulate({ kind: "type", text: pathToFileURL(next).href });
-      await Bun.sleep(150);
+      await openCommand(pathToFileURL(next).href);
+      await waitForControl(`Open ${pathToFileURL(next).href}`);
       host.simulate({ kind: "key", keystroke: "enter" });
       await waitFor("Address accepted");
       if (process.env.TOASTI_TEST_IOSURFACE) expect(decoded).toBe(false);

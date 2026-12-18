@@ -13,7 +13,8 @@ import { dirname, join } from "node:path";
 import { internalPage } from "./internal.ts";
 import type { EngineTab } from "../bridge/protocol.ts";
 import { tabId } from "./engine-tabs.ts";
-import type { BrowserState, Place } from "./types.ts";
+import { isSplitLayout, MAIN, renamePages, type SplitLayout } from "./split.ts";
+import type { BrowserState, Place, WaitingSplit } from "./types.ts";
 
 /** A tab's address and where it was: its Space, and its pin, folder and when it was last seen when it had them. */
 export interface SavedTab extends Place {
@@ -26,6 +27,11 @@ export interface SavedSession {
   space: string;
   /** Every tab, Space by Space, each Space's tabs in Chrome's order. */
   tabs: SavedTab[];
+  /**
+   * Each Space's split (`state/split.ts`), its panes named by their addresses (`MAIN` stays the
+   * page area's tab). Chrome keeps no pane windows across a restart: the shell makes them again.
+   */
+  splits?: { space: string; layout: SplitLayout }[];
 }
 
 export const EMPTY_SESSION: SavedSession = { version: 1, space: "", tabs: [] };
@@ -43,7 +49,7 @@ export function parseSession(text: string): SavedSession {
     return EMPTY_SESSION;
   }
   if (typeof value !== "object" || value === null) return EMPTY_SESSION;
-  const { space, tabs } = value as Record<string, unknown>;
+  const { space, tabs, splits } = value as Record<string, unknown>;
   const kept = Array.isArray(tabs)
     ? tabs.filter(
         (tab): tab is SavedTab =>
@@ -65,7 +71,17 @@ export function parseSession(text: string): SavedSession {
       ...(typeof folder === "string" && folder.length > 0 ? { folder } : {}),
       ...(typeof seen === "number" && Number.isFinite(seen) ? { seen } : {}),
     })),
+    ...savedSplits(splits),
   };
+}
+
+function savedSplits(value: unknown): Pick<SavedSession, "splits"> {
+  if (!Array.isArray(value)) return {};
+  const splits = value.filter(
+    (split): split is { space: string; layout: SplitLayout } =>
+      typeof split === "object" && split !== null && typeof split.space === "string" && isSplitLayout(split.layout),
+  );
+  return splits.length > 0 ? { splits: splits.map(({ space, layout }) => ({ space, layout })) } : {};
 }
 
 export function loadSession(path: string): SavedSession {
@@ -104,7 +120,40 @@ export function snapshotSession(state: BrowserState): SavedSession {
         ...(tab.lastActive !== undefined ? { seen: tab.lastActive } : {}),
       })),
     ),
+    ...snapshotSplits(state),
   };
+}
+
+/** Each Space's split, and those still waiting for their panes, by the pages' addresses. */
+function snapshotSplits(state: BrowserState): Pick<SavedSession, "splits"> {
+  const layouts: WaitingSplit[] = [
+    ...state.spaces.flatMap((space) => (space.split ? [{ space: space.id, layout: space.split }] : [])),
+    ...(state.splitsWaiting ?? []),
+  ];
+  const splits = layouts.flatMap(({ space: id, layout }) => {
+    const space = state.spaces.find((s) => s.id === id);
+    const byAddress = renamePages(layout, (page) => (page === MAIN ? MAIN : (space?.tabs.find((tab) => tab.id === page)?.url ?? null)));
+    return byAddress ? [{ space: id, layout: byAddress }] : [];
+  });
+  return splits.length > 0 ? { splits } : {};
+}
+
+/**
+ * The splits to make again after a restart: each saved one whose pages are among the restored
+ * tabs of its Space (by address, each tab once), its pages renamed to their tab ids.
+ */
+export function restoredSplits(saved: SavedSession, tabs: EngineTab[], places: Record<string, Place>): WaitingSplit[] {
+  const used = new Set<string>();
+  return (saved.splits ?? []).flatMap(({ space, layout }) => {
+    const renamed = renamePages(layout, (page) => {
+      if (page === MAIN) return MAIN;
+      const tab = tabs.find((t) => t.url === page && places[tabId(t.id)]?.space === space && !used.has(tabId(t.id)));
+      if (!tab) return null;
+      used.add(tabId(tab.id));
+      return tabId(tab.id);
+    });
+    return renamed ? [{ space, layout: renamed }] : [];
+  });
 }
 
 /**

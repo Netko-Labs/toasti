@@ -2,11 +2,11 @@
 import { Image, Svg, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { faviconFile } from "../favicon-files.ts";
-import { tileColor } from "../palette.ts";
+import { BLUEBERRY, spaceInk } from "../palette.ts";
 import type { Space } from "../state/types.ts";
 import { luminance } from "../glass.ts";
-import { HEIGHT, RADIUS, SPACE, squircle, TYPE, type Theme, useTheme } from "../theme.ts";
-import { Icon, type IconName } from "./icons.tsx";
+import { HEIGHT, RADIUS, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
+import { Icon, type IconName, type IconWeight } from "./icons.tsx";
 import { MARKS, markOf, markSvg } from "./marks.ts";
 
 /** Whether words on this surface are light (so it is dark): bare marks take their night twins. */
@@ -22,7 +22,7 @@ export function surfaceIsDark(theme: Theme): boolean {
 /**
  * A page's favicon slot, as the canvas draws it: the page's own favicon
  * (Chrome's image, or a stub mark `mark:<name>`), or the globe when it has
- * none. Never a letter tile: those are for Spaces and agents (`LetterTile`).
+ * none. Never a letter tile (docs/decisions.md, "No tiles").
  */
 export function Favicon({ favicon, size = 16 }: { favicon?: string; size?: number }): React.ReactElement {
   const theme = useTheme();
@@ -61,41 +61,6 @@ export function Favicon({ favicon, size = 16 }: { favicon?: string; size?: numbe
   );
 }
 
-/** A Space's or an agent's tile: its letter (or a line icon) in white on its colour, on a squircle. */
-export function LetterTile({
-  letter,
-  icon,
-  color,
-  size = 24,
-}: {
-  letter: string;
-  icon?: IconName;
-  color: string;
-  size?: number;
-}): React.ReactElement {
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: squircle(size),
-        backgroundColor: color,
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-    >
-      {icon ? (
-        <Icon name={icon} size={Math.round(size * 0.58)} color="#FFFFFF" />
-      ) : (
-        <Text style={{ color: "#FFFFFF", fontSize: size >= 24 ? 12 : Math.max(9, Math.round(size * 0.56)), fontWeight: "bold" }}>
-          {letter}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 export function IconButton({
   icon,
   label,
@@ -122,15 +87,15 @@ export function IconButton({
         width: size,
         height: size,
         flexShrink: 0,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: on ? theme.field : undefined,
+        backgroundColor: on ? theme.accentWash : undefined,
         hoverBackgroundColor: enabled ? theme.fieldHover : undefined,
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Icon name={icon} size={Math.round(size * 0.58)} color={theme.mute} />
+      <Icon name={icon} size={Math.round(size * 0.6)} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
     </View>
   );
 }
@@ -148,17 +113,30 @@ export function GlassTint({ color, radius = 0 }: { color: string | null; radius?
   );
 }
 
-/** A Space's tile: its icon or first letter, white on its colour (shiso for agents). */
-export function SpaceTile({ space, size = 20 }: { space: Pick<Space, "name" | "color" | "icon" | "agent">; size?: number }): React.ReactElement {
+/** The icon a Space wears: its own, the robot for an agent's, else the house. */
+export function spaceIconName(space: Pick<Space, "icon" | "agent">): IconName {
+  return space.icon ?? (space.agent ? "robot" : "house");
+}
+
+/**
+ * A Space's icon, bare (no tile): filled and in its colour when it is the
+ * one showing (`on`), else regular in the quiet ink. An agent's is in
+ * Blueberry (docs/decisions.md, "Colour only where it counts").
+ */
+export function SpaceMark({
+  space,
+  size = 18,
+  on = true,
+}: {
+  space: Pick<Space, "color" | "icon" | "agent">;
+  size?: number;
+  on?: boolean;
+}): React.ReactElement {
   const theme = useTheme();
-  return (
-    <LetterTile
-      letter={(space.name.trim()[0] ?? "?").toUpperCase()}
-      icon={space.icon ?? undefined}
-      color={space.agent ? theme.agent : tileColor(space.color)}
-      size={size}
-    />
-  );
+  const dark = surfaceIsDark(theme);
+  const color = space.agent ? (dark ? BLUEBERRY.dark : BLUEBERRY.light) : spaceInk(space.color, dark, theme.toolbar);
+  const weight: IconWeight = on ? "fill" : "regular";
+  return <Icon name={spaceIconName(space)} size={size} color={on ? color : theme.mute} weight={weight} />;
 }
 
 export function SheetButton({
@@ -173,7 +151,7 @@ export function SheetButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const fill = kind === "primary" ? theme.accent : kind === "danger" ? theme.danger : theme.field;
+  const fill = kind === "primary" ? theme.accent : kind === "danger" ? theme.dangerFill : theme.field;
   return (
     <View
       accessibilityRole="button"
@@ -181,9 +159,9 @@ export function SheetButton({
       accessibilityState={{ disabled: !enabled }}
       onPress={enabled ? onPress : undefined}
       style={{
-        height: HEIGHT.row,
+        height: 34,
         paddingHorizontal: SPACE.lg,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.pill,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: fill,
@@ -191,7 +169,39 @@ export function SheetButton({
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: kind === "plain" ? theme.ink : "#FFFFFF" }}>{label}</Text>
+      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: kind === "plain" ? theme.ink : "#FFFFFF" }}>{label}</Text>
+    </View>
+  );
+}
+
+/**
+ * A shortcut as keycaps: "⌃2" as ⌃ and 2, "Alt+2" as Alt and 2 (the
+ * SpacesWays and SpacesAll boards).
+ */
+export function Keycaps({ label, whole = false }: { label: string; whole?: boolean }): React.ReactElement {
+  const theme = useTheme();
+  // "Esc" and other named keys stay one cap (`whole`); "Ctrl+T" splits at its pluses.
+  const keys = whole ? [label] : label.includes("+") ? label.split("+") : [...label];
+  return (
+    <View style={{ flexDirection: "row", gap: 3 }}>
+      {keys.map((key, index) => (
+        <View
+          key={`${index}${key}`}
+          style={{
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 4,
+            borderRadius: 5,
+            borderWidth: 1,
+            borderColor: theme.line,
+            backgroundColor: theme.panelHover,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{key}</Text>
+        </View>
+      ))}
     </View>
   );
 }

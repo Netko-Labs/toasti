@@ -22,6 +22,7 @@
 #include "ui/ozone/common/bitmap_cursor.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer.h"
 #include "ui/ozone/platform/dashi/host/dashi_buffer_manager_host.h"
+#include "ui/ozone/platform/dashi/host/dashi_clipboard.h"
 #include "ui/ozone/platform/dashi/host/dashi_input_method.h"
 #include "ui/ozone/platform/dashi/host/dashi_keys.h"
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
@@ -145,6 +146,9 @@ DashiWindow::~DashiWindow() {
   if (input_method_) {
     input_method_->OnWindowGone();
   }
+  if (manager_->clipboard()) {
+    manager_->clipboard()->OnLinkGone(link_.get());
+  }
   frames_.reset();
   link_.reset();
   manager_->RemoveWindow(widget_);
@@ -264,6 +268,9 @@ void DashiWindow::SetTextInput(const embed::TextInput& text_input) {
 void DashiWindow::OnHostDisconnected() {
   LOG(INFO) << "dashi: window " << widget_ << ": its Metal host went away";
   frames_->OnHostDisconnected();
+  if (manager_->clipboard()) {
+    manager_->clipboard()->OnLinkGone(link_.get());
+  }
   shown_at_ = base::TimeTicks();
   refresh_interval_ = base::TimeDelta();
   buttons_ = 0;
@@ -277,7 +284,12 @@ void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
                  [&](const embed::Release& m) { frames_->OnRelease(m.buffer); },
                  [&](const embed::Pointer& m) { OnPointer(m); },
                  [&](const embed::Scroll& m) { OnScroll(m); },
-                 [&](const embed::Focus& m) { SetActive(m.focused); },
+                 [&](const embed::Focus& m) {
+                   if (m.focused && manager_->clipboard()) {
+                     manager_->clipboard()->OnLinkFocused(link_.get());
+                   }
+                   SetActive(m.focused);
+                 },
                  [&](const embed::Presented& m) { OnPresented(m); },
                  [&](const embed::Key& m) { OnKey(m); },
                  [&](const embed::Modifiers& m) {
@@ -291,6 +303,16 @@ void DashiWindow::OnHostMessage(const embed::HostMessage& message) {
                  [&](const embed::Commit& m) {
                    if (input_method_) {
                      input_method_->Commit(m.text);
+                   }
+                 },
+                 [&](const embed::Clipboard& m) {
+                   if (manager_->clipboard()) {
+                     manager_->clipboard()->OnHostClipboard(link_.get(), m);
+                   }
+                 },
+                 [&](const embed::SelectionChanged& m) {
+                   if (manager_->clipboard()) {
+                     manager_->clipboard()->OnSelectionChanged(link_.get(), m);
                    }
                  },
              },

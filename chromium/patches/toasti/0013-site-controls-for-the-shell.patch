@@ -1,0 +1,14 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1917,6 +1917,11 @@
+       "fullscreen_linux.cc",
+       "icon_loader_auralinux.cc",
+       "shell_integration_linux.cc",
++
++      # Toasti: the page's site for the shell's site controls
++      # (chromium/ui-bridge/dashi_site.cc), apart from 0001's sources.
++      "dashi/dashi_site.cc",
++      "dashi/dashi_site.h",
+     ]
+     deps += [
+       ":fullscreen",

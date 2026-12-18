@@ -28,12 +28,19 @@ last change, whole, through a temporary file renamed over it
   "cleanup": "off",
   "contrast": "system",
   "sidebarSide": "left",
+  "accent": "sky",
+  "trueBlack": true,
+  "tabRows": "roomy",
+  "motion": "full",
+  "pinnedExtensions": ["ghbmnnjooekpmoecnnnilnnbdlolhkhi"],
+  "bookmarkFolder": "7",
+  "libraryView": "list",
   "spaces": {
     "current": "work",
     "spaces": [
-      { "id": "home", "name": "Home", "color": "kombu", "icon": null, "cleanup": "off", "folders": [] },
+      { "id": "home", "name": "Home", "color": "basil", "icon": "house", "cleanup": "off", "folders": [] },
       {
-        "id": "work", "name": "Work", "color": "#2F6FD0", "icon": "bag", "cleanup": "1w",
+        "id": "work", "name": "Work", "color": "#2F6FD0", "icon": "briefcase", "cleanup": "1w",
         "folders": [{ "id": "f12", "name": "Reading", "open": true }]
       }
     ],
@@ -48,8 +55,12 @@ last change, whole, through a temporary file renamed over it
 - `theme`: `system` (follows the desktop), `light` or `dark`. `--light` and
   `--dark` keep one for that run only: the file keeps its theme until the
   person picks one in the command bar.
-- `glass`: the sidebar's glass (below). `opacity` is a percent, 35 to 95, or
-  `null` for the tint's own default.
+- `glass`: the sidebar's glass (below). `tint` is `auto`, one of Toasti's
+  colours by name (`sky`, `peppermint`, `avocado`, `basil`, `marmalade`,
+  `jam`, `fig`, `crust`, `pepper`) or any colour as `#RRGGBB`; the older
+  names still load (`flour` and `night` as `#FAF9F6` and `#171B20`, Dashi's
+  as below). `opacity` is a percent, 35 to 95, or `null` for the tint's own
+  default; it is what the person set, drawn at least at the colour's floor.
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
 - `sidebarSide`: the side of the window the sidebar sits on, pinned or
@@ -69,22 +80,72 @@ last change, whole, through a temporary file renamed over it
 - `cleanup`: how a new Space cleans up its tabs (`off`, `12h`, `1d`,
   `1w`) until its sheet says otherwise.
 - `contrast`: high contrast in Dark (`DARK_HIGH_CONTRAST` in `theme.ts`:
-  a yellow active row with black words, white lines): `system` follows
+  a Sky active row with black words, white lines): `system` follows
   the desktop, `high` keeps it on, `standard` off. The desktop's is the
   XDG portal's `org.freedesktop.appearance` `contrast`, asked once as the
   shell starts (`desktop-contrast.ts`; mirin doesn't report it); with no
   portal it counts as standard. Light has no high-contrast colours yet,
   so it changes nothing there.
 
+- `accent`: the accent, a palette colour's id (`sky`, the default,
+  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
+  `pepper`; `palette.ts`): its Light colour fills buttons and switches
+  (white on it), and its Light or Dark twin is the ink of links, the
+  selected icon and the focus ring, by the ink each surface takes
+  (`themeFor` in `theme.ts`).
+- `trueBlack`: Toasti's own pages (new tab, Settings) are true black in
+  Dark (`true`, the default); `false` gives them Collie night's ground
+  (`#15191E`, cards `#1E232A`). Light is Flour either way.
+- `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
+  `snug` (28 px).
+- `motion`: `full` (the sidebar slides in and out where the host eases
+  moves) or `reduced` (it comes and goes at once). Toasti doesn't read the
+  desktop's reduced-motion setting yet.
+- `bookmarkFolder`: the folder ❖D puts new bookmarks in (Chrome's id);
+  `null`, or a folder that has gone, is Other bookmarks.
+- `libraryView`: the Library's bookmarks as cards (`grid`, the default) or
+  rows (`list`), as it was last switched.
+- `pinnedExtensions`: the extensions pinned on the Extensions page
+  (Chrome's ids), whose buttons the site controls show, in the order they
+  were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti
+  draws no toolbar.
+
 These are set in Settings (`toasti:settings`, ❖,, or "Settings" in the
 command bar), a page of Toasti's own drawn in the page area
-(`state/settings-page.ts`, `shell/SettingsPage.tsx`): Appearance (theme,
-Classic, the sidebar's side and glass), Search (the engines, none pre-picked),
-Spaces (yours, with Edit; how new ones clean up; their keys), Startup,
-Privacy (clearing browsing data by range, only with a Chrome whose
-bridge `hello` lists `clearData`), Agents (the agents allowed in, with
-their scopes and Revoke, while agents run) and About (the version,
-Chromium's, the licences). A section that can't work is left out.
+(`state/settings-page.ts`, `shell/SettingsPage.tsx`, the canvas's Settings
+and SettingsLight boards). A row is there only if it works, and a section
+that would be empty is left out:
+
+- **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
+  nine swatches, true black pages, high contrast, Classic; the sidebar's
+  side, its colour and glass (its colour's name, frosted or solid;
+  "Customize…" opens the same Sidebar colour panel), compact mode
+  (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
+  motion.
+- **Tabs**: continue where you left off, and (with a Chrome whose `hello`
+  lists `sleep`) "Sleep now" for every tab of Chrome's that isn't shown,
+  playing or asleep.
+- **Search**: the engines, none pre-picked.
+- **Spaces**: yours, with Edit, New Space, and how new ones clean up.
+- **Privacy**: clearing browsing data by range (with `clearData`).
+- **Shortcuts**: every key the shell takes, in the platform's notation.
+- **Downloads**: the folder (with `downloadFolder`).
+- **Import**: "Import…" and the last import's undo.
+- **Bookmarks** (once Chrome has sent them): where new bookmarks go (❖D;
+  `bookmarkFolder`), and the Library.
+- **Extensions** (once Chrome has sent them): the Extensions page, and
+  Chrome's developer mode.
+- **Agents**: the agents allowed in, with their scopes and Revoke, while
+  agents run.
+- **System**: where the settings file is, and "Reset…" (asks first), which
+  puts the prefs above, the theme, the glass and the sidebar back to their
+  defaults and keeps the search engine, the Spaces and the agents.
+- **About**: the version, Chromium's, the licences.
+
+Not there yet: Passwords (no password manager), Sites (the bridge answers
+for one tab's site, not a list of every site's permissions), Languages
+(nothing over the bridge sets Chrome's languages or spelling) and split
+view (it has nothing to set).
 
 ## First run
 
@@ -94,8 +155,10 @@ picked; Continue waits for a choice), light or dark, and done. "Skip
 setup" goes to the end from any step; with no engine picked, the first
 search asks for one (decided 2026-12-11). Nothing is written until first
 run is over, so quitting in the middle shows it again; once it is over
-the file is written even if nothing changed. Importing from another
-browser and the default-browser ask aren't built, so they aren't steps.
+the file is written even if nothing changed. Once it is over, if
+another browser is on this computer, the import sheet is offered once
+("Bring your things along", `docs/import.md`); it isn't a step, so
+skipping it leaves first run done. The default-browser ask isn't built.
 
 A missing, unreadable or broken file gives the defaults; a field that is
 wrong gives its default and the rest is kept. Unknown fields are dropped on
@@ -103,9 +166,18 @@ the next write.
 
 ## Spaces
 
-A Space holds tabs, its own pinned tabs and one-level folders, with a
-colour and a tile (the owner's picks,
-https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj; `state/spaces.ts`).
+A Space holds tabs, its own pinned tabs and one-level folders, with an
+icon and a colour (the owner's picks,
+https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj, and Toasti's own look,
+`docs/decisions.md`, 2026-12-14; `state/spaces.ts`). Its colour shows
+only on its own icon, never as a tile: filled and in its colour on the
+Space showing in the track at the sidebar's foot, quiet on the rest.
+The track names a Space and its key (⌃1–9) on hover; those that don't
+fit go behind a `+N` that opens All Spaces (its long press and right
+click open it too); the agents' come after a thin line. New Space and
+Edit Space pick the icon from a grid with a search (by Phosphor's names
+and tags, and everyday words: "trip" finds the plane), and until one is
+picked the name suggests it. Spaces can't be reordered yet.
 The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
@@ -120,7 +192,10 @@ A pinned tab keeps the page it was pinned on as its own. Its menu (right
 click) renames it ("Rename…": an empty name gives it the page's title
 back), and once it has gone to another page, "Back to the pinned page"
 loads its own page again and "Pin this page instead" makes the page it
-shows its own. A folder's menu renames or deletes it. A Favorite shows a
+shows its own. A folder's menu renames or deletes it. A tab's menu (or the
+selection's) has "Move to folder ›", listing the Space's folders but the one
+the tabs are in: they go in last, unpinned, and the folder opens
+(`moveToFolder`). A Favorite shows a
 speaker while a tab on its site plays, in any Space; a press on the
 speaker mutes or unmutes that tab.
 
@@ -128,12 +203,16 @@ speaker mutes or unmutes that tab.
 
 - `current`: the Space shown at the last save.
 - `spaces`: yours, in the row's order (agents' Spaces aren't kept: they
-  come from the agents). `color` is a palette colour's id (`kombu`, `ume`,
-  `broth`, `mizu`, `wakame`, `matcha`, `kabocha`, `miso`, `nori`,
-  `shiitake`, `goma`; `palette.ts`) or a custom `#RRGGBB`, whose tile is
-  deepened until white keeps 4.5:1. `icon` is null (the name's first
-  letter) or `home`, `bag`, `book`, `code`, `plane`, `star`, `cart`,
-  `leaf`. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
+  come from the agents). `color` is a palette colour's id (`sky`,
+  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
+  `pepper`; `palette.ts`) or a custom `#RRGGBB`, drawn moved toward black
+  or white until its icon keeps 3:1. Colours saved under Dashi's old names
+  (`kombu`, `mizu`, `kabocha`, …) load as the nearest of these. `icon` is
+  the name of one of the Space icons Phosphor gives (`house`,
+  `briefcase`, `airplane-tilt`, …; `state/space-icons.ts`). A Space saved
+  with a letter (null) or an old line icon (`home`, `bag`, `book`,
+  `code`, `plane`, `star`, `cart`, `leaf`) loads with the nearest
+  Phosphor icon, or the one its name suggests, or the house. `cleanup` is `off` (the default), `12h`, `1d` or `1w`.
 - `favorites`: the shared Favorites.
 - `cleaned`: the Cleaned up list, newest first (200 at most), without
   Chrome's favicons (they are large).
@@ -181,8 +260,8 @@ goes to the top of its new Space's Today, unpinned and out of any folder.
 Dragging a tab within the list moves it, and it takes the section it lands
 in (pinned, a folder, Today).
 
-Agents' Spaces sit after a divider in the row, unnumbered, each a shiso
-pill, folded into one pill past two.
+Agents' Spaces sit after a divider in the row, unnumbered, each a
+Blueberry pill, folded into one pill past two.
 
 ## The session
 
@@ -214,60 +293,132 @@ restored tabs to them, in order.
   it shows). A tab whose Space no longer exists, or whose address no
   kept tab has, joins the Space being shown, at the end of Today. New tabs
   Chrome opens join the Space being shown.
+- `splits`: each Space's split view, when it has one: `{space, layout}`,
+  the layout as `state/split.ts` keeps it (rows and columns with their
+  shares, and `whole` when one page has the page area), its panes named by
+  their addresses and the page area's tab as `"main"`. At start the shell
+  pairs them with the restored tabs of that Space and asks Chrome for the
+  panes again (`docs/bridge.md`, "Split view and Glance").
 
 The file is first written once Chrome's tabs are in, so a start never
 saves an empty session over the last one. The Spaces themselves (their
 names and colors) are the Spaces model's and are kept with it; `space`
 names them by id.
 
+## Visits
+
+Which Spaces each page was seen in, for History's Space chips, is kept in
+`visits.json` beside the settings file (`TOASTI_VISITS` names another;
+`state/visits.ts`): every web page a tab of one of your Spaces shows is
+noted under that Space, at most 5,000 pages, the oldest dropped first,
+written two seconds after a change. Only a run with Chrome writes it. A
+page seen before the record began shows only under All Spaces.
+
+```json
+{ "version": 1, "pages": [["https://example.com/", ["home", "work"]]] }
+```
+
 ## The sidebar's glass
 
-The palette button at the right end of the Spaces row, or the command bar's
-"Customize sidebar", opens the "Sidebar glass" panel (the glass mockup,
-https://claude.ai/artifact/1i2JxRpcfxWrVFRWWk6gRz, `GlassTint`). Escape or a
-press outside closes it. Every change applies at once.
+"Sidebar colour and glass…" in the Space's menu (the ⋯ by the Space's name
+over its tabs), the command bar's "Sidebar colour" and Settings ›
+Appearance's "Customize…" open the "Sidebar colour" panel (the
+colour-panel mockup, `tasks/hifi/colour-panel.mjs`; `shell/GlassPanel.tsx`).
+It stands beside the sidebar on its side (left or right), pinned, peeking
+or hidden, stays inside a small window (narrower, and scrolling when the
+window is shorter than it), and is the theme's own solid panel so its words
+read whatever the glass is. Escape or a press outside closes it. A pick
+applies at once; a drag (the area, the hue strip, the opacity) shows on the
+sidebar as it moves and is kept in the file when the button lifts, so the
+file isn't written on every move. Tab reaches every control (the dots and
+the blur as one stop each, walked with the arrows); the arrows move the
+area (←/→ saturation, ↑/↓ brightness), the hue and the opacity while they
+have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
 
+- **Colour**: ten dots, Match light and dark (Flour `#FAF9F6` by day,
+  Night `#171B20` after dark), then Toasti's nine colours in their deep
+  twins (`palette.ts`; Sky `#2566AD`, Peppermint `#16706E`, Jam `#B02F4E`,
+  Crust `#7A4F2A` are the colours the old tints of those names were); the
+  area (saturation across, brightness down) and the hue strip for any
+  colour, shared with a page's colour field (`shell/ColourPicker.tsx`); its
+  HEX, typed. The colour is kept as picked. A tint saved under an older
+  name loads as the same colour: `flour`, `night` and Dashi's `white`,
+  `graphite` as their HEX, `mizu`, `kombu`, `ume`, `broth` as Sky,
+  Peppermint, Jam, Crust.
 - **Frosted glass**: on, the window's background (the pinned sidebar and
   the gutter) is the compositor's glass, what is behind the window
   blurred, with the tint laid over it (a translucent fill under everything
   else: mirin paints no background on a material view while the
   compositor draws it). The surfaces that float over the page inside the
-  window (the sidebar floating out, the command bar, this panel) can't be
+  window (the sidebar floating out, the command bar, the menus) can't be
   blurred: the compositor blurs only what is behind the window, not what
-  the window draws, so a pane there showed the page sharp through a thin
-  tint. They are an opaque frost instead (`glass.ts`, `floatingLook`): the
-  color the tint at its opacity comes out as over the blurred backdrop
-  (the compositor's `tone` of it, or the base colors below), so they read
-  as the pinned sidebar's frost, and their words keep their contrast
-  whatever the page shows. Off, they are all solid: Auto, White and Graphite as
-  that color (Auto is White in Light and Graphite in Dark), a colored tint
-  mixed 35% into the theme's base (`#E9E9EA` in Light, `#202022` in Dark).
-  Where no compositor draws glass (macOS, Windows, other Linux desktops, or
-  before Dashi says it does), the solid look shows too.
-- **Tint**: Auto, White `#FFFFFF`, Graphite `#1C1C1E`, Kombu `#4A9A7E`, Mizu
-  `#3D7AB0`, Ume `#D0596F`, Broth `#E5B13F`. A new tint starts at its own
-  opacity: 58% for the neutral ones in Light, 62% in Dark, 40% for a color.
-- **Opacity**: 35 to 95%. Below 35% the backdrop, not the tint, would decide
-  whether the words read (Zen keeps its window's alpha at 0.35 or more too;
-  the idea only, Zen is MPL and no code is taken).
-- **Blur**: Light, Medium, Strong, the glass levels `thin`, `regular` and
-  `thick`, for the window's background. The command bar and the panel take
-  18 points more of the tint (92% at most).
+  the window draws. They are an opaque frost instead (`glass.ts`,
+  `floatingLook`): the colour the tint at the person's opacity comes out as
+  over the blurred backdrop (the compositor's `tone` of it, or the base
+  colours below), and their words keep their contrast whatever the page
+  shows. Off, they are all solid: Match light and dark, Flour and Night as
+  that colour, any other mixed 35% into the theme's base (`#E8E6E1` in
+  Light, `#1E232A` in Dark). Where no compositor draws glass (macOS,
+  Windows, other Linux desktops, or before Dashi says it does), the solid
+  look shows too.
+- **Opacity** (only while frosted): from the colour's floor (35% at least)
+  to 95%. The floor is the lowest opacity at which the sidebar's words keep
+  their contrast on any backdrop (below); the slider starts there, and an
+  opacity saved under it is drawn at the floor. Match light and dark starts
+  at 58% by day and 62% after dark, a colour at 40%; another colour keeps
+  the opacity set.
+- **Blur** (only while frosted): Light, Medium, Strong, the glass levels
+  `thin`, `regular` and `thick`, for the window's background. The command
+  bar and the menus take 18 points more of the tint (92% at most).
 
-### Contrast
+### Words that read on any backdrop
 
-Words on the glass take dark or light ink by contrast against the color the
-surface comes out as, not by the theme (`glass.ts`, `inkFor`): the tint at
-its opacity over a neutral standing in for the blurred backdrop (the base
-colors above), or the solid color. The softer pair (`#1F2321` and `#545852`
-dark, `#ECECEE` and `#A4A4AA` light) is kept where it reads; otherwise the
-ink is moved toward black or white until body text keeps 4.5:1 and
-secondary text 3:1, and where even pure white or black of that side can't,
-the other side is taken (one of the two always keeps 4.58:1). The fields,
-the active tab and the command bar's selected row follow the ink. The page
-keeps the plain theme. `test/glass.test.ts` checks every tint in Light and
-Dark at both ends of the slider, frosted and solid, on the sidebar and the
-raised surfaces.
+What is behind the window may be unknown (no compositor `tone`), sharp (no
+blur, or a compositor that may not blur) and busy: a dark wallpaper, a white
+document, a photo, text. So the pinned sidebar's words are judged in the
+worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
+
+1. **The ink.** The tint at opacity *a* comes out, pixel by pixel, between
+   itself over black (`lo`) and over white (`hi`); every backdrop lies
+   between. Words are black or white leaning, from the softer pair (Collie
+   `#1B2129` and Crumb `#5D6570` dark, Milk `#EEF1F5` and Ash `#A4ADB8`
+   light) deepened until body text keeps 4.5:1 and secondary 3:1 over their
+   own worst case (`hi` for light words, `lo` for dark ones). Where both
+   sides read, the one that reads better over the compositor's `tone`.
+2. **The floor.** Where no ink can, the opacity rises: each colour has the
+   lowest opacity at which one side reads over both `lo` and `hi`
+   (`glassFloor`, judged at the alpha byte painted). Unless the compositor
+   has said the blurred backdrop's `tone` (sumi's `glass_tone`: "blurred
+   and lifted, before the tint"), the blur isn't confirmed, and the floor
+   is denser still: the backdrop's own edges seen through the glass stay
+   under 2:1. At 100% one of black and white keeps 4.58:1 on any colour,
+   so every colour has a floor.
+3. **A local backing.** The selected row's white lift under light words
+   would break them over a white backdrop for some colours; there the row
+   takes a darker backing (`#00000033`) instead. Nothing else is
+   recoloured, and nothing is outlined.
+
+What it costs in transparency (lowest opacity drawn, blur confirmed / not):
+
+| Colour | Floor |
+| --- | --- |
+| Match light and dark, by day (Flour) | 47% / 73% |
+| Match light and dark, after dark (Night) | 60% / 81% |
+| Fig, Crust | 82% |
+| Jam, Pepper | 83% |
+| Basil | 85% |
+| Sky, Peppermint, Avocado, Marmalade | 88% |
+| A light colour (`#D8B08A`, `#86B6EC`) | 64–66% / 77% |
+| A mid grey (`#777777`) | 98% |
+
+So a deep colour is nearly solid: a 42% Crust draws at 82%. The defaults
+(58% and 62%) keep their look where the blur is confirmed; where it isn't,
+Night after dark draws at 81%. The solid surfaces and the opaque floating
+ones don't need a floor: their words are read on their own colour (`inkFor`).
+`test/glass.test.ts` proves it over every hue, saturation and brightness on
+a grid, the dots, every opacity from 35 to 95%, Light and Dark, with and
+without `tone`, over black, white, saturated colours and greys, on a row
+and on the selected row.
 
 ### On Dashi
 

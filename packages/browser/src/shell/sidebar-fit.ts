@@ -1,7 +1,7 @@
 /**
  * What fits in the sidebar's rows (the design picks of 2026-12-11): the
- * address's host before its path (`address-host`), the Favorites in four
- * slots (`favorites-overflow`, `hit-targets`) and the Spaces as fixed tiles
+ * address's host before its path (`address-host`), the Favorites on their
+ * shelf (`favorites-overflow`, `hit-targets`) and the Spaces as fixed tiles
  * (`spaces-row`). Metal measures no text for the shell, so words are sized
  * by an average advance per letter, a little generous: the `Text` still
  * cuts what doesn't fit, so an estimate off by a letter costs a letter.
@@ -46,77 +46,79 @@ export function fitHost(host: string, width: number, advance = ROW_ADVANCE): str
   return `${host.slice(0, start)}…${host.slice(host.length - end)}`;
 }
 
-/** A Favorite's least width: its favicon alone, or, playing, its favicon and its speaker as two 28 px targets. */
-export const FAVORITE_MIN = HEIGHT.row;
-export const PLAYING_FAVORITE_MIN = 2 * HEIGHT.small + SPACE.xs + 2 * 2;
-/** Favorites shown in the sidebar's row before the rest go behind `+N`. */
-export const FAVORITE_SLOTS = 4;
+/** The Favorites shelf: rows of four slots, two rows at most (docs/decisions.md, 2026-12-14). */
+export const SHELF_COLUMNS = 4;
+export const SHELF_ROWS = 2;
 
 /**
- * Which Favorites the row shows in `width` px and which go behind its `+N`:
- * four slots; past four, three and the `+N`. A playing Favorite takes a wider
- * tile (its speaker a target of its own), and another Favorite goes behind
- * `+N` when the row can't hold them all. Keep the active tile visible even when it normally lives behind +N.
+ * How the Favorites sit on their shelf: rows of four slots, two rows at
+ * most. A playing Favorite takes two slots (its site and its speaker, two
+ * targets: `hit-targets`); past what the shelf holds, the last slot is a
+ * `+N` that opens the rest under it. The active Favorite stays on the shelf.
  */
-export function favoriteSlots<T extends { id: string }>(
+export function favoriteShelf<T extends { id: string }>(
   pins: readonly T[],
   playing: ReadonlySet<string>,
-  width: number,
   active?: string,
-): { shown: T[]; overflow: T[] } {
-  const shown = pins.length <= FAVORITE_SLOTS ? [...pins] : pins.slice(0, FAVORITE_SLOTS - 1);
-  const current = pins.find((pin) => pin.id === active);
-  if (current && !shown.includes(current)) shown[shown.length - 1] = current;
-  const need = (list: T[]): number => {
-    const opener = list.length < pins.length ? 1 : 0;
-    const tiles = list.reduce((sum, pin) => sum + (playing.has(pin.id) ? PLAYING_FAVORITE_MIN : FAVORITE_MIN), 0);
-    return tiles + opener * FAVORITE_MIN + (list.length + opener - 1) * SPACE.sm;
-  };
-  while (shown.length > 1 && need(shown) > width) {
-    let at = -1;
-    for (let i = shown.length - 1; i >= 0; i--) {
-      if (shown[i] !== current && !playing.has((shown[i] as T).id)) {
-        at = i;
-        break;
+): { rows: T[][]; overflow: T[] } {
+  const units = (pin: T): number => (playing.has(pin.id) ? 2 : 1);
+  const slots = SHELF_COLUMNS * SHELF_ROWS;
+  const lay = (list: readonly T[], room: number): { rows: T[][]; placed: T[] } => {
+    const rows: T[][] = [];
+    const placed: T[] = [];
+    let row: T[] = [];
+    let used = 0;
+    for (const pin of list) {
+      const need = units(pin);
+      if (used + need > SHELF_COLUMNS) {
+        rows.push(row);
+        row = [];
+        used = 0;
       }
+      if (rows.length * SHELF_COLUMNS + used + need > room) continue;
+      row.push(pin);
+      placed.push(pin);
+      used += need;
     }
-    if (at < 0) at = shown.at(-1) === current ? shown.length - 2 : shown.length - 1;
-    shown.splice(at, 1);
-  }
-  const kept = new Set(shown.map((pin) => pin.id));
-  return { shown, overflow: pins.filter((pin) => !kept.has(pin.id)) };
+    if (row.length > 0) rows.push(row);
+    return { rows, placed };
+  };
+  const all = lay(pins, slots);
+  if (all.placed.length === pins.length) return { rows: all.rows, overflow: [] };
+  // One slot for `+N`; the active one first, so it stays.
+  const current = pins.find((pin) => pin.id === active);
+  const order = current ? [current, ...pins.filter((pin) => pin !== current)] : [...pins];
+  const fit = lay(order, slots - 1);
+  const kept = new Set(fit.placed.map((pin) => pin.id));
+  const shown = pins.filter((pin) => kept.has(pin.id));
+  const rows = lay(shown, slots - 1).rows;
+  return { rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
 }
 
-/** A Space that isn't the current one: a fixed tile, its name on hover or focus. */
-export const SPACE_TILE = HEIGHT.small;
-/** The current Space's name is cut past this. */
-export const SPACE_LABEL_MAX = 80;
-
-/** The current Space's pill: its dot, its name (at most 80 px), its speaker. */
-export function currentPillWidth(name: string, playing: boolean): number {
-  const label = Math.min(SPACE_LABEL_MAX, textWidth(name, 12));
-  return SPACE.sm + 8 + SPACE.xs + label + (playing ? SPACE.xs + 14 : 0) + SPACE.sm;
-}
+/** The Spaces track (SpacesWays, "Track"): a pill of 30 px icon circles, 3 px inside it. */
+export const TRACK_ICON = 30;
+export const TRACK_INSET = 3;
+/** The `+N` that opens All Spaces when they don't all fit. */
+export const TRACK_MORE = 34;
 
 /**
- * Which of your Spaces the row shows in `width` px (after the agents'
- * part, `reserved`): the current one always, the others in order as fixed
- * tiles, and how many go behind a `+N` that opens the Spaces sheet.
+ * Which of your Spaces the track shows in `width` px (after the agents'
+ * part, `reserved`): all of them and a + (New Space) when they fit, else
+ * the current one always, the others in order, and how many go behind a
+ * `+N` that opens All Spaces.
  */
-export function spacesFit<T extends { id: string }>(
+export function trackFit<T extends { id: string }>(
   spaces: readonly T[],
   current: string,
-  currentWidth: number,
   width: number,
   reserved = 0,
 ): { shown: T[]; hidden: number } {
-  // Each tile after the first thing in the row comes with the gap before it; `reserved` has its own.
-  const step = SPACE_TILE + SPACE.xs;
+  const room = width - 2 * TRACK_INSET - reserved;
+  if ((spaces.length + 1) * TRACK_ICON <= room) return { shown: [...spaces], hidden: 0 };
+  const fit = Math.max(1, Math.floor((room - TRACK_MORE) / TRACK_ICON));
   const others = spaces.filter((space) => space.id !== current);
-  const room = width - reserved - (spaces.length > others.length ? currentWidth : -SPACE.xs);
-  let fit = Math.max(0, Math.floor(room / step));
-  if (fit < others.length) fit = Math.max(0, Math.floor((room - step) / step));
-  const kept = new Set(others.slice(0, fit).map((space) => space.id));
+  const mine = spaces.length > others.length;
+  const kept = new Set(others.slice(0, Math.max(0, fit - (mine ? 1 : 0))).map((space) => space.id));
   return {
     shown: spaces.filter((space) => space.id === current || kept.has(space.id)),
     hidden: others.length - kept.size,

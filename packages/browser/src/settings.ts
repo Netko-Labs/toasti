@@ -17,9 +17,13 @@ import {
   type ContrastSetting,
   DEFAULT_PREFS,
   type Prefs,
+  type LibraryView,
+  type MotionSetting,
   type SidebarSide,
+  type TabRows,
   type ThemeSetting,
 } from "./state/types.ts";
+import { PALETTE } from "./palette.ts";
 
 export interface Settings {
   theme: ThemeSetting;
@@ -40,6 +44,20 @@ export interface Settings {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on. */
   sidebarSide: SidebarSide;
+  /** The accent, a palette colour's id. */
+  accent: string;
+  /** Toasti's own pages true black in Dark. */
+  trueBlack: boolean;
+  /** The sidebar's tab rows, roomy or snug. */
+  tabRows: TabRows;
+  /** The sidebar slides, or moves at once. */
+  motion: MotionSetting;
+  /** The extensions pinned to the site controls. */
+  pinnedExtensions: string[];
+  /** Where new bookmarks go: a Chrome folder's id, or null for other bookmarks. */
+  bookmarkFolder: string | null;
+  /** The Library as cards or rows. */
+  libraryView: LibraryView;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -52,6 +70,13 @@ export const DEFAULT_SETTINGS: Settings = {
   cleanup: DEFAULT_PREFS.cleanup,
   contrast: DEFAULT_PREFS.contrast,
   sidebarSide: DEFAULT_PREFS.sidebarSide,
+  accent: DEFAULT_PREFS.accent,
+  trueBlack: DEFAULT_PREFS.trueBlack,
+  tabRows: DEFAULT_PREFS.tabRows,
+  motion: DEFAULT_PREFS.motion,
+  pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
+  bookmarkFolder: DEFAULT_PREFS.bookmarkFolder,
+  libraryView: DEFAULT_PREFS.libraryView,
 };
 
 /** What Settings sets of the settings, as the shell's state holds them. */
@@ -62,11 +87,21 @@ export const prefsOf = (settings: Settings): Prefs => ({
   cleanup: settings.cleanup,
   contrast: settings.contrast,
   sidebarSide: settings.sidebarSide,
+  accent: settings.accent,
+  trueBlack: settings.trueBlack,
+  tabRows: settings.tabRows,
+  motion: settings.motion,
+  pinnedExtensions: settings.pinnedExtensions,
+  bookmarkFolder: settings.bookmarkFolder,
+  libraryView: settings.libraryView,
 });
 
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 const SIDES: readonly SidebarSide[] = ["left", "right"];
+const ROWS: readonly TabRows[] = ["roomy", "snug"];
+const MOTIONS: readonly MotionSetting[] = ["full", "reduced"];
+const LIBRARY_VIEWS: readonly LibraryView[] = ["grid", "list"];
 
 /** How long after the last change the file is written. */
 export const SAVE_DELAY_MS = 400;
@@ -111,7 +146,20 @@ export function parseSettings(text: string): Settings {
     cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
     contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
     sidebarSide: SIDES.find((value) => value === read.get("sidebarSide")) ?? DEFAULT_SETTINGS.sidebarSide,
+    accent: PALETTE.find((entry) => entry.id === read.get("accent"))?.id ?? DEFAULT_SETTINGS.accent,
+    trueBlack: typeof read.get("trueBlack") === "boolean" ? (read.get("trueBlack") as boolean) : DEFAULT_SETTINGS.trueBlack,
+    tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
+    motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
+    pinnedExtensions: extensionIds(read.get("pinnedExtensions")),
+    bookmarkFolder: typeof read.get("bookmarkFolder") === "string" && /^\d+$/.test(read.get("bookmarkFolder") as string) ? (read.get("bookmarkFolder") as string) : null,
+    libraryView: LIBRARY_VIEWS.find((value) => value === read.get("libraryView")) ?? DEFAULT_SETTINGS.libraryView,
   };
+}
+
+/** Chrome's extension ids (32 letters a–p), each once. */
+function extensionIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return DEFAULT_SETTINGS.pinnedExtensions;
+  return [...new Set(value.filter((id): id is string => typeof id === "string" && /^[a-p]{32}$/.test(id)))];
 }
 
 const withSpaces = (spaces: SavedSpaces | undefined): { spaces?: SavedSpaces } => (spaces ? { spaces } : {});

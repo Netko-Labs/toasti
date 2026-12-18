@@ -1,0 +1,18 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: printing for the shell's print sheet, the engine half
++  # (chromium/ui-bridge/dashi_print.cc).
++  if (is_linux && enable_print_preview) {
++    sources += [
++      "dashi/dashi_print.cc",
++      "dashi/dashi_print.h",
++    ]
++  }
++
+   # Toasti: the languages pages are asked for and spell check, for the
+   # shell's Settings (chromium/ui-bridge/dashi_languages.cc).
+   if (is_linux) {

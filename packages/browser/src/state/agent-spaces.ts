@@ -9,11 +9,12 @@
  * carry each tab's DevTools target id (`target`), so `AgentTabPairer`
  * pairs the two exactly by it, whichever is heard first.
  */
+import { AGENT_SPACE_ICON } from "./space-icons.ts";
 import { freeColor } from "./spaces.ts";
 import type { BrowserState, Space } from "./types.ts";
 
-/** The agent colour (#6E56CF), as Spaces take colours. */
-export const AGENT_SPACE_COLOR = "#6E56CF";
+/** The agent colour (Blueberry, #5149B8), as Spaces take colours. */
+export const AGENT_SPACE_COLOR = "#5149B8";
 
 export const agentSpaceId = (agent: string): string => `agent:${agent}`;
 
@@ -38,7 +39,7 @@ export function placeAgentTab(state: BrowserState, tabId: string, agent: string)
   if (home) {
     spaces = spaces.map((space) => (space.id === id ? { ...space, tabs: [...space.tabs, tab], active: space.active ?? tab.id } : space));
   } else {
-    spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, icon: null, cleanup: "off", folders: [], tabs: [tab], active: tab.id, agent: true }];
+    spaces = [...spaces, { id, name: agent, color: AGENT_SPACE_COLOR, icon: AGENT_SPACE_ICON, cleanup: "off", folders: [], tabs: [tab], active: tab.id, agent: true }];
   }
   return { ...state, spaces, engineWant };
 }

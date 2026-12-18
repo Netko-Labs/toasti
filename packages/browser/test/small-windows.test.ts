@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
-import { glassPanelFit } from "../src/shell/GlassPanel.tsx";
+import { panelPlace } from "../src/shell/GlassPanel.tsx";
 import { newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
 import { DARK, DARK_HIGH_CONTRAST, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
@@ -34,15 +34,14 @@ describe("the first run's sheet", () => {
   });
 });
 
-test("compact macOS panels clear the native buttons and keep all seven swatches inside", () => {
+test("compact macOS panels clear the native buttons on both sides", () => {
   const win = { width: 480, height: 370 };
   expect(commandFit(win, true).top).toBeGreaterThanOrEqual(44);
   for (const side of ["left", "right"] as const) {
-    const panel = glassPanelFit(win, side, true);
-    expect(panel.width).toBeGreaterThanOrEqual(7 * 36 + 6 * 8 + 34);
-    expect(panel.left).toBeGreaterThanOrEqual(12);
-    expect(panel.left + panel.width).toBeLessThanOrEqual(win.width - 12);
-    expect(panel.maxHeight + 12).toBeLessThanOrEqual(win.height - 44);
+    const panel = panelPlace({ side, sidebar: "pinned", windowWidth: win.width, windowHeight: win.height, mac: true });
+    expect(panel.tight).toBe(true);
+    expect(panel.mac).toBe(true);
+    expect(panel.width + panel.offset).toBeLessThanOrEqual(win.width - 8);
   }
 });
 
@@ -54,8 +53,8 @@ describe("the command bar", () => {
   test("in a short window it starts 16 px down and its results end 16 px from the bottom", () => {
     const fit = commandFit(SMALL);
     expect(fit.top).toBe(16);
-    // The field, its line, the results, the bar's foot and border.
-    expect(fit.top + 52 + 1 + fit.results + 4 + 2).toBe(SMALL.height - 16);
+    // The field, its line, the results, the list's foot, the keys' line and foot, and the border.
+    expect(fit.top + 52 + 1 + fit.results + 6 + 1 + 36 + 2).toBe(SMALL.height - 16);
   });
 
   test("in a narrow window it keeps 16 px each side", () => {
@@ -65,37 +64,38 @@ describe("the command bar", () => {
 
 describe("the new tab page", () => {
   test("a 960 px window with the sidebar pinned (702 px of page): nothing wider than the page", () => {
-    const fit = newTabFit({ width: 702, height: 700 }, true);
-    expect(fit.lists).toBe(654);
-    expect(fit.search).toBe(600);
-    expect(fit.columns).toBe(6);
+    const fit = newTabFit({ width: 702, height: 700 });
+    expect(fit.column).toBe(654);
+    expect(fit.columns).toBe(8);
+    expect(fit.stacked).toBe(false);
+    expect(newTabFit({ width: 1400, height: 700 }).column).toBe(680);
   });
 
   test("a 480 px window with a pinned sidebar keeps room between site tiles", () => {
-    const fit = newTabFit({ width: 222, height: 354 }, true);
+    const fit = newTabFit({ width: 222, height: 354 });
     expect(fit.columns).toBe(2);
-    expect(fit.columns * 60 + (fit.columns - 1) * 16).toBeLessThanOrEqual(fit.search);
+    expect(fit.columns * 68 + (fit.columns - 1) * 8).toBeLessThanOrEqual(fit.column);
   });
 
-  test("narrow: sites in two rows of three, lists stacked", () => {
-    const fit = newTabFit({ width: 460, height: 700 }, true);
-    expect(fit.columns).toBe(3);
+  test("narrow: the plates in two rows of four, lists stacked", () => {
+    const fit = newTabFit({ width: 460, height: 700 });
+    expect(fit.columns).toBe(4);
     expect(fit.stacked).toBe(true);
   });
 
-  test("short: the top gap shrinks to 96 px", () => {
-    expect(newTabFit({ width: 700, height: 480 }, true).top).toBe(96);
-    expect(newTabFit({ width: 700, height: 800 }, true).top).toBe(200);
+  test("short: the top gap shrinks to 56 px", () => {
+    expect(newTabFit({ width: 700, height: 480 }).top).toBe(56);
+    expect(newTabFit({ width: 700, height: 800 }).top).toBe(104);
   });
 });
 
 describe("contrast", () => {
-  test("high contrast's selected command is the theme's active row: yellow, black words", () => {
+  test("high contrast's selected command is the theme's active row: Sky night, black words (7:1 or better)", () => {
     const raised = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, untinted: false, tone: null });
     for (const theme of [themeFor(true, undefined, true), themeFor(true, raised, true)]) {
       const chosen = selectedLook(theme, theme.accentWash);
       expect(chosen).toEqual({ fill: DARK_HIGH_CONTRAST.active ?? "", ink: "#000000" });
-      expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(12);
+      expect(contrast(chosen.ink, chosen.fill)).toBeGreaterThanOrEqual(7);
     }
     // Without high contrast: the wash, with the active row's ink.
     expect(selectedLook(themeFor(true), "#123456")).toEqual({ fill: "#123456", ink: DARK.activeInk });

@@ -12,7 +12,8 @@
  */
 import { isField, roleOf, secrecyOf } from "./node.ts";
 import { describeElement, readFrame } from "./read.ts";
-import { DOC, DomNode, deepActive, elementOf, refOf, watchPasswordFields } from "./dom.ts";
+import { adoptRedrawn, DOC, DomNode, deepActive, elementOf, noteFresh, refOf, watchPasswordFields } from "./dom.ts";
+import { marker } from "./refs.ts";
 
 export type PageRequest =
   | { op: "read"; mode?: "all" | "main" }
@@ -20,7 +21,7 @@ export type PageRequest =
   | { op: "focus"; doc: string; ref: number; clear: boolean }
   | { op: "describe"; doc: string; ref: number }
   | { op: "select"; doc: string; ref: number; value: string }
-  | { op: "scroll"; doc?: string; ref?: number; direction: "up" | "down" | "top" | "bottom"; pages: number }
+  | { op: "scroll"; doc?: string; ref?: number; direction: "up" | "down" | "top" | "bottom"; pages: number; to?: number }
   | { op: "wait"; text: string; gone: boolean; timeoutMs: number }
   | { op: "focused" };
 
@@ -97,8 +98,9 @@ async function handle(request: PageRequest): Promise<Record<string, unknown>> {
       const main = request.mode === "main" ? document.querySelector("main, [role=main]") : null;
       const root = new DomNode(main ?? document);
       const origin = location.origin === "null" ? null : location.origin;
+      noteFresh();
       const { text, truncated } = readFrame(root, (node) => refOf((node as DomNode).node), undefined, origin);
-      return { doc: DOC, text, truncated, title: document.title, url: location.href };
+      return { doc: DOC, text: adoptRedrawn(text, marker), truncated, title: document.title, url: location.href };
     }
     case "box":
       return box(target(request.doc, request.ref));
@@ -148,12 +150,13 @@ async function handle(request: PageRequest): Promise<Record<string, unknown>> {
       }
       const page = document.scrollingElement ?? document.documentElement;
       const by = innerHeight * 0.85 * request.pages;
-      if (request.direction === "top") page.scrollTop = 0;
+      if (request.to !== undefined) page.scrollTop = request.to;
+      else if (request.direction === "top") page.scrollTop = 0;
       else if (request.direction === "bottom") page.scrollTop = page.scrollHeight;
       else page.scrollTop += request.direction === "up" ? -by : by;
       await settle();
       const atEnd = Math.ceil(page.scrollTop + innerHeight) >= page.scrollHeight;
-      return { top: Math.round(page.scrollTop), atTop: page.scrollTop <= 0, atEnd };
+      return { top: Math.round(page.scrollTop), height: page.scrollHeight, atTop: page.scrollTop <= 0, atEnd };
     }
     case "wait": {
       const met = () => textShown(request.text) !== request.gone;

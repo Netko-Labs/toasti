@@ -1,0 +1,18 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: context menus from Chrome's own model, shown by the shell
++  # (chromium/ui-bridge/dashi_context_menu.cc), apart from the other patches.
++  if (is_linux) {
++    sources += [
++      "dashi/dashi_context_menu.cc",
++      "dashi/dashi_context_menu.h",
++    ]
++  }
++
+   # Toasti: Chrome's file dialogs ask the shell's file chooser
+   # (chromium/ui-bridge/dashi_file_chooser.cc), apart from the other patches.
+   if (is_linux) {

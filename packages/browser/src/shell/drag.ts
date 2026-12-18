@@ -12,10 +12,12 @@ export interface Box {
   height: number;
 }
 
-/** What the sidebar has painted: each Space's pill and each tab row shown, by id. */
+/** What the sidebar has painted: each Space's pill and each tab row shown, by id; and the page area. */
 export interface Geometry {
   spaces: Map<string, Box>;
   rows: Map<string, Box>;
+  /** The page area, where a dropped tab opens in split view. */
+  page?: Box;
 }
 
 export function newGeometry(): Geometry {
@@ -34,8 +36,9 @@ const inside = (box: Box, x: number, y: number, slop = 0): boolean =>
 /**
  * Onto another Space's pill (`{ space }`), or before a place in the
  * Space's list counted without the dragged tab (`{ index }`, as
- * `reorderTab` takes it), or nowhere (`null`). `order` is the Space's tabs
- * in order; rows not shown (in a closed folder) are skipped.
+ * `reorderTab` takes it), or onto the page to open it in split view
+ * (`{ split: true }`, when `canSplit`), or nowhere (`null`). `order` is the
+ * Space's tabs in order; rows not shown (in a closed folder) are skipped.
  */
 export function dropTarget(
   geometry: Geometry,
@@ -44,10 +47,17 @@ export function dropTarget(
   tab: string,
   order: readonly string[],
   current: string,
+  canSplit = false,
 ): DragState["over"] {
   for (const [space, box] of geometry.spaces) {
     if (space !== current && inside(box, x, y, 4)) return { space };
   }
+  const among = amongRows(geometry, x, y, tab, order);
+  if (among !== null) return among;
+  return canSplit && geometry.page && inside(geometry.page, x, y) ? { split: true } : null;
+}
+
+function amongRows(geometry: Geometry, x: number, y: number, tab: string, order: readonly string[]): DragState["over"] {
   const rest = order.filter((id) => id !== tab);
   const shown = rest.flatMap((id) => {
     const box = geometry.rows.get(id);

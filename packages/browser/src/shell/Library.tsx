@@ -1,11 +1,10 @@
 /**
- * Downloads and history, drawn in Metal (docs/bridge.md, "Downloads" and
- * "History"): the history view (❖Y), a sheet over the window to search,
- * open, delete and clear by range; the downloads panel (❖J) at the
- * window's top right, with open, show in folder, pause, cancel and retry;
- * and a card at the page's bottom right while a new download runs.
- * `useLibrary` keeps their data from Chrome and asks history for the
- * command bar, whose pages come after the open tabs (`state/commands.ts`).
+ * Downloads and history from Chrome (docs/bridge.md, "Downloads" and
+ * "History"): `useLibrary` keeps their data and asks history for the
+ * History page (`HistoryPage.tsx`, ❖Y) and for the command bar, whose pages
+ * come after the open tabs (`state/commands.ts`); the Downloads page
+ * (`DownloadsPage.tsx`, ❖J) lists the downloads; and a card at the page's
+ * bottom right shows a new download while it runs.
  */
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,13 +12,23 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Download, DownloadAction, HistoryEntry, ShowWhat } from "../bridge/protocol.ts";
 import type { GlassLook } from "../glass.ts";
 import { activeTab } from "../state/reduce.ts";
+import { stubDownloads, stubHistory } from "../state/stub-library.ts";
 import type { Action, BrowserState, CommandState } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, squircle, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { Favicon, GlassTint, IconButton, SheetButton } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
+
+/** How far the downloads in progress are together, 0 to 1 (0 while their sizes are unknown), or null when none runs. */
+export function downloadProgress(downloads: readonly Download[]): number | null {
+  const going = downloads.filter((d) => d.state === "progress");
+  if (going.length === 0) return null;
+  const total = going.reduce((sum, d) => sum + Math.max(0, d.total), 0);
+  if (total <= 0) return 0;
+  return Math.min(1, going.reduce((sum, d) => sum + Math.max(0, d.received), 0) / total);
+}
 
 /** A card for a new download goes this long after it ends. */
 const CARD_MS = 6000;
@@ -52,12 +61,15 @@ type Pending = { kind: "bar"; query: string } | { kind: "view"; query: string; m
 export function useLibrary(
   engine: Engine | undefined,
   command: CommandState | null,
-  panel: "history" | "downloads" | null,
+  /** Which of the Library's pages is shown: History asks for its list, Downloads hides the card. */
+  page: "history" | "downloads" | null,
   dispatch: Dispatch,
 ): Library {
-  const [downloads, setDownloads] = useState<Download[]>([]);
+  // The stub (no Chrome) shows invented pages and files (`state/stub-library.ts`).
+  const [downloads, setDownloads] = useState<Download[]>(() => (engine ? [] : stubDownloads(Date.now())));
   const [cardId, setCardId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryView>({ query: "", entries: [], end: false });
+  const stub = useRef(engine ? null : stubHistory(Date.now()).entries);
   const pending = useRef(new Map<number, Pending>());
   const nextRequest = useRef(1);
   // The downloads already known: Chrome's first list is the past, not new ones.
@@ -76,6 +88,12 @@ export function useLibrary(
   const search = useCallback(
     (query: string) => {
       viewQuery.current = query;
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const pages = stub.current;
+      if (pages) {
+        const entries = pages.filter((entry) => words.every((word) => `${entry.title} ${entry.url}`.toLowerCase().includes(word)));
+        return setHistory({ query, entries, end: true });
+      }
       setHistory((was) => ({ ...was, query }));
       ask({ kind: "view", query, more: false }, query, HISTORY_PAGE);
     },
@@ -111,10 +129,10 @@ export function useLibrary(
     [engine, dispatch, ask],
   );
 
-  // The history view starts on everything, newest first.
+  // History starts on everything, newest first, each time it is shown.
   useEffect(() => {
-    if (panel === "history") search("");
-  }, [panel, search]);
+    if (page === "history") search("");
+  }, [page, search]);
 
   // The command bar asks history as the person types, once they pause.
   const barQuery = command?.mode === "go" ? command.query.trim() : "";
@@ -135,9 +153,12 @@ export function useLibrary(
 
   return {
     downloads,
-    card: panel === "downloads" ? null : card,
+    card: page === "downloads" ? null : card,
     closeCard: () => setCardId(null),
-    act: (download, action) => engine?.send({ type: "download", download, action }),
+    act: (download, action) => {
+      if (engine) return engine.send({ type: "download", download, action });
+      if (action === "remove") setDownloads((was) => was.filter((d) => d.id !== download));
+    },
     history,
     search,
     more: () => {
@@ -147,6 +168,7 @@ export function useLibrary(
     },
     forget: (url) => {
       engine?.send({ type: "historyDelete", urls: [url] });
+      if (stub.current) stub.current = stub.current.filter((entry) => entry.url !== url);
       setHistory((was) => ({ ...was, entries: was.entries.filter((entry) => entry.url !== url) }));
     },
     clear: (from) => engine?.send({ type: "historyClear", from, to: 0 }),
@@ -163,7 +185,7 @@ export function showAction(what: ShowWhat, state: BrowserState): Action | null {
   switch (what) {
     case "history":
     case "downloads":
-      return { type: "openPanel", panel: what };
+      return { type: "openPage", page: what };
     case "find":
       return activeTab(state) ? { type: "openFind" } : null;
     case "findNext":
@@ -233,7 +255,7 @@ export function clearFrom(range: "hour" | "day" | "all", now = Date.now()): numb
   return 0;
 }
 
-function hostOf(url: string): string {
+export function hostOf(url: string): string {
   try {
     return new URL(url).host || url;
   } catch {
@@ -241,28 +263,8 @@ function hostOf(url: string): string {
   }
 }
 
-function timeOf(time: number): string {
+export function timeOf(time: number): string {
   return new Date(time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-}
-
-/** The history view or the downloads panel, as `state.overlay` says, over SpaceOverlays' scrim. */
-export function LibraryLayer({
-  panel,
-  library,
-  dispatch,
-  look,
-  newTab,
-}: {
-  panel: "history" | "downloads" | null;
-  library: Library;
-  dispatch: Dispatch;
-  look: GlassLook;
-  /** Opens a page from history (in a new tab). */
-  newTab: (url: string) => void;
-}): React.ReactElement | null {
-  if (panel === "history") return <HistorySheet library={library} dispatch={dispatch} look={look} open={newTab} />;
-  if (panel === "downloads") return <DownloadsPanel library={library} look={look} />;
-  return null;
 }
 
 function Surface({
@@ -299,164 +301,7 @@ function Surface({
   );
 }
 
-function HistorySheet({
-  library,
-  dispatch,
-  look,
-  open,
-}: {
-  library: Library;
-  dispatch: Dispatch;
-  look: GlassLook;
-  open: (url: string) => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  const fieldKeys = useFieldKeys();
-  const [clearing, setClearing] = useState(false);
-  const { history } = library;
-  const rows: React.ReactNode[] = [];
-  let day = "";
-  for (const entry of history.entries) {
-    const label = dayLabel(entry.time);
-    if (label !== day) {
-      day = label;
-      rows.push(
-        <View key={`day:${label}:${entry.time}`} style={{ marginTop: SPACE.md, marginLeft: SPACE.sm }}>
-          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{label}</Text>
-        </View>,
-      );
-    }
-    rows.push(
-      <HistoryRow
-        key={`${entry.url}:${entry.time}`}
-        entry={entry}
-        onOpen={() => {
-          open(entry.url);
-          dispatch({ type: "closeOverlay" });
-        }}
-        onForget={() => library.forget(entry.url)}
-      />,
-    );
-  }
-  return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", paddingTop: 56, paddingBottom: 56 }}>
-      <Surface label="History" look={look} style={{ width: 640, flex: 1, padding: SPACE.lg, gap: SPACE.md }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: TYPE.body + 2, fontWeight: "semibold", color: theme.ink }}>History</Text>
-          </View>
-          <SheetButton label="Clear history…" onPress={() => setClearing(!clearing)} />
-          <IconButton icon="close" label="Close" onPress={() => dispatch({ type: "closeOverlay" })} />
-        </View>
-        {clearing ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: TYPE.row, color: theme.ink2 }}>Forget the pages visited in the</Text>
-            </View>
-            {(
-              [
-                ["hour", "Last hour"],
-                ["day", "Last day"],
-                ["all", "All time"],
-              ] as const
-            ).map(([range, label]) => (
-              <SheetButton
-                key={range}
-                label={label}
-                kind="danger"
-                onPress={() => {
-                  library.clear(clearFrom(range));
-                  setClearing(false);
-                }}
-              />
-            ))}
-          </View>
-        ) : null}
-        <TextInput
-          value={history.query}
-          autoFocus
-          placeholder="Search history"
-          onChangeText={library.search}
-          onKeyPress={fieldKeys}
-          style={{
-            height: HEIGHT.row,
-            fontSize: TYPE.body,
-            color: theme.ink,
-            placeholderColor: theme.mute,
-            backgroundColor: theme.field,
-            paddingLeft: SPACE.md,
-            paddingRight: SPACE.md,
-            borderRadius: RADIUS.control,
-            borderColor: theme.line,
-            focusBorderColor: theme.focus,
-          }}
-        />
-        <View style={{ flex: 1, overflow: "scroll" }}>
-          {rows.length === 0 ? (
-            <View style={{ padding: SPACE.md }}>
-              <Text style={{ fontSize: TYPE.row, color: theme.mute }}>
-                {history.query ? "No pages match." : "Pages you visit show here."}
-              </Text>
-            </View>
-          ) : (
-            rows
-          )}
-          {history.end || history.entries.length === 0 ? null : (
-            <View style={{ alignItems: "center", marginTop: SPACE.md }}>
-              <SheetButton label="Show more" onPress={library.more} />
-            </View>
-          )}
-        </View>
-      </Surface>
-    </View>
-  );
-}
-
-function HistoryRow({
-  entry,
-  onOpen,
-  onForget,
-}: {
-  entry: HistoryEntry;
-  onOpen: () => void;
-  onForget: () => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole="link"
-      accessibilityLabel={entry.title || entry.url}
-      onPress={onOpen}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: SPACE.sm,
-        height: HEIGHT.row,
-        paddingHorizontal: SPACE.sm,
-        borderRadius: RADIUS.control,
-        hoverBackgroundColor: theme.field,
-      }}
-    >
-      <View style={{ width: 64 }}>
-        <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{timeOf(entry.time)}</Text>
-      </View>
-      <Favicon size={16} />
-      <View style={{ flex: 1, flexDirection: "row", gap: SPACE.sm }}>
-        <View style={{ flexShrink: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.ink }}>
-            {entry.title || entry.url}
-          </Text>
-        </View>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: theme.mute }}>
-          {hostOf(entry.url)}
-        </Text>
-      </View>
-      <IconButton icon="trash" label="Remove from history" onPress={onForget} />
-    </View>
-  );
-}
-
-/** The file's squircle: what it is at a glance. */
+/** The file's icon, bare: what it is at a glance. */
 function FileTile({ d }: { d: Download }): React.ReactElement {
   const theme = useTheme();
   const bad = d.danger !== "" || d.state === "interrupted";
@@ -467,13 +312,11 @@ function FileTile({ d }: { d: Download }): React.ReactElement {
         width: 32,
         height: 32,
         flexShrink: 0,
-        borderRadius: squircle(32),
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: theme.field,
       }}
     >
-      <Icon name={icon} size={18} color={bad ? theme.danger : theme.mute} />
+      <Icon name={icon} size={22} color={bad ? theme.danger : theme.mute} />
     </View>
   );
 }
@@ -522,7 +365,7 @@ function DownloadRow({ d, act }: { d: Download; act: Library["act"] }): React.Re
         alignItems: "center",
         gap: SPACE.sm,
         padding: SPACE.sm,
-        borderRadius: RADIUS.control,
+        borderRadius: RADIUS.frame,
         hoverBackgroundColor: done ? theme.field : undefined,
       }}
     >
@@ -544,31 +387,7 @@ function DownloadRow({ d, act }: { d: Download; act: Library["act"] }): React.Re
   );
 }
 
-function DownloadsPanel({ library, look }: { library: Library; look: GlassLook }): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View style={{ position: "absolute", top: 52, right: 20 }}>
-      <Surface label="Downloads" look={look} style={{ width: 400, maxHeight: 520, padding: SPACE.sm, gap: SPACE.xs }}>
-        <View style={{ padding: SPACE.sm }}>
-          <Text style={{ fontSize: TYPE.body, fontWeight: "semibold", color: theme.ink }}>Downloads</Text>
-        </View>
-        <View style={{ overflow: "scroll" }}>
-          {library.downloads.length === 0 ? (
-            <View style={{ padding: SPACE.sm }}>
-              <Text style={{ fontSize: TYPE.row, color: theme.mute }}>
-                Files you download show here, and are saved in your Downloads folder.
-              </Text>
-            </View>
-          ) : (
-            library.downloads.map((d) => <DownloadRow key={d.id} d={d} act={library.act} />)
-          )}
-        </View>
-      </Surface>
-    </View>
-  );
-}
-
-/** A new download, for the page's bottom right (the caller places it); the panel shows them all. */
+/** A new download, for the page's bottom right (the caller places it); the Downloads page shows them all. */
 export function DownloadCard({
   library,
   dispatch,
@@ -591,7 +410,7 @@ export function DownloadCard({
             accessibilityLabel="All downloads"
             onPress={() => {
               library.closeCard();
-              dispatch({ type: "openPanel", panel: "downloads" });
+              dispatch({ type: "openPage", page: "downloads" });
             }}
             style={{ paddingHorizontal: SPACE.sm, height: HEIGHT.small, justifyContent: "center", borderRadius: RADIUS.control, hoverBackgroundColor: theme.field }}
           >

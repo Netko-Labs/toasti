@@ -15,6 +15,7 @@ import { describeExit } from "../exits.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
 import {
   type Dismiss,
+  type MenuUpdate,
   type EngineCommand,
   type EngineTab,
   type ExclusiveAccess,
@@ -24,6 +25,8 @@ import {
   LineReader,
   parseEngineLine,
   type ShellRequest,
+  type SiteData,
+  type SiteInfo,
   type TabMedia,
 } from "./protocol.ts";
 
@@ -41,6 +44,8 @@ export interface Engine {
   onMedia(listener: (media: TabMedia) => void): () => void;
   /** Calls `listener` with each menu, popup, dialog or prompt Chrome asks to show, and each it puts away. */
   onRequest(listener: (message: ShellRequest | Dismiss) => void): () => void;
+  /** Calls `listener` with a showing menu's new rows (`menuUpdate`: spelling suggestions arrive late). */
+  onMenuUpdate(listener: (update: MenuUpdate) => void): () => void;
   /** Calls `listener` with each find in page answer; returns the way to stop. */
   onFindResult(listener: (result: FindResult) => void): () => void;
   /**
@@ -49,6 +54,8 @@ export interface Engine {
    * returns the way to stop.
    */
   onExclusiveAccess(listener: (access: ExclusiveAccess) => void): () => void;
+  /** Calls `listener` with each `site` and `siteData` Chrome sends (after `site`, `sitePermission`, `clearSite`). */
+  onSite(listener: (message: SiteInfo | SiteData) => void): () => void;
   /** Calls `listener` with each downloads or history message; returns the way to stop. */
   onLibrary(listener: (message: LibraryMessage) => void): () => void;
   /**
@@ -101,6 +108,15 @@ export const DISABLED_FEATURES = [
 ];
 
 /**
+ * Chrome features Toasti turns on (`--enable-features`). `DashiShellPickers`: date, time and colour
+ * fields ask the shell for their pickers (patch 0014) instead of opening Blink's own popup in a
+ * second window no Metal host shows. `WebContentsDiscard`: a sleeping (discarded) tab keeps its
+ * WebContents, so its id and its CDP target stay the same and the shell keeps it where it was.
+ * `DashiAltClickGlance`: ⌥-click on a link opens it as a Glance (patch 0015) instead of downloading it.
+ */
+export const ENABLED_FEATURES = ["DashiShellPickers", "WebContentsDiscard", "DashiAltClickGlance"];
+
+/**
  * Blink features Toasti runs without (`--disable-blink-features`). The DevTools pipe agents use
  * (`--remote-debugging-pipe`) also turns on `AutomationControlled`, so every page, the person's
  * too, saw `navigator.webdriver` true and took Toasti for a bot (Reddit's "Prove your humanity",
@@ -110,6 +126,22 @@ export const DISABLED_FEATURES = [
  * what the page moved into it vanished; without the API, pages keep it in the page.
  */
 export const DISABLED_BLINK_FEATURES = ["AutomationControlled", "DocumentPictureInPictureAPI"];
+
+/** The longest line TOASTI_TRACE logs whole. */
+const TRACE_MAX = 4000;
+
+/** Chrome's switches that are the same on every run. */
+export const SWITCHES = [
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--password-store=basic",
+  // Save Page As suggests one MHTML file, as a page saved without asking
+  // is (dashi_shell_ui.cc's SavePage).
+  "--save-page-as-mhtml",
+  // Chrome anchors its "restore pages?" bubble to its app menu, which
+  // the shell hides (docs/bridge.md); the shell asks instead.
+  "--hide-crash-restore-bubble",
+];
 
 /** Chrome's profile for Toasti: its own folder, never the person's other browsers'. */
 export function defaultProfile(): string {
@@ -135,6 +167,11 @@ export function startEngine(options: EngineOptions): Engine {
   const mediaListeners = new Set<(media: TabMedia) => void>();
   const libraryListeners: ((message: LibraryMessage) => void)[] = [];
   const requestListeners: ((message: ShellRequest | Dismiss) => void)[] = [];
+  const siteListeners = new Set<(message: SiteInfo | SiteData) => void>();
+  const menuUpdateListeners = new Set<(update: MenuUpdate) => void>();
+  // TOASTI_PICKER_ANSWER=<value> answers every picker with that value at once (a debug hook until
+  // the shell draws pickers: `2026-12-25`, `#2566ad`); `cancel` dismisses each.
+  const pickerAnswer = process.env.TOASTI_PICKER_ANSWER;
   let peer: Socket<undefined> | null = null;
   const queued: string[] = [];
   const reader = new LineReader();
@@ -151,7 +188,8 @@ export function startEngine(options: EngineOptions): Engine {
         // Chrome quitting reports its windows closing: the shell keeps the tabs it had.
         if (stopped) return;
         for (const line of reader.push(decoder.decode(data, { stream: true }))) {
-          if (trace) console.error(`toasti: chrome → ${line}`);
+          // Long lines (a print preview's images) are cut, to keep the log small.
+          if (trace) console.error(`toasti: chrome → ${line.length > TRACE_MAX ? `${line.slice(0, TRACE_MAX)}… (${line.length} bytes)` : line}`);
           const message = parseEngineLine(line);
           if (message?.type === "tabs") for (const listener of listeners) listener(message.tabs);
           else if (message?.type === "hello") {
@@ -160,14 +198,36 @@ export function startEngine(options: EngineOptions): Engine {
           } else if (message?.type === "exclusiveAccess") for (const listener of exclusiveListeners) listener(message);
           else if (message?.type === "findResult") for (const listener of findListeners) listener(message);
           else if (message?.type === "media") for (const listener of mediaListeners) listener(message);
+          else if (message?.type === "site" || message?.type === "siteData")
+            for (const listener of siteListeners) listener(message);
+          else if (message?.type === "picker" && pickerAnswer !== undefined && pickerAnswer !== "") {
+            const answer = encodeCommand(
+              pickerAnswer === "cancel" ? { type: "answer", id: message.id } : { type: "answer", id: message.id, value: pickerAnswer },
+            );
+            if (trace) console.error(`toasti: shell → ${answer.trimEnd()}`);
+            peer?.write(answer);
+          }
           else if (
             message?.type === "downloads" ||
             message?.type === "historyResults" ||
             message?.type === "historyChanged" ||
             message?.type === "show" ||
-            message?.type === "downloadFolder"
+            message?.type === "downloadFolder" ||
+            message?.type === "bookmarks" ||
+            message?.type === "readingList" ||
+            message?.type === "bookmarkAdded" ||
+            message?.type === "extensions" ||
+            message?.type === "extensionLoaded" ||
+            message?.type === "extensionNews" ||
+            message?.type === "sites" ||
+            message?.type === "languages" ||
+            message?.type === "printers" ||
+            message?.type === "printerOptions" ||
+            message?.type === "printPreview" ||
+            message?.type === "printed"
           )
             for (const listener of libraryListeners) listener(message);
+          else if (message?.type === "menuUpdate") for (const listener of menuUpdateListeners) listener(message);
           else if (message) for (const listener of requestListeners) listener(message);
           else if (message === null) console.error("toasti: a bridge line that isn't a message");
         }
@@ -184,13 +244,9 @@ export function startEngine(options: EngineOptions): Engine {
     `--dashi-embed-socket=${pageSocket}`,
     `--dashi-bridge-socket=${bridgeSocket}`,
     `--user-data-dir=${profile}`,
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--password-store=basic",
-    // Chrome anchors its "restore pages?" bubble to its app menu, which
-    // the shell hides (docs/bridge.md); the shell asks instead.
-    "--hide-crash-restore-bubble",
+    ...SWITCHES,
     `--disable-features=${DISABLED_FEATURES.join(",")}`,
+    `--enable-features=${ENABLED_FEATURES.join(",")}`,
     `--disable-blink-features=${DISABLED_BLINK_FEATURES.join(",")}`,
     // CDP for agents on fds 3 and 4, no port (docs/agents.md, decision 5).
     "--remote-debugging-pipe",
@@ -263,9 +319,17 @@ export function startEngine(options: EngineOptions): Engine {
         if (index !== -1) requestListeners.splice(index, 1);
       };
     },
+    onMenuUpdate(listener) {
+      menuUpdateListeners.add(listener);
+      return () => menuUpdateListeners.delete(listener);
+    },
     onExclusiveAccess(listener) {
       exclusiveListeners.add(listener);
       return () => exclusiveListeners.delete(listener);
+    },
+    onSite(listener) {
+      siteListeners.add(listener);
+      return () => siteListeners.delete(listener);
     },
     onLibrary(listener) {
       libraryListeners.push(listener);

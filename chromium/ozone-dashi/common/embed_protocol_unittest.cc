@@ -3,6 +3,8 @@
 #include "ui/ozone/platform/dashi/common/embed_protocol.h"
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -205,6 +207,60 @@ TEST(EmbedProtocolTest, TextInputLayout) {
   EXPECT_EQ(packet[9], 0);
   EXPECT_EQ(packet[10], 0x28);
   EXPECT_EQ(packet[11], 0x41);
+}
+
+TEST(EmbedProtocolTest, ClipboardMessages) {
+  EXPECT_EQ(EncodeClipboardOffer(Selection::kPrimary, true),
+            (std::vector<uint8_t>{6, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}));
+  EXPECT_EQ(EncodeClipboardTypes(Selection::kClipboard),
+            (std::vector<uint8_t>{8, 0, 0, 0, 0, 0, 0, 0}));
+  std::vector<uint8_t> read =
+      EncodeClipboardRead(Selection::kClipboard, "text/html");
+  ASSERT_EQ(read.size(), 8 + kMimeBytes);
+  ASSERT_LE(read.size(), kMaxMessage);
+  EXPECT_EQ(read[0], 7);
+  EXPECT_EQ(std::string(read.begin() + 8, read.begin() + 17), "text/html");
+  EXPECT_EQ(read[17], 0);
+  // A type too long to send is sent as none, which the host answers empty.
+  std::vector<uint8_t> long_read =
+      EncodeClipboardRead(Selection::kClipboard, std::string(200, 'a'));
+  ASSERT_EQ(long_read.size(), 8 + kMimeBytes);
+  EXPECT_EQ(long_read[8], 0);
+  // One that fills the field exactly is sent whole.
+  std::vector<uint8_t> full_read =
+      EncodeClipboardRead(Selection::kClipboard, std::string(kMimeBytes, 'a'));
+  ASSERT_EQ(full_read.size(), 8 + kMimeBytes);
+  EXPECT_EQ(full_read.back(), 'a');
+
+  const std::vector<uint8_t> text = {'h', 'i'};
+  EXPECT_EQ(EncodeClipboardData({{"text/plain", text}}),
+            (std::vector<uint8_t>{10, 0, 0, 0, 't', 'e', 'x', 't', '/', 'p',
+                                  'l', 'a', 'i', 'n', 2, 0, 0, 0, 'h', 'i'}));
+
+  std::optional<HostMessage> clipboard =
+      ParseHostMessage(std::vector<uint8_t>{26, 0, 0, 0, 3, 0, 0, 0});
+  ASSERT_TRUE(clipboard);
+  ASSERT_TRUE(std::holds_alternative<Clipboard>(*clipboard));
+  EXPECT_TRUE(std::get<Clipboard>(*clipboard).clipboard);
+  EXPECT_TRUE(std::get<Clipboard>(*clipboard).primary);
+
+  std::optional<HostMessage> changed = ParseHostMessage(
+      std::vector<uint8_t>{27, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0});
+  ASSERT_TRUE(changed);
+  ASSERT_TRUE(std::holds_alternative<SelectionChanged>(*changed));
+  EXPECT_EQ(std::get<SelectionChanged>(*changed).selection,
+            Selection::kPrimary);
+  EXPECT_EQ(std::get<SelectionChanged>(*changed).state,
+            SelectionState::kRefused);
+  // A selection or a state it doesn't know is refused.
+  EXPECT_FALSE(ParseHostMessage(
+      std::vector<uint8_t>{27, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0}));
+  EXPECT_FALSE(ParseHostMessage(
+      std::vector<uint8_t>{27, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0}));
+  for (const HostMessage& message : {*clipboard, *changed}) {
+    EXPECT_EQ(ParseHostMessage(EncodeHostMessageForTest(message)).has_value(),
+              true);
+  }
 }
 
 }  // namespace

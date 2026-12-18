@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
-  currentPillWidth,
   textWidth,
-  favoriteSlots,
+  favoriteShelf,
   fitHost,
-  PLAYING_FAVORITE_MIN,
-  SPACE_TILE,
-  spacesFit,
+  TRACK_ICON,
+  TRACK_INSET,
+  TRACK_MORE,
+  trackFit,
 } from "../src/shell/sidebar-fit.ts";
 
 describe("the address (address-host)", () => {
@@ -25,60 +25,53 @@ describe("the address (address-host)", () => {
   });
 });
 
-describe("the Favorites (favorites-overflow, hit-targets)", () => {
+describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
   const pins = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
-  const ids = (list: { id: string }[]) => list.map((pin) => pin.id);
+  const ids = (rows: { id: string }[][]) => rows.map((row) => row.map((pin) => pin.id));
 
-  test("four fit in four slots; past four, three and +N", () => {
-    expect(ids(favoriteSlots(pins(4), new Set(), 222).shown)).toEqual(["p0", "p1", "p2", "p3"]);
-    const eight = favoriteSlots(pins(8), new Set(), 222);
-    expect(ids(eight.shown)).toEqual(["p0", "p1", "p2"]);
-    expect(ids(eight.overflow)).toEqual(["p3", "p4", "p5", "p6", "p7"]);
+  test("rows of four, two at most; past eight, seven and +N", () => {
+    expect(ids(favoriteShelf(pins(4), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"]]);
+    expect(ids(favoriteShelf(pins(6), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5"]]);
+    const ten = favoriteShelf(pins(10), new Set());
+    expect(ids(ten.rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5", "p6"]]);
+    expect(ten.overflow.map((pin) => pin.id)).toEqual(["p7", "p8", "p9"]);
   });
 
-  test("a playing Favorite takes a wider tile, and another goes behind +N if the row can't hold them", () => {
-    expect(PLAYING_FAVORITE_MIN).toBeGreaterThanOrEqual(2 * 28);
-    // The sidebar's row is 230 px inside its 10 px padding.
-    expect(ids(favoriteSlots(pins(4), new Set(["p0", "p1"]), 230).shown)).toEqual(["p0", "p1", "p2", "p3"]);
-    const fit = favoriteSlots(pins(4), new Set(["p1", "p2", "p3"]), 230);
-    expect(ids(fit.shown)).toEqual(["p1", "p2"]);
-    expect(ids(fit.overflow)).toEqual(["p0", "p3"]);
-    const all = favoriteSlots(pins(4), new Set(["p0", "p1", "p2", "p3"]), 230);
-    expect(all.shown.length + all.overflow.length).toBe(4);
-    expect(all.shown.length).toBe(2);
+  test("a playing Favorite takes two slots, its site and its speaker", () => {
+    expect(ids(favoriteShelf(pins(4), new Set(["p1"])).rows)).toEqual([["p0", "p1", "p2"], ["p3"]]);
+    // Four playing: two a row, two rows.
+    const all = favoriteShelf(pins(4), new Set(["p0", "p1", "p2", "p3"]));
+    expect(ids(all.rows)).toEqual([["p0", "p1"], ["p2", "p3"]]);
+    expect(all.overflow).toEqual([]);
+  });
+
+  test("the active Favorite stays on the shelf", () => {
+    const fit = favoriteShelf(pins(12), new Set(), "p11");
+    expect(fit.rows.flat().map((pin) => pin.id)).toContain("p11");
+    expect(fit.overflow.map((pin) => pin.id)).not.toContain("p11");
+    expect(fit.rows.flat().length + fit.overflow.length).toBe(12);
   });
 });
 
-describe("the Spaces row (spaces-row)", () => {
+describe("the Spaces track (SpacesWays)", () => {
   const spaces = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}` }));
 
-  test("the current Space's label is capped at 80 px, and others are fixed 28 px tiles", () => {
-    expect(currentPillWidth("A very long Space name indeed", false)).toBe(8 + 8 + 4 + 80 + 8);
-    expect(currentPillWidth("Home", false)).toBeLessThan(currentPillWidth("Home", true));
-    expect(SPACE_TILE).toBe(28);
-    expect(textWidth("Home", 12)).toBeGreaterThanOrEqual(34);
-  });
-
-  test("the stub's row in the VM (190 px, one agent): Home playing and two more fit, no +N", () => {
-    // Home's pill measured 82 px wide there.
-    expect(currentPillWidth("Home", true)).toBeGreaterThanOrEqual(82);
-    const fit = spacesFit(spaces(3), "s0", currentPillWidth("Home", true), 190, 4 + 5 + 4 + 28);
-    expect(fit.hidden).toBe(0);
-  });
-
-  test("all fit: no +N", () => {
-    const fit = spacesFit(spaces(4), "s0", 60, 190);
+  test("all fit: no +N, and room for the +", () => {
+    const fit = trackFit(spaces(4), "s0", 190);
     expect(fit.hidden).toBe(0);
     expect(fit.shown.length).toBe(4);
   });
 
+  test("the stub's track (190 px, one agent after the line): all three fit", () => {
+    expect(trackFit(spaces(3), "s0", 190, 1 + 8 + TRACK_ICON).hidden).toBe(0);
+  });
+
   test("too many: a +N, and the current Space is always shown", () => {
-    const fit = spacesFit(spaces(10), "s9", currentPillWidth("Weekend cooking", false), 190);
+    const fit = trackFit(spaces(10), "s9", 190);
     expect(fit.hidden).toBeGreaterThan(0);
     expect(fit.shown.map((s) => s.id)).toContain("s9");
     expect(fit.shown.length + fit.hidden).toBe(10);
-    // Everything shown, and the +N, fits in the row.
-    const used = currentPillWidth("Weekend cooking", false) + 4 + (fit.shown.length - 1) * 32 + 32;
-    expect(used).toBeLessThanOrEqual(190 + 4);
+    // Everything shown, and the +N, fits in the track.
+    expect(2 * TRACK_INSET + fit.shown.length * TRACK_ICON + TRACK_MORE).toBeLessThanOrEqual(190);
   });
 });

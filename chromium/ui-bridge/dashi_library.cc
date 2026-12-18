@@ -27,6 +27,7 @@
 #include "components/download/public/common/download_item.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/history/core/browser/history_types.h"
+#include "components/history/core/browser/url_row.h"
 #include "components/keyed_service/core/service_access_type.h"
 #include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/download_manager.h"
@@ -100,6 +101,9 @@ Library::Library(DashiBridge* bridge, Profile* profile)
   prefs_.Add(prefs::kDownloadDefaultDirectory,
              base::BindRepeating(&Library::SendDownloadFolder,
                                  base::Unretained(this)));
+  prefs_.Add(prefs::kPromptForDownload,
+             base::BindRepeating(&Library::SendDownloadFolder,
+                                 base::Unretained(this)));
   SendDownloadFolder();
   ScheduleDownloads();
 }
@@ -113,7 +117,12 @@ void Library::SendDownloadFolder() {
       base::DictValue()
           .Set("type", "downloadFolder")
           .Set("path", prefs->DownloadPath().AsUTF8Unsafe())
-          .Set("managed", prefs->IsDownloadPathManaged()));
+          .Set("managed", prefs->IsDownloadPathManaged())
+          // Chrome asks where to save each download (its file chooser, which
+          // the shell doesn't draw yet: the desktop's).
+          .Set("ask", prefs->PromptForDownload())
+          .Set("askManaged", profile_->GetPrefs()->IsManagedPreference(
+                                 prefs::kPromptForDownload)));
 }
 
 void Library::SetDownloadFolder(const base::FilePath& folder) {
@@ -340,6 +349,17 @@ void Library::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kDownloadFolder:
       SetDownloadFolder(command.folder);
       return;
+    case bridge::CommandKind::kDownloadAsk:
+      // As Chrome's own setting; a policy's value stays, and is said again.
+      // A change is sent by the pref's observer.
+      if (profile_->GetPrefs()->IsManagedPreference(
+              prefs::kPromptForDownload)) {
+        SendDownloadFolder();
+      } else {
+        profile_->GetPrefs()->SetBoolean(prefs::kPromptForDownload,
+                                         command.enabled);
+      }
+      return;
     case bridge::CommandKind::kClearData:
       ClearData(command);
       return;
@@ -349,6 +369,34 @@ void Library::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kHistory:
       QueryHistory(command);
       return;
+    case bridge::CommandKind::kHistoryImport: {
+      // As Chrome's own importer writes it (ProfileWriter::AddHistoryPage):
+      // each page with its visit count, typed count and last visit, marked
+      // as imported so it is never synced as the person's browsing.
+      history::HistoryService* history = HistoryServiceFactory::GetForProfile(
+          profile_, ServiceAccessType::EXPLICIT_ACCESS);
+      if (!history || command.history.empty()) {
+        return;
+      }
+      history::URLRows rows;
+      rows.reserve(command.history.size());
+      for (const bridge::HistoryItem& item : command.history) {
+        history::URLRow row(item.url);
+        row.set_title(item.title);
+        row.set_visit_count(item.visits);
+        row.set_typed_count(item.typed);
+        row.set_last_visit(base::Time::FromMillisecondsSinceUnixEpoch(item.last));
+        rows.push_back(std::move(row));
+      }
+      const bool firefox = command.source == "firefox" || command.source == "zen";
+      history->AddPagesWithDetails(
+          rows, firefox ? history::SOURCE_FIREFOX_IMPORTED
+                        : history::SOURCE_OS_MIGRATION_IMPORTED);
+      if (bridge_->connected()) {
+        bridge_->WriteMessage(base::DictValue().Set("type", "historyChanged"));
+      }
+      return;
+    }
     case bridge::CommandKind::kHistoryDelete:
     case bridge::CommandKind::kHistoryClear: {
       history::HistoryService* history = HistoryServiceFactory::GetForProfile(

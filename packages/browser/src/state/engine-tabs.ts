@@ -46,6 +46,10 @@ export function fromEngine(tab: EngineTab): Tab {
     crashed: tab.crashed,
     ...(tab.audible ? { audible: true } : {}),
     ...(tab.muted ? { muted: true } : {}),
+    ...(tab.zoom !== undefined && tab.zoom !== 100 ? { zoom: tab.zoom } : {}),
+    ...(tab.security ? { security: tab.security } : {}),
+    ...(tab.sleep ? { sleep: tab.sleep } : {}),
+    ...(tab.pane ? { pane: tab.pane } : {}),
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };
@@ -119,7 +123,11 @@ export function applyEngineTabs(
       : shownId !== asked && tabs.some((tab) => tabId(tab.id) === asked) && shownSpace !== state.space);
   const moved =
     !holding && !startHolding && !(start && exists(state.space)) && shownId !== null && (!ownShown || shownId !== state.engineShown);
-  const current = moved ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? state.space) : state.space;
+  // A copy of a tab (`duplicateTab`) goes beside its original, in its folder.
+  const { beside, duplicating } = copiesOf(state.duplicating ?? [], tabs, known);
+  const current = moved
+    ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? known.get(beside.get(shownId) ?? "")?.space ?? state.space)
+    : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();
   for (const engineTab of tabs) {
     const fresh = fromEngine(engineTab);
@@ -129,6 +137,11 @@ export function applyEngineTabs(
       // A tab that just stopped playing counts as seen then: cleaning up waits from there.
       const lastActive = was.tab.audible && !fresh.audible && at !== undefined ? at : was.tab.lastActive;
       placed.set(fresh.id, { space: was.space, tab: { ...fresh, pinned, name, home, folder, lastActive } });
+      continue;
+    }
+    const original = known.get(beside.get(fresh.id) ?? "");
+    if (original) {
+      placed.set(fresh.id, { space: original.space, tab: { ...fresh, ...(original.tab.folder ? { folder: original.tab.folder } : {}), ...(at !== undefined ? { lastActive: at } : {}) } });
       continue;
     }
     const place = placeOf(fresh.id);
@@ -149,7 +162,12 @@ export function applyEngineTabs(
       .filter((tab) => placed.get(tab.id)?.space === space.id || engineId(tab.id) === null)
       .map((tab) => placed.get(tab.id)?.tab ?? tab);
     const added = [...placed.values()].filter((p) => p.space === space.id && !known.has(p.tab.id)).map((p) => p.tab);
-    const mine = [...kept, ...added];
+    const mine = [...kept];
+    for (const tab of added) {
+      const at = mine.findIndex((t) => t.id === beside.get(tab.id));
+      if (at >= 0) mine.splice(at + 1, 0, tab);
+      else mine.push(tab);
+    }
     let active = space.active;
     if (moved && space.id === current) active = shownId;
     // At start: Chrome's shown tab where it is in the shown Space, else each Space's most recently seen.
@@ -169,7 +187,30 @@ export function applyEngineTabs(
     engineShown: shownId,
     engineWant: holding ? want : null,
     engineStart,
+    duplicating: duplicating.length > 0 ? duplicating : undefined,
   };
+}
+
+/**
+ * Which new tabs are copies of the tabs `duplicating` waits for: the first new tab Chrome reports
+ * at the original's address. Originals that closed stop waiting.
+ */
+function copiesOf(
+  duplicating: readonly string[],
+  tabs: EngineTab[],
+  known: ReadonlyMap<string, { space: string; tab: Tab }>,
+): { beside: Map<string, string>; duplicating: string[] } {
+  const beside = new Map<string, string>();
+  const waiting = duplicating.filter((id) => known.has(id) && tabs.some((tab) => tabId(tab.id) === id));
+  const fresh = tabs.filter((tab) => !known.has(tabId(tab.id)));
+  const left: string[] = [];
+  for (const id of waiting) {
+    const url = known.get(id)?.tab.url;
+    const copy = fresh.find((tab) => tab.url === url && !beside.has(tabId(tab.id)));
+    if (copy) beside.set(tabId(copy.id), id);
+    else left.push(id);
+  }
+  return { beside, duplicating: left };
 }
 
 /** The tab of `tabs` seen last (`lastActive`), or the first. */

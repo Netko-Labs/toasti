@@ -1,0 +1,18 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,15 @@
+     ]
+   }
+ 
++  # Toasti: the languages pages are asked for and spell check, for the
++  # shell's Settings (chromium/ui-bridge/dashi_languages.cc).
++  if (is_linux) {
++    sources += [
++      "dashi/dashi_languages.cc",
++      "dashi/dashi_languages.h",
++    ]
++  }
++
+   # Toasti: installing an extension asks the shell
+   # (chromium/ui-bridge/dashi_extension_install.cc), apart from the others.
+   if (is_linux && enable_extensions) {

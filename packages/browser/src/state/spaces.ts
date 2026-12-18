@@ -1,7 +1,7 @@
 /**
  * Spaces, M2 (the owner's picks, https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj):
  * a Space holds its tabs, pinned tabs and one-level folders, a colour and
- * an icon (a letter or a line icon); Favorites (`state.pins`) are shared;
+ * an icon (one of Phosphor's, `space-icons.ts`); Favorites (`state.pins`) are shared;
  * idle tabs are cleaned up only where a Space asks (off by default), into a
  * "Cleaned up" list the command bar reopens. Pure, like `reduce.ts`, which
  * calls these.
@@ -15,12 +15,14 @@ import type {
   CleanedTab,
   CleanupAfter,
   DragState,
+  Folder,
   Pin,
   Space,
   SpaceDraft,
   Tab,
 } from "./types.ts";
 import { internalPage, isEngineNewTab } from "./internal.ts";
+import { guessSpaceIcon } from "./space-icons.ts";
 
 /** How long a tab may go unseen before a Space that cleans up moves it to Cleaned up. */
 export const CLEANUP_MS: Record<Exclude<CleanupAfter, "off">, number> = {
@@ -205,7 +207,8 @@ function mapTab(state: BrowserState, id: string, change: (tab: Tab) => Tab): Bro
 
 /** A new folder in the first tab's Space, holding those of these tabs that are in it. */
 export function newFolder(state: BrowserState, ids: string[]): BrowserState {
-  const owner = ids.length > 0 ? ownerOf(state, ids[0] as string) : undefined;
+  // With no tabs, an empty folder in the shown Space (the sidebar's menu).
+  const owner = ids.length > 0 ? ownerOf(state, ids[0] as string) : state.spaces.find((space) => space.id === state.space);
   if (!owner) return state;
   const id = `f${state.nextId}`;
   const name = `Folder ${owner.folders.length + 1}`;
@@ -221,6 +224,32 @@ export function newFolder(state: BrowserState, ids: string[]): BrowserState {
       }),
     }),
   );
+}
+
+/**
+ * "Move to folder ›": those of these tabs in the folder's Space go into it, last in it, unpinned,
+ * and the folder opens so they show. Tabs in other Spaces stay where they are.
+ */
+export function moveToFolder(state: BrowserState, ids: readonly string[], folder: string): BrowserState {
+  const owner = state.spaces.find((space) => space.folders.some((f) => f.id === folder));
+  if (!owner) return state;
+  const into = new Set(ids.filter((id) => owner.tabs.some((tab) => tab.id === id && tab.folder !== folder)));
+  if (into.size === 0) return state;
+  const moved = owner.tabs.filter((tab) => into.has(tab.id)).map(({ pinned: _, ...tab }) => ({ ...tab, folder }));
+  return mapSpace({ ...state, selected: [] }, owner.id, (space) =>
+    normalize({
+      ...space,
+      folders: space.folders.map((f) => (f.id === folder ? { ...f, open: true } : f)),
+      tabs: [...space.tabs.filter((tab) => !into.has(tab.id)), ...moved],
+    }),
+  );
+}
+
+/** The folders "Move to folder ›" lists for these tabs: their Space's, but not the one they are all in. */
+export function folderTargets(space: Space, ids: readonly string[]): Folder[] {
+  const tabs = space.tabs.filter((tab) => ids.includes(tab.id));
+  const home = tabs.length > 0 && tabs.every((tab) => tab.folder === tabs[0]?.folder) ? tabs[0]?.folder : undefined;
+  return space.folders.filter((folder) => folder.id !== home);
 }
 
 export function toggleFolder(state: BrowserState, id: string): BrowserState {
@@ -374,7 +403,7 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
 /** The first Space colour no Space wears yet, for a new one. */
 export function freeColor(state: BrowserState): string {
   const used = new Set(state.spaces.map((s) => s.color));
-  return ["mizu", "kabocha", "matcha", "ume", "wakame", "nori", "kombu", "broth", "miso", "shiitake", "goma"].find((c) => !used.has(c)) ?? "mizu";
+  return ["sky", "marmalade", "avocado", "jam", "peppermint", "fig", "basil", "crust", "pepper"].find((c) => !used.has(c)) ?? "sky";
 }
 
 /** Save the sheet: make the Space (and go to it, with its tabs) or change the one edited. */
@@ -386,7 +415,7 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
         ...space,
         name,
         color: draft.color,
-        icon: draft.icon,
+        icon: draft.icon ?? guessSpaceIcon(draft.name),
         cleanup: draft.cleanup,
       })),
       overlay: null,
@@ -397,7 +426,7 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
     id,
     name,
     color: draft.color,
-    icon: draft.icon,
+    icon: draft.icon ?? guessSpaceIcon(draft.name),
     cleanup: draft.cleanup,
     tabs: [],
     folders: [],
@@ -419,5 +448,7 @@ export function dropTab(state: BrowserState, drag: DragState | null): BrowserSta
     const tabs = state.selected.includes(drag.tab) ? state.selected : [drag.tab];
     return moveTabs(settled, tabs, drag.over.space);
   }
+  // Onto the page: the tab opens in split view (`splitWith`, which the row sends as it drops).
+  if ("split" in drag.over) return settled;
   return reorderTab(settled, drag.tab, drag.over.index);
 }

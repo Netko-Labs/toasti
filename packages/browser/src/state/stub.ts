@@ -2,6 +2,8 @@
  * The prototype's data: the plan's mockups (docs/plan.html), until the
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
+import { stubReadingList } from "./reading-list.ts";
+import { stubBookmarks, stubExtensions } from "./stub-bookmarks.ts";
 import type { TabMedia } from "../bridge/protocol.ts";
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
 import { normalize } from "./spaces.ts";
@@ -14,8 +16,8 @@ const SPACES: Space[] = [
   {
     id: "home",
     name: "Home",
-    color: "kombu",
-    icon: null,
+    color: "basil",
+    icon: "house",
     cleanup: "off",
     folders: [],
     active: "stock",
@@ -23,15 +25,16 @@ const SPACES: Space[] = [
       tab("stock", "A clear stock, start to finish", "https://brothnotes.org/stock", "broth"),
       tab("kombu", "Kombu: what to buy", "https://kombu.shop/guide", "kombu"),
       { ...tab("ume", "Ume plum season", "https://umediary.jp/season", "ume"), audible: true },
-      tab("miso", "Miso, light and dark", "https://misoworks.example/light-and-dark", "miso"),
+      // Asleep, as the canvas shows one (Chrome let its page go).
+      { ...tab("miso", "Miso, light and dark", "https://misoworks.example/light-and-dark", "miso"), sleep: "discarded" },
       tab("knife", "Knife sharpening basics", "https://whetstone.example/basics", "knife"),
     ],
   },
   {
     id: "work",
     name: "Work",
-    color: "mizu",
-    icon: "bag",
+    color: "sky",
+    icon: "briefcase",
     cleanup: "1w",
     folders: [{ id: "f-reading", name: "Reading", open: true }],
     active: "release",
@@ -46,8 +49,8 @@ const SPACES: Space[] = [
   {
     id: "weekend",
     name: "Weekend",
-    color: "kabocha",
-    icon: null,
+    color: "marmalade",
+    icon: "cooking-pot",
     cleanup: "off",
     folders: [],
     active: "ramen",
@@ -56,8 +59,8 @@ const SPACES: Space[] = [
   {
     id: "agent-claude",
     name: "Claude Code",
-    color: "#6E56CF",
-    icon: null,
+    color: "#5149B8",
+    icon: "robot",
     cleanup: "off",
     folders: [],
     active: "checkout",
@@ -131,5 +134,7 @@ export function stubState(
     prefs: DEFAULT_PREFS,
     askEngine: null,
     welcome: false,
+    // Chrome's bookmarks and extensions come from Chrome; the stub has its own (`stub-bookmarks.ts`).
+    ...(engine ? {} : { bookmarks: stubBookmarks(Date.now()), extensions: stubExtensions(), readingList: stubReadingList(Date.now()) }),
   };
 }

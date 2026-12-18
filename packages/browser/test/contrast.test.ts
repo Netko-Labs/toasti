@@ -37,7 +37,7 @@ describe("high contrast", () => {
 
   test("Settings › Appearance sets it and says what the desktop said", () => {
     let state = stubState(false);
-    const row = () => settingsSections(state, { ...context, desktopContrast: true })[0]?.groups[0]?.rows.find((r) => r.id === "contrast");
+    const row = () => settingsSections(state, { ...context, desktopContrast: true })[0]?.groups.flatMap((g) => g.rows).find((r) => r.id === "contrast");
     expect(row()?.note).toContain("(on)");
     const control = row()?.control;
     if (control?.kind !== "choice") throw new Error("the contrast row is a choice");

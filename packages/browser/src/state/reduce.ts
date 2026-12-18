@@ -1,10 +1,14 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
+import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
 import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
-import { isSearch, titleFor, toUrl } from "./address.ts";
+import { goUrl, isSearch, titleFor } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
+import { importHomes, importInto, sameUrl, undoImport } from "./import.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
+import { isStubPaneAction, keyedTab, paneToFocus, refitSplits, splitOf, stubFocus, stubPanes, toLayoutPage } from "./panes.ts";
+import { resizeSplit, swapPages, wholePage } from "./split.ts";
 import {
   deleteFolder,
   deleteSpace,
@@ -13,6 +17,7 @@ import {
   dropTab,
   leaveFolder,
   moveTabs,
+  moveToFolder,
   newFolder,
   normalize,
   ownerOf,
@@ -31,7 +36,7 @@ import {
   sweep,
   toggleFolder,
 } from "./spaces.ts";
-import type { BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
+import type { Action, BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
 
 export function currentSpace(state: BrowserState): Space {
   return state.spaces.find((space) => space.id === state.space) ?? (state.spaces[0] as Space);
@@ -114,7 +119,8 @@ export function settlePeek(state: BrowserState): BrowserState {
 
 export function reduce(state: BrowserState, action: Stamped): BrowserState {
   if (isFindAction(action)) return reduceFind(state, action, activeTab(state)?.id ?? null);
-  const stepped = step(state, action as Exclude<Stamped, FindAction>);
+  if (isLibraryAction(action)) return reduceLibrary(state, action);
+  const stepped = step(state, action as Exclude<Stamped, FindAction | LibraryAction>);
   const next = settlePeek(settleFind(stepped, activeTab(stepped)?.id ?? null));
   return action.at === undefined ? next : stamp(next, action.at);
 }
@@ -135,11 +141,15 @@ function switchTo(state: BrowserState, space: string | undefined): BrowserState 
     : state;
 }
 
-function step(state: BrowserState, action: Exclude<Stamped, FindAction>): BrowserState {
+function step(state: BrowserState, action: Exclude<Stamped, FindAction | LibraryAction>): BrowserState {
   switch (action.type) {
     case "activate": {
       const owner = ownerOf(state, action.tab);
       if (!owner) return state;
+      // A pane of the split shown takes the keys rather than the page area.
+      if (owner.id === state.space && owner.tabs.some((tab) => tab.id === action.tab && tab.pane?.role === "pane")) {
+        return step(state, { type: "focusPane", tab: action.tab });
+      }
       const shown = updateSpace({ ...state, space: owner.id, selected: [] }, owner.id, (space) => ({ ...space, active: action.tab }));
       return settled(shown);
     }
@@ -155,6 +165,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       const index = row.findIndex((space) => space.id === state.space);
       return switchTo(state, row[(index + action.by + row.length) % row.length]?.id);
     }
+    case "debugPrint":
+      // From the command bar, which closes; the shell runs it (`bridge/print.ts`).
+      return { ...state, command: null };
     case "openSpaces":
       return { ...state, command: null, customize: false, overlay: { kind: "spaces" } };
     case "openTabMenu":
@@ -165,6 +178,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       if (tab) return step({ ...state, selected: [] }, { ...action, type: "openTabMenu", tab: tab.id });
       return { ...state, command: null, customize: false, overlay: { kind: "pinMenu", pin: action.pin, x: action.x, y: action.y } };
     }
+    case "openMenu":
+      return { ...state, command: null, customize: false, overlay: { kind: action.menu, x: action.x, y: action.y } };
     case "openFolderMenu":
       return { ...state, command: null, customize: false, overlay: { kind: "folderMenu", folder: action.folder, x: action.x, y: action.y } };
     case "startRename": {
@@ -198,11 +213,21 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return mapTabs(shown, (t) => (t.id === tab.id ? { ...t, url: home, title: titleFor(home) } : t));
     }
     case "tabMenuMove":
-      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true } } : state;
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: true, splitting: false, folders: false } } : state;
+    case "tabMenuSplit":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: false, splitting: true, folders: false } } : state;
+    case "tabMenuFolder":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: false, splitting: false, folders: true } } : state;
+    case "tabMenuBack":
+      return state.overlay?.kind === "tabMenu" ? { ...state, overlay: { ...state.overlay, moving: false, splitting: false, folders: false } } : state;
     case "closeOverlay":
       return { ...state, overlay: null };
-    case "openPanel":
-      return { ...state, command: null, customize: false, overlay: { kind: action.panel } };
+    case "openImport":
+      return { ...settled(state), overlay: { kind: "import" } };
+    case "importApply":
+      return importInto(state, action.data, action.picks);
+    case "undoImport":
+      return settled(undoImport(state));
     case "historyHits":
       return state.command && state.command.query.trim() === action.query
         ? { ...state, command: { ...state.command, history: action.hits } }
@@ -231,6 +256,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return settled(pinTab(state, action.tab, action.pinned));
     case "newFolder":
       return settled(newFolder(state, action.tabs));
+    case "moveToFolder":
+      return settled(moveToFolder(state, action.tabs, action.folder));
     case "toggleFolder":
       return toggleFolder(state, action.folder);
     case "leaveFolder":
@@ -267,6 +294,66 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     // Shown at once; Chrome reports the tab's sound back (`audible`, `muted`).
     case "mute":
       return settled(mapTabs(state, (tab) => (tab.id === action.tab ? { ...tab, muted: action.muted } : tab)));
+    // The stub (no Chrome) zooms its own tabs, so the address's badge shows; Chrome reports its zoom
+    // back. The site controls stay open through what they change (zoom, permissions, data).
+    case "zoom": {
+      const kept = { ...state, command: null };
+      return state.engine ? kept : stubZoom(kept, action);
+    }
+    case "askSite":
+    case "setSitePermission":
+    case "clearSite":
+      return { ...state, command: null };
+    case "duplicateTab":
+      // Chrome makes the copy; it goes beside the original when Chrome reports it (`engine-tabs.ts`).
+      return settled(state.engine && engineId(action.tab) !== null ? { ...state, duplicating: [...(state.duplicating ?? []), action.tab] } : state);
+    case "devtools":
+      return settled(state);
+    case "openInSpace": {
+      if (!state.spaces.some((space) => space.id === action.space)) return state;
+      // Chrome opens it behind and reports it; it goes to its Space then, as an import's tabs do (`importHomes`).
+      if (state.engine) return { ...state, importWaiting: [...(state.importWaiting ?? []), { url: sameUrl(action.url), place: { space: action.space }, link: true }] };
+      const [next, tab] = newTab(state, action.url);
+      return updateSpace(next, action.space, (space) => ({ ...space, tabs: [...space.tabs, tab] }));
+    }
+    case "sleepTabs":
+    case "splitWith":
+    case "unsplit":
+    case "glance":
+    case "keepGlance":
+    case "glanceToPane":
+      // Chrome does them and reports back (its tabs, or `site`); the command bar closes. The stub
+      // moves its own tabs (`stubPanes`).
+      return settled(!state.engine && isStubPaneAction(action) ? stubPanes(state, action) : state);
+    case "focusPane": {
+      const space = currentSpace(state);
+      const shown = activeTab(state);
+      const tab = paneToFocus(space, shown, action);
+      if (tab === null) return settled(state);
+      const focused = { ...(state.engine ? state : stubFocus(state, tab)), paneFocus: { tab, n: (state.paneFocus?.n ?? 0) + 1 } };
+      // With one page given the whole page area, the keys bring theirs into view.
+      const layout = splitOf(space);
+      if (layout?.whole === undefined) return settled(focused);
+      const page = toLayoutPage(shown, tab);
+      return settled(updateSpace(focused, space.id, (s) => ({ ...s, split: wholePage(layout, page) })));
+    }
+    case "swapPages":
+    case "resizeSplit":
+    case "wholePage": {
+      const layout = splitOf(currentSpace(state));
+      if (!layout) return settled(state);
+      const next =
+        action.type === "swapPages"
+          ? swapPages(layout, action.a, action.b)
+          : action.type === "resizeSplit"
+            ? resizeSplit(layout, action.path, action.index, action.by)
+            : wholePage(layout, action.page);
+      // A drag's steps keep the command bar as it is; the others are the bar's own items.
+      const changed = updateSpace(state, state.space, (space) => ({ ...space, split: next }));
+      return action.type === "resizeSplit" ? changed : settled(changed);
+    }
+    case "restoreSplits":
+      return refitSplits({ ...state, splitsWaiting: [...(state.splitsWaiting ?? []), ...action.splits] });
     case "muteAll":
       return settled(mapTabs(state, (tab) => (mutedByAll(tab, action.muted) ? { ...tab, muted: action.muted } : tab)));
     case "close": {
@@ -286,10 +373,10 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     }
     case "go": {
       // No engine picked yet (first run skipped): the first search asks for one, then goes.
-      if (state.prefs.search === null && isSearch(action.text)) {
-        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab } };
+      if (state.prefs.search === null && isSearch(action.text, action.search)) {
+        return { ...settled(state), askEngine: { query: action.text.trim(), newTab: action.newTab, ...(action.search ? { search: true } : {}) } };
       }
-      const url = toUrl(action.text, state.prefs.search ?? undefined);
+      const url = goUrl(action.text, state.prefs.search ?? undefined, action.search);
       if (url === null) return settled(state);
       const blank = blankTab(state);
       const page = internalPage(url);
@@ -307,7 +394,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       // Chrome opens the page in a new tab and reports it, which takes the new tab page's place;
       // from Chrome's own new tab page, it loads there (`bridge/commands.ts`).
       if (state.engine) return settled(blank && engineId(blank.id) === null ? dropTabFrom(state, blank.id) : state);
-      const tab = activeTab(state);
+      // In a split, the page with the keys goes there (`keyedTab`).
+      const tab = keyedTab(state);
       if ((action.newTab && !blank) || tab === null) return settled(openInNewTab(state, url));
       return settled(
         updateSpace(state, state.space, (space) => ({
@@ -346,7 +434,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       // On the address, the query starts as the tab's whole address (the field selects it all);
       // the new tab page has none to edit: going from it replaces it.
       const blank = blankTab(state) !== null;
-      const tab = action.address && !action.newTab && !blank ? activeTab(state) : null;
+      const tab = action.address && !action.newTab && !blank ? keyedTab(state) : null;
       return {
         ...state,
         customize: false,
@@ -371,7 +459,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "pickEngine": {
       const asked = state.askEngine;
       const picked = { ...state, askEngine: null, prefs: { ...state.prefs, search: action.engine } };
-      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab }) : picked;
+      return asked ? step(picked, { type: "go", text: asked.query, newTab: asked.newTab, ...(asked.search ? { search: true } : {}) }) : picked;
     }
     case "cancelEngine":
       return { ...state, askEngine: null };
@@ -380,8 +468,12 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "openPage": {
       const url = internalUrl(action.page);
       const open = currentSpace(state).tabs.find((tab) => tab.url === url);
-      if (open && action.page !== "newtab") return reduce(state, { type: "activate", tab: open.id });
-      return settled(openInternal(state, action.page));
+      const key = action.page === "library" ? "libraryAt" : "settingsAt";
+      // The Library opened plainly (❖⇧O) starts on All bookmarks again, not on the part last asked for.
+      const plain = action.page === "library" && !action.section ? { ...state, libraryAt: undefined } : state;
+      const at = action.section ? { ...state, [key]: { section: action.section, n: (state[key]?.n ?? 0) + 1 } } : plain;
+      if (open && action.page !== "newtab") return reduce(at, { type: "activate", tab: open.id });
+      return settled(openInternal(at, action.page));
     }
     case "closeCommand":
       return { ...state, command: null };
@@ -397,13 +489,19 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "reload":
     case "stop":
       return state;
-    case "engineTabs":
-      return dropEmptyAgentSpaces(applyEngineTabs(state, action.tabs, action.homes, action.at, action.start));
+    case "engineTabs": {
+      // Tabs Chrome opened for an import go to their Spaces, as restored ones do.
+      const imported = importHomes(state, action.tabs);
+      const homes = { ...imported.homes, ...action.homes };
+      return refitSplits(dropEmptyAgentSpaces(applyEngineTabs(imported.state, action.tabs, homes, action.at, action.start)));
+    }
     case "agentTab":
       return placeAgentTab(state, action.tab, action.agent);
     case "takeOverAgentSpace":
       return settled(takeOverAgentSpace(state, action.agent));
     case "toggleSidebar":
+      // In Zen mode the sidebar's key brings the sidebar back: Zen ends, the sidebar as it was.
+      if (state.zen) return { ...state, command: null, zen: false };
       // From the command bar ("Hide sidebar"), the bar is put away as for every other action.
       return { ...state, command: null, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
     case "peekSidebar":
@@ -417,8 +515,7 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
     case "setGlass": {
       const change = action.glass;
       const glass = { ...state.glass, ...change };
-      // A new tint starts at its own opacity, unless one comes with it.
-      if (change.tint !== undefined && change.tint !== state.glass.tint && change.opacity === undefined) glass.opacity = null;
+      // Any colour keeps the opacity set (each colour draws at least at its own floor, `glass.ts`).
       if (glass.opacity !== null) glass.opacity = clampOpacity(glass.opacity);
       return { ...state, glass };
     }
@@ -426,5 +523,29 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction>): Browse
       return { ...state, glass: DEFAULT_GLASS };
     case "customize":
       return action.open ? { ...settled(state), customize: true } : { ...state, customize: false };
+    case "zen":
+      return action.on ? { ...settled(state), customize: false, zen: true } : { ...state, zen: false };
   }
+}
+
+/** Chrome's zoom steps (`zoom::kPresetZoomFactors`), in percent, for the stub's tabs. */
+const ZOOM_STEPS = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+/** The stub's own zoom: a step in or out, back to 100, or a percent; 100 is kept as none. */
+function stubZoom(state: BrowserState, action: Extract<Action, { type: "zoom" }>): BrowserState {
+  const target = action.tab ?? activeTab(state)?.id;
+  return mapTabs(state, (tab) => {
+    if (tab.id !== target) return tab;
+    const now = tab.zoom ?? 100;
+    const next =
+      action.how === "reset"
+        ? 100
+        : action.how === "set"
+          ? Math.min(500, Math.max(25, action.percent ?? 100))
+          : action.how === "in"
+            ? (ZOOM_STEPS.find((step) => step > now) ?? 500)
+            : (ZOOM_STEPS.findLast((step) => step < now) ?? 25);
+    const { zoom: _, ...rest } = tab;
+    return next === 100 ? rest : { ...rest, zoom: next };
+  });
 }

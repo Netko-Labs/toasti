@@ -12,6 +12,7 @@ import { createContext, type RefObject, useEffect, useMemo, useState } from "rea
 import { type ActivityTone, activityRow } from "../agents/activity.ts";
 import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "../agents/consent.ts";
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
+import { CLI_CLIENT } from "../agents/mcp.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
 import { closedEntry } from "../state/spaces.ts";
@@ -19,12 +20,14 @@ import { engineId, tabId } from "../state/engine-tabs.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { useTheme } from "../theme.ts";
+import { Icon } from "./icons.tsx";
 
-/** The agent colour, with white on it (5.6:1). */
-export const AGENT_COLOR = "#6E56CF";
+/** Blueberry, the agents' colour, with white on it. */
+export const AGENT_COLOR = "#5149B8";
 /** Toasti blue: the sheet's main answer, white on it. */
 const BLUE = "#2566AD";
-const STOP = "#B23A44";
+/** Jam: stop. */
+const STOP = "#B02F4E";
 /** How long the bar stays after an agent's last call. */
 const BAR_LINGER_MS = 8000;
 /** How long the working dot stays after a call: an agent thinks between calls, and the dot shouldn't blink with each. */
@@ -166,13 +169,12 @@ export function AgentsLayer({ hub, dispatch }: { hub: AgentHub; dispatch: (actio
   );
 }
 
+/** An agent's mark: the robot, bare, in Blueberry (no tile). */
 function Letter({ name, size }: { name: string; size: number }): React.ReactElement {
+  const theme = useTheme();
   return (
-    <View
-      accessibilityLabel={name}
-      style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: AGENT_COLOR, alignItems: "center", justifyContent: "center", flexShrink: 0 }}
-    >
-      <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "bold" }}>{(name.match(/[\p{L}\p{N}]/u)?.[0] ?? "A").toUpperCase()}</Text>
+    <View accessibilityLabel={name} style={{ width: size, height: size, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <Icon name="robot" size={Math.round(size * 0.72)} color={theme.agentInk} weight="fill" />
     </View>
   );
 }
@@ -187,7 +189,7 @@ function Button({ label, onPress, fill, ink }: { label: string; onPress: () => v
       style={{
         height: 36,
         paddingHorizontal: 16,
-        borderRadius: 8,
+        borderRadius: 18,
         justifyContent: "center",
         backgroundColor: fill ?? theme.field,
         hoverBackgroundColor: fill ? undefined : theme.fieldHover,
@@ -255,11 +257,11 @@ function AgentBar({
 function toneInk(tone: ActivityTone, dark: boolean, mute: string): string {
   switch (tone) {
     case "ok":
-      return dark ? "#8CC4F2" : BLUE;
+      return dark ? "#86B6EC" : BLUE;
     case "asked":
-      return dark ? "#E8C07A" : "#8A5A0E";
+      return dark ? "#F4A26A" : "#A84B0C";
     case "refused":
-      return dark ? "#F2A0A7" : STOP;
+      return dark ? "#F08DA3" : STOP;
     case "none":
       return mute;
   }
@@ -345,12 +347,13 @@ function ActivitySheet({ hub, agent, onClose }: { hub: AgentHub; agent: AgentVie
 }
 
 function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }): React.ReactElement {
+  const theme = useTheme();
   return (
     <View
       accessibilityRole="switch"
       accessibilityLabel={label}
       onPress={onToggle}
-      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : "#8F8174", flexShrink: 0 }}
+      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : theme.dark ? "#5E6875" : "#A4ADB8", flexShrink: 0 }}
     >
       <View style={{ position: "absolute", top: 3, left: on ? 19 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF" }} />
     </View>
@@ -363,7 +366,9 @@ export function ConsentSheet({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: A
   const listed: Scope[] = first ? ["read", "act", "devtools", "inspect"] : [ask.scope as Scope];
   const [on, setOn] = useState<Set<Scope>>(() => new Set(first ? DEFAULT_SCOPES : [ask.scope as Scope]));
   const title = first ? `${ask.name} wants to use Toasti` : `${ask.name} wants ${SCOPE_NAMES[ask.scope as Scope]}`;
-  const who = `${ask.identity.program ?? "A program Toasti couldn't name"} · toasti mcp, a local socket`;
+  // The command line's callers (agents/caller.ts) come through the toasti command, not toasti mcp.
+  const through = ask.identity.client.startsWith(CLI_CLIENT) ? "the toasti command" : "toasti mcp";
+  const who = `${ask.identity.program ?? "A program Toasti couldn't name"} · ${through}, a local socket`;
   const lead = first
     ? "It connected over Toasti’s socket on this computer (no network port). Its tabs open in its own Space, and Stop is always one click. Allow lasts until you revoke it; Only this session ends when Toasti quits."
     : `A tool it called needs ${SCOPE_NAMES[ask.scope as Scope]}, a scope of its own that starts off. Allowed, it stays on: no question per call.`;

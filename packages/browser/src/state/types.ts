@@ -1,7 +1,15 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
-import type { EngineTab } from "../bridge/protocol.ts";
+import type { EngineTab, Security, SiteSetting, TabPane, ZoomHow } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
+import type { Imported } from "../import/types.ts";
+import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
+import type { SplitLayout } from "./split.ts";
+import type { BookmarkTree } from "./bookmarks.ts";
+import type { ExtensionsState } from "./extensions.ts";
+import type { LibraryAction } from "./library.ts";
+import type { PrintAction } from "./print.ts";
+import type { ReadingEntry } from "./reading-list.ts";
 import type { EngineId } from "./search.ts";
 
 export interface Tab {
@@ -23,6 +31,14 @@ export interface Tab {
   audible?: boolean;
   /** Its sound is muted (Chrome's tabs); the row shows a crossed speaker. */
   muted?: boolean;
+  /** The page's zoom in percent, when it isn't 100 (Chrome's tabs): the address shows it (`zoomBadge`). */
+  zoom?: number;
+  /** How the page reached the person (Chrome's tabs): the address's lock (`state/site.ts`). */
+  security?: Security;
+  /** Asleep (Chrome's tabs): discarded to save memory, or frozen while hidden. */
+  sleep?: "frozen" | "discarded";
+  /** Shown beside the page (`pane`) or over it (`glance`) in an embed of its own (Chrome's tabs; `state/panes.ts`). */
+  pane?: TabPane;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */
@@ -48,8 +64,9 @@ export interface Pin {
 /** A Space's colour: a palette colour's id (`palette.ts`), or a custom `#RRGGBB`. */
 export type SpaceColor = string;
 
-/** A line icon a Space's tile can show instead of its letter (`icons.tsx`). */
-export type SpaceIcon = "home" | "bag" | "book" | "code" | "plane" | "star" | "cart" | "leaf";
+/** The icon a Space wears: one of Phosphor's (`space-icons.ts`). */
+export type { SpaceIcon } from "./space-icons.ts";
+import type { SpaceIcon } from "./space-icons.ts";
 
 /** When a Space cleans up idle tabs: never (the default), or after that long unseen. */
 export type CleanupAfter = "off" | "12h" | "1d" | "1w";
@@ -65,16 +82,18 @@ export interface Space {
   id: string;
   name: string;
   color: SpaceColor;
-  /** A line icon on its tile; null shows the name's first letter. */
-  icon: SpaceIcon | null;
+  /** Its icon, bare, in its colour where it shows (`shell/parts.tsx`, `SpaceMark`). */
+  icon: SpaceIcon;
   /** Its tabs in the sidebar's order: pinned ones, those in folders and Today's. */
   tabs: Tab[];
   folders: Folder[];
   /** The tab shown; null when the Space has none. */
   active: string | null;
   cleanup: CleanupAfter;
-  /** An agent's Space: after the divider, unnumbered, in shiso (`agent-spaces.ts`). */
+  /** An agent's Space: after the divider, unnumbered, in Blueberry (`agent-spaces.ts`). */
   agent?: boolean;
+  /** Its split's layout, while it shows panes (`state/split.ts`, `splitOf`). */
+  split?: SplitLayout;
 }
 
 /** A tab that was cleaned up (or whose Space was deleted): reopened from the command bar. */
@@ -95,6 +114,7 @@ export interface SpaceDraft {
   space: string | null;
   name: string;
   color: SpaceColor;
+  /** The icon picked; null until one is, while the name suggests it (`guessSpaceIcon`). */
   icon: SpaceIcon | null;
   cleanup: CleanupAfter;
   /** Tabs a new Space takes with it ("New Space with these"). */
@@ -106,22 +126,36 @@ export interface SpaceDraft {
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
 export type Overlay =
   | { kind: "spaces" }
-  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean }
+  | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean; /** Its "Move to folder ›" list instead. */ folders?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
+  /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
+  | { kind: "spaceMenu"; x: number; y: number }
+  | { kind: "libraryMenu"; x: number; y: number }
+  /** The menus of the sidebar's empty places and of the address (right clicks). */
+  | { kind: "sidebarMenu"; x: number; y: number }
+  | { kind: "addressMenu"; x: number; y: number }
+  /** The site controls, under the address's button (`shell/SiteControls.tsx`). */
+  | { kind: "siteControls"; x: number; y: number }
   /** Renaming a pinned tab or a folder: the name being typed. */
   | { kind: "rename"; what: "tab" | "folder"; id: string; text: string; x: number; y: number }
   | { kind: "sheet"; draft: SpaceDraft }
   | { kind: "confirmDelete"; space: string }
-  /** The history view (❖Y) and the downloads panel (❖J), drawn by `shell/Library.tsx`. */
-  | { kind: "history" }
-  | { kind: "downloads" };
+  /** "Bring your things along": importing from another browser (`shell/ImportSheet.tsx`). */
+  | { kind: "import" }
+  /** The Library's (`shell/LibraryMenus.tsx`): where ❖D put the page; a bookmark's or folder's menu, or its Move to. */
+  | { kind: "bookmarked"; url: string }
+  | { kind: "bookmarkMenu"; id: string; x: number; y: number; step: "menu" | "move" | "rename" }
+  /** A page's menu in the Library's Read later. */
+  | { kind: "readingMenu"; url: string; x: number; y: number }
+  /** An extension's menu on the Extensions page (`shell/ExtensionMenus.tsx`): its more, its site access, its details, or Remove's question. */
+  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {
   tab: string;
-  /** A Space's dot it is over, or a place in this Space's list (before that index). */
-  over: { space: string } | { index: number } | null;
+  /** A Space's dot it is over, a place in this Space's list (before that index), or the page (split view). */
+  over: { space: string } | { index: number } | { split: true } | null;
 }
 
 export interface CommandState {
@@ -140,7 +174,7 @@ export interface CommandState {
    * shown tab or the selection to (`move`, ⌃⇧M), or the cleaned up tabs
    * (`cleaned`).
    */
-  mode: "go" | "move" | "cleaned";
+  mode: "go" | "move" | "cleaned" | "split";
   /** Pages from history matching the query, as Chrome answered (`historyHits`). */
   history?: HistoryHit[];
 }
@@ -166,7 +200,27 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
+  /** The accent: one of the palette's colours (`palette.ts`), Sky by default (Settings › Appearance). */
+  accent: string;
+  /** Toasti's own pages true black in Dark; off, they take Collie night's ground. */
+  trueBlack: boolean;
+  /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
+  tabRows: TabRows;
+  /** Motion: the sidebar slides where the host can, or moves at once (`reduced`). */
+  motion: MotionSetting;
+  /** The extensions pinned to the site controls (Chrome's ids), in the order they were pinned. */
+  pinnedExtensions: string[];
+  /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
+  bookmarkFolder: string | null;
+  /** The Library shows bookmarks as cards (`grid`) or rows (`list`). */
+  libraryView: LibraryView;
 }
+
+export type LibraryView = "grid" | "list";
+
+export type TabRows = "roomy" | "snug";
+
+export type MotionSetting = "full" | "reduced";
 
 /** The window's side the sidebar sits on, pinned or floating out. */
 export type SidebarSide = "left" | "right";
@@ -181,6 +235,13 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
+  accent: "sky",
+  trueBlack: true,
+  tabRows: "roomy",
+  motion: "full",
+  pinnedExtensions: [],
+  bookmarkFolder: null,
+  libraryView: "grid",
 };
 
 /** Light or dark: the desktop's (`system`), or one kept whatever it says. */
@@ -237,6 +298,8 @@ export interface BrowserState {
   glass: GlassSettings;
   /** The "Sidebar glass" panel is open. */
   customize: boolean;
+  /** Zen mode: only the page, the address at the top edge (`shell/Zen.tsx`); Escape leaves. */
+  zen?: boolean;
   /** Tabs cleaned up, newest first. */
   cleaned: CleanedTab[];
   /** Tabs selected with ⇧ or ❖ click, in this Space. */
@@ -246,7 +309,7 @@ export interface BrowserState {
   /** What Settings sets that the shell's state reads (`docs/settings.md`). */
   prefs: Prefs;
   /** A search waiting for its engine to be picked (none was, at first run): what to search, and where. */
-  askEngine: { query: string; newTab: boolean } | null;
+  askEngine: { query: string; newTab: boolean; search?: boolean } | null;
   /** First run's welcome is up (no settings file at start). */
   welcome: boolean;
   /**
@@ -268,6 +331,36 @@ export interface BrowserState {
    * none of Chrome's: the shell stays in its saved Space until Chrome does.
    */
   engineStart?: string | null;
+  /** What the last import added, for its one undo (`state/import.ts`); kept for this run only. */
+  lastImport?: ImportRecord | null;
+  /** Tabs Chrome is opening for an import, placed in their Spaces as Chrome reports them. */
+  importWaiting?: ImportWaiting[];
+  /**
+   * The page the keys were last sent to (`focusPane`): the page area gives its embed the
+   * keyboard each time `n` changes (mirin's `EmbedHandle.focus`), and Chrome then reports
+   * that window `focused`.
+   */
+  paneFocus?: { tab: string; n: number };
+  /** A Settings section asked for (`openPage` with `section`), again each time `n` grows. */
+  settingsAt?: { section: string; n: number };
+  /** The Library's part asked for (`openPage` with `section`: "readLater"), again each time `n` grows. */
+  libraryAt?: { section: string; n: number };
+  /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
+  duplicating?: string[];
+  /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
+  bookmarks?: BookmarkTree;
+  /** Chrome's extensions and developer mode, once it sends them. */
+  extensions?: ExtensionsState;
+  /** Chrome's reading list ("Read later"), once it sends it (`state/reading-list.ts`). */
+  readingList?: ReadingEntry[];
+  /** Splits restored from the session whose panes Chrome hasn't shown yet (`state/panes.ts`, `refitSplits`). */
+  splitsWaiting?: WaitingSplit[];
+}
+
+/** A Space's split from the session, its pages the restored tabs' ids, until they are panes. */
+export interface WaitingSplit {
+  space: string;
+  layout: SplitLayout;
 }
 
 /** Where a tab Chrome restores goes back to (`state/session.ts`): its Space, pin and folder. */
@@ -284,6 +377,8 @@ export interface Place {
 
 export type Action =
   | FindAction
+  | LibraryAction
+  | PrintAction
   | { type: "activate"; tab: string }
   /** ❖1–❖8: the Space's tab at that place (0-based); ❖9 its last. */
   | { type: "activateAt"; index: number }
@@ -296,8 +391,17 @@ export type Action =
   | { type: "openPinMenu"; pin: string; x: number; y: number }
   /** The tab menu's "Move to ›" list. */
   | { type: "tabMenuMove" }
+  /** The tab menu shows its "Split with ›" list. */
+  | { type: "tabMenuSplit" }
+  /** The tab menu's "Move to folder ›": its Space's folders, in the menu's place. */
+  | { type: "tabMenuFolder" }
+  /** The tab menu's submenu closes, back to the menu. */
+  | { type: "tabMenuBack" }
   | { type: "closeOverlay" }
-  | { type: "openPanel"; panel: "history" | "downloads" }
+  /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
+  | { type: "openImport" }
+  | { type: "importApply"; data: Imported; picks: ImportPicks }
+  | { type: "undoImport" }
   /** History's answer for the command bar's `query`. */
   | { type: "historyHits"; query: string; hits: HistoryHit[] }
   /** Open the sheet for a new Space (with these tabs), or to edit one. */
@@ -313,10 +417,13 @@ export type Action =
   | { type: "reorderTab"; tab: string; index: number }
   | { type: "pinTab"; tab: string; pinned: boolean }
   | { type: "newFolder"; tabs: string[] }
+  /** Tabs into a folder of their Space, last in it (`state/spaces.ts`, `moveToFolder`). */
+  | { type: "moveToFolder"; tabs: string[]; folder: string }
   | { type: "toggleFolder"; folder: string }
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
   | { type: "openFolderMenu"; folder: string; x: number; y: number }
+  | { type: "openMenu"; menu: "spaceMenu" | "libraryMenu" | "siteControls" | "sidebarMenu" | "addressMenu"; x: number; y: number }
   /** Name a pinned tab or a folder: open the field, type, save. An empty name gives a tab its page's title back. */
   | { type: "startRename"; what: "tab" | "folder"; id: string; x: number; y: number }
   | { type: "renameText"; text: string }
@@ -340,18 +447,49 @@ export type Action =
   | { type: "mute"; tab: string; muted: boolean }
   /** Mute every tab playing sound, or unmute every muted one. */
   | { type: "muteAll"; muted: boolean }
+  /** Zoom a tab (the shown one when left out) in, out, back to 100 %, or to `percent` (Chrome's tabs). */
+  | { type: "zoom"; tab?: string; how: ZoomHow; percent?: number }
+  /** Put tabs to sleep: Chrome discards them, and they load again when shown (never the shown tab). */
+  | { type: "sleepTabs"; tabs: string[] }
+  /** Open a copy of a tab beside it, with its history. */
+  | { type: "duplicateTab"; tab: string }
+  /** DevTools for `tab`, docked in its page (Chrome draws it; docs/bridge.md, "Developer tools"). */
+  | { type: "devtools"; tab: string }
+  /** Ask Chrome for a tab's site: its connection, permissions and data (`state/site.ts`). */
+  | { type: "askSite"; tab: string }
+  /** Set what a tab's site may do; `default` drops the site's own rule. */
+  | { type: "setSitePermission"; tab: string; kind: string; setting: SiteSetting | "default" }
+  /** Clear the cookies and site data of a tab's site. */
+  | { type: "clearSite"; tab: string }
+  /** Split view and Glance (`state/panes.ts`, docs/bridge.md). */
+  | { type: "splitWith"; tab: string }
+  | { type: "unsplit"; tabs: string[] }
+  /** Split view's layout (`state/split.ts`): pages are `MAIN` (the page area's tab) or a pane's tab. */
+  | { type: "swapPages"; a: string; b: string }
+  | { type: "resizeSplit"; path: number[]; index: number; by: number }
+  | { type: "wholePage"; page: string | null }
+  /** Layouts kept with the session, waiting for Chrome to show their panes (`restoredSplits`). */
+  | { type: "restoreSplits"; splits: WaitingSplit[] }
+  | { type: "glance"; url: string; from?: string }
+  | { type: "keepGlance"; tab: string }
+  | { type: "glanceToPane"; tab: string }
+  /** Give the keys to a page shown at once: `tab`, or the next (`by: 1`) or previous one (`paneToFocus`). */
+  | { type: "focusPane"; tab?: string; by?: 1 | -1 }
   /** A person's tab an agent closed (`close_tab`, `closedEntry`): to Cleaned up, like the person's own close, and nothing else. */
   | { type: "rememberClosed"; entry: CleanedTab }
   | { type: "cycle"; by: 1 | -1 }
-  | { type: "go"; text: string; newTab: boolean }
+  /** Typed words or an address; `search`: searched whatever they look like (a menu's "Search … for"). */
+  | { type: "go"; text: string; newTab: boolean; search?: boolean }
   | { type: "openPin"; pin: string }
   | { type: "switchSpace"; space: string }
+  /** A link's menu, "Open in Space": a tab behind, in `space` (Chrome opens it; the shell places it as it reports it). */
+  | { type: "openInSpace"; url: string; space: string }
   /** `query`: what was typed on the new tab page before the bar opened. */
-  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned"; query?: string }
+  | { type: "openCommand"; newTab: boolean; address?: boolean; mode?: "go" | "move" | "cleaned" | "split"; query?: string }
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
-  | { type: "openPage"; page: InternalPage }
+  | { type: "openPage"; page: InternalPage; /** Settings' section to show ("sites"). */ section?: string }
   /** Change some of Settings' preferences. */
   | { type: "setPrefs"; prefs: Partial<Prefs> }
   /** The search engine picked when a search asked for one: it is kept, and the search goes. */
@@ -382,7 +520,9 @@ export type Action =
   | { type: "setGlass"; glass: Partial<GlassSettings> }
   | { type: "resetGlass" }
   /** Open or close the "Sidebar glass" panel. */
-  | { type: "customize"; open: boolean };
+  | { type: "customize"; open: boolean }
+  /** Into Zen mode or out of it. */
+  | { type: "zen"; on: boolean };
 
 /** An action and when it happened (ms since the epoch): the shown tab's `lastActive` takes it. */
 export type Stamped = Action & { at?: number };

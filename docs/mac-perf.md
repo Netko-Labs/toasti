@@ -141,7 +141,7 @@ for both package commands and give `scripts/package-mac-app` a fresh
 absolute path ending in `.app`.
 
 The script places a copy of the signed engine under `Contents/Frameworks`,
-includes the host, fonts, page artwork and licenses, then seals the bundle
+includes the host, fonts, page artwork and licenses (including Phosphor Icons), then seals the bundle
 with the same identity as the engine. Pass a new output path ending in `.app` to keep
 a second build. This is a local preview without notarization.
 
@@ -177,9 +177,10 @@ use a private debugging pipe and trace `embed: IOSurface` or
 `embed: decoded`. The native path never automatically changes browser mode.
 
 The preview supports navigation, tab switching, page input, JS dialogs
-and the shell's light and dark themes. It does not implement the Linux
-bridge's agents, downloads and history library, find, media controls,
-permission and file pickers, or full session restore. Website challenges
+and the shell's light and dark themes. The Linux bridge also provides
+agents, Chrome's context menus, split panes, the downloads and history
+library, find, media controls, site permissions, file pickers and full
+session restore. Those integrations are still pending on macOS. Website challenges
 and protected media depend on the service and browser configuration.
 
 The macOS window has a minimum content size of 480 × 370 points. The
@@ -187,6 +188,8 @@ native window buttons follow either sidebar, including its floating
 position. Setup and the command bar leave room for the buttons. The
 floating sidebar and dialogs consume clicks before they reach a page.
 
+Choose **Sidebar colour and glass…** from the Space menu, or search
+for **Sidebar colour** with Command-L, to adjust the tint and opacity.
 AppKit blurs the desktop behind the window. The pinned sidebar and
 gutter expose that backdrop. Toasti supplies the tint and opacity, and
 the page remains opaque. The floating sidebar and command bar use solid

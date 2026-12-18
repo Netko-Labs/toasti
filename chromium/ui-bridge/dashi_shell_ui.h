@@ -15,8 +15,10 @@
 #include "base/memory/weak_ptr.h"
 #include "base/values.h"
 #include "components/javascript_dialogs/tab_modal_dialog_view.h"
+#include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/login_delegate.h"
+#include "content/public/browser/weak_document_ptr.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "third_party/blink/public/mojom/choosers/popup_menu.mojom-forward.h"
 
@@ -72,6 +74,12 @@ class ShellUi {
     void Show(base::DictValue message);
     // Tells the shell it's gone, if it was showing.
     void Withdraw();
+    // The page took it back (its document went or hid): withdrawn, and let
+    // go if the shell UI owns it.
+    void End();
+    // Its id while the shell shows it; 0 otherwise.
+    int32_t id() const { return id_; }
+    bool showing() const { return id_ != 0; }
 
    private:
     friend class ShellUi;
@@ -86,6 +94,7 @@ class ShellUi {
 
   // The shell's UI, while a shell is connected.
   static ShellUi* Get();
+  DashiBridge* bridge() { return bridge_; }
 
   // Asks the shell to show `what` (history, downloads, find, …), for a
   // Chrome command it does itself (`ShellTakesCommand`).
@@ -116,15 +125,28 @@ class ShellUi {
   // it's answered.
   void Own(std::unique_ptr<Request> request);
 
+  // Tells the shell `message` (its "type" set), answering nothing.
+  void Send(base::DictValue message);
+
  private:
   int32_t Add(Request* request);
   void Remove(int32_t id, bool tell_shell);
-  void Send(base::DictValue message);
+  // The menu for gesture `gesture`, once Chrome knows what can be pasted.
+  void OpenContextMenu(content::GlobalRenderFrameHostId frame,
+                       content::WeakDocumentPtr document,
+                       const content::ContextMenuParams& params,
+                       uint64_t gesture,
+                       bool paste,
+                       bool paste_plain);
 
   raw_ptr<DashiBridge> bridge_;
   int32_t next_id_ = 1;
   std::map<int32_t, base::WeakPtr<Request>> open_;
   std::map<Request*, std::unique_ptr<Request>> owned_;
+  // Counts the menus and lists asked for: one still being built when a
+  // newer one is asked isn't shown.
+  uint64_t gesture_ = 0;
+  base::WeakPtrFactory<ShellUi> weak_factory_{this};
 };
 
 // Whether the Metal shell draws Chrome's dialogs: Chrome runs with the

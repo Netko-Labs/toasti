@@ -28,7 +28,7 @@ mkdir -p "$app/Contents/Frameworks" "$resources/assets"
 ditto "$engine" "$app/Contents/Frameworks/Chromium.app"
 ditto "$browser/assets/pages" "$resources/assets/pages"
 ditto "$browser/assets/fonts" "$resources/assets/fonts"
-cp "$root/chromium/VERSION" "$root/LICENSE" "$resources/"
+cp "$root/chromium/VERSION" "$root/LICENSE" "$browser/src/shell/PHOSPHOR-LICENSE" "$resources/"
 cp "$root/chromium/src/LICENSE" "$resources/Chromium-LICENSE"
 
 mkdir Toasti.iconset

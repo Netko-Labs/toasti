@@ -126,6 +126,8 @@ export function startMacEngine(options: EngineOptions): Engine {
       return tabs.add(listener);
     },
     onRequest: requests.add,
+    onMenuUpdate: unsupported,
+    onSite: unsupported,
     onExit: exit.add,
     onMedia: unsupported,
     onFindResult: unsupported,

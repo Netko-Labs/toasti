@@ -2,8 +2,18 @@
 
 #include "chrome/browser/dashi/dashi_bridge.h"
 
+#include "chrome/browser/dashi/dashi_bookmarks.h"
+#include "chrome/browser/dashi/dashi_extensions.h"
+#include "chrome/browser/dashi/dashi_languages.h"
 #include "chrome/browser/dashi/dashi_library.h"
 #include "chrome/browser/dashi/dashi_shell_ui.h"
+#include "chrome/browser/dashi/dashi_site.h"
+#include "printing/buildflags/buildflags.h"
+
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+#include "chrome/browser/dashi/dashi_print.h"
+#endif
+#include "chrome/browser/dashi/dashi_reading_list.h"
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -21,10 +31,17 @@
 #include "base/process/kill.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/devtools/devtools_toggle_action.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
+#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
+#include "chrome/browser/resource_coordinator/utils.h"
+#include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_tabrestore.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
@@ -37,7 +54,12 @@
 #include "components/find_in_page/find_notification_details.h"
 #include "components/find_in_page/find_types.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/sessions/core/serialized_navigation_entry.h"
+#include "components/sessions/core/serialized_user_agent_override.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/zoom/page_zoom.h"
+#include "components/zoom/zoom_controller.h"
+#include "components/zoom/zoom_observer.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/media_session.h"
 #include "content/public/browser/navigation_controller.h"
@@ -51,6 +73,7 @@
 #include "services/media_session/public/cpp/media_metadata.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
 #include "skia/ext/image_operations.h"
+#include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
@@ -102,6 +125,29 @@ std::string CrashReason(content::WebContents* contents) {
   }
 }
 
+// Whether a tab sleeps to save memory or power: "discarded", "frozen", or
+// empty while it runs.
+std::string SleepOf(content::WebContents* contents) {
+  // A tab added asleep (`go` with `asleep`) loads once it is shown.
+  if (!contents->IsCrashed() && contents->GetController().NeedsReload() &&
+      contents->GetVisibility() != content::Visibility::VISIBLE) {
+    return "discarded";
+  }
+  auto* unit =
+      resource_coordinator::TabLifecycleUnitExternal::FromWebContents(contents);
+  if (!unit) {
+    return contents->WasDiscarded() ? "discarded" : std::string();
+  }
+  switch (unit->GetTabState()) {
+    case ::mojom::LifecycleUnitState::DISCARDED:
+      return "discarded";
+    case ::mojom::LifecycleUnitState::FROZEN:
+      return "frozen";
+    default:
+      return std::string();
+  }
+}
+
 // The artwork the shell's now-playing card draws: at least 48 px, about
 // 128, and never sent larger than 128.
 constexpr int kArtworkMinimum = 48;
@@ -139,13 +185,34 @@ std::optional<std::string> ActionName(
 // its own when it changes (docs/bridge.md, "Now playing").
 class DashiBridge::TabWatcher
     : public content::WebContentsObserver,
-      public media_session::mojom::MediaSessionObserver {
+      public media_session::mojom::MediaSessionObserver,
+      public zoom::ZoomObserver {
  public:
   TabWatcher(DashiBridge* bridge, content::WebContents* contents)
       : content::WebContentsObserver(contents), bridge_(bridge) {
     // Says what the session is at once, then each change.
     content::MediaSession::Get(contents)->AddObserver(
         media_receiver_.BindNewPipeAndPassRemote());
+    zoom_ = zoom::ZoomController::FromWebContents(contents);
+    if (zoom_) {
+      zoom_->AddObserver(this);
+    }
+  }
+
+  ~TabWatcher() override {
+    if (zoom_) {
+      zoom_->RemoveObserver(this);
+    }
+  }
+
+  // zoom::ZoomObserver: the tab's `zoom`.
+  void OnZoomControllerDestroyed(zoom::ZoomController* controller) override {
+    controller->RemoveObserver(this);
+    zoom_ = nullptr;
+  }
+  void OnZoomChanged(
+      const zoom::ZoomController::ZoomChangedEventData& data) override {
+    bridge_->ScheduleTabs();
   }
 
   // The favicon as a data: URL at the page's scale, or empty for none.
@@ -187,6 +254,8 @@ class DashiBridge::TabWatcher
   void DidUpdateAudioMutingState(bool muted) override {
     bridge_->ScheduleTabs();
   }
+  // The tab's `security`: a certificate, mixed content, Safe Browsing.
+  void DidChangeVisibleSecurityState() override { bridge_->ScheduleTabs(); }
 
   // media_session::mojom::MediaSessionObserver:
   void MediaSessionInfoChanged(
@@ -328,6 +397,7 @@ class DashiBridge::TabWatcher
   }
 
   raw_ptr<DashiBridge> bridge_;
+  raw_ptr<zoom::ZoomController> zoom_ = nullptr;
   gfx::ImageSkia favicon_;
   std::string favicon_url_;
   bridge::Media media_;
@@ -350,14 +420,38 @@ DashiBridge::DashiBridge(const base::FilePath& socket)
                                      base::Unretained(this)));
   Write(bridge::EncodeHello());
   ui_ = std::make_unique<ShellUi>(this);
+  site_ = std::make_unique<SiteControls>(this);
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+  printing_ = std::make_unique<Printing>(this);
+#endif
+  if (resource_coordinator::TabLifecycleUnitSource* lifecycles =
+          resource_coordinator::GetTabLifecycleUnitSource()) {
+    lifecycles_.Observe(lifecycles);
+  }
+  activations_.Observe(GlobalBrowserCollection::GetInstance());
   if (Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded()) {
     library_ = std::make_unique<Library>(this, profile->GetOriginalProfile());
+    bookmarks_ =
+        std::make_unique<Bookmarks>(this, profile->GetOriginalProfile());
+    reading_list_ =
+        std::make_unique<ReadingList>(this, profile->GetOriginalProfile());
+    extensions_ =
+        std::make_unique<Extensions>(this, profile->GetOriginalProfile());
+    languages_ =
+        std::make_unique<Languages>(this, profile->GetOriginalProfile());
+    library_profile_ = profile->GetOriginalProfile();
   }
   tracker_.Init();
   ScheduleTabs();
 }
 
 DashiBridge::~DashiBridge() {
+  printing_.reset();
+  site_.reset();
+  languages_.reset();
+  extensions_.reset();
+  reading_list_.reset();
+  bookmarks_.reset();
   library_.reset();
   ui_.reset();
 }
@@ -369,6 +463,23 @@ int32_t DashiBridge::TabId(content::WebContents* contents) {
 
 void DashiBridge::WriteMessage(base::DictValue message) {
   Write(bridge::EncodeMessage(std::move(message)));
+}
+
+void DashiBridge::OnSplitTabChanged(const SplitTabChange& change) {
+  if (change.type == SplitTabChange::Type::kAdded) {
+    panes_.OnSplitAdded(change);
+  }
+}
+
+void DashiBridge::OnBrowserActivated(BrowserWindowInterface* browser) {
+  ScheduleTabs();
+}
+
+bool DashiBridge::IsMainWindow(content::WebContents* contents) const {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
+  BrowserWindowInterface* browser =
+      tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return !browser || panes_.RoleOf(browser) == Panes::Role::kMain;
 }
 
 bool DashiBridge::ShouldTrackBrowser(BrowserWindowInterface* browser) {
@@ -413,6 +524,12 @@ void DashiBridge::OnFindResultAvailable(content::WebContents* web_contents) {
       std::max(result.active_match_ordinal(), 0), result.final_update()));
 }
 
+void DashiBridge::OnLifecycleUnitStateChanged(
+    resource_coordinator::LifecycleUnit* lifecycle_unit,
+    resource_coordinator::LifecycleUnitState last_state) {
+  ScheduleTabs();
+}
+
 void DashiBridge::OnFindTabHelperDestroyed(
     find_in_page::FindTabHelper* helper) {
   finding_.RemoveObservation(helper);
@@ -439,11 +556,16 @@ void DashiBridge::SendTabs() {
     return;
   }
   std::vector<bridge::Tab> tabs;
+  std::vector<bridge::Window> windows;
   std::map<content::WebContents*, std::unique_ptr<TabWatcher>> seen;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
     if (!ShouldTrackBrowser(browser)) {
       continue;
     }
+    windows.push_back(panes_.Describe(browser));
+    // A pane's or a glance's one tab is shown in its own embed, never as
+    // the page area's: only the main window's active tab is `active`.
+    const bool main = panes_.RoleOf(browser) == Panes::Role::kMain;
     TabStripModel* model = browser->GetTabStripModel();
     for (int i = 0; i < model->count(); ++i) {
       content::WebContents* contents = model->GetWebContentsAt(i);
@@ -455,7 +577,7 @@ void DashiBridge::SendTabs() {
       tab.loading = contents->IsLoading();
       tab.can_go_back = contents->GetController().CanGoBack();
       tab.can_go_forward = contents->GetController().CanGoForward();
-      tab.active = i == model->active_index();
+      tab.active = main && i == model->active_index();
       tab.favicon = WatcherFor(contents).Favicon();
       tab.crashed = CrashReason(contents);
       // Chrome resets its progress once a load is done.
@@ -464,13 +586,18 @@ void DashiBridge::SendTabs() {
       tab.target = content::DevToolsAgentHost::GetOrCreateFor(contents)->GetId();
       tab.audible = contents->IsCurrentlyAudible();
       tab.muted = contents->IsAudioMuted();
+      if (auto* zoom = zoom::ZoomController::FromWebContents(contents)) {
+        tab.zoom = zoom->GetZoomPercent();
+      }
+      tab.security = SiteControls::SecurityOf(contents);
+      tab.sleep = SleepOf(contents);
       seen[contents] = std::move(watchers_[contents]);
       tabs.push_back(std::move(tab));
     }
   }
   // Tabs that are gone take their watchers with them.
   watchers_ = std::move(seen);
-  Write(bridge::EncodeTabs(tabs));
+  Write(bridge::EncodeTabs(tabs, windows));
 }
 
 void DashiBridge::ScheduleAdopt() {
@@ -489,7 +616,9 @@ void DashiBridge::AdoptStrayTabs() {
   BrowserWindowInterface* home = nullptr;
   std::vector<BrowserWindowInterface*> strays;
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
-    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled()) {
+    // Pane and glance windows hold their tab on purpose.
+    if (!ShouldTrackBrowser(browser) || browser->IsDeleteScheduled() ||
+        panes_.RoleOf(browser) != Panes::Role::kMain) {
       continue;
     }
     if (!home) {
@@ -551,10 +680,65 @@ void DashiBridge::Handle(const bridge::Command& command) {
       command.kind == bridge::CommandKind::kHistory ||
       command.kind == bridge::CommandKind::kHistoryDelete ||
       command.kind == bridge::CommandKind::kHistoryClear ||
+      command.kind == bridge::CommandKind::kHistoryImport ||
       command.kind == bridge::CommandKind::kClearData ||
-      command.kind == bridge::CommandKind::kDownloadFolder) {
+      command.kind == bridge::CommandKind::kDownloadFolder ||
+      command.kind == bridge::CommandKind::kDownloadAsk) {
     if (library_) {
       library_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kSites ||
+      command.kind == bridge::CommandKind::kForgetSite ||
+      (command.kind == bridge::CommandKind::kSitePermission &&
+       !command.tab)) {
+    if (site_ && library_) {
+      site_->HandleSites(command, library_profile_);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kLanguages ||
+      command.kind == bridge::CommandKind::kSpellCheck) {
+    if (languages_) {
+      languages_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kPrinters ||
+      command.kind == bridge::CommandKind::kPrinterOptions) {
+    if (printing_) {
+      printing_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kReadingListAdd ||
+      command.kind == bridge::CommandKind::kReadingListRemove ||
+      command.kind == bridge::CommandKind::kReadingListRead) {
+    if (reading_list_) {
+      reading_list_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kBookmarkAdd ||
+      command.kind == bridge::CommandKind::kBookmarkEdit ||
+      command.kind == bridge::CommandKind::kBookmarkMove ||
+      command.kind == bridge::CommandKind::kBookmarkRemove ||
+      command.kind == bridge::CommandKind::kBookmarkImport) {
+    if (bookmarks_) {
+      bookmarks_->Handle(command);
+    }
+    return;
+  }
+  if (command.kind == bridge::CommandKind::kExtensionEnable ||
+      command.kind == bridge::CommandKind::kExtensionRemove ||
+      command.kind == bridge::CommandKind::kExtensionReload ||
+      command.kind == bridge::CommandKind::kExtensionSiteAccess ||
+      command.kind == bridge::CommandKind::kExtensionDeveloperMode ||
+      command.kind == bridge::CommandKind::kExtensionLoadUnpacked ||
+      command.kind == bridge::CommandKind::kExtensionInstallFile) {
+    if (extensions_) {
+      extensions_->Handle(command, nullptr);
     }
     return;
   }
@@ -581,9 +765,27 @@ void DashiBridge::Handle(const bridge::Command& command) {
         found->contents->GetController().LoadURLWithParams(params);
         return;
       }
-      BrowserWindowInterface* browser =
-          GetLastActiveBrowserWindowInterfaceWithAnyProfile();
+      // In the main window, even when a pane has the keys.
+      BrowserWindowInterface* browser = panes_.Home();
       if (!browser) {
+        return;
+      }
+      if (command.background && command.asleep) {
+        // As session restore adds a tab it doesn't show: it loads once shown.
+        // No page state: Chrome makes one from the address, as for a tab
+        // restored from another device.
+        sessions::SerializedNavigationEntry navigation;
+        navigation.set_index(0);
+        navigation.set_virtual_url(command.url);
+        navigation.set_original_request_url(command.url);
+        navigation.set_transition_type(ui::PAGE_TRANSITION_AUTO_BOOKMARK);
+        navigation.set_timestamp(base::Time::Now());
+        chrome::AddRestoredTab(
+            browser, base::span_from_ref(navigation),
+            browser->GetTabStripModel()->count(), 0, std::string(),
+            std::nullopt, /*select=*/false, /*pin=*/false, base::TimeTicks(),
+            base::Time(), nullptr, sessions::SerializedUserAgentOverride(),
+            {}, /*from_session_restore=*/false, std::nullopt);
         return;
       }
       NavigateParams params(browser, command.url, transition);
@@ -621,9 +823,10 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     case bridge::CommandKind::kClose:
-      // A window's last tab stays, blank: closing it would close the window
-      // the shell shows, and with it Chrome.
-      if (found->model->count() == 1) {
+      // The main window's last tab stays, blank: closing it would close the
+      // window the shell shows, and with it Chrome. A pane's or a glance's
+      // window closes with its tab.
+      if (found->model->count() == 1 && IsMainWindow(found->contents)) {
         found->contents->GetController().LoadURL(
             GURL(url::kAboutBlankURL), content::Referrer(),
             ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
@@ -662,6 +865,84 @@ void DashiBridge::Handle(const bridge::Command& command) {
       }
       return;
     }
+    case bridge::CommandKind::kZoom:
+      // As Ctrl+plus, Ctrl+minus and Ctrl+0, or the zoom the shell picked;
+      // Chrome keeps it for the site, and the tabs go out again.
+      if (command.zoom == "in") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_IN);
+      } else if (command.zoom == "out") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_OUT);
+      } else if (command.zoom == "reset") {
+        zoom::PageZoom::Zoom(found->contents, content::PAGE_ZOOM_RESET);
+      } else if (auto* zoom =
+                     zoom::ZoomController::FromWebContents(found->contents)) {
+        zoom->SetZoomLevel(
+            blink::ZoomFactorToZoomLevel(command.percent / 100.0));
+      }
+      return;
+    case bridge::CommandKind::kSleep:
+      // Chrome won't discard the tab it shows; the tabs say when it sleeps.
+      if (auto* unit =
+              resource_coordinator::TabLifecycleUnitExternal::FromWebContents(
+                  found->contents)) {
+        // Discarding frees the tab's WebContents: let go of it first.
+        found.reset();
+        unit->DiscardTab(
+            ::mojom::LifecycleUnitDiscardReason::EXTERNAL);
+      }
+      return;
+    case bridge::CommandKind::kDuplicate:
+      if (auto* tab =
+              tabs::TabInterface::MaybeGetFromContents(found->contents)) {
+        BrowserWindowInterface* browser = tab->GetBrowserWindowInterface();
+        if (chrome::CanDuplicateTabAt(browser, found->index)) {
+          chrome::DuplicateTabAt(browser, found->index);
+        }
+      }
+      return;
+    case bridge::CommandKind::kGlance:
+      // The shell's own, as an address typed is: no referrer.
+      panes_.Glance(command.url);
+      return;
+    case bridge::CommandKind::kExtensionAction:
+      // An extension's popup is its own page: shown in a Glance over the tab
+      // (docs/bridge.md, "Extensions").
+      if (extensions_) {
+        if (std::optional<GURL> popup =
+                extensions_->Handle(command, found->contents)) {
+          panes_.Glance(*popup);
+        }
+      }
+      return;
+    case bridge::CommandKind::kDevTools:
+      // Docked in the tab's own window, so it shows in that window's embed
+      // (patch 0021 keeps it there); shown again if it is open.
+      DevToolsWindow::OpenDevToolsWindow(
+          found->contents, DevToolsToggleAction::Show(),
+          DevToolsOpenedByAction::kMainMenuOrMainShortcut);
+      return;
+    case bridge::CommandKind::kPane:
+      panes_.Pane(found->model, found->index);
+      // A glance made a pane changes only its window's role: no tab strip
+      // hears of it, so the shell is told here.
+      ScheduleTabs();
+      return;
+    case bridge::CommandKind::kUnpane:
+      panes_.Unpane(found->model, found->index, command.activate);
+      return;
+    case bridge::CommandKind::kSite:
+    case bridge::CommandKind::kSitePermission:
+    case bridge::CommandKind::kClearSite:
+      if (site_) {
+        site_->Handle(command, found->contents);
+      }
+      return;
+    case bridge::CommandKind::kPrintPreview:
+    case bridge::CommandKind::kPrint:
+      if (printing_) {
+        printing_->HandleTab(command, found->contents);
+      }
+      return;
     case bridge::CommandKind::kFind: {
       auto* finder =
           find_in_page::FindTabHelper::FromWebContents(found->contents);
@@ -687,6 +968,26 @@ void DashiBridge::Handle(const bridge::Command& command) {
     case bridge::CommandKind::kColorScheme:
     case bridge::CommandKind::kQuit:
     case bridge::CommandKind::kAnswer:
+    case bridge::CommandKind::kHistoryImport:
+    case bridge::CommandKind::kBookmarkAdd:
+    case bridge::CommandKind::kBookmarkEdit:
+    case bridge::CommandKind::kBookmarkMove:
+    case bridge::CommandKind::kBookmarkRemove:
+    case bridge::CommandKind::kBookmarkImport:
+    case bridge::CommandKind::kExtensionEnable:
+    case bridge::CommandKind::kExtensionRemove:
+    case bridge::CommandKind::kExtensionReload:
+    case bridge::CommandKind::kExtensionSiteAccess:
+    case bridge::CommandKind::kExtensionDeveloperMode:
+    case bridge::CommandKind::kExtensionLoadUnpacked:
+    case bridge::CommandKind::kExtensionInstallFile:
+    case bridge::CommandKind::kDownloadAsk:
+    case bridge::CommandKind::kSites:
+    case bridge::CommandKind::kForgetSite:
+    case bridge::CommandKind::kLanguages:
+    case bridge::CommandKind::kSpellCheck:
+    case bridge::CommandKind::kPrinters:
+    case bridge::CommandKind::kPrinterOptions:
       return;  // handled above
   }
 }

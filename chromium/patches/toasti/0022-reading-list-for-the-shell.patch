@@ -1,0 +1,19 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,16 @@
+     ]
+   }
+ 
++  # Toasti: the profile's reading list for the shell's Library
++  # (chromium/ui-bridge/dashi_reading_list.cc), apart from the other patches.
++  if (is_linux) {
++    deps += [ "//chrome/browser/reading_list" ]
++    sources += [
++      "dashi/dashi_reading_list.cc",
++      "dashi/dashi_reading_list.h",
++    ]
++  }
++
+   # Toasti: printing for the shell's print sheet, the engine half
+   # (chromium/ui-bridge/dashi_print.cc).
+   if (is_linux && enable_print_preview) {

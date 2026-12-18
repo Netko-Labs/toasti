@@ -30,7 +30,9 @@ import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
+import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
+import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
@@ -101,13 +103,16 @@ const transport = spawnNativeHost(host, {
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
-  // Titles (`fontFamily: "display"`) are set in Bricolage Grotesque, which
-  // ships with Toasti (OFL, assets/fonts/OFL.txt): the host registers the
-  // file as it starts. A host from before app fonts sets titles in the
-  // words' own display cut.
+  // All of Toasti's own text is set in Bricolage Grotesque, which ships
+  // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
+  // it starts and sets the words (`font`) and the titles (`fontFamily:
+  // "display"`) in it. A host from before app fonts keeps the desktop's sans.
   fonts: [TITLE_FONT],
+  font: "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
+// Tracing presses keys and clicks in the window as the person would (`shell/trace-actions.ts`).
+if (traceActionsPath(process.env) !== null) setTraceSim((command) => transport.simulate(command));
 let stopping = false;
 async function stop(code: number): Promise<void> {
   if (stopping) return;
@@ -138,7 +143,22 @@ engine?.onExit((code) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop(0));
 quitOnFatal((code) => void stop(code), process as FatalEvents);
 
+// The sidebar's copy-link button copies through the host (`shell/clipboard.ts`).
+const copyText = (text: string): void => {
+  transport.desktop?.writeText(text).catch((error: unknown) => console.error(`toasti: copy failed: ${error}`));
+};
+
+// Downloads' "Open folder" opens the folder through the host (`shell/clipboard.ts`).
+const desktop = transport.desktop;
+const openPath = desktop
+  ? (path: string): void => {
+      desktop.openPath(path).catch((error: unknown) => console.error(`toasti: open failed: ${error}`));
+    }
+  : null;
+
 render(
+  <ClipboardContext.Provider value={copyText}>
+  <OpenPathContext.Provider value={openPath}>
   <Shell
     platform={platform}
     engine={engine}
@@ -149,6 +169,8 @@ render(
     onSession={sessionSave.save}
     agents={agents?.hub}
     firstRun={firstRun}
-  />,
+  />
+  </OpenPathContext.Provider>
+  </ClipboardContext.Provider>,
   transport,
 );
