@@ -1,6 +1,6 @@
 
 # perf for arm64 (scripts/build-chromium adds this when the target is arm64).
 # CFI is on by default for official x64 Linux only; ChromeOS ships it on
-# arm64, so ask for it here too. Calls through function pointers stay
-# unchecked (use_cfi_icall), as on ChromeOS.
+# arm64, so ask for it here too. It checks virtual calls. Calls through
+# function pointers stay unchecked: use_cfi_icall's default is x64 Linux only.
 is_cfi = true

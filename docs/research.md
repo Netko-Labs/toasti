@@ -427,12 +427,14 @@ in enough detail to be done again.
 | Machine | CPU | RAM | Use |
 | --- | --- | --- | --- |
 | Laptop (Ryzen AI 9 HX 370, Radeon 890M) | 12 cores / 24 threads | 30 GB | The x86_64 builder for now. A first build takes hours, and only 187 GB of disk was free on 2026-12-07 (a checkout plus output is about 100 GB) |
-| Mac mini M2 Pro, Asahi Linux | 10–12 cores (arm64) | 16 GB | An arm64 builder and test box, and a 4th GPU driver for M0 (Apple AGX on Asahi's Vulkan). Check first: Chromium's build supports x64 Linux hosts officially, so an arm64 host means system clang, as Fedora's aarch64 builds do. Asahi uses 16K pages. 16 GB limits link parallelism |
+| Mac mini M2 Pro, Fedora 45 on Asahi's kernel | 10 cores (arm64: 6 performance, 4 efficiency) | 16 GB | The arm64 builder and test box since 2026-12-18 ("An arm64 host", below): Chromium has no toolchain for an arm64 Linux host, so it builds with the system's clang and an upstream Rust nightly. 16K pages. A 4th GPU driver for M0 (Apple AGX on Asahi's Vulkan) |
 | Steam Deck, running Dashi | 4 cores / 8 threads (Zen 2) | 16 GB shared with the GPU | Not a builder (a first build would take about a day). The low-end x86_64 + AMD test target: memory, battery, touch, gamepad |
 
 ### Expected build times (estimates, 2026-12-07; replace with measurements from M0)
 
-Rough figures from typical reports for similar hardware, not measured here.
+Rough figures from typical reports for similar hardware, not measured here,
+but for the Mac mini's official build, which is measured (2026-12-18, "An
+arm64 host").
 "Dev" is `is_component_build=true symbol_level=0`, no LTO. "Official" is
 `is_official_build=true` (ThinLTO + PGO), the configuration for releases.
 
@@ -440,10 +442,11 @@ Rough figures from typical reports for similar hardware, not measured here.
 | --- | --- | --- | --- |
 | First dev build | 2.5–4 h | 4–6 h | 12–20 h |
 | Rebuild after editing our Ozone code | seconds to 2 min | a few minutes | 5–15 min |
-| Official release build | 5–8 h (RAM-bound; LTO links want 20+ GB) | 8–12 h, or a failed link without swap | a day or more |
+| Official release build | 5–8 h (RAM-bound; LTO links want 20+ GB) | **3 h 53 min measured**, with 5 jobs; the links fit in memory (the estimate was 8–12 h, or a failed link without swap) | a day or more |
 
 Also count: the first fetch, about 30–60 GB to download (`--no-history`),
-which takes 30–90 min. ungoogled-chromium's pruning and domain substitution
+which takes 30–90 min (measured on the Mac mini: 28 GB in 5 min 10 s, hooks
+included, on a fast line). ungoogled-chromium's pruning and domain substitution
 take about 10–20 min. Every 4-week stable rebase is close to a full rebuild.
 A rented 32+ core machine with 64–128 GB would do an official build in about
 1–2 h, and a shared compiler cache (sccache, or siso's local cache) makes
@@ -499,6 +502,100 @@ Sources: Chromium's GN build configuration page and Linux build docs,
 2025 Siso PSA on chromium-dev, the FreeBSD forum thread "Insights from
 building ungoogled-chromium on a modern desktop machine", and NativeLink's
 docs.
+
+### An arm64 host (2026-12-18)
+
+The perf build (`chromium/args/perf.gn`: official, ThinLTO, CFI, PGO) of
+`chrome` for arm64, built on the Mac mini itself. No patch to Chromium was
+needed; everything is in `scripts/host-toolchain` and two args files.
+
+**What Chromium brings for an arm64 Linux host, and what it doesn't.**
+`gclient sync` and the hooks run without error. They bring arm64 builds of
+gn, ninja, siso, gperf, python and devtools' esbuild, and the arm64 Debian
+sysroot. They bring x86_64 builds only of clang (`llvmorg-24-init`, a trunk
+snapshot), the Rust toolchain (a rust-lang/rust commit of 2026-10-15, with
+bindgen, libclang and Crubit's `cc_bindings_from_rs`), node (v24.12.0), the
+TypeScript compiler (`tsc` 7.0.2, the native one) and clang-format.
+`scripts/host-toolchain` puts arm64 ones in `chromium/host` (ignored by git):
+
+| Tool | From | Why this one |
+| --- | --- | --- |
+| clang, lld, llvm-* | Fedora 45's 23.1.6 (`dnf install clang lld llvm compiler-rt bindgen-cli`), linked into `chromium/host/clang` in the layout of Chromium's package (`clang_base_path`, `clang_version = "23"`) | One release behind Chromium's snapshot, and enough: the only sign is a warning on every compile (`-Wno-stringop-overread` is unknown to it). Fedora builds its own Chromium 158 for aarch64 with it |
+| Rust | upstream's nightly of 2026-10-16 from static.rust-lang.org, checked against its manifest's digests (`RUST_NIGHTLY` in `chromium/VERSION`; `rust_sysroot_absolute`) | The first nightly that holds Chromium's commit (142 commits after it). Fedora's rustc 1.100 is older than the pin and has no `rustc-dev`, which Crubit links: Fedora's spec builds rustc from source for that |
+| Crubit | `cc_bindings_from_rs` built with that nightly from the revision Chromium pins, the way `tools/rust/build_crubit.py` does (20 s) | Chromium 158 needs it (CBOR, the QR code generator). `rs_bindings_from_cc` is not built: nothing uses it yet |
+| bindgen | Fedora's `bindgen-cli` 0.72.1 and libclang 23 | |
+| node, tsc | nodejs.org's `linux-arm64` v24.12.0 and npm's `@typescript/typescript-linux-arm64` 7.0.2, each checked against its published digest, in place of the x86_64 binaries in the tree | The versions Chromium pins: its build checks node's |
+| libclang for V8's metagen | Fedora's, in place of `third_party/llvm-libclang/lib/libclang.so` | Chromium's Python bindings load it; they work with libclang 23 |
+
+Fedora's `chromium.spec` (158.0.8127.107, its dist-git) was the reference
+for which tools are missing and which GN args a system toolchain takes.
+Nothing is copied from it, and its patches weren't needed: Toasti keeps
+Chromium's sysroot, libc++ and bundled libraries, where Fedora uses the
+system's.
+
+**Args.** `scripts/build-chromium` adds, on an arm64 host,
+`chromium/args/host-arm64.gn` (`target_cpu = "arm64"`,
+`clang_use_chrome_plugins = false`, four more libraries of the prebuilt
+Rust standard library), `chromium/args/<config>-arm64.gn` when there is one,
+and the tools' paths. Against `perf.gn` on x86_64:
+
+- **Kept:** `is_official_build`, ThinLTO (C++ and Rust in one LTO: the
+  nightly's LLVM is 23.1.4, the system's lld 23.1.6), `-O2`,
+  `-fwhole-program-vtables`, PAC/BTI (`-mbranch-protection=standard`).
+- **CFI: kept, asked for.** `is_cfi` defaults to on for official x64 Linux
+  only, so `perf-arm64.gn` sets it. It is `cfi-vcall`: virtual calls are
+  checked, as on x64 Linux. Calls through function pointers (`cfi-icall`)
+  are not: that check's default is x64 Linux only, and it was left there.
+- **PGO: kept, with a caveat.** There is no profile for arm64 Linux:
+  Chromium's own build files give every Linux target the `linux` profile,
+  recorded on x64, and clang 23 reads it. Most of it applies, since the
+  profile is matched per function on the compiler's IR: in four files
+  sampled, 0 to 11 % of the functions lost their counts to a hash mismatch
+  (46 of 417 in `base/values.cc`, 15 of 704 in V8's `heap.cc`, 19 of 730 in
+  `cc`'s `layer_tree_host_impl.cc`, none in Blink's `layout_block_flow.cc`),
+  from the other architecture and the older clang together. How much speed
+  that leaves against an x64 build was not measured.
+- **Dropped:** Chromium's clang plugins (warnings only: the system's clang
+  has none), and V8's builtins profile (V8 has them for x64 and x86 only, so
+  no arm64 build of Chrome has it either).
+- The Rust standard library is the nightly's prebuilt one, not one built
+  from source with Chromium's flags, as with any `rust_sysroot_absolute`.
+
+**16K pages.** Nothing to set. PartitionAlloc reads the page size at run
+time on arm64 Linux, V8 supports 4K, 16K and 64K there, and lld aligns the
+binary's segments to 64K.
+
+**Measured** (Mac mini M2 Pro, 16 GB, 8 GB zram; a 6 GB QEMU VM and other
+builds ran beside it; the build at `nice 10`, idle IO, on the six performance
+cores, `DASHI_BUILD_JOBS=5`):
+
+| | |
+| --- | --- |
+| Fetch and hooks | 5 min 10 s, 28 GB in `chromium/src` |
+| Host tools (`scripts/host-toolchain`) | 2 min 4 s, 1.8 GB in `chromium/host` |
+| `scripts/build-chromium perf chrome` | 3 h 53 min of wall time in three runs (two stopped at a failure and resumed), 19 h 36 min of CPU, about 86,700 steps |
+| The last link (`chrome`, ThinLTO with 6 threads) | 14 min 14 s; `v8_context_snapshot_generator`, the other big one, 5 min 28 s |
+| Memory | 9.7 GB at the build's peak, 3.6 GB of it swapped. A 32 GB swap file was added for the links and wasn't needed: zram was enough |
+| Disk | 39 GB in `chromium/src` afterwards, 11 GB of it `out/Perf` |
+| `out/Perf/chrome` | 506 MB as built (`symbol_level = 0`, not stripped), 287 MB stripped; 222 MB of code |
+
+More than 5 jobs was not tried: with the VM running, 4 to 5 GB stayed
+available during the compile. Alone on the machine, 6 to 8 jobs should fit.
+
+**Checked** on the Mac mini, with no window opened: `chrome --version`
+(`Chromium 158.0.8127.107`); `--headless --ozone-platform=headless
+--dump-dom` of a local file and of a `data:` address with JavaScript, the
+sandbox on; a screenshot through the GPU process; a page that runs
+recursion, a typed array sort, a `Map`, a regular expression and WebAssembly
+(V8 under 16K pages); `--ozone-platform=dashi`, which starts and listens on
+its embed socket where an unknown platform's name ends Chrome at once; and
+the engine tests (`TOASTI_ENGINE_TESTS=1 bun test test/engine` with
+`CHROMIUM_OUT` at `out/Perf`: 36 pass), which drive this Chrome through the
+bridge.
+
+**Not checked:** the browser in a Metal window on this machine (embeds on
+Apple's GPU, input, video), Speedometer or any speed against the x64 build,
+Widevine, and a CFI violation's report. A `dev` build was not made here.
 
 ## The clipboard (2026-12-17)
 

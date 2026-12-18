@@ -228,7 +228,14 @@ without the owner's answer.
   `fetch-chromium`, `sync-ozone`, `sync-chromium` and `build-chromium
   [config] [targets]`,
   with the GN args in `chromium/args/` and the pinned version in
-  `chromium/VERSION`.
+  `chromium/VERSION`. They build on x86_64 Linux with Chromium's own
+  toolchain, and on arm64 Linux (the Mac mini) for arm64 with the tools
+  `scripts/host-toolchain` sets up in `chromium/host`: the system's clang,
+  an upstream Rust nightly (`RUST_NIGHTLY` in `chromium/VERSION`), Crubit,
+  node and tsc (`dnf install clang lld llvm compiler-rt bindgen-cli` first;
+  `docs/research.md`, "An arm64 host"). `fetch-chromium` and
+  `build-chromium` run it; there the args are the config's plus
+  `chromium/args/host-arm64.gn` and `<config>-arm64.gn`.
 - `tools/bare-browser/`: there. M0's bare browser: a Metal window (React on
   `@mirinjs/metal`, from `../mirin-browser` by a `file:` dependency) with one
   `<Embed>`, and content_shell on the dashi platform filling it
