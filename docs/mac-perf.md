@@ -206,8 +206,9 @@ and set each workspace's icon and colour separately in **Edit Space**.
 Controls and body text use the Mac system font. Headings use Bricolage
 Grotesque.
 
-Choose **Sidebar colour and glass…** from the Space menu, or search
-for **Sidebar colour** with Command-L, to adjust the tint and opacity.
+Click the selected Space at the bottom of the sidebar and choose
+**Sidebar colour and glass…** to adjust the tint and opacity. You can
+also search for **Sidebar colour** with Command-L.
 AppKit blurs the desktop behind the window. The pinned sidebar and
 gutter expose that backdrop. Toasti supplies the tint and opacity, and
 the page remains opaque. The floating sidebar and command bar use solid

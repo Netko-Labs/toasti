@@ -171,18 +171,22 @@ A Space holds tabs, its own pinned tabs and one-level folders, with an
 icon and a colour (the owner's picks,
 https://claude.ai/artifact/BwJNfbXbchrUGRr8pudnDj, and Toasti's own look,
 `docs/decisions.md`, 2026-12-14; `state/spaces.ts`). Its colour shows
-on its own icon. The current Space has a filled icon in the sidebar's
-bottom row. Other Spaces show coloured outlines. A high-contrast selection uses
-black ink on Sky. The Space picker shows the colour's name or hex
-value. Each of the nine choices has separate light and dark shades
-for Space icons, independent of the app accent and the glass tint.
+on its own icon. The switcher at the bottom of the sidebar shows the
+current Space with a filled icon, its name when there is room, and an
+up chevron. Click it to edit the Space, create one, see All Spaces or
+customize the sidebar. Click an outlined icon to switch Spaces.
+A high-contrast selection uses black ink on Sky. The Space picker
+shows the colour's name or hex value. Each of the nine choices has
+separate light and dark shades for Space icons, independent of the app
+accent and the glass tint.
 
-Hovering shows the Space name and shortcut (⌃1–9). Spaces that don't
-fit go behind a `+N` that opens All Spaces (its long press and right
-click open it too); the agents' come after a thin line. New Space and
-Edit Space pick the icon from a grid with a search (by Phosphor's names
-and tags, and everyday words: "trip" finds the plane), and until one is
-picked the name suggests it. Spaces can't be reordered yet.
+Hover or focus a Space to see its name and shortcut (⌃1–9). Spaces
+that don't fit go behind a `+N` that opens All Spaces. A long press
+or right-click on a Space opens the same list. Agent Spaces follow
+a thin divider. New Space and Edit Space offer a searchable icon grid.
+Search by Phosphor name, tag or everyday words like "trip" for the
+plane. Until you pick an icon, Toasti suggests one based on the Space
+name. Spaces can't be reordered yet.
 The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
@@ -325,8 +329,8 @@ page seen before the record began shows only under All Spaces.
 
 ## The sidebar's glass
 
-"Sidebar colour and glass…" in the Space's menu (the ⋯ by the Space's name
-over its tabs), the command bar's "Sidebar colour" and Settings ›
+"Sidebar colour and glass…" in the current Space's menu at the bottom
+of the sidebar, the command bar's "Sidebar colour" and Settings ›
 Appearance's "Customize…" open the "Sidebar colour" panel (the
 colour-panel mockup, `tasks/hifi/colour-panel.mjs`; `shell/GlassPanel.tsx`).
 It stands beside the sidebar on its side (left or right), pinned, peeking

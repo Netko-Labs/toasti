@@ -4,7 +4,7 @@
  * Space with these, folders and Move to folder ›, Close), a folder's menu, the field that renames
  * a pinned tab or a folder, a Favorite's menu, the full list of Spaces (a long press or a right click
  * on the Spaces row), the sheet that makes or edits a Space, and the
- * question before one is deleted; and the menus of the Space's heading
+ * question before one is deleted; and the menus of the selected Space in the footer
  * (edit it, a new one, all of them, the sidebar's glass), of the
  * Library (bookmarks, history and downloads), of the sidebar's empty places and of
  * the address (the Menus board). Metal surfaces, never HTML; Escape or a
@@ -19,7 +19,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
 import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
-import { type Box, type PlaceOptions, point, type Size } from "../state/place.ts";
+import { EDGE, type Box, type PlaceOptions, point, type Size } from "../state/place.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
@@ -137,9 +137,11 @@ function Content({
         </Menu>
       );
     }
-    case "spaceMenu":
+    case "spaceMenu": {
+      // Keep the menu directly over the track on either side of the window.
+      const x = Math.min(overlay.x, size.width - MENU_WIDTH - EDGE);
       return (
-        <Menu look={look} at={place(overlay.x, overlay.y, 4, size)} label={`${currentName(state)}: Space menu`}>
+        <Menu look={look} at={place(x, overlay.y, 4, size)} label={`${currentName(state)}: Space menu`}>
           <Item icon="edit" label="Edit Space…" onPress={() => dispatch({ type: "editSpace", space: state.space })} />
           <Item icon="plus" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
           <Item icon="squares-four" label="All Spaces" onPress={() => dispatch({ type: "openSpaces" })} />
@@ -147,6 +149,7 @@ function Content({
           <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
         </Menu>
       );
+    }
     case "libraryMenu":
       return (
         <Menu

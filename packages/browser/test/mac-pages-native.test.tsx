@@ -236,6 +236,16 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
     try {
       await waitFor("Ready");
       expect(back).toBe(false);
+      // The selected Space in the footer owns the menu. There is no second
+      // menu button above the tab list.
+      await waitForControl("Space Home, menu");
+      expect(root.lastTree()).not.toContain('"label":"Home: Space menu"');
+      click(55, 784);
+      await waitForControl("Home: Space menu");
+      await waitForControl("Edit Space…");
+      host.simulate({ kind: "key", keystroke: "escape" });
+      await Bun.sleep(100);
+      expect(root.lastTree()).not.toContain('"label":"Home: Space menu"');
       // The fixture's input covers the Pin button's coordinates under the floating pane.
       click(130, 26);
       host.simulate({ kind: "move", x: 600, y: 240 });

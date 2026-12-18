@@ -1,8 +1,8 @@
 /**
  * The Space's tabs in the sidebar, as the high-fidelity screens draw them
- * (`tasks/hifi`, `Main`): pill rows, under the Space's own heading (the
- * sidebar's): its pinned tabs, its folders (one level, opened and closed
- * from their row), then a line and Today's (headed only when it has tabs);
+ * (`tasks/hifi`, `Main`). Pinned tabs come first, followed by folders
+ * (one level, opened and closed from their row), then a line and Today's
+ * tabs with a heading when there are any.
  * New tab is the sidebar's, just under the tabs, in one place (`newtab-row`). A click shows a tab; ⇧ click adds the range to
  * the selection and ❖ click (Ctrl elsewhere) toggles one; a right click
  * opens the tab's menu (`SpaceOverlays.tsx`). Pressing a tab and moving

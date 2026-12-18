@@ -129,7 +129,7 @@ export type Overlay =
   | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean; /** Its "Move to folder ›" list instead. */ folders?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
-  /** The Space's menu (its heading's button) and the Library's (the sidebar's foot). */
+  /** The current Space and the Library both open menus from the sidebar footer. */
   | { kind: "spaceMenu"; x: number; y: number }
   | { kind: "libraryMenu"; x: number; y: number }
   /** The menus of the sidebar's empty places and of the address (right clicks). */
