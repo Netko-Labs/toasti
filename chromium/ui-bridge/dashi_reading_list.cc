@@ -1,4 +1,4 @@
-// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 
 #include "chrome/browser/dashi/dashi_reading_list.h"
 

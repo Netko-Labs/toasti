@@ -1,4 +1,4 @@
-// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 
 #ifndef CHROME_BROWSER_DASHI_TOASTI_PATHS_H_
 #define CHROME_BROWSER_DASHI_TOASTI_PATHS_H_

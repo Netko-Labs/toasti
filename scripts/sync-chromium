@@ -18,6 +18,13 @@ for patch in "$root"/chromium/patches/toasti/*.patch; do
   if git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
     continue  # already in
   fi
+  # Existing trees may have the same patch with the old project name
+  # in its license headers. Check the full patch before skipping it.
+  if grep -q "Toasti's LICENSE" "$patch" &&
+     sed "s/Toasti's LICENSE/dashi-browser's LICENSE/g" "$patch" |
+       git -C "$src" apply --reverse --check 2>/dev/null; then
+    continue
+  fi
   git -C "$src" apply "$patch" || {
     echo "$(basename "$patch") doesn't apply: rebase it on this Chromium" >&2; exit 1; }
   echo "applied $(basename "$patch")"

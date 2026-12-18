@@ -1,4 +1,4 @@
-// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 
 #ifndef UI_OZONE_PLATFORM_DASHI_GPU_DASHI_BUFFER_MANAGER_GPU_H_
 #define UI_OZONE_PLATFORM_DASHI_GPU_DASHI_BUFFER_MANAGER_GPU_H_

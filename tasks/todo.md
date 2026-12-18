@@ -6,7 +6,7 @@ M1 one tab, M2 a browser, M3 the OS, M4 the flagship, M5 shipping.
 ## Before M0
 
 - [ ] Owner answers decisions 1–4 (`docs/decisions.md`)
-- [x] Create the remote (`Netko-Labs/dashi-browser`, private) and push `main`
+- [x] Create the remote (`Netko-Labs/toasti`, private) and push `main`
 - [x] Pick the Chromium stable to pin, and the ungoogled-chromium tag that matches it (`chromium/VERSION`: 158.0.8127.107, ungoogled 158.0.8127.107-1)
 - [ ] Builder: free disk on the laptop (about 100 GB per checkout plus output), or set up a build box
 
