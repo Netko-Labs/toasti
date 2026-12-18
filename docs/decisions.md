@@ -54,7 +54,8 @@ record, with dates and reasons.
 | 2026-12-18 | **A ring on Toasti's own screens, a pointer on web pages** (`state/tv.ts`, `tvScreen`, `touchUse`) | The web is made for a pointer and Toasti's own screens are not: a ring that tried to walk a page's links would be wrong on most sites. So Toasti's screens are worked with a ring in Toasti's look (the focus ring's colour, a gap out from a pill, a circle or a card) at a TV's scale (points of a 960 × 540 stage, two pixels each on a 1080p TV; every measure a named constant in `theme-tv.ts`; nothing under 13 points and what is read at 15 or more, as Dashi's own TV screens have it, after the first pictures in Dashi's VM read small at 11 and 12): **Start** in place of the new tab page (Tostada and the greeting, the search pill, Favorites and the bookmarks bar as round plates one to a site, five across in two rows at most, the four open tabs seen last as cards; nothing scrolls); **Typing**, the command bar's own query and matches (`state.command`, `commandItems` without its actions) typed on a grid of keys (digits, letters, `.` `/` `-` `:`, `.com`, Space, Delete, Go) with three matches in a row over them, and a keyboard types into it too; **the menu** over a page, a bar of round buttons (Back, Forward, Reload, Start, Tabs, Bookmark, Smaller, Larger, Close tab; zooming stays up, a button with nothing to do is quiet); **the tabs** as cards four across, a new one first. Dashi's remote is a keyboard: the arrows (a swipe in steps) move, Center is Enter, Back is Escape, a key kept down repeats. Back deletes a character while typing (held, all of it), then closes; on the menu and the tabs it goes up one; on Start it steps out of Toasti, which keeps running (the window is minimised and the TV's home takes over). On a page the touch surface is a pointer and Center clicks; two fingers scroll, and so do the direction buttons (arrow keys, the page's); Back is the page before, and Start when there is none. What Chrome asks (a JavaScript dialog, a login, a permission, a `<select>`, a file chooser, the download card, "Leave site?") is answered with the pointer in the desktop's sheets, as are first search's engine question and the command bar's other lists: none of them is ring-driven yet |
 | 2026-12-18 | **The menu comes from the top edge, not from holding Back** (`shell/tv/PagePill.tsx`) | A window hears key presses and their repeats but never a release, so a press of Back cannot be told from the start of a hold without making every Back wait. Back stays instant; the menu comes from a pill the pointer brings by reaching the window's top edge (as Zen mode's address does), pressed there or on the strip at the edge itself, and from a keyboard's F10; Back held on a page does nothing. To review once the Siri button or a second Center gesture is free on Dashi's remote |
 | 2026-12-18 | **Pages start at 150 % on a TV** (`tvZoom`, `startup.ts` `prepareDefaultZoom`, `docs/settings.md`) | Text set for a desk is too small from across a room, and TV browsers zoom. The setting takes Chrome's steps from 100 to 200. It is Chrome's own default zoom: before the engine starts, the shell writes `partition.default_zoom_level.x` (ln(percent/100)/ln(1.2)) in the profile's `Default/Preferences`, beside a mark file (`toasti-tv-zoom`), so every site without a size of its own comes at the TV's size and Smaller and Larger stay Chrome's per-site sizes. Off a TV a profile the TV wrote gets Chrome's default back, and one it never wrote is left alone. A change to `tvZoom` takes effect at the next start; no bridge command and no Chromium change was needed (it replaced asking the bridge once a run for each site, which a page at 100 % by the person's choice could not be told from) |
-| 2026-12-18 | **On a TV the Metal host keeps no retained subtrees** (`main.tsx`: `MIRIN_METAL_RETAIN=0` unless set) | Seen with real pages in Dashi's VM: mirin's host counts an `Embed` as a pure leaf, so the page's box was kept across frames and a page's new picture arrived (35 to 84 s before Chrome's ack) without being painted until the pointer moved; a page opened from the keys stayed blank. The desktop's window repaints for other reasons and did not show it. The cost is the host's retention on Toasti's few TV screens, which are small trees. Undo when mirin stops retaining a subtree that holds an `Embed` (`mirin-metal/src/retain.rs`, the pure-leaf test), or wakes the boundary's own entity for an embed's frame |
+| 2026-12-18 | **A page is given Chrome's own focus when it shows on a TV** (`agents/page-focus.ts`, `Shell.tsx`) | The direction buttons scrolled a page only after a press on it. Two faults: the Metal host of mirin `21418ad` took the keyboard back to the window on every new tree (fixed in mirin's `main`, `7fa886d8`), and with the keys reaching the engine Chrome's own focus was still not in the page: the bridge's `activate` chooses the tab but never focuses its contents. Toasti now sends `Page.bringToFront` on its DevTools pipe (the agents' `CdpBrowser`) each time a page shows on a TV, when it has loaded and once more a moment later; seen in Dashi's VM: a page opened from the key grid scrolls with Down at once. The lasting way is a bridge `focus {tab}` command, or focusing the active contents in `DashiWindow::SetActive`: a Chromium change, not made |
+| 2026-12-18 | **The Metal host keeps its retained subtrees on a TV again** (`main.tsx`; was `MIRIN_METAL_RETAIN=0`) | mirin counted an `Embed` as a pure leaf, so a page's box was kept across frames and its new picture was not painted until the pointer moved. Fixed at the source: a view that holds an embed is never a retained subtree (mirin `b1c1b4cd`, branch `spin-smart-display`). Toasti on a TV needs a Metal host with that commit; with an older host (`21418ad`) set `MIRIN_METAL_RETAIN=0` by hand |
 | 2026-12-18 | **What Dashi must give a TV's browser: a say in what touch is for** (`bridge/tv-touch.ts`) | Dashi's TV shell picks the remote's mode by the app in front (`television.tsx`, `follow()`: a ring's steps for its own apps, a pointer and a shown cursor for every other), and only it may show or hide the cursor. Toasti needs both in one window: steps on its screens, a pointer on a page. Toasti says which on a socket of the shell's, `$XDG_RUNTIME_DIR/dashi-tv.sock`, one line `{"app":"dev.netko.toasti","touch":"pointer"\|"steps"}` that holds while the connection does (the shape of Dashi's own `/run/dashi-remote/touch.sock`); Dashi serves it since its D1724 (seen in Dashi's VM, 18 Dec: no pointer on Start, one on a page); where it is not served Toasti asks again every few seconds and until then is all pointer. The lasting way is a request on `dashi-chrome-v1` (per window, reported in the compositor's window list), which mirin, dashi-comp and the shell change together |
 
 ## Open
@@ -93,27 +94,22 @@ compositing, never yet on a TV):
   Larger); two tabs and switching; an H.264 film in a page. Slow only for
   the VM: about ten seconds from the tile to the first page, seven to nine
   for a page to settle.
-- **The keyboard reaches a page only after a press on it.** The direction
-  buttons scroll a page once it has been clicked, and keep doing so after a
-  switch of tabs. The shell asks the host for the page's keyboard when a
-  page shows (`Page.tsx` `keysBack`, asked again when the window comes in
-  front), and the host does not give it; why is not found (mirin's
-  `focus/driver.rs`). Until then a page opened from the keys scrolls with
-  the touch surface, not the buttons.
 - **A text field in a page does not bring the TV's keys.** Neither the
   bridge nor mirin's `<Embed>` says that a page took text. The host already
   hears its producer's `TextInput`; mirin has to hand it to the driver, and
   then the text goes back as keys to the embed. No Chromium change.
-- **Play/Pause does nothing in a page.** No one hands the remote's button to
-  the page, and Toasti exports no MPRIS; a film in a page plays and is
-  stopped with the pointer on its controls.
-- **The window's edges are Dashi's.** Dashi keeps a border round a window it
-  frames to resize it by, a filled one too, so on a TV a press at the very
-  top edge starts a resize, not a click: the person steps down onto the pill
-  first. The pill is also a small target; a press anywhere along the top
-  strip could open the menu. Dashi's TV shell does not answer an app's
-  request for full screen either. The page's own corners are square on a TV
-  now (`Page.tsx` `square`).
+- **Play/Pause in a page is Dashi's.** Chrome serves its own MPRIS player
+  on the session bus while a page plays
+  (`org.mpris.MediaPlayer2.chromium.instance…`); Dashi's shell sends the
+  remote's Play there since its D1728 (it asked `playerctl` only, which a TV
+  does not have). Seen in Dashi's VM: Play pauses and resumes a film in a
+  page. A film that has ended is "Stopped" to Chrome and does not start
+  again from the button.
+- **The window's edges.** Dashi's TV keeps no resize border since its D1726,
+  so a press at the very top edge opens the menu, anywhere along the strip.
+  The pill stays shown while the pointer rests on the strip. Dashi's TV
+  shell does not answer an app's request for full screen. The page's own
+  corners are square on a TV (`Page.tsx` `square`).
 - **Two-finger scrolling** was not tried: the simulated remote has one
   finger.
 - **Start on a new profile is nearly empty**: favorites come from bookmarks

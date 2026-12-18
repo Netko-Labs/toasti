@@ -2,8 +2,8 @@
  * On a page the remote is a pointer, and the page has the screen: the menu comes from a pill the
  * pointer brings by reaching the window's top edge, as Zen mode's address does (`Zen.tsx`). A
  * press on the pill opens the menu, and so does a press on the strip at the edge, where a pointer
- * pushed up comes to rest (on Dashi the window's outermost pixels are the desktop's, for resizing
- * it: the strip is taller than they are). A keyboard's F10 opens it too (`state/tv.ts`).
+ * pushed up comes to rest (a Dashi TV keeps no border there to resize the window by, Dashi's D1726;
+ * the strip is taller than that border all the same). A keyboard's F10 opens it too (`state/tv.ts`).
  */
 import { Text, View } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { focusShownPage } from "../src/agents/page-focus.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import { desktopHolds, TV_KEYS_START, TV_START_STATE, touchUse, tvKey, tvPassKeys, tvPressOf, tvScreen, tvSuggestions, type TvKeyInfo, type TvPress, type TvState, typingAt, typingMove } from "../src/state/tv.ts";
@@ -366,4 +367,22 @@ describe("a page's size on a TV", () => {
     prepareDefaultZoom(broken, 150);
     expect(readFileSync(preferencesFile(broken), "utf8")).toBe("{ not json");
   });
+});
+
+test("the shown page is given Chrome's own focus through DevTools, and nothing is asked without a page", () => {
+  const sent: string[] = [];
+  const tab = { id: "t1", targetId: "T1", title: "", url: "https://example.org/", agent: null, since: 0 };
+  const browser = {
+    list: () => [tab],
+    send: async (to: { targetId: string }, method: string) => void sent.push(`${to.targetId} ${method}`),
+  };
+  expect(focusShownPage({ browser, shown: () => "T1" })).toBe(true);
+  expect(sent).toEqual(["T1 Page.bringToFront"]);
+  // One of the shell's own pages, a target Chrome has not named yet, another tab's, no Chrome.
+  expect(focusShownPage({ browser, shown: () => null })).toBe(false);
+  expect(focusShownPage({ browser, shown: () => undefined })).toBe(false);
+  expect(focusShownPage({ browser, shown: () => "T2" })).toBe(false);
+  expect(focusShownPage({ browser: null, shown: () => "T1" })).toBe(false);
+  expect(focusShownPage({ browser, shown: undefined })).toBe(false);
+  expect(sent).toHaveLength(1);
 });

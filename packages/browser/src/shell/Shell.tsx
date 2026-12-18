@@ -47,6 +47,7 @@ import { readDesktopContrast } from "../desktop-contrast.ts";
 import { isDark, isHighContrast, SPACE, ThemeContext, themeFor } from "../theme.ts";
 import { type FieldKey, FieldKeysContext, fieldKeyInfo } from "./field-keys.ts";
 import type { AgentHub } from "../agents/server.ts";
+import { focusShownPage } from "../agents/page-focus.ts";
 import { AgentsLayer, useAgentSpaces, useWorkingSpaces, WorkingSpaces } from "./Agents.tsx";
 import { CommandBar } from "./CommandBar.tsx";
 import { newGeometry } from "./drag.ts";
@@ -572,15 +573,20 @@ export function Shell({
   // keyboard types in it; one of Toasti's own screens over it takes the keyboard back (`Page`).
   const tvPage = tv?.screen === "page" ? shownId : undefined;
   const tvOwn = tv !== null && tv.screen !== "page";
+  const tvPageLoading = tvPage !== undefined && activeTab(state)?.loading === true;
   useEffect(() => {
-    // Behind the TV's home the window has no keyboard to give: asked again when it is in front.
+    // Behind the TV's home the window has no keyboard to give: asked again when it is in front, and
+    // when a page has loaded (Chrome moves its own focus as it goes to one; `agents/page-focus.ts`).
     if (tvPage === undefined || !active) return;
-    const give = (): void => setKeysBack((was) => ({ tab: tvPage, n: (was?.n ?? 0) + 1 }));
+    const give = (): void => {
+      setKeysBack((was) => ({ tab: tvPage, n: (was?.n ?? 0) + 1 }));
+      if (agents) focusShownPage(agents);
+    };
     give();
     // The host gives an embed the keys only once it is laid out (`Page`): asked again a moment later.
     const again = setTimeout(give, TV_PAGE_KEYS_AGAIN_MS);
     return () => clearTimeout(again);
-  }, [tvPage, active]);
+  }, [tvPage, active, tvPageLoading, agents]);
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(

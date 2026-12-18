@@ -96,11 +96,6 @@ if (chromeAt !== -1) {
   }
 }
 
-// A page's pictures come over its socket, not from Toasti's tree, and a host that keeps an unchanged
-// subtree's drawing (mirin's retained subtrees) left a page's new frame unpainted until something else
-// changed: on a TV, where little else does, a page stayed blank after Go until the pointer moved
-// (Dashi's VM, 2026-12-18). So a TV's host keeps none, unless this run's environment says otherwise.
-if (tv) process.env.MIRIN_METAL_RETAIN ??= "0";
 const transport = spawnNativeHost(host, {
   title: "Toasti",
   appId: APP_ID,
