@@ -13,26 +13,15 @@ import { Text, View } from "@mirinjs/metal";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
-import { type InternalPage, internalPage } from "../state/internal.ts";
+import { internalPage } from "../state/internal.ts";
 import { fromLayoutPage, keyedPage, MAX_PANES, panesOf, splitCandidates, splitOf } from "../state/panes.ts";
 import { pagesIn } from "../state/split.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
-import { Icon, type IconName } from "./icons.tsx";
-import { Favicon, IconButton, surfaceIsDark } from "./parts.tsx";
-
-/** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
-const PAGE_ICONS: Record<InternalPage, IconName> = {
-  newtab: "paw-print",
-  settings: "gear-six",
-  history: "clock-counter-clockwise",
-  downloads: "download-simple",
-  about: "info",
-  library: "books",
-  extensions: "puzzle-piece",
-};
+import { Icon } from "./icons.tsx";
+import { Favicon, IconButton, PAGE_ICONS, surfaceIsDark } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
 

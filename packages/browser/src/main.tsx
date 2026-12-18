@@ -103,12 +103,10 @@ const transport = spawnNativeHost(host, {
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
-  // All of Toasti's own text is set in Bricolage Grotesque, which ships
-  // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
-  // it starts and sets the words (`font`) and the titles (`fontFamily:
-  // "display"`) in it. A host from before app fonts keeps the desktop's sans.
+  // Keep Bricolage for display titles. Mac controls and reading text use
+  // the system family so small text has regular, medium and semibold cuts.
   fonts: [TITLE_FONT],
-  font: "Bricolage Grotesque",
+  font: platform === "mac" ? ".SystemUIFont" : "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
 // Tracing presses keys and clicks in the window as the person would (`shell/trace-actions.ts`).
@@ -168,6 +166,13 @@ render(
     session={session}
     onSession={sessionSave.save}
     agents={agents?.hub}
+    macMenu={platform === "mac" ? {
+      desktop,
+      // Dispatch to the focused Metal field or Chromium page, through
+      // the window's own key bindings. No system-wide keystrokes.
+      edit: (keystroke) => transport.simulate({ kind: "key", keystroke }),
+      quit: () => void stop(0),
+    } : undefined}
     firstRun={firstRun}
   />
   </OpenPathContext.Provider>

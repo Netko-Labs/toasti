@@ -87,15 +87,17 @@ last change, whole, through a temporary file renamed over it
   portal it counts as standard. Light has no high-contrast colours yet,
   so it changes nothing there.
 
-- `accent`: the accent, a palette colour's id (`sky`, the default,
+- `accent` stores the palette colour's id (`sky`,
   `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
-  `pepper`; `palette.ts`): its Light colour fills buttons and switches
+  `pepper`). The default is `marmalade` on macOS and `sky` elsewhere.
+  The Light colour from `palette.ts` fills buttons and switches
   (white on it), and its Light or Dark twin is the ink of links, the
   selected icon and the focus ring, by the ink each surface takes
   (`themeFor` in `theme.ts`).
-- `trueBlack`: Toasti's own pages (new tab, Settings) are true black in
-  Dark (`true`, the default); `false` gives them Collie night's ground
-  (`#15191E`, cards `#1E232A`). Light is Flour either way.
+- `trueBlack` controls the background of Toasti's own pages in Dark.
+  New Mac profiles use charcoal (`false`). Other platforms start with
+  true black (`true`). Light always uses warm paper. Saved values for
+  this setting and the accent take precedence over platform defaults.
 - `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
   `snug` (28 px).
 - `motion`: `full` (the sidebar slides in and out where the host eases
@@ -335,16 +337,13 @@ the blur as one stop each, walked with the arrows); the arrows move the
 area (←/→ saturation, ↑/↓ brightness), the hue and the opacity while they
 have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
 
-- **Colour**: ten dots, Match light and dark (Flour `#FAF9F6` by day,
-  Night `#171B20` after dark), then Toasti's nine colours in their deep
-  twins (`palette.ts`; Sky `#2566AD`, Peppermint `#16706E`, Jam `#B02F4E`,
-  Crust `#7A4F2A` are the colours the old tints of those names were); the
-  area (saturation across, brightness down) and the hue strip for any
-  colour, shared with a page's colour field (`shell/ColourPicker.tsx`); its
-  HEX, typed. The colour is kept as picked. A tint saved under an older
-  name loads as the same colour: `flour`, `night` and Dashi's `white`,
-  `graphite` as their HEX, `mizu`, `kombu`, `ume`, `broth` as Sky,
-  Peppermint, Jam, Crust.
+- **Colour** offers ten dots. Match light and dark uses `#F7F2EC` by day
+  and `#24211F` after dark. The other nine use the deep colours from
+  `palette.ts`. For a custom colour, use the saturation and brightness
+  area and the hue strip or type a hex value. The picker is shared with
+  page colour fields (`shell/ColourPicker.tsx`). Older `flour`, `night`,
+  `white` and `graphite` tints retain their original hex values.
+  `mizu`, `kombu`, `ume` and `broth` map to Sky, Peppermint, Jam and Crust.
 - **Frosted glass**: on, the window's background (the pinned sidebar and
   the gutter) is the compositor's glass, what is behind the window
   blurred, with the tint laid over it (a translucent fill under everything
@@ -357,10 +356,9 @@ have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
   over the blurred backdrop (the compositor's `tone` of it, or the base
   colours below), and their words keep their contrast whatever the page
   shows. Off, they are all solid: Match light and dark, Flour and Night as
-  that colour, any other mixed 35% into the theme's base (`#E8E6E1` in
-  Light, `#1E232A` in Dark). Where no compositor draws glass (macOS,
-  Windows, other Linux desktops, or before Dashi says it does), the solid
-  look shows too.
+  that colour, any other mixed 35% into the theme's base (`BACKDROP`
+  in `glass.ts`). The solid fallback also applies when glass is unavailable
+  or Reduce Transparency is enabled on macOS.
 - **Opacity** (only while frosted): from the colour's floor (35% at least)
   to 95%. The floor is the lowest opacity at which the sidebar's words keep
   their contrast on any backdrop (below); the slider starts there, and an
@@ -402,18 +400,21 @@ What it costs in transparency (lowest opacity drawn, blur confirmed / not):
 
 | Colour | Floor |
 | --- | --- |
-| Match light and dark, by day (Flour) | 47% / 73% |
-| Match light and dark, after dark (Night) | 60% / 81% |
-| Fig, Crust | 82% |
-| Jam, Pepper | 83% |
+| Match light and dark, by day | 48% / 73% |
+| Match light and dark, after dark | 62% / 81% |
+| Fig | 80% / 82% |
+| Jam | 81% |
+| Crust, Pepper | 83% |
+| Sky | 84% |
 | Basil | 85% |
-| Sky, Peppermint, Avocado, Marmalade | 88% |
+| Marmalade | 87% |
+| Peppermint, Avocado | 88% |
 | A light colour (`#D8B08A`, `#86B6EC`) | 64–66% / 77% |
 | A mid grey (`#777777`) | 98% |
 
-So a deep colour is nearly solid: a 42% Crust draws at 82%. The defaults
-(58% and 62%) keep their look where the blur is confirmed; where it isn't,
-Night after dark draws at 81%. The solid surfaces and the opaque floating
+A deep colour is nearly solid. A 42% Crust draws at 83%. The defaults
+(58% and 62%) keep their look where the blur is confirmed. Without
+confirmed blur, Match light and dark draws at 81% after dark. The solid surfaces and the opaque floating
 ones don't need a floor: their words are read on their own colour (`inkFor`).
 `test/glass.test.ts` proves it over every hue, saturation and brightness on
 a grid, the dots, every opacity from 35 to 95%, Light and Dark, with and

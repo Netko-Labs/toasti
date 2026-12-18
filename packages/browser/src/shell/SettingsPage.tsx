@@ -22,7 +22,7 @@ import {
   settingsSections,
 } from "../state/settings-page.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, SWITCH_OFF, themeFor, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { Icon, isIconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
@@ -38,8 +38,8 @@ function pageLook(theme: ReturnType<typeof useTheme>) {
     line: theme.pageLine,
     field: theme.pageField,
     hover: theme.pageHover,
-    seg: theme.dark ? "#2A313B" : "#FFFFFF",
-    off: theme.dark ? "#2A313B" : "#D3CFC7",
+    seg: theme.dark ? theme.pageHover : theme.card,
+    off: SWITCH_OFF,
   };
 }
 type Look = ReturnType<typeof pageLook>;
@@ -281,22 +281,23 @@ const THEMES: { id: ThemeSetting; label: string }[] = [
 ];
 
 /** A window in little, by day or after dark: the sidebar's lines and the page. */
-function MiniWindow({ dark }: { dark: boolean }): React.ReactElement {
-  const bar = dark ? "#283039" : "#DCD8D0";
-  const line = dark ? "#283039" : "#E8E6E1";
+function MiniWindow({ dark, trueBlack = false }: { dark: boolean; trueBlack?: boolean }): React.ReactElement {
+  const preview = themeFor(dark, undefined, false, { trueBlack });
+  const bar = preview.fieldHover;
+  const line = preview.line;
   return (
-    <View style={{ flex: 1, flexDirection: "row", gap: 5, padding: 6, backgroundColor: dark ? "#15191E" : "#F4F3F0" }}>
+    <View style={{ flex: 1, flexDirection: "row", gap: 5, padding: 6, backgroundColor: preview.toolbar }}>
       <View style={{ width: 30, gap: 4 }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: bar }} />
         <View style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: line }} />
         <View style={{ width: 26, height: 4, borderRadius: 2, backgroundColor: line }} />
       </View>
-      <View style={{ flex: 1, borderRadius: 5, backgroundColor: dark ? "#000000" : "#FFFFFF" }} />
+      <View style={{ flex: 1, borderRadius: 5, backgroundColor: preview.card }} />
     </View>
   );
 }
 
-function ThemeThumbs({ value, pick, dispatch }: { value: ThemeSetting; pick: (id: ThemeSetting) => Action; dispatch: (action: Action) => void }): React.ReactElement {
+function ThemeThumbs({ value, trueBlack, pick, dispatch }: { value: ThemeSetting; trueBlack: boolean; pick: (id: ThemeSetting) => Action; dispatch: (action: Action) => void }): React.ReactElement {
   const theme = useTheme();
   return (
     <View style={{ flexDirection: "row", gap: 14 }}>
@@ -316,10 +317,10 @@ function ThemeThumbs({ value, pick, dispatch }: { value: ThemeSetting; pick: (id
                 {option.id === "system" ? (
                   <>
                     <MiniWindow dark={false} />
-                    <MiniWindow dark />
+                    <MiniWindow dark trueBlack={trueBlack} />
                   </>
                 ) : (
-                  <MiniWindow dark={option.id === "dark"} />
+                  <MiniWindow dark={option.id === "dark"} trueBlack={trueBlack} />
                 )}
               </View>
             </View>
@@ -353,7 +354,7 @@ function ControlView({
   const segments = useMemo(() => (control.kind === "choice" ? control.options : []), [control]);
   switch (control.kind) {
     case "themes":
-      return <ThemeThumbs value={control.value} pick={control.pick} dispatch={dispatch} />;
+      return <ThemeThumbs value={control.value} trueBlack={control.trueBlack} pick={control.pick} dispatch={dispatch} />;
     case "swatches":
       return (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 2 }}>

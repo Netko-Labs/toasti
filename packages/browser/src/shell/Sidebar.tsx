@@ -29,7 +29,7 @@ import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { keyedTab } from "../state/panes.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
-import type { Action, BrowserState, Pin, Space, Tab } from "../state/types.ts";
+import type { Action, BrowserState, Pin, SidebarSide, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
@@ -123,7 +123,7 @@ export function Sidebar({
         dispatch={dispatch}
         start={frame.left + frame.padX}
         pinned={!floating}
-        atEnd={lightsAtEnd(state.prefs.sidebarSide, chrome.movable === true)}
+        side={state.prefs.sidebarSide}
       />
       <Address state={state} dispatch={dispatch} width={inner} />
       {state.pins.length > 0 ? <Shelf state={state} dispatch={dispatch} /> : null}
@@ -153,7 +153,7 @@ function TopRow({
   dispatch,
   start,
   pinned,
-  atEnd,
+  side,
 }: {
   tab: Tab | null;
   macButtons: boolean;
@@ -161,10 +161,10 @@ function TopRow({
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
   pinned: boolean;
-  /** The lights end the row (a sidebar on the right, `lightsAtEnd`): the buttons come first. */
-  atEnd: boolean;
+  side: SidebarSide;
 }): React.ReactElement {
   const chrome = useWindowChrome();
+  const atEnd = lightsAtEnd(side, chrome.movable === true);
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
   const reserve = macButtons && controls ? controls.width + SPACE.sm : lightsReserve(controls, start, chrome.movable === true);
@@ -175,7 +175,7 @@ function TopRow({
       {atEnd ? null : room}
       <View style={{ flexDirection: "row", gap: SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
-          icon="sidebar"
+          icon={side === "right" ? "sidebarRight" : "sidebar"}
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
           on={!pinned}
           onPress={() => dispatch({ type: "toggleSidebar" })}

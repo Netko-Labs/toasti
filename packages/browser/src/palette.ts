@@ -19,16 +19,23 @@ export interface PaletteColor {
 }
 
 export const PALETTE: readonly PaletteColor[] = [
-  { id: "sky", name: "Sky", light: "#2566AD", dark: "#86B6EC" },
-  { id: "peppermint", name: "Peppermint", light: "#16706E", dark: "#6FCFC9" },
-  { id: "avocado", name: "Avocado", light: "#4A6E20", dark: "#A9CF7E" },
-  { id: "basil", name: "Basil", light: "#2B6B43", dark: "#7FD39A" },
-  { id: "marmalade", name: "Marmalade", light: "#A84B0C", dark: "#F4A26A" },
-  { id: "jam", name: "Jam", light: "#B02F4E", dark: "#F08DA3" },
-  { id: "fig", name: "Fig", light: "#86407F", dark: "#D29BCB" },
-  { id: "crust", name: "Crust", light: "#7A4F2A", dark: "#D8B08A" },
-  { id: "pepper", name: "Pepper", light: "#575B61", dark: "#B4B8BE" },
+  { id: "sky", name: "Sky", light: "#2D5F9C", dark: "#8DB5E3" },
+  { id: "peppermint", name: "Peppermint", light: "#16716A", dark: "#79CDC0" },
+  { id: "avocado", name: "Avocado", light: "#546C1F", dark: "#B4C97C" },
+  { id: "basil", name: "Basil", light: "#2E6B47", dark: "#8ACC9E" },
+  { id: "marmalade", name: "Marmalade", light: "#AC4518", dark: "#F6A375" },
+  { id: "jam", name: "Jam", light: "#A8304D", dark: "#EE93A7" },
+  { id: "fig", name: "Fig", light: "#7E3F72", dark: "#D2A1C9" },
+  { id: "crust", name: "Crust", light: "#7D5233", dark: "#D8B292" },
+  { id: "pepper", name: "Pepper", light: "#5D5954", dark: "#BAB4AC" },
 ];
+
+/** Retrieve a built-in colour by its stable id. */
+export function swatch(id: string) {
+  const entry = PALETTE.find((color) => color.id === id);
+  if (!entry) throw new Error(`Missing Toasti colour ${id}`);
+  return entry;
+}
 
 /** The agents' colour: their icons and pills, never a Space's. */
 export const BLUEBERRY: PaletteColor = { id: "blueberry", name: "Blueberry", light: "#5149B8", dark: "#A9A3F2" };
@@ -74,10 +81,10 @@ export function colorName(color: string): string {
  * moved toward black (by day) or white (after dark) until it keeps 3:1 on
  * `ground`, so its icon reads.
  */
-export function spaceInk(color: string, dark: boolean, ground = dark ? "#15191E" : "#F4F3F0"): string {
+export function spaceInk(color: string, dark: boolean, ground = dark ? "#1B1918" : "#F3EEE8"): string {
   const entry = PALETTE.find((candidate) => candidate.id === color);
   if (entry) return dark ? entry.dark : entry.light;
-  const hex = HEX.test(color) ? color.toUpperCase() : dark ? "#B4B8BE" : "#575B61";
+  const hex = HEX.test(color) ? color.toUpperCase() : swatch("pepper")[dark ? "dark" : "light"];
   const pure = dark ? "#FFFFFF" : "#000000";
   for (let step = 0; step <= 10; step++) {
     const tried = mix(pure, hex, step / 10);

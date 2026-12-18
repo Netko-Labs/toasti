@@ -142,7 +142,7 @@ export function SpacesRow({
               hoverBackgroundColor: theme.fieldHover,
             }}
           >
-            <Icon name="plus" size={15} color={theme.off} weight="bold" />
+            <Icon name="plus" size={15} color={theme.mute} weight="bold" />
           </View>
         ) : null}
       </View>

@@ -62,6 +62,8 @@ export interface GlassSettings {
 
 export const DEFAULT_GLASS: GlassSettings = { on: true, tint: "auto", opacity: null, blur: "regular" };
 
+/** Auto matches the warm paper and charcoal of the shell. Saved neutral swatches keep their original colour. */
+const AUTO_TINT = { light: "#F7F2EC", dark: "#24211F" };
 const FLOUR = "#FAF9F6";
 const NIGHT = "#171B20";
 
@@ -96,7 +98,7 @@ export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 95;
 
 /** What stands in for the blurred backdrop when the ink is leaned (never for the worst case). */
-const BACKDROP = { light: "#E8E6E1", dark: "#1E232A" };
+export const BACKDROP = { light: "#EAE3DC", dark: "#252220" };
 /** How much of a colored tint a solid surface takes. */
 const SOLID_MIX = 0.35;
 /** The command bar and the panel sit on more of the tint than the sidebar. */
@@ -105,8 +107,8 @@ const RAISED_MAX = 92;
 
 /** The inks (Milk and Ash, Collie and Crumb): soft by default, deepened toward black or white when the surface needs it. */
 export const INK = {
-  light: { ink: "#EEF1F5", mute: "#A4ADB8" },
-  dark: { ink: "#1B2129", mute: "#5D6570" },
+  light: { ink: "#F6F1EA", mute: "#B8B0A8" },
+  dark: { ink: "#282421", mute: "#645C55" },
 };
 /** Body text and secondary text keep these against the surface. */
 export const BODY_CONTRAST = 4.5;
@@ -124,10 +126,11 @@ export const ACTIVE_BACKING = "#00000033";
 const neutral = (tint: GlassTint): boolean => tint === "auto" || tint === FLOUR || tint === NIGHT;
 
 export function tintHex(tint: GlassTint, dark: boolean): string {
-  if (tint === "auto") return dark ? NIGHT : FLOUR;
+  const auto = dark ? AUTO_TINT.dark : AUTO_TINT.light;
+  if (tint === "auto") return auto;
   const entry = PALETTE.find((candidate) => candidate.id === tint);
   if (entry) return entry.light;
-  return HEX.test(tint) ? tint.toUpperCase() : dark ? NIGHT : FLOUR;
+  return HEX.test(tint) ? tint.toUpperCase() : auto;
 }
 
 export function tintName(tint: GlassTint): string {

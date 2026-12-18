@@ -30,7 +30,7 @@ import {
 } from "../glass.ts";
 import { type Hsv, hsvToRgb, parseHex, rgbToHsv, toHex } from "../state/pickers.ts";
 import type { Action } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, SWITCH_OFF, useTheme } from "../theme.ts";
 import { ColourArea, type DragPhase, Field, HueStrip, stepArea } from "./ColourPicker.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { FLOAT_INSET, SIDEBAR_WIDTH } from "./Sidebar.tsx";
@@ -327,14 +327,14 @@ function Dot({
           height: DOT,
           flexShrink: 0,
           borderRadius: DOT / 2,
-          backgroundColor: hex ?? "#F4F3F0",
+          backgroundColor: hex ?? tintHex("auto", false),
           // Its light half would vanish on a white panel: a hairline round it.
           ...(hex === null ? { borderWidth: 1, borderColor: theme.line } : {}),
           overflow: "hidden",
         }}
       >
         {hex === null ? (
-          <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: DOT / 2, backgroundColor: "#15191E" }} />
+          <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: DOT / 2, backgroundColor: tintHex("auto", true) }} />
         ) : null}
       </View>
     </View>
@@ -355,7 +355,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
         width: 36,
         height: 22,
         borderRadius: RADIUS.pill,
-        backgroundColor: on ? theme.accent : theme.dark ? "#2A313B" : "#D3CFC7",
+        backgroundColor: on ? theme.accent : SWITCH_OFF,
         justifyContent: "center",
         paddingLeft: on ? 17 : 3,
       }}

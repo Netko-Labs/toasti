@@ -188,6 +188,17 @@ native window buttons follow either sidebar, including its floating
 position. Setup and the command bar leave room for the buttons. The
 floating sidebar and dialogs consume clicks before they reach a page.
 
+The native menu bar includes Toasti, File, Edit, View, History, Window
+and Help. Minimize with the yellow button or ⌘M. Click the Dock icon
+or use **Window → Bring to Front** to restore the same window. The red
+button closes the only window and ends this instance of Toasti.
+
+New Mac profiles start with Marmalade accents, warm light surfaces and
+charcoal dark pages. **Toasti → Settings → Appearance** lets you choose
+another accent or turn on true black pages. Saved choices take precedence.
+Controls and body text use the Mac system font. Headings use Bricolage
+Grotesque.
+
 Choose **Sidebar colour and glass…** from the Space menu, or search
 for **Sidebar colour** with Command-L, to adjust the tint and opacity.
 AppKit blurs the desktop behind the window. The pinned sidebar and

@@ -200,7 +200,7 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
-  /** The accent: one of the palette's colours (`palette.ts`), Sky by default (Settings › Appearance). */
+  /** The accent: one of the palette's colours (`palette.ts`), Marmalade on macOS and Sky elsewhere by default. */
   accent: string;
   /** Toasti's own pages true black in Dark; off, they take Collie night's ground. */
   trueBlack: boolean;
@@ -235,8 +235,8 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
-  accent: "sky",
-  trueBlack: true,
+  accent: process.platform === "darwin" ? "marmalade" : "sky",
+  trueBlack: process.platform !== "darwin",
   tabRows: "roomy",
   motion: "full",
   pinnedExtensions: [],

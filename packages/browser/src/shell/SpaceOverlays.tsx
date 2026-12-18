@@ -616,7 +616,7 @@ function SidebarMenu({
       <Item icon="squares-four" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
       <Divider />
       <Item
-        icon="sidebar"
+        icon="sidebarRight"
         label="Sidebar on the right"
         checked={right}
         onPress={() => dispatch({ type: "setPrefs", prefs: { sidebarSide: right ? "left" : "right" } })}

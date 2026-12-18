@@ -1,0 +1,143 @@
+/** The macOS menu bar belongs to the same host as the window. Only send a
+ * replacement when something AppKit displays or enables has changed. */
+import type { ApplicationMenu, ApplicationMenuItem, DesktopServices } from "@mirinjs/metal";
+import { useEffect } from "react";
+import { activeTab, currentSpace } from "../state/reduce.ts";
+import type { Action, BrowserState } from "../state/types.ts";
+
+export interface MacMenu {
+  desktop: Pick<DesktopServices, "setApplicationMenu" | "onApplicationMenu" | "minimize" | "toggleZoom" | "focus">;
+  edit: (keystroke: string) => void;
+  quit: () => void;
+}
+
+type Dispatch = (action: Action) => void;
+type Command = () => void | Promise<void>;
+const separator = { type: "separator" } as const;
+
+export function menuState(state: BrowserState) {
+  const tab = activeTab(state);
+  return {
+    blocked: Boolean(state.welcome || state.askEngine),
+    tab: tab?.id,
+    back: Boolean(tab?.canGoBack),
+    forward: Boolean(tab?.canGoForward),
+    loading: Boolean(tab?.loading),
+    cycle: currentSpace(state).tabs.length > 1,
+    closed: state.cleaned[0]?.id,
+    pinned: state.sidebar === "pinned",
+  };
+}
+
+export function macCommands(
+  { desktop, edit, quit }: MacMenu,
+  state: ReturnType<typeof menuState>,
+  dispatch: Dispatch,
+): { menus: ApplicationMenu[]; select: (id: string) => void } {
+  const commands = new Map<string, Command>();
+  const item = (id: string, label: string, run: Command, shortcut?: string, disabled = false): ApplicationMenuItem => {
+    if (!disabled) commands.set(id, run);
+    return { type: "command", id, label, shortcut, disabled };
+  };
+  const action = (id: string, label: string, what: Action, shortcut?: string, disabled = false) =>
+    item(id, label, () => dispatch(what), shortcut, disabled || state.blocked);
+  // The focused field or web page owns Edit shortcuts. Registering the same
+  // shortcut here would intercept the forwarded key and invoke the menu again.
+  const field = (id: string, label: string, key: string) => item(id, label, () => edit(key));
+  const menus: ApplicationMenu[] = [
+    {
+      label: "Toasti",
+      items: [
+        action("about", "About Toasti", { type: "openPage", page: "about" }),
+        separator,
+        action("settings", "Settings…", { type: "openPage", page: "settings" }),
+        separator,
+        item("quit", "Quit Toasti", quit, "Cmd+Q"),
+      ],
+    },
+    {
+      label: "File",
+      items: [
+        action("new", "New Tab", { type: "newTab" }, "Cmd+T"),
+        action("location", "Open Location…", { type: "openCommand", newTab: false, address: true }, "Cmd+L"),
+        separator,
+        action("import", "Import from Another Browser…", { type: "openImport" }),
+        separator,
+        item("closeTab", "Close Tab", () => {
+          if (state.tab) dispatch({ type: "close", tab: state.tab });
+        }, "Cmd+W", state.blocked || !state.tab),
+        item("closeWindow", "Close Window", quit, "Cmd+Shift+W"),
+      ],
+    },
+    {
+      label: "Edit",
+      items: [
+        field("undo", "Undo", "cmd-z"),
+        field("redo", "Redo", "cmd-shift-z"),
+        separator,
+        field("cut", "Cut", "cmd-x"),
+        field("copy", "Copy", "cmd-c"),
+        field("paste", "Paste", "cmd-v"),
+        field("selectAll", "Select All", "cmd-a"),
+      ],
+    },
+    {
+      label: "View",
+      items: [
+        action("reload", "Reload Page", { type: "reload" }, "Cmd+R", !state.tab),
+        action("stop", "Stop Loading", { type: "stop" }, undefined, !state.loading),
+        separator,
+        action("sidebar", state.pinned ? "Hide Sidebar" : "Show Sidebar", { type: "toggleSidebar" }, "Cmd+S"),
+        action("colour", "Sidebar Colour and Glass…", { type: "customize", open: true }),
+        // AppKit adds Enter/Exit Full Screen to View.
+      ],
+    },
+    {
+      label: "History",
+      items: [
+        action("back", "Back", { type: "back" }, undefined, !state.back),
+        action("forward", "Forward", { type: "forward" }, undefined, !state.forward),
+        separator,
+        item("reopen", "Reopen Closed Tab", () => {
+          if (state.closed) dispatch({ type: "restoreCleaned", id: state.closed });
+        }, "Cmd+Shift+T", state.blocked || !state.closed),
+      ],
+    },
+    {
+      label: "Window",
+      items: [
+        item("minimize", "Minimize", () => desktop.minimize(), "Cmd+M"),
+        item("zoom", "Zoom", () => desktop.toggleZoom()),
+        separator,
+        action("next", "Select Next Tab", { type: "cycle", by: 1 }, undefined, !state.cycle),
+        action("previous", "Select Previous Tab", { type: "cycle", by: -1 }, undefined, !state.cycle),
+        separator,
+        item("front", "Bring to Front", () => desktop.focus()),
+      ],
+    },
+    {
+      label: "Help",
+      items: [
+        action("shortcuts", "Keyboard Shortcuts", { type: "openPage", page: "settings", section: "shortcuts" }),
+      ],
+    },
+  ];
+  return {
+    menus,
+    select(id) {
+      const command = commands.get(id);
+      if (command) void Promise.resolve(command()).catch((error: unknown) => console.error("toasti: menu command failed", error));
+    },
+  };
+}
+
+export function useMacMenu(menu: MacMenu | undefined, state: BrowserState, dispatch: Dispatch): void {
+  const { blocked, tab, back, forward, loading, cycle, closed, pinned } = menuState(state);
+  useEffect(() => {
+    if (!menu) return;
+    const { menus, select } = macCommands(menu, { blocked, tab, back, forward, loading, cycle, closed, pinned }, dispatch);
+    const off = menu.desktop.onApplicationMenu(select);
+    void menu.desktop.setApplicationMenu(menus).catch((error: unknown) => console.error("toasti: menu unavailable", error));
+    return off;
+  }, [menu, dispatch, blocked, tab, back, forward, loading, cycle, closed, pinned]);
+}

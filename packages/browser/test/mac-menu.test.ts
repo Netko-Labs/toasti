@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { macCommands, type MacMenu, menuState } from "../src/shell/mac-menu.ts";
+import { stubState } from "../src/state/stub.ts";
+import type { Action } from "../src/state/types.ts";
+
+function fixture(changes: Partial<ReturnType<typeof menuState>> = {}) {
+  const log: (string | Action)[] = [];
+  const menu: MacMenu = {
+    desktop: {
+      minimize: async () => { log.push("minimize"); },
+      toggleZoom: async () => { log.push("zoom"); },
+      focus: async () => { log.push("focus"); },
+      setApplicationMenu: async () => {},
+      onApplicationMenu: () => () => {},
+    },
+    edit: (key) => log.push(key),
+    quit: () => log.push("quit"),
+  };
+  const state = { ...menuState(stubState(false)), ...changes };
+  const commands = macCommands(menu, state, (action) => log.push(action));
+  return { ...commands, log };
+}
+
+test("the Window menu restores the same host, even during setup", () => {
+  const { menus, select, log } = fixture({ blocked: true });
+  expect(menus.map((menu) => menu.label)).toEqual(["Toasti", "File", "Edit", "View", "History", "Window", "Help"]);
+  for (const command of ["new", "minimize", "front", "zoom", "quit"]) select(command);
+  expect(log).toEqual(["minimize", "focus", "zoom", "quit"]);
+});
+
+test("Edit commands reach the focused field without registering a shortcut that calls itself", () => {
+  const { menus, select, log } = fixture();
+  const items = menus.find((menu) => menu.label === "Edit")?.items ?? [];
+  for (const item of items) {
+    if (item.type === "separator") continue;
+    expect(item.shortcut).toBeUndefined();
+    select(item.id);
+  }
+  expect(log).toEqual(["cmd-z", "cmd-shift-z", "cmd-x", "cmd-c", "cmd-v", "cmd-a"]);
+});
+
+test("menu commands follow the active tab, navigation state and sidebar", () => {
+  const { menus, select, log } = fixture({ tab: "a", back: true, forward: false, pinned: false, closed: "b" });
+  expect(menus.find((menu) => menu.label === "View")?.items).toContainEqual(
+    expect.objectContaining({ label: "Show Sidebar", shortcut: "Cmd+S" }),
+  );
+  for (const id of ["forward", "back", "sidebar", "closeTab", "reopen", "shortcuts"]) select(id);
+  expect(log).toEqual([
+    { type: "back" },
+    { type: "toggleSidebar" },
+    { type: "close", tab: "a" },
+    { type: "restoreCleaned", id: "b" },
+    { type: "openPage", page: "settings", section: "shortcuts" },
+  ]);
+});

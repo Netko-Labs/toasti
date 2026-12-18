@@ -78,6 +78,7 @@ import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
+import { type MacMenu, useMacMenu } from "./mac-menu.ts";
 import { useWindowLights } from "./window-lights.ts";
 import { MenuKeysContext, newMenuKeys } from "./menu-hands.tsx";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
@@ -191,6 +192,7 @@ export function Shell({
   session = EMPTY_SESSION,
   onSession,
   agents,
+  macMenu,
   firstRun = false,
 }: {
   /** No settings file at start: first run's welcome shows over the window. */
@@ -199,6 +201,7 @@ export function Shell({
   engine?: Engine;
   /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
   agents?: AgentHub;
+  macMenu?: MacMenu;
   /** What was kept from the last run. */
   settings?: Settings;
   /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
@@ -294,6 +297,7 @@ export function Shell({
     },
     [engine],
   );
+  useMacMenu(macMenu, state, dispatch);
   useTraceValue("split", splitOf(currentSpace(state)));
   useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the

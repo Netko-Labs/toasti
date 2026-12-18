@@ -103,11 +103,12 @@ without the owner's answer.
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
-  bridge (Linux); the look is Toasti's own (Flour by day, Collie night
-  after dark, its own pages true black, the accent Sky by default, no
-  yellow: `theme.ts`, `palette.ts`; bare Phosphor icons, never on a
-  tile, regular at rest and filled when selected: `shell/icons.tsx`,
-  vendored by `scripts/phosphor.ts`; pills and circles for controls), and pages show their own
+  bridge (Linux). Toasti uses warm paper by day and charcoal after dark
+  (`theme.ts`, `palette.ts`). New Mac profiles start with Marmalade and
+  charcoal pages. Other platforms start with Sky and true black pages.
+  Keep yellow out of the palette. Use bare Phosphor icons, regular at
+  rest and filled when selected (`shell/icons.tsx`, vendored by
+  `scripts/phosphor.ts`), and pills and circles for controls. Pages show their own
   favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
   the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
   what plays in other tabs shows as a row at the sidebar's foot that opens
@@ -186,10 +187,12 @@ without the owner's answer.
   (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
   page, the address coming back as a pill at the window's top edge, and
   Escape leaves it (`shell/Zen.tsx`); a sleeping tab's row is dimmed, with
-  a moon; all of Toasti's own text is set in
-  Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
-  registered with the host as it starts (`main.tsx`);
-  `bun test` and `bun run typecheck` there check it.
+  a moon. Mac controls and body text use the system UI family, with
+  Bricolage Grotesque for display headings. Other platforms keep
+  Bricolage throughout. The font ships with its OFL in `assets/fonts/`
+  and is registered at startup (`main.tsx`). The native Mac menu bar
+  lives in `shell/mac-menu.ts`. Check the browser with `bun test` and
+  `bun run typecheck`.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
   `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
   on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when

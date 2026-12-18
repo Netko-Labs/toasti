@@ -6,19 +6,28 @@ import { faviconFile, parseFaviconUrl } from "../src/favicon-files.ts";
 import { contrast, mix } from "../src/glass.ts";
 import { BLUEBERRY, isSpaceColor, PALETTE, spaceColor, spaceInk } from "../src/palette.ts";
 import { MARKS, markOf } from "../src/shell/marks.ts";
-import { DARK, LIGHT } from "../src/theme.ts";
+import { DARK, LIGHT, SWITCH_OFF, themeFor } from "../src/theme.ts";
 
 /** An 8-bit alpha over a ground, as the eye gets it. */
 const over = (color: string, ground: string): string =>
   color.length === 9 ? mix(color.slice(0, 7), ground, Number.parseInt(color.slice(7), 16) / 255) : color;
 
 describe("Toasti's own tokens", () => {
-  for (const theme of [LIGHT, DARK]) {
-    const name = theme.dark ? "Dark" : "Light";
-    test(`${name}: body text 4.5:1 and secondary 3:1 on every ground`, () => {
-      for (const ground of [theme.toolbar, theme.field, theme.panel, theme.page, theme.card, theme.active]) {
+  const night = themeFor(true, undefined, false, { trueBlack: false, accent: "marmalade" });
+  for (const [name, theme] of Object.entries({ Light: LIGHT, Dark: night, "True black": DARK })) {
+    test(`${name} keeps the switch track visible against the knob and settings surfaces`, () => {
+      for (const ground of ["#FFFFFF", theme.card, theme.page, theme.pageHover, theme.pageField]) {
+        expect(contrast(SWITCH_OFF, ground)).toBeGreaterThanOrEqual(3);
+      }
+    });
+    test(`${name} keeps body and secondary text at 4.5:1 on each solid surface`, () => {
+      for (const ground of [
+        theme.toolbar, theme.field, theme.fieldHover, theme.active, theme.inset, theme.panel, theme.panelHover,
+        theme.page, theme.card, theme.pageField, theme.pageHover,
+      ]) {
         expect(contrast(theme.ink, ground)).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(theme.mute, ground)).toBeGreaterThanOrEqual(3);
+        expect(contrast(theme.ink2, ground)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(theme.mute, ground)).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrast("#FFFFFF", theme.accent)).toBeGreaterThanOrEqual(4.5);
       expect(contrast("#FFFFFF", theme.agent)).toBeGreaterThanOrEqual(4.5);
@@ -30,14 +39,15 @@ describe("Toasti's own tokens", () => {
     });
   }
 
-  test("Collie night and Flour; Toasti's own pages are true black in Dark; pop-up edges 14–18% white", () => {
-    expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#15191E", "#1E232A", "#000000", "#0D1015"]);
-    expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F4F3F0", "#FAF9F6", "#1B2129"]);
+  test("warm neutrals with optional black pages and 14–18% pop-up edges", () => {
+    expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#1B1918", "#252220", "#000000", "#131110"]);
+    expect([night.page, night.card, night.pageField]).toEqual([DARK.toolbar, DARK.field, DARK.fieldHover]);
+    expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F3EEE8", "#FBF8F4", "#282421"]);
     const alpha = Number.parseInt(DARK.popLine.slice(7), 16) / 255;
     expect(alpha).toBeGreaterThanOrEqual(0.14);
     expect(alpha).toBeLessThanOrEqual(0.18);
     expect(over(DARK.line, DARK.toolbar)).not.toBe(DARK.toolbar);
-    expect([LIGHT.accent, DARK.accentInk]).toEqual(["#2566AD", "#86B6EC"]);
+    expect(PALETTE.find((entry) => entry.id === "sky")).toMatchObject({ light: LIGHT.accent, dark: DARK.accentInk });
   });
 
   test("no yellow or gold anywhere in the tokens", () => {
@@ -65,6 +75,24 @@ describe("a Space's colours", () => {
       expect(contrast(spaceInk(entry.id, false), LIGHT.toolbar)).toBeGreaterThanOrEqual(3);
       expect(contrast(spaceInk(entry.id, true), DARK.toolbar)).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  test("each one as the accent: white words on its fill, its ink 4.5:1 on panels, light, dark and high contrast", () => {
+    for (const entry of PALETTE) {
+      for (const [dark, high] of [[false, false], [true, false], [true, true]] as const) {
+        const theme = themeFor(dark, undefined, high, { accent: entry.id });
+        expect(contrast("#FFFFFF", theme.accent)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(theme.accentInk, theme.panel)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(theme.focus, theme.toolbar)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  test("Blueberry stays the agents' own, apart from every Space colour", () => {
+    expect(PALETTE.some((entry) => entry.id === BLUEBERRY.id)).toBe(false);
+    expect(isSpaceColor(BLUEBERRY.id)).toBe(false);
+    const twins = [...PALETTE, BLUEBERRY].flatMap((entry) => [entry.light, entry.dark]);
+    expect(new Set(twins).size).toBe(twins.length);
   });
 
   test("Dashi's names load as Toasti's nearest; a custom colour too light is deepened", () => {

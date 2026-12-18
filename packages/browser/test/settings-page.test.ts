@@ -14,7 +14,8 @@ import { activeTab, reduce } from "../src/state/reduce.ts";
 import { ENGINES, shuffledEngines } from "../src/state/search.ts";
 import { LICENCES, type SettingsContext, searchSettings, settingsSections, shortcutRows } from "../src/state/settings-page.ts";
 import { rowHeight } from "../src/shell/SidebarTabs.tsx";
-import { themeFor } from "../src/theme.ts";
+import { PALETTE } from "../src/palette.ts";
+import { LIGHT, themeFor } from "../src/theme.ts";
 import { stubState } from "../src/state/stub.ts";
 import { homeShort, parentFolder, subfolders } from "../src/state/folders.ts";
 import { prepareStartup, sessionsFolder } from "../src/startup.ts";
@@ -116,6 +117,7 @@ describe("Settings", () => {
     expect(state.prefs.classic).toBe(true);
     const theme = find("theme")?.control;
     if (theme?.kind !== "themes") throw new Error("Theme is thumbnails");
+    expect(theme.trueBlack).toBe(state.prefs.trueBlack);
     state = reduce(state, theme.pick("dark"));
     expect(state.theme).toBe("dark");
     const ecosia = find("engine:ecosia")?.control;
@@ -144,16 +146,18 @@ describe("Settings", () => {
     expect(accent.options.map((o) => o.id)).not.toContain("butter");
     state = reduce(state, accent.pick("basil"));
     expect(state.prefs.accent).toBe("basil");
-    expect(themeFor(false, undefined, false, { accent: "basil" })).toMatchObject({ accent: "#2B6B43", accentInk: "#2B6B43", focus: "#2B6B43" });
-    expect(themeFor(true, undefined, false, { accent: "basil" })).toMatchObject({ accent: "#2B6B43", accentInk: "#7FD39A" });
-    expect(themeFor(true).accentInk).toBe("#86B6EC");
+    const basil = PALETTE.find((entry) => entry.id === "basil");
+    if (!basil) throw new Error("Missing Basil");
+    expect(themeFor(false, undefined, false, { accent: "basil" })).toMatchObject({ accent: basil.light, accentInk: basil.light, focus: basil.light });
+    expect(themeFor(true, undefined, false, { accent: "basil" })).toMatchObject({ accent: basil.light, accentInk: basil.dark });
+    expect(themeFor(true).accentInk).toBe(themeFor(true, undefined, false, { accent: "sky" }).accentInk);
     const black = find("trueBlack");
     if (black?.kind !== "switch" || typeof black.action === "function" || Array.isArray(black.action)) throw new Error("true black is a switch");
     state = reduce(state, black.action);
-    expect(state.prefs.trueBlack).toBe(false);
+    expect(state.prefs.trueBlack).toBe(!DEFAULT_SETTINGS.trueBlack);
     expect(themeFor(true, undefined, false, { trueBlack: false }).page).not.toBe("#000000");
     expect(themeFor(true, undefined, false, { trueBlack: true }).page).toBe("#000000");
-    expect(themeFor(false, undefined, false, { trueBlack: false }).page).toBe("#FAF9F6");
+    expect(themeFor(false, undefined, false, { trueBlack: false }).page).toBe(LIGHT.page);
     // The sidebar's colour: its name, and the same panel as the Space's menu and the command bar.
     const glass = find("glass");
     if (glass?.kind !== "button" || Array.isArray(glass.action) || typeof glass.action === "function") throw new Error("the glass is a button");
@@ -259,6 +263,11 @@ describe("search engines", () => {
 });
 
 describe("first run and the settings file", () => {
+  test("personal colour choices survive a change of defaults", () => {
+    expect(parseSettings('{"accent":"sky","trueBlack":true}')).toMatchObject({ accent: "sky", trueBlack: true });
+    expect(parseSettings('{"accent":"fig","trueBlack":false}')).toMatchObject({ accent: "fig", trueBlack: false });
+  });
+
   test("prefs are kept, and what's wrong of them is the default", () => {
     const parsed = parseSettings(
       '{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high","sidebarSide":"right"}',
@@ -270,8 +279,8 @@ describe("first run and the settings file", () => {
       cleanup: "1w",
       contrast: "high",
       sidebarSide: "right",
-      accent: "sky",
-      trueBlack: true,
+      accent: process.platform === "darwin" ? "marmalade" : "sky",
+      trueBlack: process.platform !== "darwin",
       tabRows: "roomy",
       motion: "full",
       pinnedExtensions: [],

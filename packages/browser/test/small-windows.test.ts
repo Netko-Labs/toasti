@@ -7,9 +7,9 @@ import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
 import { panelPlace } from "../src/shell/GlassPanel.tsx";
-import { newTabFit } from "../src/shell/NewTabPage.tsx";
+import { greetingSize, newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
-import { DARK, DARK_HIGH_CONTRAST, HEIGHT, LIGHT, themeFor } from "../src/theme.ts";
+import { DARK, DARK_HIGH_CONTRAST, HEIGHT, themeFor } from "../src/theme.ts";
 
 const SMALL = { width: 900, height: 480 };
 const ROOMY = { width: 1440, height: 900 };
@@ -71,6 +71,14 @@ describe("the new tab page", () => {
     expect(newTabFit({ width: 1400, height: 700 }).column).toBe(680);
   });
 
+  test("the Mac greeting leaves room for Tostada as the sidebar takes more of the window", () => {
+    expect(greetingSize(680, true, true)).toBe(36);
+    expect(greetingSize(360, true, true) * 8 + 76 + 18).toBeLessThanOrEqual(360);
+    expect(greetingSize(360, false, true)).toBe(36);
+    expect(greetingSize(174, false, true)).toBe(22);
+    expect(greetingSize(680, true, false)).toBe(40);
+  });
+
   test("a 480 px window with a pinned sidebar keeps room between site tiles", () => {
     const fit = newTabFit({ width: 222, height: 354 });
     expect(fit.columns).toBe(2);
@@ -103,12 +111,15 @@ describe("contrast", () => {
 });
 
 describe("the command bar's selected row", () => {
-  test("on a bar that takes dark words it is Toasti blue's wash, not the sidebar's white pill", () => {
+  test("both panels tint their selection with the chosen accent", () => {
     const light = glassLook(DEFAULT_GLASS, false, { available: false, drawing: false, untinted: false, tone: null });
-    const theme = themeFor(false, light);
-    if (!light.ink.light) expect(selectedWash(light, theme.accentWash)).toBe(LIGHT.accentWash);
+    const theme = themeFor(false, light, false, { accent: "marmalade" });
+    expect(light.ink.light).toBe(false);
+    expect(selectedWash(light, theme)).toBe(`${theme.accent}1A`);
     const dark = glassLook(DEFAULT_GLASS, true, { available: false, drawing: false, untinted: false, tone: null });
-    const darkTheme = themeFor(true, dark);
-    if (dark.ink.light) expect(selectedWash(dark, darkTheme.accentWash)).toBe(darkTheme.accentWash);
+    const darkTheme = themeFor(true, dark, false, { accent: "marmalade" });
+    expect(dark.ink.light).toBe(true);
+    expect(selectedWash(dark, darkTheme)).toBe(`${darkTheme.accentInk}26`);
+    expect(selectedWash({ ...dark, backing: true }, darkTheme)).toBe(darkTheme.active);
   });
 });

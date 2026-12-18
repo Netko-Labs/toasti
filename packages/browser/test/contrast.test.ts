@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseContrast, readDesktopContrast } from "../src/desktop-contrast.ts";
-import { DEFAULT_GLASS, glassLook } from "../src/glass.ts";
+import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { searchSettings, settingsSections } from "../src/state/settings-page.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -33,6 +33,14 @@ describe("high contrast", () => {
     expect(theme.activeInk).toBe("#000000");
     if (look.ink.light) expect(theme.line).toBe("#FFFFFF");
     else expect(theme.line).not.toBe("#FFFFFF");
+  });
+
+  test("a bright backdrop keeps the opaque high-contrast selection", () => {
+    const look = glassLook(DEFAULT_GLASS, true, { available: true, drawing: true, tone: "#FFFFFF" });
+    expect(look.backing).toBe(true);
+    const theme = themeFor(true, look, true, { accent: "marmalade", trueBlack: false });
+    expect(theme.active).toBe(DARK_HIGH_CONTRAST.active ?? "");
+    expect(contrast(theme.activeInk, theme.active)).toBeGreaterThanOrEqual(7);
   });
 
   test("Settings › Appearance sets it and says what the desktop said", () => {

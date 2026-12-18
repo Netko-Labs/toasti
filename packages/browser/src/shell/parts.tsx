@@ -3,11 +3,23 @@ import { Image, Svg, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { faviconFile } from "../favicon-files.ts";
 import { BLUEBERRY, spaceInk } from "../palette.ts";
+import type { InternalPage } from "../state/internal.ts";
 import type { Space } from "../state/types.ts";
 import { luminance } from "../glass.ts";
 import { HEIGHT, RADIUS, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
 import { Icon, type IconName, type IconWeight } from "./icons.tsx";
 import { MARKS, markOf, markSvg } from "./marks.ts";
+
+/** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
+export const PAGE_ICONS: Record<InternalPage, IconName> = {
+  newtab: "paw-print",
+  settings: "gear-six",
+  history: "clock-counter-clockwise",
+  downloads: "download-simple",
+  about: "info",
+  library: "books",
+  extensions: "puzzle-piece",
+};
 
 /** Whether words on this surface are light (so it is dark): bare marks take their night twins. */
 function onDark(ink: string): boolean {
@@ -95,7 +107,7 @@ export function IconButton({
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Icon name={icon} size={Math.round(size * 0.6)} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
+      <Icon name={icon} size={Math.round(size * 0.64)} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
     </View>
   );
 }
@@ -176,9 +188,10 @@ export function SheetButton({
 
 /**
  * A shortcut as keycaps: "⌃2" as ⌃ and 2, "Alt+2" as Alt and 2 (the
- * SpacesWays and SpacesAll boards).
+ * SpacesWays and SpacesAll boards). Mac shortcuts keep their modifiers and
+ * letter together, like a single menu key equivalent.
  */
-export function Keycaps({ label, whole = false }: { label: string; whole?: boolean }): React.ReactElement {
+export function Keycaps({ label, mac = false, whole = mac }: { label: string; whole?: boolean; mac?: boolean }): React.ReactElement {
   const theme = useTheme();
   // "Esc" and other named keys stay one cap (`whole`); "Ctrl+T" splits at its pluses.
   const keys = whole ? [label] : label.includes("+") ? label.split("+") : [...label];
@@ -188,8 +201,8 @@ export function Keycaps({ label, whole = false }: { label: string; whole?: boole
         <View
           key={`${index}${key}`}
           style={{
-            minWidth: 18,
-            height: 18,
+            minWidth: mac ? 20 : 18,
+            height: mac ? 20 : 18,
             paddingHorizontal: 4,
             borderRadius: 5,
             borderWidth: 1,
@@ -199,7 +212,7 @@ export function Keycaps({ label, whole = false }: { label: string; whole?: boole
             justifyContent: "center",
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{key}</Text>
+          <Text style={{ fontSize: mac ? 12 : 11, fontWeight: mac ? "medium" : "semibold", color: theme.mute }}>{key}</Text>
         </View>
       ))}
     </View>

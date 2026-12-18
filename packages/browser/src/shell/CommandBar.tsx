@@ -18,11 +18,12 @@ import type { GlassLook } from "../glass.ts";
 import { spaceInk } from "../palette.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
+import { internalPage } from "../state/internal.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
+import { DARK_HIGH_CONTRAST, HEIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, GlassTint, Keycaps, SpaceMark } from "./parts.tsx";
+import { Favicon, GlassTint, Keycaps, PAGE_ICONS, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { clamp, type Size, useSize } from "./size.ts";
 
@@ -47,14 +48,9 @@ export function commandFit(win: Size, mac = false): { top: number; width: number
   return { top, width, results };
 }
 
-/**
- * The selected row's fill. On a bar that takes dark words the theme's wash
- * is the sidebar's white pill, which vanishes on the bar's white: there it
- * is Sky's wash, as the CommandBar board draws it. On a bar that takes
- * light words the theme's wash shows.
- */
-export function selectedWash(look: GlassLook, themeWash: string): string {
-  return look.ink.light ? themeWash : LIGHT.accentWash;
+/** Tint the selection to match the accent on the panel, including custom glass. */
+export function selectedWash(look: GlassLook, theme: Theme): string {
+  return look.backing ? theme.active : `${theme.accentInk}${look.ink.light ? "26" : "1A"}`;
 }
 
 /**
@@ -83,7 +79,8 @@ export function CommandBar({
   const copy = useCopy();
   const command = state.command;
   if (!command) return null;
-  const { top, width, results } = commandFit(win, platform === "mac");
+  const mac = platform === "mac";
+  const { top, width, results } = commandFit(win, mac);
   const items = commandItems(state, platform);
   // An item that copies (a clean link) copies, then does its action.
   const run = (item: CommandItem): void => {
@@ -137,10 +134,12 @@ export function CommandBar({
                 <View key={item.id}>
                   {header ? (
                     <View style={{ paddingLeft: 10, paddingTop: 10, paddingBottom: SPACE.xs }}>
-                      <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header.toUpperCase()}</Text>
+                      <Text style={{ fontSize: mac ? TYPE.caption : 11, fontWeight: "semibold", color: theme.mute }}>
+                        {mac ? header : header.toUpperCase()}
+                      </Text>
                     </View>
                   ) : null}
-                  <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => run(item)} />
+                  <Row item={item} mac={mac} selected={index === selected} wash={selectedWash(look, theme)} onPress={() => run(item)} />
                 </View>
               );
             })}
@@ -155,16 +154,16 @@ export function CommandBar({
               paddingHorizontal: SPACE.lg,
               borderTopWidth: 1,
               borderColor: theme.line,
-              backgroundColor: theme.toolbar,
+              backgroundColor: mac ? undefined : theme.toolbar,
             }}
           >
-            <Keycaps label="↑↓" />
+            <Keycaps label="↑↓" mac={mac} whole={false} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>move</Text>
             <View style={{ width: 10 }} />
-            <Keycaps label="↵" />
+            <Keycaps label={mac ? "↩" : "↵"} mac={mac} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>run</Text>
             <View style={{ width: 10 }} />
-            <Keycaps label="Esc" whole />
+            <Keycaps label="Esc" whole mac={mac} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>close</Text>
           </View>
         </View>
@@ -239,11 +238,13 @@ function Query({
 
 function Row({
   item,
+  mac,
   selected,
   wash,
   onPress,
 }: {
   item: CommandItem;
+  mac: boolean;
   selected: boolean;
   /** The selected row's fill (`selectedWash`). */
   wash: string;
@@ -256,6 +257,7 @@ function Row({
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
   const chosen = selectedLook(theme, wash);
+  const page = item.tab && internalPage(item.tab.url);
   return (
     <View
       ref={ref}
@@ -275,12 +277,19 @@ function Row({
       }}
     >
       <View style={{ width: 24, alignItems: "center", flexShrink: 0 }}>
-        {item.tab ? (
+        {page ? (
+          <Icon name={PAGE_ICONS[page]} size={18} color={theme.accentInk} weight="fill" />
+        ) : item.tab ? (
           <Favicon favicon={item.tab.favicon} />
         ) : item.space ? (
           <SpaceMark space={item.space} size={20} />
         ) : (
-          <Icon name={item.icon ?? "globe"} size={20} color={selected ? theme.accentInk : theme.mute} weight={selected ? "fill" : "regular"} />
+          <Icon
+            name={item.icon ?? "globe"}
+            size={mac ? 18 : 20}
+            color={selected ? theme.accentInk : theme.mute}
+            weight={selected ? "fill" : mac ? "bold" : "regular"}
+          />
         )}
       </View>
       <View style={{ flex: 1 }}>
@@ -293,7 +302,7 @@ function Row({
       ) : null}
       {item.detail ? (
         isShortcut(item.detail) ? (
-          <Keycaps label={item.detail} />
+          <Keycaps label={item.detail} mac={mac} />
         ) : (
           <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text>
         )
