@@ -1,5 +1,5 @@
 {
-  "name": "dashi-bare-browser",
+  "name": "@toasti/bare-browser",
   "private": true,
   "type": "module",
   "license": "MIT",

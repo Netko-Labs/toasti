@@ -36,7 +36,7 @@ if (!existsSync(shell)) fail(`no content_shell at ${shell} (scripts/build-chromi
 
 // One folder per run for the page's socket and content_shell's log, so two
 // browsers don't take each other's pages; the socket goes when the run ends.
-const logs = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "dashi-bare."));
+const logs = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "toasti-bare."));
 const socket = join(logs, "page.sock");
 const shellLog = openSync(join(logs, "shell.log"), "w");
 
@@ -50,7 +50,7 @@ function Browser() {
 
 const transport = spawnNativeHost(host, {
   title: "Toasti (M0)",
-  appId: "dev.dashi.browser.m0",
+  appId: "dev.netko.toasti.m0",
   width: 1280,
   height: 820,
 });

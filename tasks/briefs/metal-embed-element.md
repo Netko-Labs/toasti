@@ -4,7 +4,7 @@
 
 "lets go, but lets first start building, even build stacked PRs if needed, and lets focus building while stuff is
 being merged in the background" (2026-12-08). The work: the next M0 items of Dashi's browser
-(`/home/pejedev/Developer/dashi-browser`, `tasks/todo.md`). This brief is one of them.
+(`/home/pejedev/Developer/toasti`, `tasks/todo.md`). This brief is one of them.
 
 ## What is known
 

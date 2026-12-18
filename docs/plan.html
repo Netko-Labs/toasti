@@ -211,7 +211,7 @@ footer{color:var(--mute);font-size:13px}
   <h2>Chromium draws into buffers Metal shows</h2>
   <p class="sub">Chromium already supports new windowing systems through Ozone (Wayland, X11, headless and ChromeOS are all Ozone platforms). We add one more, <code>ozone/platform/dashi</code>. There, a "window" is a rectangle inside a Metal window, viz draws each frame into GBM buffers (dmabufs) that Metal puts on screen, and input arrives from the Metal host. There's no capture and no copy: the page lands in the buffer Metal composites. Chromium stays in its own processes, so a crash never takes the window.</p>
   <div class="arch">
-    <div class="box"><h3>dashi-browser</h3><small>Bun host + Worker</small><ul><li>React UI via @mirinjs/metal</li><li>Mirrors Chrome's tabs, profiles and Spaces over a bridge</li><li>Agent tools, actions, vault calls</li></ul></div>
+    <div class="box"><h3>Toasti</h3><small>Bun host + Worker</small><ul><li>React UI via @mirinjs/metal</li><li>Mirrors Chrome's tabs, profiles and Spaces over a bridge</li><li>Agent tools, actions, vault calls</li></ul></div>
     <div class="arr">UI patches<b></b><b class="l"></b>presses, events</div>
     <div class="box m"><h3>mirin-metal-host</h3><small>sumi window, wgpu on Vulkan</small><ul><li>Draws all the chrome</li><li><code>&lt;Surface&gt;</code> imports the page's dmabuf</li><li>Sends input straight to the engine</li></ul></div>
     <div class="arr">dmabuf fds, 2 in flight<b class="l"></b><b></b>pointer, keys, IME, size</div>

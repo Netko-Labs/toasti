@@ -272,7 +272,7 @@ without the owner's answer.
 
 - Branch off `main` before committing; commit at logical checkpoints, in
   Conventional Commits (`feat(ozone): …`, `docs(plan): …`).
-- Push branches as you go to `origin` (`Netko-Labs/dashi-browser`, private),
+- Push branches as you go to `origin` (`Netko-Labs/toasti`, private),
   and merge through PRs.
 - Never force-push, amend, rebase, squash, reset, or discard shared/user
   changes unless explicitly requested.
