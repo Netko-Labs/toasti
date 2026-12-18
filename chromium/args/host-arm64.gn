@@ -9,3 +9,13 @@ target_cpu = "arm64"
 # built into its own clang package; the system's clang has none. They add
 # warnings, not code.
 clang_use_chrome_plugins = false
+
+# The upstream nightly's prebuilt standard library symbolizes backtraces with
+# gimli, so std needs four more of the sysroot's libraries than the one
+# Chromium builds for itself.
+added_rust_stdlib_libs = [
+  "addr2line",
+  "adler2",
+  "gimli",
+  "miniz_oxide",
+]

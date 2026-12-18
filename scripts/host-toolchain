@@ -5,7 +5,7 @@
 # arm64 Linux host they bring gn, ninja, siso, gperf, python and esbuild for
 # arm64, but clang, Rust (with bindgen and Crubit), node and the TypeScript
 # compiler for x86_64 only (docs/research.md, "An arm64 host"). This puts
-# arm64 ones in chromium/host (ignored by git) and in the two places in
+# arm64 ones in chromium/host (ignored by git) and in the places in
 # Chromium's tree that name a binary by path:
 #
 #   clang, lld, llvm-*   the system's (dnf install clang lld llvm compiler-rt
@@ -23,6 +23,8 @@
 #                        in place of src/third_party/node/linux/node-linux-x64/bin/node
 #   tsc                  npm's @typescript/typescript-linux-arm64 at Chromium's
 #                        version, in place of src/third_party/typescript/linux-amd64/src/lib/tsc
+#   libclang             the system's, in place of src/third_party/llvm-libclang/lib/libclang.so
+#                        (V8's metagen loads it)
 #
 # src/third_party/toasti-host is a link to chromium/host, so GN can name
 # Crubit's support library by a label. Safe to run again: each step is skipped
@@ -188,6 +190,15 @@ if ! "$ts/lib/tsc" --version >/dev/null 2>&1; then
   chmod 555 "$ts/lib/tsc"
   rm -rf "${host:?}/downloads/ts"
 fi
+
+# --- libclang for V8's metagen: the system's ----------------------------------
+# metagen reads V8's object hierarchy through libclang's Python bindings, which
+# load src/third_party/llvm-libclang/lib/libclang.so.
+metagen_lib="$src/third_party/llvm-libclang/lib/libclang.so"
+if [[ ! -L "$metagen_lib" ]]; then
+  [[ ! -e "$metagen_lib" ]] || mv "$metagen_lib" "$metagen_lib.x64"
+fi
+ln -sfn "$libclang" "$metagen_lib"
 
 ln -sfn ../../host "$src/third_party/toasti-host"
 echo "== host tools: clang $(clang_major), $("$rust/bin/rustc" -V), node $("$node_bin" --version), tsc $("$ts/lib/tsc" --version | head -1)"
