@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TvTouch } from "../../bridge/tv-touch.ts";
 import type { Platform } from "../../platform.ts";
 import { TV_START_STATE, touchUse, tvKey, tvPassKeys, tvPressOf, tvScreen, type TvPress, type TvScreen, type TvState } from "../../state/tv.ts";
-import { tvZoomAsk } from "../../state/tv-zoom.ts";
 import type { Action, BrowserState } from "../../state/types.ts";
 
 /** What the shell is given to be a TV's browser (`main.tsx`). */
@@ -51,15 +50,6 @@ export function useTv(options: TvOptions | undefined, state: BrowserState, dispa
   useEffect(() => {
     if (on) touch?.ask(touchUse(screen));
   }, [on, touch, screen]);
-  // A page starts at the TV's size, asked once a run for each site (`state/tv-zoom.ts`).
-  const asked = useRef(new Set<string>());
-  useEffect(() => {
-    if (!on) return;
-    const ask = tvZoomAsk(state, asked.current);
-    if (!ask) return;
-    asked.current.add(ask.host);
-    dispatch(ask.action);
-  }, [on, state, dispatch]);
   if (!on) return null;
   return {
     screen,

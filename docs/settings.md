@@ -108,9 +108,11 @@ last change, whole, through a temporary file renamed over it
   rows (`list`), as it was last switched.
 - `tvZoom`: on a TV (`--tv`, or a Dashi TV: docs/decisions.md, "Toasti on a
   TV"), the size a page starts at, in percent: `100`, `125`, `150` (the
-  default), `175` or `200`; anything else is the default. A size picked for
-  a site (the TV menu's Smaller and Larger) is kept by Chrome. Off a TV it
-  does nothing, and it has no row in Settings yet.
+  default), `175` or `200`; anything else is the default. It is written as
+  Chrome's default zoom before the engine starts, so a change takes effect
+  at the next start. A size picked for a site (the TV menu's Smaller and
+  Larger) is kept by Chrome. Off a TV it does nothing (a profile a TV wrote
+  gets Chrome's default back), and it has no row in Settings yet.
 - `pinnedExtensions`: the extensions pinned on the Extensions page
   (Chrome's ids), whose buttons the site controls show, in the order they
   were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti

@@ -91,6 +91,8 @@ const STUB_SETTINGS: ReadonlySet<string> = new Set(["sites", "languages", "downl
 const RESTORE_MS = 5000;
 /** How often Spaces that clean up look for idle tabs. */
 const SWEEP_MS = 60_000;
+/** On a TV: how long after a page shows it is given the keyboard a second time (the host lays it out first). */
+const TV_PAGE_KEYS_AGAIN_MS = 150;
 
 /** The text a key types (or a paste), with no shortcut key held; null for anything else. */
 function printable(key: WindowKeyInfo): string | null {
@@ -566,6 +568,19 @@ export function Shell({
   // On a TV the page is always the screen: no sidebar, no gutters, no window controls.
   const tv = useTv(tvOptions, state, dispatch, platform);
   const filled = fillsWindow(access.kind) || zen || tv !== null;
+  // On a TV the page that shows has the keyboard, so the remote's directions scroll it and a
+  // keyboard types in it; one of Toasti's own screens over it takes the keyboard back (`Page`).
+  const tvPage = tv?.screen === "page" ? shownId : undefined;
+  const tvOwn = tv !== null && tv.screen !== "page";
+  useEffect(() => {
+    // Behind the TV's home the window has no keyboard to give: asked again when it is in front.
+    if (tvPage === undefined || !active) return;
+    const give = (): void => setKeysBack((was) => ({ tab: tvPage, n: (was?.n ?? 0) + 1 }));
+    give();
+    // The host gives an embed the keys only once it is laid out (`Page`): asked again a moment later.
+    const again = setTimeout(give, TV_PAGE_KEYS_AGAIN_MS);
+    return () => clearTimeout(again);
+  }, [tvPage, active]);
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(
@@ -691,6 +706,8 @@ export function Shell({
                 {...panesOf(currentSpace(state))}
                 focus={state.paneFocus}
                 {...(keysBack ? { keysBack } : {})}
+                keysAway={tvOwn}
+                square={tv !== null}
                 layout={splitOf(currentSpace(state))}
                 keyed={keyedLayoutPage(state)}
                 dispatch={dispatch}

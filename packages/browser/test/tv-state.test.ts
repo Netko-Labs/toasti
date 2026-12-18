@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import { desktopHolds, TV_KEYS_START, TV_START_STATE, touchUse, tvKey, tvPassKeys, tvPressOf, tvScreen, tvSuggestions, type TvKeyInfo, type TvPress, type TvState, typingAt, typingMove } from "../src/state/tv.ts";
@@ -6,7 +9,8 @@ import { dropLast, TV_KEY_COLUMNS, TV_KEY_ROWS, TV_KEY_SPANS, tvTyped } from "..
 import { showStart, TV_TAB_COLUMNS, tvMenu, tvTabCards } from "../src/state/tv-menu.ts";
 import { plainRow, ringIn, ringMove, ringWindow } from "../src/state/tv-ring.ts";
 import { hostOf, startRows, TV_START, TV_START_WIDE, tvFavorites, tvStart, tvTabs } from "../src/state/tv-start.ts";
-import { TV_ZOOMS, tvZoomAsk } from "../src/state/tv-zoom.ts";
+import { TV_ZOOMS } from "../src/state/tv-zoom.ts";
+import { prepareDefaultZoom, preferencesFile, tvZoomMark, zoomLevel } from "../src/startup.ts";
 import type { Action, BrowserState } from "../src/state/types.ts";
 import { DASHI_TV_FILE, isDashiTv, tvMode } from "../src/tv-mode.ts";
 
@@ -321,23 +325,45 @@ describe("the menu over a page", () => {
 });
 
 describe("a page's size on a TV", () => {
-  const shown = (extra: object = {}): BrowserState => {
-    const state = stubState(true);
-    const tab = { id: "e7", title: "Miso", url: "https://miso.example/soup", loading: false, canGoBack: false, canGoForward: false, lastActive: 1, ...extra };
-    return { ...state, spaces: state.spaces.map((space) => (space.id === state.space ? { ...space, tabs: [tab], active: "e7" } : space)) } as BrowserState;
-  };
-  test("asked once a run for a site shown at 100 %", () => {
+  const profile = (): string => mkdtempSync(join(tmpdir(), "toasti-zoom-"));
+  const levels = (dir: string): unknown => JSON.parse(readFileSync(preferencesFile(dir), "utf8")).partition.default_zoom_level;
+  test("is Chrome's own default zoom, written before it starts", () => {
     expect(TV_ZOOMS).toContain(stubState(true).prefs.tvZoom);
-    const ask = tvZoomAsk(shown(), new Set());
-    expect(ask).toEqual({ host: "miso.example", action: { type: "zoom", tab: "e7", how: "set", percent: 150 } });
-    expect(tvZoomAsk(shown(), new Set(["miso.example"]))).toBeNull();
+    expect(zoomLevel(100)).toBe(0);
+    expect(zoomLevel(120)).toBeCloseTo(1, 10);
+    const dir = profile();
+    prepareDefaultZoom(dir, 150);
+    expect(levels(dir)).toEqual({ x: zoomLevel(150) });
+    expect(existsSync(tvZoomMark(dir))).toBe(true);
   });
-  test("not while it loads, not at a size of the person's, not one of Toasti's pages, not at 100", () => {
-    expect(tvZoomAsk(shown({ loading: true }), new Set())).toBeNull();
-    expect(tvZoomAsk(shown({ zoom: 125 }), new Set())).toBeNull();
-    expect(tvZoomAsk(shown({ url: "toasti://settings" }), new Set())).toBeNull();
-    expect(tvZoomAsk(stubState(false), new Set())).toBeNull();
-    const plain = shown();
-    expect(tvZoomAsk({ ...plain, prefs: { ...plain.prefs, tvZoom: 100 } }, new Set())).toBeNull();
+  test("keeps what else Chrome's preferences hold, a site's own size too", () => {
+    const dir = profile();
+    mkdirSync(join(dir, "Default"), { recursive: true });
+    const sites = { x: { "miso.example": { zoom_level: 1 } } };
+    writeFileSync(preferencesFile(dir), JSON.stringify({ browser: { has_seen_welcome_page: true }, partition: { per_host_zoom_levels: sites } }));
+    prepareDefaultZoom(dir, 175);
+    const prefs = JSON.parse(readFileSync(preferencesFile(dir), "utf8"));
+    expect(prefs.browser).toEqual({ has_seen_welcome_page: true });
+    expect(prefs.partition).toEqual({ per_host_zoom_levels: sites, default_zoom_level: { x: zoomLevel(175) } });
+  });
+  test("at 100 %, and off a TV after one, the default is Chrome's again", () => {
+    const dir = profile();
+    prepareDefaultZoom(dir, 150);
+    prepareDefaultZoom(dir, 100);
+    expect(levels(dir)).toEqual({});
+    prepareDefaultZoom(dir, 150);
+    prepareDefaultZoom(dir, null);
+    expect(levels(dir)).toEqual({});
+    expect(existsSync(tvZoomMark(dir))).toBe(false);
+  });
+  test("off a TV a profile no TV touched is left alone, and so is a file that can't be read", () => {
+    const plain = profile();
+    prepareDefaultZoom(plain, null);
+    expect(existsSync(preferencesFile(plain))).toBe(false);
+    const broken = profile();
+    mkdirSync(join(broken, "Default"), { recursive: true });
+    writeFileSync(preferencesFile(broken), "{ not json");
+    prepareDefaultZoom(broken, 150);
+    expect(readFileSync(preferencesFile(broken), "utf8")).toBe("{ not json");
   });
 });

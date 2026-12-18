@@ -31,7 +31,7 @@ import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { startTvTouch } from "./bridge/tv-touch.ts";
 import { detectPlatform } from "./platform.ts";
-import { prepareStartup } from "./startup.ts";
+import { prepareDefaultZoom, prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
@@ -84,6 +84,8 @@ if (chromeAt !== -1) {
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
     // Settings › Startup: off, Chrome starts without the last session's tabs.
     prepareStartup(defaultProfile(), settings.restore);
+    // On a TV pages start large (Settings' `tvZoom`), as Chrome's own default zoom.
+    prepareDefaultZoom(defaultProfile(), tv ? settings.tvZoom : null);
     engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
     // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
     const started = engine;
@@ -94,6 +96,11 @@ if (chromeAt !== -1) {
   }
 }
 
+// A page's pictures come over its socket, not from Toasti's tree, and a host that keeps an unchanged
+// subtree's drawing (mirin's retained subtrees) left a page's new frame unpainted until something else
+// changed: on a TV, where little else does, a page stayed blank after Go until the pointer moved
+// (Dashi's VM, 2026-12-18). So a TV's host keeps none, unless this run's environment says otherwise.
+if (tv) process.env.MIRIN_METAL_RETAIN ??= "0";
 const transport = spawnNativeHost(host, {
   title: "Toasti",
   appId: APP_ID,

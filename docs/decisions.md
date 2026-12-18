@@ -53,7 +53,8 @@ record, with dates and reasons.
 | 2026-12-18 | **Toasti on a TV: a mode of the same browser, not a second one** (`packages/browser/src/tv-mode.ts`, `state/tv*.ts`, `shell/tv/`, `theme-tv.ts`) | The owner's words, for Dashi's TV spin on a Mac mini worked with an Apple TV Remote: "make a toasti version optimized for controller". It is on when the computer is a Dashi TV (Dashi's own test, read at run time: `DASHI_TV=1` or `0`, else the file `/usr/share/dashi/tv`; nothing of Dashi's is imported) or with `--tv`; `--no-tv` keeps the desktop's window there, and off a TV nothing changes. On a TV the page is the screen, edge to edge as in Zen mode: no sidebar, no gutters, no window controls, Dark unless `--light` (a TV is watched in a dim room; the kept theme setting is not touched), and no first-run welcome (its sheets are a desktop's). State, engine, bridge, settings and agents are the same: the TV adds a layer and a small state of its own (the ring's place on each screen), never a fork of the shell |
 | 2026-12-18 | **A ring on Toasti's own screens, a pointer on web pages** (`state/tv.ts`, `tvScreen`, `touchUse`) | The web is made for a pointer and Toasti's own screens are not: a ring that tried to walk a page's links would be wrong on most sites. So Toasti's screens are worked with a ring in Toasti's look (the focus ring's colour, a gap out from a pill, a circle or a card) at a TV's scale (points of a 960 × 540 stage, two pixels each on a 1080p TV; every measure a named constant in `theme-tv.ts`; nothing under 13 points and what is read at 15 or more, as Dashi's own TV screens have it, after the first pictures in Dashi's VM read small at 11 and 12): **Start** in place of the new tab page (Tostada and the greeting, the search pill, Favorites and the bookmarks bar as round plates one to a site, five across in two rows at most, the four open tabs seen last as cards; nothing scrolls); **Typing**, the command bar's own query and matches (`state.command`, `commandItems` without its actions) typed on a grid of keys (digits, letters, `.` `/` `-` `:`, `.com`, Space, Delete, Go) with three matches in a row over them, and a keyboard types into it too; **the menu** over a page, a bar of round buttons (Back, Forward, Reload, Start, Tabs, Bookmark, Smaller, Larger, Close tab; zooming stays up, a button with nothing to do is quiet); **the tabs** as cards four across, a new one first. Dashi's remote is a keyboard: the arrows (a swipe in steps) move, Center is Enter, Back is Escape, a key kept down repeats. Back deletes a character while typing (held, all of it), then closes; on the menu and the tabs it goes up one; on Start it steps out of Toasti, which keeps running (the window is minimised and the TV's home takes over). On a page the touch surface is a pointer and Center clicks; two fingers scroll, and so do the direction buttons (arrow keys, the page's); Back is the page before, and Start when there is none. What Chrome asks (a JavaScript dialog, a login, a permission, a `<select>`, a file chooser, the download card, "Leave site?") is answered with the pointer in the desktop's sheets, as are first search's engine question and the command bar's other lists: none of them is ring-driven yet |
 | 2026-12-18 | **The menu comes from the top edge, not from holding Back** (`shell/tv/PagePill.tsx`) | A window hears key presses and their repeats but never a release, so a press of Back cannot be told from the start of a hold without making every Back wait. Back stays instant; the menu comes from a pill the pointer brings by reaching the window's top edge (as Zen mode's address does), pressed there or on the strip at the edge itself, and from a keyboard's F10; Back held on a page does nothing. To review once the Siri button or a second Center gesture is free on Dashi's remote |
-| 2026-12-18 | **Pages start at 150 % on a TV** (`tvZoom`, `state/tv-zoom.ts`, `docs/settings.md`) | Text set for a desk is too small from across a room, and TV browsers zoom. The setting takes Chrome's steps from 100 to 200. Chrome keeps zoom by site and the bridge has no default zoom yet, so the shell asks once a run for each site it shows at 100 %; a size the person picked with Smaller and Larger is Chrome's to keep, except exactly 100 %, which starts at the TV's size again the next run. Chrome's own default zoom, set through the bridge, replaces this |
+| 2026-12-18 | **Pages start at 150 % on a TV** (`tvZoom`, `startup.ts` `prepareDefaultZoom`, `docs/settings.md`) | Text set for a desk is too small from across a room, and TV browsers zoom. The setting takes Chrome's steps from 100 to 200. It is Chrome's own default zoom: before the engine starts, the shell writes `partition.default_zoom_level.x` (ln(percent/100)/ln(1.2)) in the profile's `Default/Preferences`, beside a mark file (`toasti-tv-zoom`), so every site without a size of its own comes at the TV's size and Smaller and Larger stay Chrome's per-site sizes. Off a TV a profile the TV wrote gets Chrome's default back, and one it never wrote is left alone. A change to `tvZoom` takes effect at the next start; no bridge command and no Chromium change was needed (it replaced asking the bridge once a run for each site, which a page at 100 % by the person's choice could not be told from) |
+| 2026-12-18 | **On a TV the Metal host keeps no retained subtrees** (`main.tsx`: `MIRIN_METAL_RETAIN=0` unless set) | Seen with real pages in Dashi's VM: mirin's host counts an `Embed` as a pure leaf, so the page's box was kept across frames and a page's new picture arrived (35 to 84 s before Chrome's ack) without being painted until the pointer moved; a page opened from the keys stayed blank. The desktop's window repaints for other reasons and did not show it. The cost is the host's retention on Toasti's few TV screens, which are small trees. Undo when mirin stops retaining a subtree that holds an `Embed` (`mirin-metal/src/retain.rs`, the pure-leaf test), or wakes the boundary's own entity for an embed's frame |
 | 2026-12-18 | **What Dashi must give a TV's browser: a say in what touch is for** (`bridge/tv-touch.ts`) | Dashi's TV shell picks the remote's mode by the app in front (`television.tsx`, `follow()`: a ring's steps for its own apps, a pointer and a shown cursor for every other), and only it may show or hide the cursor. Toasti needs both in one window: steps on its screens, a pointer on a page. Toasti says which on a socket of the shell's, `$XDG_RUNTIME_DIR/dashi-tv.sock`, one line `{"app":"dev.netko.toasti","touch":"pointer"\|"steps"}` that holds while the connection does (the shape of Dashi's own `/run/dashi-remote/touch.sock`); Dashi serves it since its D1724 (seen in Dashi's VM, 18 Dec: no pointer on Start, one on a page); where it is not served Toasti asks again every few seconds and until then is all pointer. The lasting way is a request on `dashi-chrome-v1` (per window, reported in the compositor's window list), which mirin, dashi-comp and the shell change together |
 
 ## Open
@@ -81,31 +82,64 @@ recommendation:
   the agents' runs (tabs, 278 MB of AI components, Helium's extension). Move
   it aside for a true first run.
 
-Toasti on a TV, after its second phase (2026-12-18; the layout and its state
-are in, walked with a simulated remote in Dashi's VM on stub data, never yet
-on a TV or on real pages):
+Toasti on a TV, after its third phase (2026-12-18; walked with a simulated
+remote in Dashi's VM on real pages: the arm64 performance build, software
+compositing, never yet on a TV):
 
-- **The touch socket in Dashi** (above) is served since Dashi's D1724.
-- **Toasti on the TV's home.** Nothing installs Toasti: in the VM a desktop
-  entry `dev.netko.toasti` running `bin/toasti --stub` was put in
-  `~/.local/share/applications` by hand, with its icon. The home lists an
-  entry added while it runs only after the shell next starts.
+- **What works there.** An address typed on the keys and Go; Wikipedia and
+  example.org at 150 % (the page's `devicePixelRatio` is 3: the host's scale
+  2 times the zoom); the pointer, a link's hover and a click; Back through
+  history to Start; the pill and the menu over a page (Reload, Smaller,
+  Larger); two tabs and switching; an H.264 film in a page. Slow only for
+  the VM: about ten seconds from the tile to the first page, seven to nine
+  for a page to settle.
+- **The keyboard reaches a page only after a press on it.** The direction
+  buttons scroll a page once it has been clicked, and keep doing so after a
+  switch of tabs. The shell asks the host for the page's keyboard when a
+  page shows (`Page.tsx` `keysBack`, asked again when the window comes in
+  front), and the host does not give it; why is not found (mirin's
+  `focus/driver.rs`). Until then a page opened from the keys scrolls with
+  the touch surface, not the buttons.
+- **A text field in a page does not bring the TV's keys.** Neither the
+  bridge nor mirin's `<Embed>` says that a page took text. The host already
+  hears its producer's `TextInput`; mirin has to hand it to the driver, and
+  then the text goes back as keys to the embed. No Chromium change.
+- **Play/Pause does nothing in a page.** No one hands the remote's button to
+  the page, and Toasti exports no MPRIS; a film in a page plays and is
+  stopped with the pointer on its controls.
 - **The window's edges are Dashi's.** Dashi keeps a border round a window it
   frames to resize it by, a filled one too, so on a TV a press at the very
-  edge of the screen starts a resize, not a click (the strip that brings the
-  pill is taller than that border). Dashi's TV shell does not answer an
-  app's request for full screen either, which would end both this and the
-  rounded corners; asking for it (`desktop.toggleFullScreen()`) did nothing
-  in the VM. Dashi's to settle.
+  top edge starts a resize, not a click: the person steps down onto the pill
+  first. The pill is also a small target; a press anywhere along the top
+  strip could open the menu. Dashi's TV shell does not answer an app's
+  request for full screen either. The page's own corners are square on a TV
+  now (`Page.tsx` `square`).
+- **Two-finger scrolling** was not tried: the simulated remote has one
+  finger.
+- **Start on a new profile is nearly empty**: favorites come from bookmarks
+  and visits, and there are none yet.
+- **The desktop's sheets on a TV**: the agents' consent sheet and banner,
+  the search-engine question and Chrome's prompts are small and answered
+  with the pointer. The pointer also stays live under the TV's menu (a
+  link's hover card shows behind it).
+- **Toasti on the TV's home.** Nothing installs Toasti: in the VM a desktop
+  entry `dev.netko.toasti` in `~/.local/share/applications` runs
+  `bin/toasti -- --disable-gpu` with `CHROMIUM_OUT` naming a folder that
+  holds what the engine needs of `out/Perf` (`chrome` and
+  `chrome_crashpad_handler`, stripped copies; `icudtl.dat`, `resources.pak`,
+  `chrome_100_percent.pak`, `chrome_200_percent.pak`,
+  `v8_context_snapshot.bin`, `libEGL.so`, `libGLESv2.so`,
+  `libvk_swiftshader.so`, `vk_swiftshader_icd.json`, `libvulkan.so.1`,
+  `locales/`, `MEIPreload/`, `resources/`; 354 MB). `--disable-gpu` is for
+  the VM, where the engine's pictures go as shared memory; on a machine with
+  a GPU it is left out, untested so far.
 - **To confirm with the owner**: the menu's trigger (the top edge, not a held
-  Back); Back on Start minimising Toasti rather than quitting it; 150 %;
-  Dark by default; no welcome on a TV, so the search engine is asked at the
-  first search, in a sheet a pointer answers.
+  Back); Back on Start minimising Toasti rather than quitting it; 150 % as
+  Chrome's default, changed at the next start; Toasti coming back on its
+  last page rather than on Start; Dark by default; no welcome on a TV.
 - **Left for later**: Chrome's prompts and the file chooser as ring-driven
-  sheets; a text field in a page bringing the TV's keys; Play/Pause (Toasti
-  exports no MPRIS of its own; Chrome's own service is in the build, not yet
-  checked on a TV); Settings, History and the Library at a TV's scale;
-  pictures from a TV or the VM.
+  sheets; Settings, History and the Library at a TV's scale; pictures from
+  a TV.
 
 Also waiting on the owner, not blocking M0:
 

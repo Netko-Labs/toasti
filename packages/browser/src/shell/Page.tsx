@@ -32,6 +32,8 @@ export function Page({
   passKeys,
   focus,
   keysBack,
+  keysAway,
+  square = false,
   layout = null,
   keyed,
   dispatch,
@@ -58,6 +60,10 @@ export function Page({
   focus?: { tab: string; n: number };
   /** The page whose menu or dialog was answered: it gets the keys back, as `n` changes. */
   keysBack?: { tab: string; n: number };
+  /** While true no page has the keyboard: a screen of the shell's own is over them (a TV's menu, its keys). */
+  keysAway?: boolean;
+  /** The page is the whole screen (a TV): its corners are the screen's, square. */
+  square?: boolean;
   /** The page with the keys, as the layout names it (`MAIN` or a pane's tab): its ring and toolbar show. */
   keyed?: string;
   /** What the split's toolbar, handles and stand-ins do. */
@@ -97,6 +103,9 @@ export function Page({
   useEffect(() => {
     if (keysBack) embeds.current.get(keysBack.tab)?.focus();
   }, [backN]);
+  useEffect(() => {
+    if (keysAway) for (const embed of embeds.current.values()) embed.blur();
+  }, [keysAway]);
   /** Keeps each embed's handle by its tab, for `focus`. */
   const handle = (id: string | undefined) => (embed: EmbedHandle | null) => {
     if (id === undefined) return;
@@ -150,7 +159,7 @@ export function Page({
   ];
   const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
   const at = (rect: Rect) => ({ position: "absolute", left: rect.x, top: rect.y, width: rect.width, height: rect.height }) as const;
-  const radius = split ? PANE_RADIUS : RADIUS.card;
+  const radius = square ? 0 : split ? PANE_RADIUS : RADIUS.card;
   // Under a Glance the split stays as it is, without its toolbar, ring or handles.
   const glancing = glance !== null && (Boolean(glance.pane?.socket) || stub);
   // Toasti's own page shows in the page area's place: the whole area, or its pane in a split.
