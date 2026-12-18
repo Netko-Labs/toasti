@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { type NativeTransport, render } from "@mirinjs/metal";
-import { DEFAULT_GLASS, type GlassSettings } from "../src/glass.ts";
+import { DEFAULT_GLASS, type GlassSettings, tintHex } from "../src/glass.ts";
 import { GlassPanel, PANEL_HEIGHT, PANEL_WIDTH, panelPlace } from "../src/shell/GlassPanel.tsx";
 import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
 import type { Action } from "../src/state/types.ts";
@@ -19,6 +19,17 @@ function labels(node: unknown, out: string[]): string[] {
   if (typeof label === "string") out.push(label);
   for (const child of children) labels(child, out);
   return out;
+}
+
+function find(node: unknown, label: string): Node | null {
+  if (!node || typeof node !== "object") return null;
+  const { props, children = [] } = node as Node;
+  if ((props?.access as { label?: string } | undefined)?.label === label) return node as Node;
+  for (const child of children) {
+    const match = find(child, label);
+    if (match) return match;
+  }
+  return null;
 }
 
 async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}): Promise<unknown> {
@@ -68,6 +79,20 @@ describe("where the colour panel stands", () => {
 });
 
 describe("the colour panel's controls", () => {
+  test("the automatic tint has equal halves inside a separate rim, even when deselected", async () => {
+    for (const tint of ["auto", "sky"]) {
+      const control = find(await tree({ ...DEFAULT_GLASS, tint }), "Match light and dark");
+      expect(control?.props?.access).toMatchObject({ selected: tint === "auto" });
+      expect(control?.children?.[0]).toMatchObject({
+        props: { direction: "row", width: 26, height: 26 },
+        children: [false, true].map((dark) => ({
+          type: "svg",
+          props: { width: 12, height: 24, color: tintHex("auto", dark) },
+        })),
+      });
+    }
+  });
+
   test("every control has a name; Opacity and Blur only while frosted; no paragraph", async () => {
     const on = labels(await tree(DEFAULT_GLASS), []);
     for (const name of [
@@ -121,18 +146,8 @@ describe("dragging in the colour panel", () => {
       transport,
     );
     await new Promise((done) => setTimeout(done, 20));
-    const find = (node: unknown, label: string): string | null => {
-      if (!node || typeof node !== "object") return null;
-      const { props = {}, children = [] } = node as Node;
-      if ((props.access as { label?: string } | undefined)?.label === label) return String(props.id);
-      for (const child of children) {
-        const id = find(child, label);
-        if (id) return id;
-      }
-      return null;
-    };
-    const slider = find(JSON.parse(last), "Opacity");
-    if (slider === null || feed === null) throw new Error("no opacity slider");
+    const slider = find(JSON.parse(last), "Opacity")?.props?.id;
+    if (typeof slider !== "string" || feed === null) throw new Error("no opacity slider");
     const send = feed as (event: unknown) => void;
     const bounds = { x: 100, y: 0, width: 100, height: 20 };
     for (const [phase, x] of [["down", 120], ["move", 150], ["move", 180], ["up", 190]] as const) {

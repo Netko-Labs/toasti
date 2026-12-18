@@ -18,7 +18,7 @@
  * keyboard. The opacity starts at the colour's floor (`opacityRange`): the
  * lowest at which its words keep their contrast on any backdrop.
  */
-import { ScrollView, Text, useHostProtocol, View, type WindowKeyInfo } from "@mirinjs/metal";
+import { ScrollView, Svg, Text, useHostProtocol, View, type WindowKeyInfo } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
 import {
   BLURS,
@@ -42,6 +42,11 @@ export const PANEL_WIDTH = 276;
 const PAD = 16;
 const AREA_HEIGHT = 128;
 const DOT = 26;
+// Metal tints each SVG separately. Two half-discs meet at the centre
+// and leave a 1 px rim, independent of the selection ring.
+const HALF = DOT / 2 - 1;
+const LIGHT_HALF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 2"><path d="M1 0A1 1 0 0 0 1 2Z"/></svg>';
+const DARK_HALF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 2"><path d="M0 0A1 1 0 0 1 0 2Z"/></svg>';
 /** Between the panel and the sidebar, or the window's edge. */
 const GAP = 12;
 /** What the panel keeps clear of the window's edges. */
@@ -287,7 +292,7 @@ export function GlassPanel({
   );
 }
 
-/** A colour's dot, ringed in the ink when it is the one; Match light and dark is half Flour, half Night. */
+/** Each tint has a dot, with a separate ring for the selected one. */
 function Dot({
   name,
   hex,
@@ -327,14 +332,17 @@ function Dot({
           height: DOT,
           flexShrink: 0,
           borderRadius: DOT / 2,
-          backgroundColor: hex ?? tintHex("auto", false),
-          // Its light half would vanish on a white panel: a hairline round it.
-          ...(hex === null ? { borderWidth: 1, borderColor: theme.line } : {}),
-          overflow: "hidden",
+          backgroundColor: hex ?? theme.off,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         {hex === null ? (
-          <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: DOT / 2, backgroundColor: tintHex("auto", true) }} />
+          <>
+            <Svg markup={LIGHT_HALF} width={HALF} height={2 * HALF} color={tintHex("auto", false)} />
+            <Svg markup={DARK_HALF} width={HALF} height={2 * HALF} color={tintHex("auto", true)} />
+          </>
         ) : null}
       </View>
     </View>
