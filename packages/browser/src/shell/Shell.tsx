@@ -78,6 +78,8 @@ import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
+import { TvLayer } from "./tv/TvLayer.tsx";
+import { type TvOptions, useTv } from "./tv/use-tv.ts";
 import { useWindowLights } from "./window-lights.ts";
 import { MenuKeysContext, newMenuKeys } from "./menu-hands.tsx";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
@@ -192,7 +194,10 @@ export function Shell({
   onSession,
   agents,
   firstRun = false,
+  tv: tvOptions,
 }: {
+  /** On a TV (`tv-mode.ts`): the page is the screen, and Toasti's own screens take a remote's ring (`shell/tv/`). */
+  tv?: TvOptions;
   /** No settings file at start: first run's welcome shows over the window. */
   firstRun?: boolean;
   platform: Platform;
@@ -558,7 +563,9 @@ export function Shell({
   const access = useExclusiveAccess(engine);
   // Zen mode has the window as a fullscreen page does, unless a page is fullscreen (`Zen.tsx`).
   const zen = state.zen === true && access.kind === "none";
-  const filled = fillsWindow(access.kind) || zen;
+  // On a TV the page is always the screen: no sidebar, no gutters, no window controls.
+  const tv = useTv(tvOptions, state, dispatch, platform);
+  const filled = fillsWindow(access.kind) || zen || tv !== null;
   // Fullscreen ends when the shell shows something else, as it does when Chrome's own tab changes.
   const shownEngine = shownId === undefined ? null : engineId(shownId);
   const chromeTabs = useMemo(
@@ -581,7 +588,8 @@ export function Shell({
   const motion = host?.motion === true && state.prefs.motion !== "reduced";
   // A host that knows `passKeys` lets the shell's shortcuts skip a focused page (`pass-keys.ts`),
   // and Escape and ❖↩ while the shell does something with them (Zen, Find, a Glance).
-  const live = livePassKeys(state, platform).join(" ");
+  // On a TV, the remote's keys too, by the screen over the page (`tvPassKeys`).
+  const live = [...livePassKeys(state, platform), ...(tv?.passKeys ?? [])].join(" ");
   const pagePassKeys = useMemo(
     () => (host?.embedKeys === true ? [...new Set([...passKeys(platform), ...(live ? live.split(" ") : [])])] : undefined),
     [host, platform, live],
@@ -640,6 +648,8 @@ export function Shell({
     }
     // A split's handle with the keyboard moves with the arrows (`Split.tsx`).
     if (handleKeys.current?.(key)) return;
+    // On a TV the screen that shows takes the remote's keys (`state/tv.ts`); what it leaves is the desktop's.
+    if (tv?.key(key)) return;
     const action = keyAction(state, platform, key);
     traceKey(key, action);
     // While a page has the window (fullscreen), Escape is its, not Zen's: Zen waits under it.
@@ -676,7 +686,7 @@ export function Shell({
             <ThemeContext.Provider value={plain}>
               <Page
                 tab={activeTab(state)}
-                own={ownPage(state, dispatch, platform, settingsContext, { library, visits })}
+                own={ownPage(state, dispatch, platform, settingsContext, { library, visits }, tv !== null)}
                 pageSocket={engine?.pageSocket}
                 {...panesOf(currentSpace(state))}
                 focus={state.paneFocus}
@@ -759,6 +769,11 @@ export function Shell({
               </ThemeContext.Provider>
             ) : null}
           </View>
+          {tv ? (
+            <ThemeContext.Provider value={plain}>
+              <TvLayer hands={tv} state={state} platform={platform} window={{ width: windowWidth, height: windowHeight }} />
+            </ThemeContext.Provider>
+          ) : null}
           <ThemeContext.Provider value={raisedTheme}>
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
@@ -814,7 +829,8 @@ export function Shell({
               dispatch={dispatch}
             />
             <ImportLayer state={state} dispatch={dispatch} />
-            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+            {/* On a TV the query is typed on the TV's keys (`tv/Typing.tsx`); the bar's other lists stay the bar's. */}
+            {tv && state.command?.mode === "go" ? null : <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />}
             <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
           <ThemeContext.Provider value={plain}>
@@ -840,9 +856,12 @@ function ownPage(
   platform: Platform,
   context: SettingsContext,
   library: { library: Library; visits: Visits },
+  tv = false,
 ): React.ReactElement | undefined {
   const tab = activeTab(state);
   const page = tab ? internalPage(tab.url) : null;
+  // On a TV the new tab page is Start, which the TV's layer draws over the page area.
+  if (page === "newtab" && tv) return <View style={{ flex: 1 }} />;
   if (page === "newtab") return <NewTabPage state={state} dispatch={dispatch} platform={platform} />;
   if (page === "settings") return <SettingsPage state={state} dispatch={dispatch} context={context} />;
   if (page === "history") return <HistoryPage state={state} dispatch={dispatch} library={library.library} visits={library.visits} />;

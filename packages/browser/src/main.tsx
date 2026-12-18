@@ -3,12 +3,17 @@
  * in Metal, on stub data, until the bridge to Chrome's browser layer gives it
  * real tabs (docs/decisions.md, 2026-12-08).
  *
- *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
+ *   bun src/main.tsx [--dark | --light] [--tv | --no-tv] [--chrome [url]] [-- chrome flags]
  *
  * Light or dark follows the desktop (the theme setting `system`, which the
  * command bar's "Theme: …" changes); --dark or --light keeps one for this
  * run. The theme, the sidebar's glass and whether the sidebar is pinned are
  * kept in the settings file (settings.ts, docs/settings.md).
+ *
+ * On a Dashi TV, or with --tv, Toasti is a TV's browser (`tv-mode.ts`,
+ * docs/decisions.md "Toasti on a TV"): the page is the screen, Toasti's own
+ * screens take a remote's ring, and it is Dark unless --light says otherwise.
+ * --no-tv keeps the desktop's window on a TV.
  *
  * With --chrome the pages are real: Chrome (scripts/build-chromium dev
  * chrome) runs on the dashi Ozone platform as the page area's embed, and
@@ -24,6 +29,7 @@ import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
+import { startTvTouch } from "./bridge/tv-touch.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
@@ -32,8 +38,10 @@ import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
+import type { TvOptions } from "./shell/tv/use-tv.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
+import { tvMode } from "./tv-mode.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const TITLE_FONT = resolve(import.meta.dir, "../assets/fonts/BricolageGrotesque.ttf");
@@ -44,11 +52,15 @@ if (!existsSync(host)) {
   process.exit(1);
 }
 
+/** Toasti's name to the desktop: its window's app id, and its desktop entry's. */
+const APP_ID = "dev.netko.toasti";
 const all = Bun.argv.slice(2);
 const split = all.indexOf("--");
 const args = split === -1 ? all : all.slice(0, split);
 const chromeFlags = split === -1 ? [] : all.slice(split + 1);
-const kept: ThemeSetting | undefined = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : undefined;
+const tv = tvMode(args);
+// A TV is watched in a dim room: Dark, unless this run says Light.
+const kept: ThemeSetting | undefined = args.includes("--dark") ? "dark" : args.includes("--light") ? "light" : tv ? "dark" : undefined;
 const platform = detectPlatform();
 const path = settingsPath();
 const firstRun = isFirstRun(path);
@@ -84,7 +96,7 @@ if (chromeAt !== -1) {
 
 const transport = spawnNativeHost(host, {
   title: "Toasti",
-  appId: "dev.netko.toasti",
+  appId: APP_ID,
   width: 1280,
   height: 820,
   // The controls sit in the sidebar where the platform allows it (Dashi,
@@ -143,6 +155,15 @@ const openPath = desktop
     }
   : null;
 
+// On a TV: Back on Start steps out of Toasti, which keeps running (the TV's home takes over), and
+// Dashi is told what the remote's touch surface is for as the screen changes (`bridge/tv-touch.ts`).
+const tvOptions: TvOptions | undefined = tv
+  ? {
+      onLeave: () => void desktop?.minimize().catch((error: unknown) => console.error(`toasti: leaving failed: ${error}`)),
+      touch: startTvTouch(APP_ID),
+    }
+  : undefined;
+
 render(
   <ClipboardContext.Provider value={copyText}>
   <OpenPathContext.Provider value={openPath}>
@@ -155,7 +176,9 @@ render(
     session={session}
     onSession={sessionSave.save}
     agents={agents?.hub}
-    firstRun={firstRun}
+    // The welcome's sheets are a desktop's (importing, the sidebar's tour): a TV starts on Start.
+    firstRun={firstRun && !tv}
+    {...(tvOptions ? { tv: tvOptions } : {})}
   />
   </OpenPathContext.Provider>
   </ClipboardContext.Provider>,

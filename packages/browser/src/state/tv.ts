@@ -35,6 +35,36 @@ export type TvPress =
   | { kind: "menu" }
   | { kind: "other" };
 
+/** A key as the window hears it (mirin's `WindowKeyInfo`, by shape). */
+export interface TvKeyInfo {
+  key: string;
+  text?: string;
+  pasted?: string;
+  ctrl: boolean;
+  alt: boolean;
+  meta: boolean;
+  repeat: boolean;
+}
+
+const MOVES: Readonly<Record<string, Direction>> = { up: "up", down: "down", left: "left", right: "right" };
+
+/**
+ * The remote's keys as they arrive (Dashi's remote is a keyboard): the arrows move, Enter is
+ * Center, Escape is Back, and a key kept down repeats (`held`). A chord is never the TV's: a
+ * keyboard's shortcuts stay the desktop's.
+ */
+export function tvPressOf(key: TvKeyInfo): TvPress {
+  if (key.ctrl || key.alt || key.meta) return { kind: "other" };
+  const direction = MOVES[key.key];
+  if (direction) return { kind: "move", direction };
+  if (key.key === "enter") return { kind: "choose", held: key.repeat };
+  if (key.key === "escape") return { kind: "back", held: key.repeat };
+  if (key.key === "backspace") return { kind: "erase" };
+  if (key.key === "f10" || key.key === "menu") return { kind: "menu" };
+  const typed = key.pasted ?? key.text ?? "";
+  return typed !== "" && !/[\u0000-\u001f\u007f]/.test(typed) ? { kind: "text", text: typed } : { kind: "other" };
+}
+
 export interface TvState {
   /** What is up over the page: the menu, or the tabs opened from it. */
   over: "menu" | "tabs" | null;
