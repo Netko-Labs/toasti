@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
-import { desktopHolds, TV_KEYS_START, TV_START_STATE, touchUse, tvKey, tvPassKeys, tvScreen, tvSuggestions, type TvPress, type TvState, typingAt, typingMove } from "../src/state/tv.ts";
+import { desktopHolds, TV_KEYS_START, TV_START_STATE, touchUse, tvKey, tvPassKeys, tvPressOf, tvScreen, tvSuggestions, type TvKeyInfo, type TvPress, type TvState, typingAt, typingMove } from "../src/state/tv.ts";
 import { dropLast, TV_KEY_COLUMNS, TV_KEY_ROWS, TV_KEY_SPANS, tvTyped } from "../src/state/tv-keys.ts";
 import { showStart, TV_TAB_COLUMNS, tvMenu, tvTabCards } from "../src/state/tv-menu.ts";
 import { plainRow, ringIn, ringMove, ringWindow } from "../src/state/tv-ring.ts";
@@ -37,6 +37,25 @@ describe("when TV mode is on", () => {
     expect(tvMode(["--no-tv"], { DASHI_TV: "1" }, yes)).toBe(false);
     expect(tvMode(["--no-tv", "--tv"], {}, no)).toBe(true);
     expect(tvMode(["--dark"], {}, yes)).toBe(true);
+  });
+});
+
+describe("the remote's keys", () => {
+  const key = (name: string, more: Partial<TvKeyInfo> = {}): TvKeyInfo => ({ key: name, ctrl: false, alt: false, meta: false, repeat: false, ...more });
+  test("the arrows move, Enter is Center, Escape is Back, and a key kept down is held", () => {
+    expect(tvPressOf(key("left"))).toEqual({ kind: "move", direction: "left" });
+    expect(tvPressOf(key("enter"))).toEqual({ kind: "choose", held: false });
+    expect(tvPressOf(key("enter", { repeat: true }))).toEqual({ kind: "choose", held: true });
+    expect(tvPressOf(key("escape", { repeat: true }))).toEqual({ kind: "back", held: true });
+    expect(tvPressOf(key("backspace"))).toEqual({ kind: "erase" });
+    expect(tvPressOf(key("f10"))).toEqual({ kind: "menu" });
+  });
+  test("a keyboard's letters are text, and a chord is never the TV's", () => {
+    expect(tvPressOf(key("m", { text: "m" }))).toEqual({ kind: "text", text: "m" });
+    expect(tvPressOf(key("v", { ctrl: true, pasted: "miso" }))).toEqual({ kind: "other" });
+    expect(tvPressOf(key("t", { ctrl: true, text: "t" }))).toEqual({ kind: "other" });
+    expect(tvPressOf(key("tab", { text: "\t" }))).toEqual({ kind: "other" });
+    expect(tvPressOf(key("f5"))).toEqual({ kind: "other" });
   });
 });
 

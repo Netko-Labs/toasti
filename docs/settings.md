@@ -35,6 +35,7 @@ last change, whole, through a temporary file renamed over it
   "pinnedExtensions": ["ghbmnnjooekpmoecnnnilnnbdlolhkhi"],
   "bookmarkFolder": "7",
   "libraryView": "list",
+  "tvZoom": 150,
   "spaces": {
     "current": "work",
     "spaces": [
@@ -105,6 +106,11 @@ last change, whole, through a temporary file renamed over it
   `null`, or a folder that has gone, is Other bookmarks.
 - `libraryView`: the Library's bookmarks as cards (`grid`, the default) or
   rows (`list`), as it was last switched.
+- `tvZoom`: on a TV (`--tv`, or a Dashi TV: docs/decisions.md, "Toasti on a
+  TV"), the size a page starts at, in percent: `100`, `125`, `150` (the
+  default), `175` or `200`; anything else is the default. A size picked for
+  a site (the TV menu's Smaller and Larger) is kept by Chrome. Off a TV it
+  does nothing, and it has no row in Settings yet.
 - `pinnedExtensions`: the extensions pinned on the Extensions page
   (Chrome's ids), whose buttons the site controls show, in the order they
   were pinned. Chrome's own pinning (its toolbar's) isn't used: Toasti

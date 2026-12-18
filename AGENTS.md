@@ -84,7 +84,7 @@ without the owner's answer.
   Worker (decision 3: here). It starts as the M2 shell from the plan's
   mockups on stub data. Window controls come from the platform
   (`useWindowChrome`), never drawn by us. Run it with
-  `bun packages/browser/src/main.tsx [--dark | --light] [--chrome [url]]`
+  `bun packages/browser/src/main.tsx [--dark | --light] [--tv | --no-tv] [--chrome [url]]`
   (`bun install` there first); light or dark follows the desktop unless
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
@@ -189,9 +189,22 @@ without the owner's answer.
   a moon; all of Toasti's own text is set in
   Bricolage Grotesque, bundled in `assets/fonts/` with its OFL and
   registered with the host as it starts (`main.tsx`);
+  on a TV (a Dashi TV, found at run time by `DASHI_TV` or `/usr/share/dashi/tv`, or `--tv`;
+  `--no-tv` keeps the desktop's window: `tv-mode.ts`) Toasti is the same
+  browser in a layout a remote works (docs/decisions.md, "Toasti on a TV"):
+  the page is the screen (no sidebar, no window controls, Dark unless
+  `--light`), pages start at `tvZoom` (150 %, `state/tv-zoom.ts`), and
+  Toasti's own screens are worked with a ring at a TV's scale (`theme-tv.ts`,
+  points of a 960 × 540 stage, every measure named there): Start in place of
+  the new tab page, the command bar's query typed on a grid of keys, the menu
+  over a page and the tabs as cards (`state/tv.ts` and `state/tv-*.ts`: which
+  screen shows, the ring's moves, what each of the remote's keys does;
+  `shell/tv/`: the views, laid over the page area by `TvLayer`); on a page
+  the remote is a pointer, Back is the page before and then Start, and
+  Toasti tells Dashi what touch is for (`bridge/tv-touch.ts`);
   `bun test` and `bun run typecheck` there check it.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
-  `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
+  `bin/toasti [url] [--dark | --light] [--tv | --no-tv] [-- chrome flags]` runs the shell
   on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when
   that build exists, else `out/Dev`; set it to try engine work in Dev; the
   main checkout's from a worktree; the shell's and the Metal host's output

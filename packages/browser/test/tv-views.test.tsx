@@ -137,6 +137,29 @@ test("the menu over a page, and the tabs from it", async () => {
   shell.close();
 });
 
+test("Dashi is told what touch is for as the screen changes", async () => {
+  const asked: string[] = [];
+  const shell = tvShell({ touch: { ask: (use) => void asked.push(use), close() {} } });
+  await shell.tree();
+  await shell.key("f10");
+  await shell.key("escape");
+  await shell.tree();
+  expect(asked).toEqual(["pointer", "steps", "pointer"]);
+  shell.close();
+});
+
+test("what the desktop has up keeps Back: Find closes before the page goes back", async () => {
+  const shell = tvShell();
+  await shell.key("f", { ctrl: true });
+  expect(read(await shell.tree()).words.join(" ")).not.toContain(START_HINT);
+  // Back closes Find and leaves the page where it is; the next Back is the TV's (Start: no page before).
+  await shell.key("escape");
+  expect(read(await shell.tree()).words).not.toContain(START_HINT);
+  await shell.key("escape");
+  expect(read(await shell.tree()).words).toContain(START_HINT);
+  shell.close();
+});
+
 test("off a TV nothing of it is drawn", async () => {
   let last = "";
   const transport: NativeTransport = { send: (line) => void (line.startsWith('{"type"') ? (last = line) : null), onEvent() {}, onClose() {}, simulate() {}, close() {} };
