@@ -7,8 +7,8 @@ import { internalPage } from "./internal.ts";
 import type { RingRows } from "./tv-ring.ts";
 import type { Action, BrowserState, Tab } from "./types.ts";
 
-/** Tiles across, and how many rows of each kind Start holds. */
-export const TV_START = { columns: 5, favoriteRows: 2, tabRows: 1 } as const;
+/** Favorites across and their rows; open tabs across (fewer: a page's name is longer than a site's) and their rows. */
+export const TV_START = { columns: 5, favoriteRows: 2, tabColumns: 4, tabRows: 1 } as const;
 
 export interface TvTile {
   id: string;
@@ -103,16 +103,22 @@ export function tvStart(state: BrowserState): TvStartGroup[] {
   const search: TvTile = { id: "search", name: "Search or type an address", actions: [{ type: "openCommand", newTab: false }] };
   const favorites = tvFavorites(state);
   const tabs = tvTabs(state)
-    .slice(0, TV_START.columns * TV_START.tabRows)
+    .slice(0, TV_START.tabColumns * TV_START.tabRows)
     .map(tabTile);
   const groups: TvStartGroup[] = [{ id: "search", rows: [[search]] }];
   if (favorites.length > 0) groups.push({ id: "favorites", title: "Favorites", rows: chunk(favorites, TV_START.columns) });
-  if (tabs.length > 0) groups.push({ id: "tabs", title: "Open tabs", rows: chunk(tabs, TV_START.columns) });
+  if (tabs.length > 0) groups.push({ id: "tabs", title: "Open tabs", rows: chunk(tabs, TV_START.tabColumns) });
   return groups;
 }
 
-/** Start's tiles as the ring's rows: the search row as wide as the tiles under it. */
+/** How wide Start is in the ring's unit: one that both a favorite's fifth and a tab's quarter are whole in. */
+export const TV_START_WIDE = TV_START.columns * TV_START.tabColumns;
+
+/** A tile's width in that unit, by its group: the search row is the whole width. */
+const spanOf = (group: TvStartGroup): number => (group.id === "search" ? TV_START_WIDE : group.id === "favorites" ? TV_START.tabColumns : TV_START.columns);
+
+/** Start's tiles as the ring's rows, each tile as wide as it is drawn, so the ring goes to what lies under it. */
 export function startRows(groups: readonly TvStartGroup[]): { rows: RingRows; tiles: TvTile[][] } {
   const tiles = groups.flatMap((group) => group.rows);
-  return { tiles, rows: tiles.map((row, index) => (index === 0 ? [TV_START.columns] : row.map(() => 1))) };
+  return { tiles, rows: groups.flatMap((group) => group.rows.map((row) => row.map(() => spanOf(group)))) };
 }

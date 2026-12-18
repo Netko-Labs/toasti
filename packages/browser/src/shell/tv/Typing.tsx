@@ -21,11 +21,8 @@ import { usePt } from "./scale.tsx";
 export const TYPING_HINT = "Press to type · Back deletes · Hold Back to clear";
 export const TYPING_PLACEHOLDER = "Search or type an address";
 
-/** The grid's width: ten columns, each with its ring's room, and the gaps between. */
+/** The grid's width: ten columns, each with its ring's room, and the gaps between; a row's keys share it by their spans. */
 const GRID = 10 * (TV_KEY_SIZE.column + 2 * TV_RING_ROOM) + 9 * TV_KEY_SIZE.gap;
-/** A key's width inside its ring: `span` columns and the gaps and rings it covers. */
-const keyWidth = (span: number): number => span * TV_KEY_SIZE.column + (span - 1) * (TV_KEY_SIZE.gap + 2 * TV_RING_ROOM);
-
 const WORDS: Record<Exclude<TvKeyCap["kind"], "text">, { label: string; icon?: IconName }> = {
   space: { label: "Space" },
   delete: { label: "Delete" },
@@ -137,10 +134,9 @@ function Key({ cap, on, onPress }: { cap: TvKeyCap; on: boolean; onPress: () => 
   const go = cap.kind === "go";
   const ink = go ? theme.accentInk : on ? theme.ink : theme.ink2;
   return (
-    <Ringed on={on} label={cap.kind === "text" ? cap.text : words.label} onPress={onPress}>
+    <Ringed on={on} label={cap.kind === "text" ? cap.text : words.label} onPress={onPress} grow={cap.span}>
       <View
         style={{
-          width: pt(keyWidth(cap.span)),
           height: pt(TV_KEY_SIZE.key),
           flexDirection: "row",
           alignItems: "center",
@@ -151,9 +147,12 @@ function Key({ cap, on, onPress }: { cap: TvKeyCap; on: boolean; onPress: () => 
         }}
       >
         {"icon" in words && words.icon ? <Icon name={words.icon} size={pt(TV_TYPE.key)} color={ink} /> : null}
-        <Text numberOfLines={1} style={{ fontSize: pt(cap.kind === "text" ? TV_TYPE.key : TV_TYPE.body), fontWeight: "semibold", color: ink }}>
-          {words.label}
-        </Text>
+        {/* In a box of its own: a one-line text is as wide as its box (mirin), and the key centres the box. */}
+        <View style={{ flexShrink: 0 }}>
+          <Text numberOfLines={1} style={{ fontSize: pt(cap.kind === "text" ? TV_TYPE.key : TV_TYPE.body), fontWeight: "semibold", color: ink }}>
+            {words.label}
+          </Text>
+        </View>
       </View>
     </Ringed>
   );

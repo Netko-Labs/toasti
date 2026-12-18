@@ -22,8 +22,8 @@ export function Ringed({
   /** The corner of what is inside, in pixels; a pill by default. */
   radius?: number;
   onPress?: () => void;
-  /** It takes its row's free width. */
-  grow?: boolean;
+  /** It takes its row's free width: a share of it (a key two columns wide takes two), true for one. */
+  grow?: boolean | number;
   children: React.ReactNode;
 }): React.ReactElement {
   const theme = useTheme();
@@ -35,7 +35,7 @@ export function Ringed({
       accessibilityState={{ selected: on }}
       onPress={onPress}
       style={{
-        ...(grow ? { flex: 1 } : { flexShrink: 0 }),
+        ...(grow ? { flex: grow === true ? 1 : grow } : { flexShrink: 0 }),
         padding: pt(TV_RING.gap),
         borderWidth: pt(TV_RING.line),
         borderColor: on ? theme.focus : "transparent",
@@ -64,8 +64,9 @@ export function TvHint({ text }: { text: string }): React.ReactElement {
   const theme = useTheme();
   const pt = usePt();
   return (
-    <View style={{ alignItems: "center", paddingTop: pt(TV_SPACE.sm) }}>
-      <Text numberOfLines={1} style={{ fontSize: pt(TV_TYPE.hint), fontWeight: "medium", color: theme.mute }}>
+    <View style={{ paddingTop: pt(TV_SPACE.sm) }}>
+      {/* A one-line text is as wide as its box (mirin): its words are centred in it. */}
+      <Text numberOfLines={1} style={{ fontSize: pt(TV_TYPE.hint), fontWeight: "medium", color: theme.mute, textAlign: "center" }}>
         {text}
       </Text>
     </View>
@@ -82,5 +83,17 @@ export function TvHeading({ text }: { text: string }): React.ReactElement {
         {text}
       </Text>
     </View>
+  );
+}
+
+/** The cells a row has no tile for, so a short row's tiles keep the width a full row's have. */
+export function TvRowRest({ cells }: { cells: number }): React.ReactElement {
+  return (
+    <>
+      {Array.from({ length: Math.max(0, cells) }, (_, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: empty cells, in order
+        <View key={index} style={{ flex: 1 }} />
+      ))}
+    </>
   );
 }

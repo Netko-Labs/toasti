@@ -99,7 +99,8 @@ function MenuButton({ row, on, onPress }: { row: TvMenuRow; on: boolean; onPress
           <Icon name={row.icon} size={pt(TV_MENU_SIZE.icon)} color={ink} weight={row.on ? "fill" : "regular"} />
         </View>
       </Ringed>
-      <Text numberOfLines={1} style={{ fontSize: pt(TV_TYPE.hint), fontWeight: on ? "semibold" : "medium", color: row.off ? theme.mute : on ? theme.ink : theme.ink2 }}>
+      {/* A one-line text is as wide as its box (mirin): the cell's width, its words centred under the button. */}
+      <Text numberOfLines={1} style={{ fontSize: pt(TV_TYPE.hint), fontWeight: on ? "semibold" : "medium", color: row.off ? theme.mute : on ? theme.ink : theme.ink2, textAlign: "center" }}>
         {row.label}
       </Text>
     </View>

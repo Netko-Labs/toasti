@@ -5,7 +5,7 @@ import { desktopHolds, TV_KEYS_START, TV_START_STATE, touchUse, tvKey, tvPassKey
 import { dropLast, TV_KEY_COLUMNS, TV_KEY_ROWS, TV_KEY_SPANS, tvTyped } from "../src/state/tv-keys.ts";
 import { showStart, TV_TAB_COLUMNS, tvMenu, tvTabCards } from "../src/state/tv-menu.ts";
 import { plainRow, ringIn, ringMove, ringWindow } from "../src/state/tv-ring.ts";
-import { hostOf, startRows, TV_START, tvFavorites, tvStart, tvTabs } from "../src/state/tv-start.ts";
+import { hostOf, startRows, TV_START, TV_START_WIDE, tvFavorites, tvStart, tvTabs } from "../src/state/tv-start.ts";
 import { TV_ZOOMS, tvZoomAsk } from "../src/state/tv-zoom.ts";
 import type { Action, BrowserState } from "../src/state/types.ts";
 import { DASHI_TV_FILE, isDashiTv, tvMode } from "../src/tv-mode.ts";
@@ -128,10 +128,13 @@ describe("Start", () => {
     const tabs = tvTabs(state);
     expect(tabs.every((tab) => hostOf(tab.url) !== null)).toBe(true);
     expect(tabs.map((tab) => tab.lastActive ?? 0)).toEqual([...tabs.map((tab) => tab.lastActive ?? 0)].sort((a, b) => b - a));
-    expect(groups[2]?.rows.flat().length).toBeLessThanOrEqual(TV_START.columns * TV_START.tabRows);
+    expect(groups[2]?.rows.flat().length).toBeLessThanOrEqual(TV_START.tabColumns * TV_START.tabRows);
     const { rows } = startRows(groups);
-    expect(rows[0]).toEqual([TV_START.columns]);
+    expect(rows[0]).toEqual([TV_START_WIDE]);
     expect(rows[1]?.length).toBe(Math.min(favorites.length, TV_START.columns));
+    // Every row is as wide as the screen when it is full: a favorite a fifth of it, an open tab a quarter.
+    expect(rows[1]?.[0]).toBe(TV_START_WIDE / TV_START.columns);
+    expect(rows.at(-1)?.[0]).toBe(TV_START_WIDE / TV_START.tabColumns);
   });
   test("with Chrome and nothing open yet, Start is the search alone", () => {
     expect(tvStart(stubState(true)).map((group) => group.id)).toEqual(["search"]);

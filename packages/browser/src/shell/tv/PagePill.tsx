@@ -1,7 +1,9 @@
 /**
  * On a page the remote is a pointer, and the page has the screen: the menu comes from a pill the
  * pointer brings by reaching the window's top edge, as Zen mode's address does (`Zen.tsx`). A
- * keyboard's F10 opens it too (`state/tv.ts`).
+ * press on the pill opens the menu, and so does a press on the strip at the edge, where a pointer
+ * pushed up comes to rest (on Dashi the window's outermost pixels are the desktop's, for resizing
+ * it: the strip is taller than they are). A keyboard's F10 opens it too (`state/tv.ts`).
  */
 import { Text, View } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
@@ -22,9 +24,13 @@ export function TvPagePill({ onMenu }: { onMenu: () => void }): React.ReactEleme
     if (inside) setShown(true);
     else away.current = setTimeout(() => setShown(false), TV_PILL_SIZE.lingerMs);
   };
+  const open = (): void => {
+    setShown(false);
+    onMenu();
+  };
   return (
     <>
-      <View accessibilityLabel="Show the menu" occlude onHoverChange={hover} style={{ position: "absolute", top: 0, left: 0, right: 0, height: pt(TV_PILL_SIZE.edge) }} />
+      <View accessibilityRole="button" accessibilityLabel="Show the menu" occlude onHoverChange={hover} onPress={open} style={{ position: "absolute", top: 0, left: 0, right: 0, height: pt(TV_PILL_SIZE.edge) }} />
       {shown ? (
         <View style={{ position: "absolute", top: pt(TV_PILL_SIZE.top), left: 0, right: 0, alignItems: "center" }}>
           <View
@@ -32,10 +38,7 @@ export function TvPagePill({ onMenu }: { onMenu: () => void }): React.ReactEleme
             accessibilityRole="button"
             accessibilityLabel="Menu"
             onHoverChange={hover}
-            onPress={() => {
-              setShown(false);
-              onMenu();
-            }}
+            onPress={open}
             style={{
               height: pt(TV_PILL_SIZE.height),
               flexDirection: "row",
