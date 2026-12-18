@@ -15,7 +15,8 @@ export PATH="$root/chromium/depot_tools:$PATH"
 export DEPOT_TOOLS_UPDATE=0
 # Bootstraps depot_tools' own Python and tools (autoninja needs it; a luci-auth
 # error here is harmless without Google's remote execution).
-[[ -f depot_tools/python3_bin_reldir.txt ]] || depot_tools/ensure_bootstrap || true
+# By its full path: called as depot_tools/ensure_bootstrap it can't find its own files.
+[[ -f depot_tools/python3_bin_reldir.txt ]] || "$root/chromium/depot_tools/ensure_bootstrap" || true
 
 cat > .gclient <<GCLIENT
 solutions = [{
@@ -32,4 +33,6 @@ echo "== sync ${CHROMIUM_VERSION} (no history)"
 gclient sync --no-history --shallow --nohooks --jobs 16
 echo "== hooks"
 gclient runhooks --jobs 16
+# What the hooks don't bring for this host (nothing to do on x86_64).
+"$root/scripts/host-toolchain"
 echo "== done: $(du -sh src | cut -f1) in chromium/src"

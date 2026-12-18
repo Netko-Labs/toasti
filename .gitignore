@@ -1,6 +1,7 @@
 # Chromium and its tools are fetched, never committed
 /chromium/src/
 /chromium/depot_tools/
+/chromium/host/
 /chromium/out/
 .gclient
 .gclient_entries

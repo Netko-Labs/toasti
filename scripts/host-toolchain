@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Sets up the host tools Chromium's hooks don't bring for this machine.
+#
+# On x86_64 Linux the hooks bring everything, and this does nothing. On an
+# arm64 Linux host they bring gn, ninja, siso, gperf, python and esbuild for
+# arm64, but clang, Rust (with bindgen and Crubit), node and the TypeScript
+# compiler for x86_64 only (docs/research.md, "An arm64 host"). This puts
+# arm64 ones in chromium/host (ignored by git) and in the two places in
+# Chromium's tree that name a binary by path:
+#
+#   clang, lld, llvm-*   the system's (dnf install clang lld llvm compiler-rt
+#                        bindgen-cli), as chromium/host/clang, laid out the way
+#                        Chromium expects its own clang package
+#   Rust                 the upstream nightly of RUST_NIGHTLY (chromium/VERSION),
+#                        the first that holds the commit Chromium pins, with
+#                        rustc-dev, in chromium/host/rust
+#   Crubit               cc_bindings_from_rs, built from the revision Chromium
+#                        pins with that nightly, as Chromium's tools/rust/
+#                        build_crubit.py does, into chromium/host/rust
+#   bindgen              the system's bindgen and libclang, linked into
+#                        chromium/host/rust
+#   node                 nodejs.org's arm64 build of the version Chromium pins,
+#                        in place of src/third_party/node/linux/node-linux-x64/bin/node
+#   tsc                  npm's @typescript/typescript-linux-arm64 at Chromium's
+#                        version, in place of src/third_party/typescript/linux-amd64/src/lib/tsc
+#
+# src/third_party/toasti-host is a link to chromium/host, so GN can name
+# Crubit's support library by a label. Safe to run again: each step is skipped
+# when its result is there. `host-toolchain --args` prints the GN args that
+# name these tools, for build-chromium to add to a config's.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=/dev/null
+source "$root/chromium/VERSION"
+src="$root/chromium/src"
+host="$root/chromium/host"
+rust="$host/rust"
+jobs="${DASHI_BUILD_JOBS:-5}"
+
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) exit 0 ;;
+  Linux-aarch64) ;;
+  *) echo "host-toolchain: no recipe for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+clang_major() { clang --version | sed -n 's/.*clang version \([0-9]*\)\..*/\1/p' | head -1; }
+
+if [[ "${1:-}" == --args ]]; then
+  cat <<ARGS
+
+# This host's own tools (scripts/host-toolchain).
+clang_base_path = "$host/clang"
+clang_version = "$(clang_major)"
+rust_sysroot_absolute = "$rust"
+rustc_version = "$("$rust/bin/rustc" -V)"
+rust_bindgen_root = "$rust"
+rust_crubit_root = "//third_party/toasti-host/rust"
+ARGS
+  exit 0
+fi
+
+[[ -d "$src/third_party" ]] || {
+  echo "no Chromium tree: run scripts/fetch-chromium first" >&2; exit 1; }
+missing=()
+for tool in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-readelf llvm-strip bindgen curl sha256sum; do
+  command -v "$tool" >/dev/null || missing+=("$tool")
+done
+libclang=$(find /usr/lib64 -maxdepth 1 -name 'libclang.so.*' | sort | head -1)
+[[ -n "$libclang" ]] || missing+=(libclang)
+builtins_dir=$(dirname "$(clang --print-libgcc-file-name --rtlib=compiler-rt 2>/dev/null || echo /missing/x)")
+[[ -f "$builtins_dir/libclang_rt.builtins.a" ]] || missing+=(compiler-rt)
+if [[ ${#missing[@]} -gt 0 ]]; then
+  echo "host-toolchain: missing ${missing[*]}:" >&2
+  echo "  sudo dnf install clang lld llvm compiler-rt bindgen-cli" >&2
+  exit 1
+fi
+mkdir -p "$host/downloads"
+
+# fetch URL FILE SHA256: downloads once, and checks the digest every time.
+fetch() {
+  [[ -f "$2" ]] || curl -fsSL --retry 3 -o "$2.part" "$1"
+  [[ -f "$2" ]] || mv "$2.part" "$2"
+  echo "$3  $2" | sha256sum --check --quiet || {
+    echo "host-toolchain: $2 isn't what $1 should be; delete it and run again" >&2; exit 1; }
+}
+
+# --- clang: the system's, in the layout of Chromium's package ---------------
+# Chromium names the runtime's folder aarch64-unknown-linux-gnu; Fedora's is
+# aarch64-redhat-linux-gnu.
+major=$(clang_major)
+resource="$(dirname "$(dirname "$builtins_dir")")"
+mkdir -p "$host/clang/bin" "$host/clang/lib/clang/$major/lib"
+for tool in clang clang++ ld.lld lld ld64.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump \
+    llvm-readelf llvm-readobj llvm-strip llvm-symbolizer llvm-profdata llvm-dwp llvm-cov; do
+  path=$(command -v "$tool" || true)
+  [[ -z "$path" ]] || ln -sfn "$path" "$host/clang/bin/$tool"
+done
+for part in include share; do
+  [[ ! -e "$resource/$part" ]] || ln -sfn "$resource/$part" "$host/clang/lib/clang/$major/$part"
+done
+ln -sfn "$builtins_dir" "$host/clang/lib/clang/$major/lib/aarch64-unknown-linux-gnu"
+
+# --- Rust: the nightly that holds Chromium's commit --------------------------
+rust_stamp="$rust/.toasti-nightly"
+if [[ "$(cat "$rust_stamp" 2>/dev/null)" != "$RUST_NIGHTLY" ]]; then
+  echo "== Rust nightly $RUST_NIGHTLY into chromium/host/rust"
+  pinned=$(sed -n "s/^RUST_REVISION = '\(.*\)'/\1/p" "$src/tools/rust/update_rust.py")
+  dist="https://static.rust-lang.org/dist/$RUST_NIGHTLY"
+  manifest="$host/downloads/channel-rust-nightly-$RUST_NIGHTLY.toml"
+  [[ -f "$manifest" ]] || curl -fsSL --retry 3 -o "$manifest" "$dist/channel-rust-nightly.toml"
+  echo "   Chromium pins rust-lang/rust $pinned; the nightly is $(sed -n 's/^version = "\(.*nightly.*\)"/\1/p' "$manifest" | head -1)"
+  rm -rf "$rust" "$host/rust-unpack"
+  mkdir -p "$host/rust-unpack"
+  for part in rustc rust-std cargo rustc-dev llvm-tools rustfmt; do
+    name="$part-nightly-aarch64-unknown-linux-gnu"
+    digest=$(grep -A1 -F "xz_url = \"$dist/$name.tar.xz\"" "$manifest" | sed -n 's/^xz_hash = "\(.*\)"/\1/p' | head -1)
+    [[ -n "$digest" ]] || { echo "host-toolchain: no digest for $name in the manifest" >&2; exit 1; }
+    fetch "$dist/$name.tar.xz" "$host/downloads/$name-$RUST_NIGHTLY.tar.xz" "$digest"
+    tar -xJf "$host/downloads/$name-$RUST_NIGHTLY.tar.xz" -C "$host/rust-unpack"
+    "$host/rust-unpack/$name/install.sh" --prefix="$rust" --disable-ldconfig >/dev/null
+    rm -rf "${host:?}/rust-unpack/$name"
+  done
+  rmdir "$host/rust-unpack"
+  echo "$RUST_NIGHTLY" > "$rust_stamp"
+fi
+
+# --- bindgen: the system's, where Chromium looks for its own ----------------
+ln -sfn "$(command -v bindgen)" "$rust/bin/bindgen"
+ln -sfn "$libclang" "$rust/lib/libclang.so"
+
+# --- Crubit: cc_bindings_from_rs, as tools/rust/build_crubit.py builds it ----
+# Only that one: nothing in Chromium uses rs_bindings_from_cc yet, and it
+# needs Clang's libraries, Abseil and Protobuf.
+crubit_rev=$(sed -n "s/^CRUBIT_REVISION = '\(.*\)'/\1/p" "$src/tools/rust/update_rust.py")
+crubit_stamp="$rust/.toasti-crubit"
+if [[ "$(cat "$crubit_stamp" 2>/dev/null)" != "$crubit_rev" ]]; then
+  echo "== Crubit $crubit_rev (cc_bindings_from_rs)"
+  crubit="$host/crubit-src"
+  [[ -d "$crubit/.git" ]] || git init -q "$crubit"
+  git -C "$crubit" fetch -q --depth 1 \
+    https://chromium.googlesource.com/external/github.com/google/crubit "$crubit_rev"
+  git -C "$crubit" checkout -q --force FETCH_HEAD
+  CARGO_HOME="$host/crubit-target/cargo_home" RUSTC="$rust/bin/rustc" CC=clang CXX=clang++ AR=llvm-ar \
+    RUSTFLAGS="-Clink-args=-Wl,-z,origin -Clink-args=-Wl,-rpath,\$ORIGIN/../lib" \
+    "$rust/bin/cargo" build --release --locked -j "$jobs" \
+    -p cc_bindings_from_rs --bin cc_bindings_from_rs \
+    --target-dir "$host/crubit-target" --manifest-path "$crubit/Cargo.toml"
+  cp -f "$host/crubit-target/release/cc_bindings_from_rs" "$rust/bin/cc_bindings_from_rs"
+  rm -rf "$rust/lib/third_party/crubit"
+  mkdir -p "$rust/lib/third_party/crubit"
+  cp -a "$crubit/BUILD.gn" "$crubit/LICENSE" "$crubit/crubit.gni" "$crubit/support" "$rust/lib/third_party/crubit/"
+  "$rust/bin/cc_bindings_from_rs" --help >/dev/null
+  echo "$crubit_rev" > "$crubit_stamp"
+fi
+
+# --- node: nodejs.org's arm64 build of Chromium's version --------------------
+node_version=$(sed -n 's/^NODE_VERSION="\(.*\)"/\1/p' "$src/third_party/node/update_node_binaries")
+node_bin="$src/third_party/node/linux/node-linux-x64/bin/node"
+if [[ "$("$node_bin" --version 2>/dev/null || true)" != "$node_version" ]]; then
+  echo "== node $node_version for arm64"
+  name="node-$node_version-linux-arm64"
+  sums="$host/downloads/node-$node_version-SHASUMS256.txt"
+  [[ -f "$sums" ]] || curl -fsSL --retry 3 -o "$sums" "https://nodejs.org/dist/$node_version/SHASUMS256.txt"
+  digest=$(sed -n "s/^\([0-9a-f]*\)  $name.tar.xz\$/\1/p" "$sums")
+  fetch "https://nodejs.org/dist/$node_version/$name.tar.xz" "$host/downloads/$name.tar.xz" "$digest"
+  tar -xJf "$host/downloads/$name.tar.xz" -C "$host/downloads" "$name/bin/node"
+  [[ -e "$node_bin.x64" ]] || mv "$node_bin" "$node_bin.x64"
+  mv -f "$host/downloads/$name/bin/node" "$node_bin"
+  rm -rf "${host:?}/downloads/$name"
+fi
+
+# --- tsc: npm's arm64 build of Chromium's TypeScript -------------------------
+ts="$src/third_party/typescript/linux-amd64/src"
+ts_version=$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' "$ts/package.json")
+if ! "$ts/lib/tsc" --version >/dev/null 2>&1; then
+  echo "== tsc $ts_version for arm64"
+  tgz="$host/downloads/typescript-linux-arm64-$ts_version.tgz"
+  meta=$(curl -fsL --retry 3 "https://registry.npmjs.org/@typescript/typescript-linux-arm64/$ts_version")
+  integrity=$(sed -n 's/.*"integrity":"sha512-\([^"]*\)".*/\1/p' <<<"$meta")
+  [[ -f "$tgz" ]] || curl -fsSL --retry 3 -o "$tgz" \
+    "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-$ts_version.tgz"
+  [[ -n "$integrity" && "$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)" == "$integrity" ]] || {
+    echo "host-toolchain: $tgz isn't what npm's registry says; delete it and run again" >&2; exit 1; }
+  mkdir -p "$host/downloads/ts"
+  tar -xzf "$tgz" -C "$host/downloads/ts" package/lib/tsc
+  [[ -e "$ts/lib/tsc.x64" ]] || mv "$ts/lib/tsc" "$ts/lib/tsc.x64"
+  mv -f "$host/downloads/ts/package/lib/tsc" "$ts/lib/tsc"
+  chmod 555 "$ts/lib/tsc"
+  rm -rf "${host:?}/downloads/ts"
+fi
+
+ln -sfn ../../host "$src/third_party/toasti-host"
+echo "== host tools: clang $(clang_major), $("$rust/bin/rustc" -V), node $("$node_bin" --version), tsc $("$ts/lib/tsc" --version | head -1)"

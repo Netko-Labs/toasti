@@ -1,0 +1,11 @@
+
+# An arm64 Linux host (scripts/build-chromium adds this to a config's args
+# there, with the tools' paths from scripts/host-toolchain --args). Chromium
+# has no toolchain for it, so the build uses the system's clang and an
+# upstream Rust nightly (docs/research.md, "An arm64 host").
+target_cpu = "arm64"
+
+# Chromium's clang plugins (find-bad-constructs, raw-ptr, unsafe-buffers) are
+# built into its own clang package; the system's clang has none. They add
+# warnings, not code.
+clang_use_chrome_plugins = false

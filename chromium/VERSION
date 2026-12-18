@@ -1,3 +1,7 @@
 # The pinned Chromium stable and the ungoogled-chromium tag that matches it.
 CHROMIUM_VERSION=158.0.8127.107
 UNGOOGLED_TAG=158.0.8127.107-1
+
+# The upstream Rust nightly an arm64 host builds with (scripts/host-toolchain):
+# the first whose commit holds RUST_REVISION of src/tools/rust/update_rust.py.
+RUST_NIGHTLY=2026-10-16

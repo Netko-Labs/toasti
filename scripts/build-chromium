@@ -2,6 +2,10 @@
 # Builds Chromium targets with chromium/args/<config>.gn into chromium/src/out/<Config>.
 # Usage: scripts/build-chromium [config] [target...]   (default: dev content_shell)
 # Jobs are capped by memory (about 2.5 GB per compile): DASHI_BUILD_JOBS overrides.
+# DASHI_NINJA_FLAGS adds flags for autoninja (-k 0 to list every failure in one run).
+# On an arm64 host it builds for arm64 with that host's own tools
+# (scripts/host-toolchain), adding chromium/args/host-arm64.gn and, when there
+# is one, chromium/args/<config>-arm64.gn.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 config="${1:-dev}"; shift || true
@@ -11,7 +15,10 @@ export DEPOT_TOOLS_UPDATE=0
 mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
 jobs="${DASHI_BUILD_JOBS:-$(( mem_gb * 10 / 25 ))}"
 out="out/${config^}"
+arm64_host=0
+[[ "$(uname -m)" == aarch64 ]] && arm64_host=1
 "$root/scripts/sync-chromium"
+"$root/scripts/host-toolchain"
 cd "$root/chromium/src"
 if [[ "$config" == perf ]]; then
   # Chromium's PGO profile for this version (fetch-chromium skips it).
@@ -22,9 +29,17 @@ if [[ "$config" == perf ]]; then
     --depot-tools "$root/chromium/depot_tools" --quiet)
 fi
 mkdir -p "$out"
-cp "$root/chromium/args/$config.gn" "$out/args.gn"
+args=$(cat "$root/chromium/args/$config.gn")
+if (( arm64_host )); then
+  args+=$(cat "$root/chromium/args/host-arm64.gn")
+  [[ ! -f "$root/chromium/args/$config-arm64.gn" ]] || args+=$(cat "$root/chromium/args/$config-arm64.gn")
+  args+=$("$root/scripts/host-toolchain" --args)
+fi
+# Written only when it changed, so gn doesn't regenerate for nothing.
+[[ "$args" == "$(cat "$out/args.gn" 2>/dev/null)" ]] || printf '%s\n' "$args" > "$out/args.gn"
 gn gen "$out"
 echo "== building ${targets[*]} in $out with $jobs jobs"
 start=$(date +%s)
-autoninja -j "$jobs" -C "$out" "${targets[@]}"
+read -ra ninja_flags <<<"${DASHI_NINJA_FLAGS:-}"
+autoninja -j "$jobs" "${ninja_flags[@]}" -C "$out" "${targets[@]}"
 echo "== built in $(( ($(date +%s) - start) / 60 )) min"
