@@ -26,6 +26,21 @@ export function checkWinPerf(gn: string, version: string, pinned: string): void 
   if (pinned === "unknown" || version !== pinned) throw new Error(`Expected Chromium ${pinned}, got ${version}`);
 }
 
+// An unmodified engine of the same version would otherwise install correctly
+// but reject the first native stream. Scan incrementally even for a large DLL.
+export async function checkNativeEngine(chunks: AsyncIterable<Uint8Array>): Promise<void> {
+  const marker = Buffer.from("toasti-native-frames");
+  let tail = Buffer.alloc(0);
+  for await (const chunk of chunks) {
+    const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    if (bytes.includes(marker)) return;
+    const boundary = Buffer.concat([tail, bytes.subarray(0, marker.length - 1)]);
+    if (boundary.includes(marker)) return;
+    tail = Buffer.from((bytes.length >= marker.length ? bytes : boundary).subarray(1 - marker.length));
+  }
+  throw new Error("Missing native surfaces in chrome.dll. Run windows\\prepare-engine.cmd and rebuild WinPerf.");
+}
+
 function copyEngine(dest: string, version: string): void {
   // Runtime files from Chromium's chrome.release, in the flat build-tree layout.
   mkdirSync(join(dest, "locales"), { recursive: true });
@@ -60,6 +75,7 @@ async function build(): Promise<void> {
   const version = (await $`powershell.exe -NoProfile -NonInteractive -Command "(Get-Item chrome.exe).VersionInfo.ProductVersion"`
     .cwd(engine).text()).trim();
   checkWinPerf(gn, version, chromiumVersion());
+  await checkNativeEngine(Bun.file(join(engine, "chrome.dll")).stream());
   console.log(`Building Toasti for Windows x64 with Chromium ${version}`);
   mkdirSync(join(import.meta.dir, "out"), { recursive: true });
   const resource = join(import.meta.dir, "out/toasti.res");

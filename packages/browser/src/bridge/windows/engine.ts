@@ -15,7 +15,7 @@ function launch(options: EngineOptions) {
   if (!existsSync(options.chrome)) throw new Error("No Chromium build at " + options.chrome);
   mkdirSync(profile, { recursive: true });
   const child = Bun.spawn([
-    helper, options.chrome, "--headless", "--no-first-run", "--no-default-browser-check",
+    helper, options.chrome, "--headless", "--toasti-native-frames", "--no-first-run", "--no-default-browser-check",
     "--hide-crash-restore-bubble", "--disable-background-networking",
     "--disable-features=" + DISABLED_FEATURES.join(","), "--user-data-dir=" + profile,
     ...(options.extraFlags ?? []), options.url ?? "about:blank",
@@ -73,6 +73,7 @@ export async function startWindowsEngine(options: EngineOptions): Promise<Engine
   const embed = await openEmbed(
     (size) => { viewport = size; pages?.resize(size); },
     (method, params) => pages?.input(method, params),
+    () => { viewport = undefined; pages?.detach(); },
   );
   async function start(): Promise<void> {
     const child = launch(options);
@@ -86,6 +87,7 @@ export async function startWindowsEngine(options: EngineOptions): Promise<Engine
     if (viewport) current.resize(viewport);
     void child.exited.then((code) => {
       if (!stopped && process === child) {
+        current.stop();
         process = pages = undefined;
         exit.emit(code);
       }
@@ -101,7 +103,7 @@ export async function startWindowsEngine(options: EngineOptions): Promise<Engine
     await process?.close(3000);
     throw error;
   }
-  // The stock Windows build has no Dashi browser-layer services or agent fds.
+  // The Windows build has no Dashi browser-layer services or agent fds.
   const unavailable = () => () => {};
   return {
     pageSocket: embed.socket,

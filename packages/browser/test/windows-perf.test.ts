@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromiumVersion } from "../src/chromium-version.ts";
-import { checkWinPerf } from "../windows/build-perf.ts";
+import { checkNativeEngine, checkWinPerf } from "../windows/build-perf.ts";
 
 const gn = readFileSync(resolve(import.meta.dir, "../../../chromium/args/win-perf.gn"), "utf8");
 const version = chromiumVersion();
@@ -20,4 +20,12 @@ test("an unoptimized, incompatible or incomplete engine cannot replace Perf", ()
   }
   expect(() => checkWinPerf("", version, version)).toThrow();
   expect(() => checkWinPerf(gn, "0.0.0.0", version)).toThrow(version);
+});
+
+test("a matching stock DLL is rejected and split native markers are recognized", async () => {
+  async function* chunks(text: string) {
+    for (let i = 0; i < text.length; i += 5) yield Buffer.from(text.slice(i, i + 5));
+  }
+  await expect(checkNativeEngine(chunks("chrome.dll"))).rejects.toThrow("prepare-engine");
+  await checkNativeEngine(chunks("prefix toasti-native-frames suffix"));
 });

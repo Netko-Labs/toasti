@@ -1,5 +1,6 @@
 /** Windows Mirin embed. Only the connected Metal host sees the page frames.
  * The return stream carries Mirin's normal length-prefixed little-endian input. */
+import { FrameLeases, type Release } from "./frames.ts";
 import { createServer, type Socket } from "node:net";
 
 export interface Viewport { width: number; height: number; deviceScaleFactor: number }
@@ -20,7 +21,11 @@ export class EmbedInput {
   private pending = Buffer.alloc(0);
   private buttons = 0;
 
-  constructor(private resize: (size: Viewport) => void, private input: Input) {}
+  constructor(
+    private resize: (size: Viewport) => void,
+    private input: Input,
+    private release?: (ticket: number, failed: boolean) => void,
+  ) {}
 
   receive(data: Buffer): void {
     this.pending = Buffer.concat([this.pending, data]);
@@ -38,6 +43,10 @@ export class EmbedInput {
     const u = (i: number) => p.readUInt32LE(i * 4);
     const f = (i: number) => p.readFloatLE(i * 4);
     switch (u(0)) {
+      case 30:
+        if (p.length !== 12) throw new Error("Invalid surface release");
+        this.release?.(u(1), !!u(2));
+        break;
       case 16: {
         const scale = f(3);
         if (!(scale > 0) || !Number.isFinite(scale) || !u(1) || !u(2)) return;
@@ -86,17 +95,18 @@ export class EmbedInput {
   }
 }
 
-export async function openEmbed(resize: (size: Viewport) => void, input: Input) {
+export async function openEmbed(resize: (size: Viewport) => void, input: Input, detached: () => void) {
   const socket = "\\\\.\\pipe\\mirin-embed-" + crypto.randomUUID().replaceAll("-", "");
   const token = Buffer.from(crypto.randomUUID().replaceAll("-", ""));
   let peer: Socket | undefined;
+  const leases = new FrameLeases();
   const server = createServer((connection) => {
     if (peer) return connection.destroy();
     // A local process can enumerate pipe names. Require the separate token
     // sent to the host over stdio before accepting input or exposing pixels.
     let received = 0;
     connection.setTimeout(5000, () => connection.destroy());
-    const events = new EmbedInput(resize, input);
+    const events = new EmbedInput(resize, input, (id, failed) => leases.release(id, failed));
     connection.on("data", (data: Buffer) => {
       try {
         if (received < token.length) {
@@ -115,7 +125,12 @@ export async function openEmbed(resize: (size: Viewport) => void, input: Input) 
       }
     });
     connection.on("error", () => connection.destroy());
-    connection.on("close", () => { if (peer === connection) peer = undefined; });
+    connection.on("close", () => {
+      if (peer !== connection) return;
+      peer = undefined;
+      detached();
+      leases.close();
+    });
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -123,13 +138,10 @@ export async function openEmbed(resize: (size: Viewport) => void, input: Input) 
   });
   return {
     socket: socket + "#" + token.toString(),
-    frame(data: string, done: () => void): void {
-      if (!peer) return done();
-      const jpeg = Buffer.from(data, "base64");
-      if (process.env.TOASTI_TRACE) console.error("Toasti embed frame", jpeg.length);
-      const header = Buffer.alloc(4);
-      header.writeUInt32LE(jpeg.length);
-      peer.write(Buffer.concat([header, jpeg]), done);
+    frame(data: Buffer, done: Release): void {
+      const connection = peer;
+      if (!connection || connection.destroyed) return done();
+      leases.send(data, done, (packet) => connection.write(packet));
     },
     close(): void {
       peer?.destroy();

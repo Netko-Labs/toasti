@@ -1,8 +1,9 @@
-/** WinPerf uses stock Chromium's page targets. Toasti owns the window, tab
+/** WinPerf uses Chromium's page targets. Toasti owns the window, tab
  * strip and all internal pages. Only the visible target sends frames. */
 import { CdpError, type CdpClient, type CdpEvent } from "../../agents/cdp.ts";
 import { ENGINE_NEW_TAB } from "../../state/internal.ts";
 import type { EngineCommand, EngineTab } from "../protocol.ts";
+import { decodeSurface, type Deliver } from "./frames.ts";
 import type { Viewport } from "./embed.ts";
 
 interface Target { targetId: string; type: string; title: string; url: string; openerId?: string }
@@ -17,12 +18,18 @@ export class Pages {
   private scheme: string;
   private queue = Promise.resolve();
   private casting?: Page;
+  private generation = 0;
+  private firstFrame?: ReturnType<typeof setTimeout>;
+  private software = false;
+  private retries = 0;
+  private corrections = 0;
+  private correcting = false;
   private stopped = false;
 
   constructor(
     private cdp: CdpClient,
     private report: (tabs: EngineTab[]) => void,
-    private frame: (data: string, done: () => void) => void,
+    private frame: Deliver,
     dark: boolean,
   ) {
     this.scheme = dark ? "dark" : "light";
@@ -31,6 +38,7 @@ export class Pages {
 
   stop(): void {
     this.stopped = true;
+    this.invalidate();
   }
 
   private publish(): void {
@@ -88,24 +96,52 @@ export class Pages {
 
   private async activate(page: Page): Promise<void> {
     if (this.active === page) return;
-    const previous = this.casting;
-    this.casting = undefined;
+    const previous = this.invalidate();
     this.active = page;
+    this.retries = 0;
     this.publish();
     if (previous) await this.cdp.send("Page.stopScreencast", {}, previous.session).catch(() => {});
     await this.cdp.send("Page.bringToFront", {}, page.session);
     await this.configure(page);
   }
 
-  private async configure(page: Page): Promise<void> {
-    if (!this.viewport || this.active !== page) return;
-    if (this.casting) {
-      this.casting = undefined;
-      await this.cdp.send("Page.stopScreencast", {}, page.session);
+  private invalidate(): Page | undefined {
+    const previous = this.casting;
+    this.casting = undefined;
+    ++this.generation;
+    clearTimeout(this.firstFrame);
+    return previous;
+  }
+
+  detach(): void {
+    this.viewport = undefined;
+    const previous = this.invalidate();
+    if (previous) this.enqueue(async () => {
+      await this.cdp.send("Page.stopScreencast", {}, previous.session).catch(() => {});
+    });
+  }
+
+  private recover(page: Page, generation: number): void {
+    if (this.generation !== generation || this.casting !== page || this.stopped) return;
+    if (this.retries >= 2) {
+      console.error("Toasti could not import the Windows surface");
+      this.invalidate();
+      this.enqueue(async () => {
+        await this.cdp.send("Page.stopScreencast", {}, page.session).catch(() => {});
+      });
+      return;
     }
-    // The first navigation can replace the emulated surface with the
-    // headless window's default-sized one. Size both before capturing.
-    const viewport = this.viewport;
+    this.software = true;
+    ++this.retries;
+    // Multiple failed leases can belong to the same invalidated stream.
+    const retry = ++this.generation;
+    this.enqueue(async () => {
+      if (retry === this.generation) await this.configure(page);
+    });
+  }
+
+  private async size(page: Page, viewport: Viewport): Promise<void> {
+    // Resize both the headless window and the emulated surface.
     try {
       const { windowId } = await this.cdp.send("Browser.getWindowForTarget", { targetId: page.tab.target });
       await this.cdp.send("Browser.setContentsSize", { windowId, width: viewport.width, height: viewport.height });
@@ -115,18 +151,41 @@ export class Pages {
       if (!(error instanceof CdpError)) throw error;
     }
     await this.cdp.send("Emulation.setDeviceMetricsOverride", { ...viewport, mobile: false }, page.session);
-    // Wait for a compositor frame at the new size before the screencast
-    // chooses its resolution. Otherwise it can keep the previous aspect.
-    const { data } = await this.cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 92 }, page.session);
-    if (this.stopped || page !== this.active) return;
-    this.frame(data, () => {});
+  }
+
+  private async configure(page: Page): Promise<void> {
+    if (!this.viewport || this.active !== page) return;
+    const viewport = this.viewport;
+    const previous = this.invalidate();
+    const generation = this.generation;
+    if (previous) await this.cdp.send("Page.stopScreencast", {}, previous.session);
+    await this.size(page, viewport);
+    if (this.stopped || page !== this.active || viewport !== this.viewport || generation !== this.generation) return;
     this.casting = page;
-    await this.cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1, sendLastFrame: true, maxFramesInFlight: 2 }, page.session);
+    this.corrections = 0;
+    this.correcting = false;
+    // A device may advertise shared textures but never deliver one. Retry
+    // with a read-only mapping, including on a static page with no damage.
+    this.firstFrame = setTimeout(() => this.recover(page, generation), this.software ? 5000 : 2000);
+    try {
+      await this.cdp.send("Page.startScreencast", {
+        format: this.software ? "toasti-bgra" : "toasti-native",
+        maxWidth: Math.round(viewport.width * viewport.deviceScaleFactor),
+        maxHeight: Math.round(viewport.height * viewport.deviceScaleFactor),
+      }, page.session);
+    } catch (error) {
+      if (generation === this.generation) this.invalidate();
+      throw error;
+    }
   }
 
   resize(viewport: Viewport): void {
     this.viewport = viewport;
-    this.enqueue(async () => { if (this.active) await this.configure(this.active); });
+    this.retries = 0;
+    this.enqueue(async () => {
+      // Skip superseded sizes when the user drags a window edge.
+      if (this.active && viewport === this.viewport) await this.configure(this.active);
+    });
   }
 
   input(method: string, params: Record<string, unknown>): void {
@@ -149,12 +208,45 @@ export class Pages {
   private event({ method, params, sessionId }: CdpEvent): void {
     if (this.stopped) return;
     if (method === "Page.screencastFrame") {
-      // Let Chromium coalesce frames when the native decoder falls behind.
+      const page = this.casting;
+      const generation = this.generation;
       const ack = () => {
         void this.cdp.send("Page.screencastFrameAck", { sessionId: params.sessionId }, sessionId).catch(() => {});
       };
-      if (sessionId && this.casting?.session === sessionId && typeof params.data === "string") this.frame(params.data, ack);
-      else ack();
+      const viewport = this.viewport;
+      if (!page || sessionId !== page.session || !viewport) return ack();
+      const packet = decodeSurface(params.data);
+      if (!packet) {
+        ack();
+        return this.recover(page, generation);
+      }
+      // Headless chrome can change its toolbar height *after* committing a
+      // navigation, while reporting unchanged CSS metrics. Reconcile the
+      // actual surface and skip the transient letterboxed frame.
+      const wrongSize = Math.abs(packet.readUInt32LE(16) - viewport.width * viewport.deviceScaleFactor) > 1 ||
+        Math.abs(packet.readUInt32LE(20) - viewport.height * viewport.deviceScaleFactor) > 1;
+      if (wrongSize && this.corrections < 3) {
+        ack();
+        if (!this.correcting) {
+          this.correcting = true;
+          ++this.corrections;
+          this.enqueue(async () => {
+            try {
+              if (this.generation === generation && viewport === this.viewport) await this.size(page, viewport);
+            } finally {
+              if (this.generation === generation) this.correcting = false;
+            }
+          });
+        }
+        return;
+      }
+      clearTimeout(this.firstFrame);
+      this.frame(packet, (failed) => {
+        ack();
+        if (generation !== this.generation) return;
+        if (failed) this.recover(page, generation);
+        else this.retries = 0;
+      });
       return;
     }
     if (method === "Target.targetCreated" || method === "Target.targetInfoChanged") {
@@ -196,7 +288,7 @@ export class Pages {
         const frame = params.frame as { parentId?: string };
         // A cross-site navigation can replace the renderer and its surface.
         if (frame.parentId) break;
-        if (this.active === page) this.enqueue(() => this.configure(page));
+        if (this.active === page) this.corrections = 0;
         this.history(page);
         break;
       }
@@ -214,7 +306,8 @@ export class Pages {
   private remove(page: Page): void {
     if (!this.pages.delete(page.tab.target)) return;
     if (this.active !== page) return this.publish();
-    this.active = this.casting = undefined;
+    this.invalidate();
+    this.active = undefined;
     this.enqueue(async () => {
       const next = this.pages.values().next().value;
       if (next) await this.activate(next);
