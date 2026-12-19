@@ -2,7 +2,7 @@
 
 This development build uses the regular Toasti React shell, the Windows Mirin Metal host, and a locally built WinPerf Chromium. It needs Bun, Rust with the MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK.
 
-Keep the Toasti and Mirin checkouts side by side as `toasti` and `mirin-browser`. Mirin must include the Windows embed transport, live-frame repaint fix and unified caption controls. Rebuild the host after updating Mirin. Put the complete Chromium output in `toasti\chromium\src\out\WinPerf` or set `CHROMIUM_OUT` to the directory containing `chrome.exe`.
+Keep the Toasti and Mirin checkouts side by side as `toasti` and `mirin-browser`. Mirin must include the Windows embed transport, live-frame repaint fix, unified caption controls and pointer exit reporting. Rebuild the host after updating Mirin. Put the complete Chromium output in `toasti\chromium\src\out\WinPerf` or set `CHROMIUM_OUT` to the directory containing `chrome.exe`.
 
 In a Windows development command prompt, run the following from `packages\browser`.
 
@@ -18,7 +18,7 @@ The host renders the sidebar, command bar, new tab and settings. Chromium runs h
 
 ## Window controls
 
-Minimize, maximize or restore, and close sit in the sidebar beside navigation. Hover over maximize for Windows Snap Layouts. Drag empty sidebar space to move the window or double-click it to maximize and restore. If the sidebar is hidden, move the pointer to its edge to reveal the controls. The buttons follow the sidebar when you move it to the right.
+Move the pointer to the top-right corner of the Toasti window to reveal minimize, maximize or restore, and close. Move away and they hide again. This works with the sidebar on either side or hidden, including in Zen mode. Hover over maximize for Windows Snap Layouts. Drag empty sidebar space to move the window or double-click it to maximize and restore.
 
 ## Scope
 

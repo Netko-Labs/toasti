@@ -8,7 +8,7 @@
  * download runs. Two fingers swiped sideways over it go to the next or
  * previous Space. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
- * it (Dashi, macOS, Windows) and draws none of its own. Its empty places
+ * it (Dashi and macOS) and draws none of its own. Its empty places
  * move the window, as a title bar's would.
  *
  * It stands beside the page (pinned), or, hidden, floats out over the page
@@ -74,7 +74,7 @@ export function Sidebar({
   const swipe = useRef<Swipe>(NO_SWIPE);
   // The tabs' room as laid out: now playing folds its card before they keep less than three rows.
   const [tabsHeight, setTabsHeight] = useState<number | null>(null);
-  const controls = chrome.titleBar === "unified" ? chrome.controls : null;
+  const controls = platform !== "windows" && chrome.titleBar === "unified" ? chrome.controls : null;
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
   const frame = sidebarFrame(controls, floating, chrome.movable === true);
   const base: ViewStyle = {
@@ -119,7 +119,7 @@ export function Sidebar({
       <TopRow
         tab={keyedTab(state)}
         dispatch={dispatch}
-        start={frame.left + frame.padX}
+        reserve={lightsReserve(controls, frame.left + frame.padX, chrome.movable === true)}
         pinned={!floating}
         atEnd={lightsAtEnd(state.prefs.sidebarSide, chrome.movable === true)}
       />
@@ -148,22 +148,17 @@ export function Sidebar({
 function TopRow({
   tab,
   dispatch,
-  start,
+  reserve,
   pinned,
   atEnd,
 }: {
   tab: Tab | null;
   dispatch: Dispatch;
-  /** Where the row starts in the window (the sidebar's left and its padding). */
-  start: number;
+  reserve: number;
   pinned: boolean;
   /** The lights end the row (a sidebar on the right, `lightsAtEnd`): the buttons come first. */
   atEnd: boolean;
 }): React.ReactElement {
-  const chrome = useWindowChrome();
-  // Window pixels the controls take, less where the row starts (placed: at its start).
-  const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
   return (

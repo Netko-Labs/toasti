@@ -78,7 +78,8 @@ import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
-import { useWindowLights } from "./window-lights.ts";
+import { SidebarLights } from "./window-lights.ts";
+import { CORNER, WindowCorner } from "./WindowCorner.tsx";
 import { MenuKeysContext, newMenuKeys } from "./menu-hands.tsx";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
 /** The pinned Chromium, for Settings › About. */
@@ -596,24 +597,14 @@ export function Shell({
   const pageRight = right ? side.pageStart : GUTTER;
   const [windowWidth, setWindowWidth] = useState(0);
   const [windowHeight, setWindowHeight] = useState(0);
-  // The window controls sit in the sidebar's top row: they go with it (pinned or
-  // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
-  useWindowLights({
-    mode: state.sidebar,
-    side: sidebarSide,
-    floating,
-    filled,
-    windowWidth,
-    sidebarWidth: SIDEBAR_WIDTH,
-    slideMs: side.ms,
-  });
+  const corner = platform === "windows";
   // Floating, the pointer leaving the sidebar and its inset puts it away, unless it went onto the
   // window's controls in it (`peek-hold.ts`), or something opened from it is up (`settlePeek`).
   const peekHover = usePeekHold(floating, (to) => {
     if (to === "out" || state.sidebar === "peek") dispatch({ type: "peekSidebar", open: to === "in" });
   });
   const chrome = useWindowChrome();
-  const zone = floating
+  const zone = floating && !corner
     ? lightsZone(chrome.titleBar === "unified" ? chrome.controls : null, {
         side: sidebarSide,
         placed: chrome.movable === true,
@@ -720,7 +711,7 @@ export function Shell({
               </View>
             ) : null}
           </View>
-          {filled ? null : <Gutter pinned={pinned} side={sidebarSide} dispatch={dispatch} />}
+          {filled ? null : <Gutter pinned={pinned} side={sidebarSide} corner={corner} dispatch={dispatch} />}
           {/* The sidebar's layer, always there, sliding in and out of the window's edge on its side.
               Floating, coming back onto it holds it out again (`peekHover`). */}
           <View
@@ -760,7 +751,7 @@ export function Shell({
             ) : null}
           </View>
           <ThemeContext.Provider value={raisedTheme}>
-            <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
+            <ZenLayer on={zen} cornerWidth={corner ? CORNER.width : 0} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
               // The panel is the theme's own solid panel, whatever the glass: its words always read.
               <ThemeContext.Provider value={plain}>
@@ -821,6 +812,19 @@ export function Shell({
             <EngineAsk state={state} dispatch={dispatch} />
             <FirstRun state={state} dispatch={dispatch} platform={platform} />
             {agents ? <AgentsLayer hub={agents} dispatch={dispatch} /> : null}
+            {corner ? (
+              <WindowCorner width={windowWidth} enabled={active && access.kind === "none"} />
+            ) : (
+              <SidebarLights
+                mode={state.sidebar}
+                side={sidebarSide}
+                floating={floating}
+                filled={filled}
+                windowWidth={windowWidth}
+                sidebarWidth={SIDEBAR_WIDTH}
+                slideMs={side.ms}
+              />
+            )}
           </ThemeContext.Provider>
         </FieldKeysContext.Provider>
       </View>
@@ -858,10 +862,12 @@ function ownPage(
  * do; with the sidebar hidden, its edge on the sidebar's side brings the sidebar out.
  */
 function Gutter({
+  corner,
   pinned,
   side,
   dispatch,
 }: {
+  corner: boolean;
   pinned: boolean;
   side: SidebarSide;
   dispatch: (action: Action) => void;
@@ -888,7 +894,7 @@ function Gutter({
             if (hovered) wait.current = setTimeout(() => dispatch({ type: "peekSidebar", open: true }), PEEK_DELAY_MS);
           }}
           onPointer={(event) => event.phase === "down" && cancel()}
-          style={{ ...strip, top: 0, bottom: 0, ...edge(side, 0), width: GUTTER }}
+          style={{ ...strip, top: corner && side === "right" ? CORNER.height : 0, bottom: 0, ...edge(side, 0), width: GUTTER }}
         />
       )}
     </>

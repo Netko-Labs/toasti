@@ -1,7 +1,8 @@
 /**
  * Zen mode (the Zen board): only the page. The sidebar, the gutters and the
  * window's controls go, as for a fullscreen page (`Shell.tsx` treats Zen as
- * filling the window); the address comes back as a pill at the top when the
+ * filling the window). On Windows the top-right corner can still reveal
+ * the controls. The address comes back as a pill at the top when the
  * pointer reaches the window's top edge, with a clean link to copy and the
  * way out; a hint says how to leave as Zen starts; Escape leaves (the
  * shell takes Escape from the page while Zen is on, `pass-keys.ts`).
@@ -28,11 +29,13 @@ const EDGE = 6;
 
 export function ZenLayer({
   on,
+  cornerWidth,
   tab,
   look,
   dispatch,
 }: {
   on: boolean;
+  cornerWidth: number;
   tab: Tab | null;
   look: GlassLook;
   dispatch: (action: Action) => void;
@@ -58,7 +61,7 @@ export function ZenLayer({
   return (
     <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       {/* The window's top edge: the pointer there brings the address. */}
-      <View accessibilityLabel="Show the address" occlude onHoverChange={hover} style={{ position: "absolute", top: 0, left: 0, right: 0, height: EDGE }} />
+      <View accessibilityLabel="Show the address" occlude onHoverChange={hover} style={{ position: "absolute", top: 0, left: 0, right: cornerWidth, height: EDGE }} />
       {shown ? (
         <View style={{ position: "absolute", top: 10, left: 0, right: 0, alignItems: "center" }}>
           <View occlude onHoverChange={hover}>

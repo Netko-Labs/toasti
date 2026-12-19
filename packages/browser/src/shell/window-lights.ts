@@ -67,11 +67,12 @@ export function lightsState(
 }
 
 /** Hide and place the window's controls for the sidebar as it is now. */
-export function useWindowLights(input: LightsInput): void {
+export function SidebarLights(input: LightsInput): null {
   const chrome = useWindowChrome();
   const key = `${input.side}:${input.floating ? "floating" : "pinned"}:${input.mode === "hidden" ? "away" : "out"}`;
   const settled = useSettled(key, input.slideMs === undefined ? 0 : input.slideMs + SETTLE_MARGIN_MS);
   const { hidden, origin } = lightsState(input, chrome, settled);
   useWindowControlsOrigin(origin);
   useHideWindowControls(hidden);
+  return null;
 }

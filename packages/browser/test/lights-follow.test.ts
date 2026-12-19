@@ -23,7 +23,6 @@ import { stubState } from "../src/state/stub.ts";
 /** What Dashi reports: the lights' area with its margins (dashi-comp, `CONTROLS`), and where v6 put them. */
 const DASHI = { x: 0, y: 0, width: 76, height: 38 };
 const DASHI_SPAN = 52;
-const WINDOWS = { x: 0, y: 0, width: 99, height: 48 };
 const WIDTH = 1280;
 const at = (side: "left" | "right", floating: boolean) =>
   lightsOrigin(DASHI, { side, floating, windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH });
@@ -61,22 +60,6 @@ describe("the lights follow the sidebar's first row", () => {
         // The last light where the row's content ends.
         expect((origin?.x ?? 0) + LIGHTS_LEFT + DASHI_SPAN).toBe(WIDTH - frame.left - frame.padX);
       }
-    });
-  }
-
-  for (const floating of [false, true]) {
-    test(`Windows caption buttons fit the ${floating ? "floating" : "pinned"} row on both sides`, () => {
-      const frame = sidebarFrame(WINDOWS, floating, true);
-      const options = { floating, windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH };
-      const left = lightsOrigin(WINDOWS, { ...options, side: "left" });
-      const right = lightsOrigin(WINDOWS, { ...options, side: "right" });
-      const inset = floating ? FLOAT_INSET : 0;
-      expect(left).toEqual({ x: inset, y: inset });
-      expect(right).toEqual({ x: WIDTH - inset - 14 - 3 * 25 - 14, y: inset });
-      expect(frame.padTop + ROW / 2).toBe(WINDOWS.height / 2);
-      // Four page buttons, their gaps, the row inset and the floating pane's border.
-      const room = SIDEBAR_WIDTH - 2 * frame.padX - (floating ? 2 : 0);
-      expect(lightsReserve(WINDOWS, frame.padX, true) + 4 * ROW + 3 * 4 + 2).toBeLessThanOrEqual(room);
     });
   }
 
