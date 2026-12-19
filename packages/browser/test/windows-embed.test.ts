@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { CdpClient, type CdpRequest } from "../src/agents/cdp.ts";
+import { Pages } from "../src/bridge/windows/pages.ts";
 import { EmbedInput } from "../src/bridge/windows/embed.ts";
 
 function packet(type: number, length: number): Buffer {
@@ -59,4 +61,46 @@ describe("Windows embed input", () => {
     const input = new EmbedInput(() => {}, () => {});
     expect(() => input.receive(Buffer.from([255, 255, 255, 255]))).toThrow("length");
   });
+});
+
+describe("Windows page size", () => {
+  for (const refused of [false, true]) {
+    test(refused ? "a fixed browser window still streams frames" : "the headless surface matches the viewport before the first frame", async () => {
+      const calls: CdpRequest[] = [];
+      const target = { type: "page", targetId: "target", title: "", url: "about:blank" };
+      const replies: Record<string, unknown> = {
+        "Target.getTargets": { targetInfos: [target] },
+        "Target.attachToTarget": { sessionId: "tab" },
+        "Browser.getWindowForTarget": { windowId: 7 },
+        "Page.captureScreenshot": { data: "frame" },
+        "Page.getNavigationHistory": { currentIndex: 0, entries: [] },
+      };
+      const cdp: CdpClient = new CdpClient((bytes) => {
+        const call: CdpRequest = JSON.parse(new TextDecoder().decode(bytes.subarray(0, -1)));
+        calls.push(call);
+        const reply = refused && call.method === "Browser.setContentsSize"
+          ? { error: { code: -32000, message: "Restore window to normal state" } }
+          : { result: replies[call.method] ?? {} };
+        cdp.receive(JSON.stringify({ id: call.id, ...reply }));
+      });
+      const pages = new Pages(cdp, () => {}, (_, done) => done(), false);
+      const viewport = { width: 862, height: 664, deviceScaleFactor: 1.5 };
+      pages.resize(viewport);
+      await pages.start(false);
+      const order = [
+        "Browser.getWindowForTarget",
+        "Browser.setContentsSize",
+        "Emulation.setDeviceMetricsOverride",
+        "Page.captureScreenshot",
+        "Page.startScreencast",
+      ];
+      const sizes = calls.filter((call) => order.includes(call.method));
+      expect(sizes.map((call) => call.method)).toEqual(order);
+      expect(sizes[0]?.params).toEqual({ targetId: "target" });
+      expect(sizes[1]?.params).toEqual({ windowId: 7, width: 862, height: 664 });
+      expect(sizes[2]?.params).toMatchObject(viewport);
+      pages.stop();
+      cdp.close();
+    });
+  }
 });

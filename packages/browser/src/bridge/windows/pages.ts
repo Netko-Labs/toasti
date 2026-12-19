@@ -1,6 +1,6 @@
 /** WinPerf uses stock Chromium's page targets. Toasti owns the window, tab
  * strip and all internal pages. Only the visible target sends frames. */
-import type { CdpClient, CdpEvent } from "../../agents/cdp.ts";
+import { CdpError, type CdpClient, type CdpEvent } from "../../agents/cdp.ts";
 import { ENGINE_NEW_TAB } from "../../state/internal.ts";
 import type { EngineCommand, EngineTab } from "../protocol.ts";
 import type { Viewport } from "./embed.ts";
@@ -103,7 +103,18 @@ export class Pages {
       this.casting = undefined;
       await this.cdp.send("Page.stopScreencast", {}, page.session);
     }
-    await this.cdp.send("Emulation.setDeviceMetricsOverride", { ...this.viewport, mobile: false }, page.session);
+    // The first navigation can replace the emulated surface with the
+    // headless window's default-sized one. Size both before capturing.
+    const viewport = this.viewport;
+    try {
+      const { windowId } = await this.cdp.send("Browser.getWindowForTarget", { targetId: page.tab.target });
+      await this.cdp.send("Browser.setContentsSize", { windowId, width: viewport.width, height: viewport.height });
+    } catch (error) {
+      // Chromium can refuse to resize a maximized or fullscreen window.
+      // The renderer can still supply frames at the requested viewport.
+      if (!(error instanceof CdpError)) throw error;
+    }
+    await this.cdp.send("Emulation.setDeviceMetricsOverride", { ...viewport, mobile: false }, page.session);
     // Wait for a compositor frame at the new size before the screencast
     // chooses its resolution. Otherwise it can keep the previous aspect.
     const { data } = await this.cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 92 }, page.session);
