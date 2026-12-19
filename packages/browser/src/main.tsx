@@ -1,7 +1,5 @@
 /**
- * Toasti's shell, the M2 prototype: the plan's window (docs/plan.html)
- * in Metal, on stub data, until the bridge to Chrome's browser layer gives it
- * real tabs (docs/decisions.md, 2026-12-08).
+ * Toasti's Metal shell. Without --chrome it uses the development stub.
  *
  *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
  *
@@ -12,7 +10,8 @@
  *
  * With --chrome the pages are real: Chrome (scripts/build-chromium dev
  * chrome) runs on the dashi Ozone platform as the page area's embed, and
- * the tabs are its own, through the bridge (docs/bridge.md). Linux only.
+ * the tabs are its own, through the bridge (docs/bridge.md). On Windows
+ * WinPerf runs behind Metal through its DevTools pipe (windows/).
  *
  * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
  * CHROMIUM_OUT (default chromium/src/out/Dev), TOASTI_SETTINGS (another
@@ -37,8 +36,9 @@ import type { ThemeSetting } from "./state/types.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const TITLE_FONT = resolve(import.meta.dir, "../assets/fonts/BricolageGrotesque.ttf");
+const windows = process.platform === "win32";
 const host =
-  process.env.MIRIN_METAL_HOST ?? resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host");
+  process.env.MIRIN_METAL_HOST ?? resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host" + (windows ? ".exe" : ""));
 if (!existsSync(host)) {
   console.error(`browser: no host at ${host} (cargo build --release --bin mirin-metal-host)`);
   process.exit(1);
@@ -66,16 +66,21 @@ const chromeAt = args.indexOf("--chrome");
 if (chromeAt !== -1) {
   const next = args[chromeAt + 1];
   const url = next && !next.startsWith("--") ? next : undefined;
-  const out = process.env.CHROMIUM_OUT ?? resolve(root, "chromium/src/out/Dev");
+  const out = process.env.CHROMIUM_OUT ?? resolve(root, windows ? "chromium/src/out/WinPerf" : "chromium/src/out/Dev");
   try {
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
-    // Settings › Startup: off, Chrome starts without the last session's tabs.
-    prepareStartup(defaultProfile(), settings.restore);
-    engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
-    // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
-    const started = engine;
-    agents = startAgents((listener) => started.onCdp(listener));
+    if (windows) {
+      const { startWindowsEngine } = await import("./bridge/windows/engine.ts");
+      engine = await startWindowsEngine({ chrome: join(out, "chrome.exe"), url, dark, extraFlags: chromeFlags });
+    } else {
+      // Settings › Startup: off, Chrome starts without the last session's tabs.
+      prepareStartup(defaultProfile(), settings.restore);
+      engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
+      // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
+      const started = engine;
+      agents = startAgents((listener) => started.onCdp(listener));
+    }
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
@@ -85,11 +90,11 @@ if (chromeAt !== -1) {
 const transport = spawnNativeHost(host, {
   title: "Toasti",
   appId: "dev.netko.toasti",
-  width: 1280,
-  height: 820,
+  width: windows ? 1120 : 1280,
+  height: windows ? 680 : 820,
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
-  titleBar: "unified",
+  titleBar: windows ? "standard" : "unified",
   // All of Toasti's own text is set in Bricolage Grotesque, which ships
   // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
   // it starts and sets the words (`font`) and the titles (`fontFamily:
