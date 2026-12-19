@@ -1,5 +1,6 @@
 /**
- * Toasti's Metal shell. Without --chrome it uses the development stub.
+ * Toasti's Metal shell. From source, omit --chrome for the development stub.
+ * Packaged Toasti.exe always opens the bundled engine.
  *
  *   bun src/main.tsx [--dark | --light] [--chrome [url]] [-- chrome flags]
  *
@@ -18,12 +19,13 @@
  * settings file).
  */
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { detectPlatform } from "./platform.ts";
+import { assets, engineDir, host, packaged } from "./resources.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
 import { describeExit } from "./exits.ts";
@@ -34,17 +36,18 @@ import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
 
-const root = resolve(import.meta.dir, "../../..");
-const TITLE_FONT = resolve(import.meta.dir, "../assets/fonts/BricolageGrotesque.ttf");
+const TITLE_FONT = join(assets, "fonts/BricolageGrotesque.ttf");
 const windows = process.platform === "win32";
-const host =
-  process.env.MIRIN_METAL_HOST ?? resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host" + (windows ? ".exe" : ""));
 if (!existsSync(host)) {
   console.error(`browser: no host at ${host} (cargo build --release --bin mirin-metal-host)`);
   process.exit(1);
 }
 
 const all = Bun.argv.slice(2);
+if (packaged && windows && all.length === 0) {
+  const { activateToasti } = await import("./bridge/windows/activate.ts");
+  if (activateToasti()) process.exit(0);
+}
 const split = all.indexOf("--");
 const args = split === -1 ? all : all.slice(0, split);
 const chromeFlags = split === -1 ? [] : all.slice(split + 1);
@@ -63,20 +66,19 @@ const sessionSave = sessionSaver((next) => writeSession(next, sessionFile));
 let engine: Engine | undefined;
 let agents: Agents | undefined;
 const chromeAt = args.indexOf("--chrome");
-if (chromeAt !== -1) {
-  const next = args[chromeAt + 1];
+if (packaged || chromeAt !== -1) {
+  const next = packaged ? args.find((arg) => !arg.startsWith("-")) : args[chromeAt + 1];
   const url = next && !next.startsWith("--") ? next : undefined;
-  const out = process.env.CHROMIUM_OUT ?? resolve(root, windows ? "chromium/src/out/WinPerf" : "chromium/src/out/Dev");
   try {
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
     if (windows) {
       const { startWindowsEngine } = await import("./bridge/windows/engine.ts");
-      engine = await startWindowsEngine({ chrome: join(out, "chrome.exe"), url, dark, extraFlags: chromeFlags });
+      engine = await startWindowsEngine({ chrome: join(engineDir, "chrome.exe"), url, dark, extraFlags: chromeFlags });
     } else {
       // Settings › Startup: off, Chrome starts without the last session's tabs.
       prepareStartup(defaultProfile(), settings.restore);
-      engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
+      engine = startEngine({ chrome: join(engineDir, "chrome"), url, dark, extraFlags: chromeFlags });
       // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
       const started = engine;
       agents = startAgents((listener) => started.onCdp(listener));

@@ -1,21 +1,22 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { CdpClient, CdpFramer } from "../../agents/cdp.ts";
+import { windowsBin } from "../../resources.ts";
 import { DISABLED_FEATURES, type Engine, type EngineOptions } from "../engine.ts";
 import type { EngineTab } from "../protocol.ts";
 import { openEmbed, type Viewport } from "./embed.ts";
 import { Pages } from "./pages.ts";
 
 function launch(options: EngineOptions) {
-  const helper = resolve(import.meta.dir, "../../../windows/chrome-pipe.exe");
+  const helper = join(windowsBin, "chrome-pipe.exe");
   const profile = options.profile ?? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "Toasti", "Profile");
-  if (!existsSync(helper)) throw new Error("Build windows/chrome-pipe.exe with windows/build.cmd first");
+  if (!existsSync(helper)) throw new Error("Missing Chromium pipe helper at " + helper);
   if (!existsSync(options.chrome)) throw new Error("No Chromium build at " + options.chrome);
   mkdirSync(profile, { recursive: true });
   const child = Bun.spawn([
     helper, options.chrome, "--headless", "--no-first-run", "--no-default-browser-check",
-    "--hide-crash-restore-bubble", "--disable-background-networking", "--disable-gpu",
+    "--hide-crash-restore-bubble", "--disable-background-networking",
     "--disable-features=" + DISABLED_FEATURES.join(","), "--user-data-dir=" + profile,
     ...(options.extraFlags ?? []), options.url ?? "about:blank",
   ], { stdin: "pipe", stdout: "pipe", stderr: "inherit", windowsHide: true });

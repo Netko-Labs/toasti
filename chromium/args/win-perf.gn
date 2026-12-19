@@ -1,0 +1,17 @@
+# Windows x64 counterpart to Toasti's chromium/args/perf.gn.
+# Keep Chromium’s native Windows platform. Toasti talks to it over the DevTools pipe.
+target_cpu = "x64"
+is_official_build = true
+is_debug = false
+is_component_build = false
+chrome_pgo_phase = 2
+use_thin_lto = true
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+treat_warnings_as_errors = false
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+bundle_widevine_cdm = false
+disable_fieldtrial_testing_config = true

@@ -14,13 +14,14 @@ import { Image, ScrollView, Text, View } from "@mirinjs/metal";
 import { resolve } from "node:path";
 import { useMemo, useState } from "react";
 import { type Platform, shortcutLabel } from "../platform.ts";
+import { assets } from "../resources.ts";
 import { engineOf, type SearchEngine, shuffledEngines } from "../state/search.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { SheetButton } from "./parts.tsx";
 import { type Size, useSize } from "./size.ts";
 
-const ASSETS = resolve(import.meta.dir, "../../assets/pages");
+const ASSETS = resolve(assets, "pages");
 const STEPS = 4;
 
 const THEMES: { id: ThemeSetting; label: string; note: string }[] = [

@@ -13,6 +13,7 @@
 import { Image, ScrollView, Text, View } from "@mirinjs/metal";
 import { resolve } from "node:path";
 import { type Platform, shortcutLabel } from "../platform.ts";
+import { assets } from "../resources.ts";
 import { newTabLists, newTabSites, SITES } from "../state/newtab.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -20,7 +21,7 @@ import { Icon } from "./icons.tsx";
 import { Favicon, Keycaps, SpaceMark } from "./parts.tsx";
 import { type Size, useSize } from "./size.ts";
 
-const ASSETS = resolve(import.meta.dir, "../../assets/pages");
+const ASSETS = resolve(assets, "pages");
 export const TOSTADA_PEEK = resolve(ASSETS, "tostada-peek.svg");
 export const TOSTADA_SIT = resolve(ASSETS, "tostada-sit.svg");
 
