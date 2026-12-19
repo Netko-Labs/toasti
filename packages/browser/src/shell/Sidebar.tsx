@@ -8,7 +8,7 @@
  * download runs. Two fingers swiped sideways over it go to the next or
  * previous Space. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
- * it (Dashi, macOS) and draws nothing of its own for them. Its empty places
+ * it (Dashi, macOS, Windows) and draws none of its own. Its empty places
  * move the window, as a title bar's would.
  *
  * It stands beside the page (pinned), or, hidden, floats out over the page

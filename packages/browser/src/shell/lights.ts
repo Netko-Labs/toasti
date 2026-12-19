@@ -5,7 +5,8 @@
  * sidebar's content starting where the first light does.
  *
  * Where the platform places the lights (`useWindowChrome().movable`: Dashi's
- * dashi-chrome-v1 version 6), the lights follow the sidebar (`lightsOrigin`),
+ * dashi-chrome-v1 version 6, or Mirin's Windows caption buttons), the
+ * controls follow the sidebar (`lightsOrigin`),
  * pinned or in the floating pane as it peeks in, laid out there as the
  * pinned sidebar is in the window. On the left they start its first row
  * (where they always were); on the right they end it, in the window's
@@ -34,8 +35,8 @@ const PAD_X = 10;
 export const FLOAT_INSET = 8;
 /** The first light's left edge from the controls' area's left (Dashi: 20 px centre less its 6 px radius). */
 export const LIGHTS_LEFT = 14;
-/** From the first light's left edge to the last one's right (Dashi: three 12 px lights, centres 20 px apart). */
-export const LIGHTS_SPAN = 52;
+/** Both platforms leave 10 px after the buttons, whose span varies by platform. */
+const LIGHTS_RIGHT = 10;
 /** The least room above the row inside a floating sidebar. */
 const FLOAT_PAD_TOP = 2;
 /** Room between the lights and the row's first button. */
@@ -119,6 +120,6 @@ export function lightsOrigin(
   if (side === "left") return { x: Math.max(0, Math.round(layerX + frame.left + frame.padX - LIGHTS_LEFT)), y };
   // The layer's inset and padding are the same on its right (`layerWidth`).
   const contentEnd = layerX + layerWidth(sidebarWidth, floating) - frame.left - frame.padX;
-  const x = Math.round(contentEnd - LIGHTS_SPAN - LIGHTS_LEFT);
+  const x = Math.round(contentEnd - controls.width + LIGHTS_RIGHT);
   return { x: Math.max(0, Math.min(windowWidth - controls.width, x)), y };
 }

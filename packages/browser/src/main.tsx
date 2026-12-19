@@ -92,9 +92,9 @@ const transport = spawnNativeHost(host, {
   appId: "dev.netko.toasti",
   width: windows ? 1120 : 1280,
   height: windows ? 680 : 820,
-  // The controls sit in the sidebar where the platform allows it (Dashi,
-  // macOS); elsewhere the window keeps a standard title bar.
-  titleBar: windows ? "standard" : "unified",
+  // Mirin places the platform controls in the sidebar, including the Windows
+  // caption buttons. Desktops without unified chrome keep their title bar.
+  titleBar: "unified",
   // All of Toasti's own text is set in Bricolage Grotesque, which ships
   // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
   // it starts and sets the words (`font`) and the titles (`fontFamily:
