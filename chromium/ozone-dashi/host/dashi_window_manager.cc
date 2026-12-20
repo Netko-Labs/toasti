@@ -1,4 +1,4 @@
-// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 
 #include "ui/ozone/platform/dashi/host/dashi_window_manager.h"
 
@@ -40,7 +40,7 @@ base::FilePath DashiWindowManager::SocketPathFor(
     std::string runtime =
         base::Environment::Create()->GetVar("XDG_RUNTIME_DIR").value_or("/tmp");
     first = base::FilePath(runtime).Append(
-        base::StringPrintf("dashi-browser-%d.sock", getpid()));
+        base::StringPrintf("toasti-%d.sock", getpid()));
   }
   if (widget == 1) {
     return first;

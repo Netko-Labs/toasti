@@ -1,7 +1,7 @@
 --- /dev/null
 +++ b/third_party/blink/public/mojom/choosers/dashi_picker.mojom
 @@ -0,0 +1,32 @@
-+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 +
 +module blink.mojom;
 +
@@ -46,7 +46,7 @@
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/dashi_picker.h
 @@ -0,0 +1,73 @@
-+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 +
 +#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_DASHI_PICKER_H_
 +#define THIRD_PARTY_BLINK_RENDERER_CORE_HTML_FORMS_DASHI_PICKER_H_
@@ -122,7 +122,7 @@
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/dashi_picker.cc
 @@ -0,0 +1,182 @@
-+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 +
 +#include "third_party/blink/renderer/core/html/forms/dashi_picker.h"
 +
@@ -352,7 +352,7 @@
 --- /dev/null
 +++ b/content/public/browser/dashi_picker.h
 @@ -0,0 +1,29 @@
-+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 +
 +#ifndef CONTENT_PUBLIC_BROWSER_DASHI_PICKER_H_
 +#define CONTENT_PUBLIC_BROWSER_DASHI_PICKER_H_

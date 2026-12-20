@@ -1,4 +1,4 @@
-// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 
 #ifndef UI_OZONE_PLATFORM_DASHI_HOST_DASHI_WINDOW_MANAGER_H_
 #define UI_OZONE_PLATFORM_DASHI_HOST_DASHI_WINDOW_MANAGER_H_
@@ -36,7 +36,7 @@ class DashiWindowManager {
     return windows_;
   }
 
-  // `--dashi-embed-socket` (or $XDG_RUNTIME_DIR/dashi-browser-<pid>.sock)
+  // `--dashi-embed-socket` (or $XDG_RUNTIME_DIR/toasti-<pid>.sock)
   // for the first window, with "-<n>" for the n-th after it.
   base::FilePath SocketPathFor(gfx::AcceleratedWidget widget) const;
 

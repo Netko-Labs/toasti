@@ -1,6 +1,6 @@
-# Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
+# Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 #
-# ozone/platform/dashi: Chromium inside mirin Metal. Lives in dashi-browser
+# ozone/platform/dashi: Chromium inside mirin Metal. Lives in Toasti
 # (chromium/ozone-dashi) and is copied into the tree by scripts/sync-ozone;
 # GN finds it through ozone_extra_path (chromium/args).
 

@@ -1,7 +1,7 @@
 # Toasti
 
-Toasti (its mascot is a toast) is Dashi's flagship web browser, MIT
-licensed, Dashi first but also for macOS, Windows and other Linux desktops. It's our own
+Toasti is Dashi's flagship web browser, MIT
+licensed. We also plan to support macOS, Windows and other Linux desktops. It's our own
 Chromium build, based on ungoogled-chromium, presented into a window that
 [mirin](https://github.com/Netko-Labs/mirin) Metal draws. Everything except
 the page is native Metal UI. It reaches the OS through Dashi's own channels:

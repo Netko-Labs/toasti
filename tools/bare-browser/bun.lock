@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "dashi-bare-browser",
+      "name": "@toasti/bare-browser",
       "dependencies": {
         "@mirinjs/metal": "file:../../../mirin-browser/packages/mirin-metal",
         "react": "^19.2.0",

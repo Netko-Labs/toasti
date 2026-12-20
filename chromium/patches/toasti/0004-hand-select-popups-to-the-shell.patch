@@ -49,7 +49,7 @@
 --- /dev/null
 +++ b/content/public/browser/dashi_popup_menu.h
 @@ -0,0 +1,36 @@
-+// Copyright 2026 Netko Labs. MIT License (dashi-browser's LICENSE).
++// Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
 +
 +#ifndef CONTENT_PUBLIC_BROWSER_DASHI_POPUP_MENU_H_
 +#define CONTENT_PUBLIC_BROWSER_DASHI_POPUP_MENU_H_
