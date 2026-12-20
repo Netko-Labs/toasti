@@ -223,6 +223,32 @@ describe("Settings", () => {
 });
 
 describe("search engines", () => {
+  for (const [id, shortcut, prefix] of [
+    ["kagi", "!kagi", "https://kagi.com/search?q="],
+    ["duckduckgo", "!ddg", "https://duckduckgo.com/?q="],
+  ] as const) {
+    test(`${id} as a saved engine or a one-off search with no default`, () => {
+      const state = stubState(true);
+      const row = searchSettings(settingsSections(state, context()), shortcut).flatMap((g) => g.rows)[0];
+      if (row?.control.kind !== "radio") throw new Error("missing search engine");
+      const picked = reduce(state, row.control.action);
+      expect(picked.prefs.search).toBe(id);
+      expect(parseSettings(serializeSettings({ ...DEFAULT_SETTINGS, search: id })).search).toBe(id);
+      const words = "café & tea + 2";
+      const url = prefix + "caf%C3%A9%20%26%20tea%20%2B%202";
+      expect(toUrl(words, id)).toBe(url);
+      expect(titleFor(url)).toBe(words);
+      const command = { mode: "go" as const, query: `${shortcut} ${words}`, selected: 0, newTab: true, address: false };
+      const item = commandItems({ ...state, command }, "mac")[0]!;
+      expect(item.label).toContain(row.name);
+      expect(engineCommands(state, item.action)).toEqual([{ type: "go", url }]);
+      expect(reduce(state, item.action).prefs.search).toBeNull();
+      const other = reduce(state, { type: "setPrefs", prefs: { search: "google" } });
+      expect(engineCommands(other, commandItems({ ...other, command }, "mac")[0]!.action)).toEqual([{ type: "go", url }]);
+      expect(reduce(other, item.action).prefs.search).toBe("google");
+    });
+  }
+
   test("typed words search with the engine picked", () => {
     expect(toUrl("miso soup", "ecosia")).toBe("https://www.ecosia.org/search?q=miso%20soup");
     expect(toUrl("example.com", "google")).toBe("https://example.com");

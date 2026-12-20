@@ -364,6 +364,8 @@ function search(state: BrowserState): Section {
           (engine): Row => ({
             id: `engine:${engine.id}`,
             name: engine.name,
+            ...(engine.id === "duckduckgo" ? { note: "Type !ddg before a search to use DuckDuckGo once." } : {}),
+            ...(engine.id === "kagi" ? { note: "Type !kagi for one search. Sign in at kagi.com." } : {}),
             control: { kind: "radio", on: picked === engine.id, action: { type: "setPrefs", prefs: { search: engine.id as EngineId } } },
           }),
         ),

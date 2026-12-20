@@ -1,11 +1,10 @@
 /**
- * Search engines (Settings › Search, first run): the five the experience
- * canvas lists, none picked for you and shown shuffled, nobody paid to be
+ * Search engines (Settings › Search, first run): none picked for you and shown shuffled, nobody paid to be
  * here. Typed words go to the one picked (`address.ts`, `toUrl`); with
  * none, the first search asks (decided 2026-12-11).
  */
 
-export type EngineId = "startpage" | "duckduckgo" | "ecosia" | "google" | "brave";
+export type EngineId = "startpage" | "duckduckgo" | "ecosia" | "google" | "brave" | "kagi";
 
 export interface SearchEngine {
   id: EngineId;
@@ -19,6 +18,7 @@ export const ENGINES: readonly SearchEngine[] = [
   { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
   { id: "ecosia", name: "Ecosia", url: "https://www.ecosia.org/search?q=" },
   { id: "google", name: "Google", url: "https://www.google.com/search?q=" },
+  { id: "kagi", name: "Kagi", url: "https://kagi.com/search?q=" },
   { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=" },
 ];
 
@@ -26,6 +26,14 @@ export const isEngineId = (value: unknown): value is EngineId => ENGINES.some((e
 
 export function engineOf(id: EngineId): SearchEngine {
   return ENGINES.find((engine) => engine.id === id) as SearchEngine;
+}
+
+/** Only the command bar interprets these prefixes. Selected web text stays literal. */
+export function searchShortcut(text: string): { engine: SearchEngine; words: string } | null {
+  const match = /^!(ddg|duckduckgo|kagi)(?:\s+(.+))?$/is.exec(text.trim());
+  if (!match) return null;
+  const engine = engineOf(match[1]?.toLowerCase() === "kagi" ? "kagi" : "duckduckgo");
+  return { engine, words: match[2] ?? "" };
 }
 
 /** The engines in a new order each time they're offered (Fisher–Yates on `random`). */

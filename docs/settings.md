@@ -70,7 +70,7 @@ last change, whole, through a temporary file renamed over it
 - `spaces`: the Spaces (below, "Spaces").
 - `classic`: Tostada off everywhere (the new tab page, first run).
 - `search`: the search engine typed words go to: `startpage`,
-  `duckduckgo`, `ecosia`, `google` or `brave` (`state/search.ts`), or
+  `duckduckgo`, `ecosia`, `google`, `kagi` or `brave` (`state/search.ts`), or
   `null`, none picked yet: the first search asks which, then keeps it.
 - `restore`: continue where you left off (Chrome's session restore). Off,
   the shell forgets Chrome's last session (the profile's
@@ -126,7 +126,12 @@ that would be empty is left out:
 - **Tabs**: continue where you left off, and (with a Chrome whose `hello`
   lists `sleep`) "Sleep now" for every tab of Chrome's that isn't shown,
   playing or asleep.
-- **Search**: the engines, none pre-picked.
+- **Search** offers six engines with no preselected choice. In the command
+  bar, type `!ddg weather` for DuckDuckGo or `!kagi weather` for Kagi.
+  Either shortcut works before choosing a default and leaves it unchanged.
+  The prefix alone opens the search engine's home page. Kagi uses its
+  [standard search URL](https://help.kagi.com/kagi/getting-started/setting-default.html)
+  and the normal website sign-in.
 - **Spaces**: yours, with Edit, New Space, and how new ones clean up.
 - **Privacy**: clearing browsing data by range (with `clearData`).
 - **Shortcuts**: every key the shell takes, in the platform's notation.
@@ -151,8 +156,8 @@ view (it has nothing to set).
 ## First run
 
 With no settings file at start, first run's sheet is over the window
-(`shell/Welcome.tsx`): welcome, a search engine (the five shuffled, none
-picked; Continue waits for a choice), light or dark, and done. "Skip
+(`shell/Welcome.tsx`): welcome, a shuffled list of six search engines
+with no preselected choice, light or dark, and done. "Skip
 setup" goes to the end from any step; with no engine picked, the first
 search asks for one (decided 2026-12-11). Nothing is written until first
 run is over, so quitting in the middle shows it again; once it is over
