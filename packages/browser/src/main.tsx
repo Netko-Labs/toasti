@@ -13,7 +13,7 @@
  * --chrome connects the page embed to the Dashi Ozone bridge on Linux
  * and to the Perf Chromium page stream on macOS (docs/mac-perf.md).
  *
- * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
+ * Env: MIRIN_METAL_HOST (default ../mirin's release host),
  * CHROMIUM_OUT (signed Perf on macOS, otherwise chromium/src/out/Dev), TOASTI_SETTINGS (another
  * settings file).
  */
@@ -40,7 +40,7 @@ const root = resolve(import.meta.dir, "../../..");
 const TITLE_FONT = resolve(assets, "fonts/BricolageGrotesque.ttf");
 const host =
   process.env.MIRIN_METAL_HOST ?? (packaged ? resolve(process.execPath, "../mirin-metal-host")
-    : resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"));
+    : resolve(root, "../mirin/crates/mirin-metal/target/release/mirin-metal-host"));
 if (!existsSync(host)) {
   console.error(`browser: no host at ${host} (cargo build --release --bin mirin-metal-host)`);
   process.exit(1);

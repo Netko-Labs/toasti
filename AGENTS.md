@@ -17,8 +17,8 @@ the same change.
 M0 spike in progress (since 2026-12-07; checklist in `tasks/todo.md`). The
 Chromium scripts and dev args exist, the stand-in producer
 (`tools/embed-producer`) works, and the Metal side (dmabuf import, the
-`embed` node) is on mirin's `main` (PR #75; `../mirin-browser` is the
-worktree used for it). The Ozone platform (`chromium/ozone-dashi/`)
+`embed` node) is on mirin's `main` (PR #75).
+The Ozone platform (`chromium/ozone-dashi/`)
 runs content_shell in a Metal window (`scripts/run-embed`); see
 `docs/research.md`, "M0 first light". Decision 1 (the
 Ozone platform) is taken for the alpha; decisions 2 (Chrome's browser layer) and
@@ -235,7 +235,7 @@ without the owner's answer.
   with the GN args in `chromium/args/` and the pinned version in
   `chromium/VERSION`.
 - `tools/bare-browser/`: there. M0's bare browser: a Metal window (React on
-  `@mirinjs/metal`, from `../mirin-browser` by a `file:` dependency) with one
+  `@mirinjs/metal`, from `../mirin` by a `file:` dependency) with one
   `<Embed>`, and content_shell on the dashi platform filling it
   (`bun tools/bare-browser/main.tsx [url]`; `bun install` there after
   mirin's package changes). `scripts/run-embed` does the same without
@@ -246,11 +246,9 @@ without the owner's answer.
 
 ## Sibling Checkouts
 
-- `../mirin` (branch `feat/metal-linux`): Metal, sumi (`forks/sumi`) and
-  wgpu (`forks/wgpu`). The dmabuf surface work lands there: sumi's
-  `PaintSurface` is macOS and Windows only today
-  (`crates/sumi/src/elements/surface.rs`; sumi-wgpu's surfaces pipeline is
-  marked "never drawn by this renderer").
+- `../mirin` (branch `main`) supplies `@mirinjs/metal` and `mirin-metal-host`.
+  After changing Mirin, follow the [local build steps](README.md#local-metal-build)
+  to refresh the packages and rebuild the host from that same checkout.
 - `../dashiOS`: the OS. The Helium integration this replaces is described in
   `docs/actions.md` ("Websites") and `packages/shell/browser-extension/`.
   The vault is `docs/secrets.md`, and window chrome is `dashi-chrome-v1`

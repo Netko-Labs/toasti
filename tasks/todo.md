@@ -54,7 +54,7 @@ redesign, favicons, Spaces) and mcp (`toasti mcp`, the launcher).
 - [x] A stand-in producer (`tools/embed-producer`: three linear GBM buffers drawn by the CPU, with pointer, clicks and scroll echoed back)
   - Found: a buffer from `gbm_bo_create` reports `DRM_FORMAT_MOD_INVALID`, and importing that made radv fault on the GPU (ring reset, session survived). Fixed both sides: the producer allocates with a modifier list, and the host refuses buffers whose layout it can't verify (mirin 705f0be)
   - Found: radv imports linear images only with 256-byte row pitch; the producer pads rows to 64 px
-- [x] mirin: dmabuf import in sumi (`Window::paint_dmabuf`, `sumi-wgpu/src/wgpu_atlas/dmabuf.rs`: Vulkan import via wgpu-hal, cached per buffer, drawn as a polychrome sprite with corner radii). Branch `feat/metal-dmabuf-surface` in `../mirin-browser` (b625d19, 705f0be); spec in mirin's `docs/metal.md`, "Embedded surfaces (Linux)"
+- [x] mirin: dmabuf import in sumi (`Window::paint_dmabuf`, `sumi-wgpu/src/wgpu_atlas/dmabuf.rs`: Vulkan import via wgpu-hal, cached per buffer, drawn as a polychrome sprite with corner radii). Mirin branch `feat/metal-dmabuf-surface` (b625d19, 705f0be); spec in mirin's `docs/metal.md`, "Embedded surfaces (Linux)"
 - [ ] mirin: an `embed` node in `@mirinjs/metal`, with pointer, wheel and keys routed straight to the producer (not through the Worker)
   - [x] The host side (`crates/mirin-metal/src/embed/`): pointer, wheel, focus and keys go to the producer from the host
   - [x] The React element in `packages/mirin-metal`: `<Embed socket style />` (mirin #79)

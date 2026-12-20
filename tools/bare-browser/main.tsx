@@ -23,7 +23,7 @@ const url = own[0] ?? "https://example.com";
 
 const host =
   process.env.MIRIN_METAL_HOST ??
-  resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host");
+  resolve(root, "../mirin/crates/mirin-metal/target/release/mirin-metal-host");
 const shell = join(process.env.CHROMIUM_OUT ?? join(root, "chromium/src/out/Dev"), "content_shell");
 
 function fail(message: string): never {
