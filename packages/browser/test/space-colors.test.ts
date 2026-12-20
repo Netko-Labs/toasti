@@ -27,7 +27,7 @@ describe("Space colours on the shell", () => {
   test("the picker uses each vivid shade without dulling it for the preview or active icon", () => {
     for (const entry of SPACE_PALETTE) {
       for (const dark of [false, true]) {
-        const theme = themeFor(dark, floatingLook(DEFAULT_GLASS, dark, { available: true, drawing: true }, true));
+        const theme = themeFor(dark, floatingLook(DEFAULT_GLASS, dark, { available: true, drawing: true }));
         const shade = dark ? entry.dark : entry.light;
         for (const ground of [theme.panel, theme.panelHover, spaceSelection(theme)]) {
           expect(spaceInk(entry.id, dark, ground)).toBe(shade);
@@ -57,9 +57,9 @@ describe("Space colours on the shell", () => {
   test("a custom light or dark panel keeps its own icon and field colours in either app theme", () => {
     for (const dark of [false, true]) {
       for (const tint of ["#FFFFFF", "#000000"]) {
-        const look = floatingLook({ ...DEFAULT_GLASS, opacity: 95, tint }, dark, { available: true, drawing: true }, true);
+        const look = floatingLook({ ...DEFAULT_GLASS, opacity: 95, tint }, dark, { available: true, drawing: true });
         const theme = themeFor(dark, look);
-        expect(theme.page).toBe(dark ? "#000000" : "#FBF8F4");
+        expect(theme.page).toBe(dark ? "#000000" : "#FFFFFF");
         expect(contrast(theme.ink, theme.panelHover)).toBeGreaterThanOrEqual(4.5);
         for (const entry of SPACE_PALETTE) {
           expect(spaceMarkColor(theme, { color: entry.id })).toBe(tint === "#FFFFFF" ? entry.light : entry.dark);

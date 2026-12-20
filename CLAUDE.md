@@ -95,18 +95,19 @@ without the owner's answer.
   `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,
   its words kept readable on any backdrop: `glass.ts`,
   `docs/research-glass.md`) are customized in one panel
-  (`shell/GlassPanel.tsx`) from the Space's menu (the ⋯ by the Space's
-  name over its tabs), the command bar and Settings, and the
+  (`shell/GlassPanel.tsx`) from the Space menu at the bottom, the command
+  bar or Settings. Settings sets the browser defaults. The
   Library button at the sidebar's foot opens Bookmarks, History and
   Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
   side (left or right) are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
-  bridge (Linux). Toasti's own pages use warm paper in Light and always
-  use true black in Dark, with charcoal for the surrounding controls.
-  New Mac profiles start with Marmalade accents and other platforms
-  with Sky. Space icons have their own shades in `SPACE_PALETTE`
+  bridge (Linux). Toasti's own pages use white in Light and true black
+  in Dark. New profiles use neutral Pepper. A Space can override the
+  accent and sidebar glass independently (`state/space-appearance.ts`,
+  `shell/SpaceColours.tsx`). Space and folder icons share the searchable
+  grid in `shell/IconGrid.tsx`. Space icons use `SPACE_PALETTE`
   (`palette.ts`). Keep yellow out of both palettes. Use bare Phosphor icons, regular at
   rest and filled when selected (`shell/icons.tsx`, vendored by
   `scripts/phosphor.ts`), and pills and circles for controls. Pages show their own

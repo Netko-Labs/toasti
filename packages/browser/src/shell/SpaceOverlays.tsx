@@ -30,6 +30,7 @@ import { Favicon, GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx
 import { useFieldKeys } from "./field-keys.ts";
 import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
+import { FolderIconSheet, FolderMark } from "./FolderIcon.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
 import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
 import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
@@ -63,7 +64,7 @@ export function SpaceOverlays({
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
+      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "folderIcon" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
       <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} features={features} />
     </View>
   );
@@ -123,15 +124,22 @@ function Content({
         </Menu>
       );
     }
+    case "folderIcon":
     case "folderMenu": {
-      const folder = state.spaces.flatMap((space) => space.folders).find((f) => f.id === overlay.folder);
+      const folder = state.spaces.find((space) => space.id === state.space)?.folders.find((f) => f.id === overlay.folder);
       if (!folder) return null;
+      if (overlay.kind === "folderIcon") return <FolderIconSheet key={folder.id} folder={folder} dispatch={dispatch} height={size.height} />;
       return (
-        <Menu look={look} at={place(overlay.x, overlay.y, 2, size)} label={`${folder.name} menu`}>
+        <Menu look={look} at={place(overlay.x, overlay.y, 3, size)} label={`${folder.name} menu`}>
           <Item
             icon="edit"
             label="Rename…"
             onPress={() => dispatch({ type: "startRename", what: "folder", id: folder.id, x: overlay.x, y: overlay.y })}
+          />
+          <Item
+            lead={<FolderMark icon={folder.icon} size={18} />}
+            label="Change icon…"
+            onPress={() => dispatch({ type: "editFolderIcon", folder: folder.id })}
           />
           <Item icon="trash" label="Delete folder" danger onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
         </Menu>
@@ -146,7 +154,7 @@ function Content({
           <Item icon="plus" label="New Space…" detail={ctrlShiftLabel(platform, "N")} onPress={() => dispatch({ type: "newSpace" })} />
           <Item icon="squares-four" label="All Spaces" onPress={() => dispatch({ type: "openSpaces" })} />
           <Divider />
-          <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
+          <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true, scope: "space" })} />
         </Menu>
       );
     }
@@ -168,7 +176,7 @@ function Content({
     case "spaces":
       return <SpacesList state={state} dispatch={dispatch} platform={platform} look={look} />;
     case "sheet":
-      return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} look={look} platform={platform} />;
+      return <SpaceSheet draft={overlay.draft} state={state} dispatch={dispatch} height={size.height} platform={platform} />;
     case "bookmarked":
     case "bookmarkMenu":
     case "readingMenu":
@@ -421,7 +429,7 @@ function TabMenu({
     sub = (
       <Menu look={look} at={subAt("toFolder", Math.max(1, folders.length))} label="Move to folder" back={back} first={keysOpened}>
         {folders.map((folder) => (
-          <Item key={folder.id} icon="folder" label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
+          <Item key={folder.id} lead={<FolderMark icon={folder.icon} size={18} />} label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
         ))}
       </Menu>
     );
@@ -632,7 +640,7 @@ function SidebarMenu({
       />
       <Item icon="eye" label="Zen mode" detail="Only the page" onPress={() => dispatch({ type: "zen", on: true })} />
       <Divider />
-      <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true })} />
+      <Item icon="palette" label="Sidebar colour and glass…" onPress={() => dispatch({ type: "customize", open: true, scope: "space" })} />
     </Menu>
   );
 }

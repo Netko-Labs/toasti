@@ -38,9 +38,15 @@ describe("Toasti's own tokens", () => {
     });
   }
 
-  test("warm neutrals with true black pages and 14–18% pop-up edges", () => {
-    expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#1B1918", "#252220", "#000000", "#131110"]);
-    expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F3EEE8", "#FBF8F4", "#282421"]);
+  test("neutral greys with black and white pages and 14–18% pop-up edges", () => {
+    expect([DARK.toolbar, DARK.field, DARK.page, DARK.card]).toEqual(["#151515", "#202020", "#000000", "#121212"]);
+    expect([LIGHT.toolbar, LIGHT.page, LIGHT.ink]).toEqual(["#F3F3F3", "#FFFFFF", "#151515"]);
+    for (const theme of [DARK, LIGHT]) {
+      for (const hex of [theme.toolbar, theme.field, theme.fieldHover, theme.page, theme.card, theme.panel, theme.panelHover, theme.ink, theme.mute, theme.active]) {
+        expect(hex.slice(1, 3)).toBe(hex.slice(3, 5));
+        expect(hex.slice(1, 3)).toBe(hex.slice(5, 7));
+      }
+    }
     const alpha = Number.parseInt(DARK.popLine.slice(7), 16) / 255;
     expect(alpha).toBeGreaterThanOrEqual(0.14);
     expect(alpha).toBeLessThanOrEqual(0.18);

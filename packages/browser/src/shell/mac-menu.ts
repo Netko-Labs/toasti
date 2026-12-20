@@ -88,7 +88,7 @@ export function macCommands(
         action("stop", "Stop Loading", { type: "stop" }, undefined, !state.loading),
         separator,
         action("sidebar", state.pinned ? "Hide Sidebar" : "Show Sidebar", { type: "toggleSidebar" }, "Cmd+S"),
-        action("colour", "Sidebar Colour and Glass…", { type: "customize", open: true }),
+        action("colour", "Sidebar Colour and Glass…", { type: "customize", open: true, scope: "space" }),
         // AppKit adds Enter/Exit Full Screen to View.
       ],
     },

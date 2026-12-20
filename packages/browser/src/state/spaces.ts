@@ -400,11 +400,12 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
       color: editing.color,
       icon: editing.icon,
       cleanup: editing.cleanup,
+      accent: editing.accent,
+      glass: editing.glass,
       tabs: [],
-      custom: null,
     };
   }
-  return { space: null, name: "", color: freeColor(state), icon: null, cleanup: state.prefs.cleanup, tabs, custom: null };
+  return { space: null, name: "", color: freeColor(state), icon: null, cleanup: state.prefs.cleanup, tabs };
 }
 
 /** The first Space colour no Space wears yet, for a new one. */
@@ -424,6 +425,8 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
         color: draft.color,
         icon: draft.icon ?? guessSpaceIcon(draft.name),
         cleanup: draft.cleanup,
+        accent: draft.accent,
+        glass: draft.glass,
       })),
       overlay: null,
     };
@@ -435,6 +438,8 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
     color: draft.color,
     icon: draft.icon ?? guessSpaceIcon(draft.name),
     cleanup: draft.cleanup,
+    accent: draft.accent,
+    glass: draft.glass,
     tabs: [],
     folders: [],
     active: null,

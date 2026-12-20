@@ -22,6 +22,11 @@ export function mix(a: string, b: string, w: number): string {
   return toHex(x.map((v, i) => v * w + (y[i] as number) * (1 - w)));
 }
 
+/** Choose the more legible foreground for a solid glyph or button. */
+export function inkOnFill(fill: string): string {
+  return contrast("#000000", fill) > contrast("#FFFFFF", fill) ? "#000000" : "#FFFFFF";
+}
+
 /** The colour under a glyph after a solid or translucent fill is drawn. */
 export function over(fill: string, ground: string): string {
   if (fill.length !== 9) return fill;

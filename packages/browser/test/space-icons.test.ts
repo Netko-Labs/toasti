@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { gridIcons } from "../src/shell/SpaceSheet.tsx";
+import { gridIcons } from "../src/shell/IconGrid.tsx";
 import { guessSpaceIcon, isSpaceIcon, SPACE_ICONS, searchSpaceIcons, spaceIconFor } from "../src/state/space-icons.ts";
 
 describe("Space icons (SpaceNew)", () => {

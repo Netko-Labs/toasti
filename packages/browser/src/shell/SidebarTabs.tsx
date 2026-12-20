@@ -20,6 +20,7 @@ import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
+import { FolderMark } from "./FolderIcon.tsx";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, PAGE_ICONS, surfaceIsDark } from "./parts.tsx";
 
@@ -150,7 +151,7 @@ function FolderRow({ folder, count, target, geometry, dispatch }: {
           borderRadius: RADIUS.pill, borderWidth: 2, borderColor: theme.focus,
         }} />
       ) : null}
-      <Icon name={folder.open || target ? "folder-open" : "folder"} size={17} color={target ? theme.accentInk : theme.mute} weight="fill" />
+      <FolderMark icon={folder.icon} open={folder.open} target={target} />
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
           {folder.name}
@@ -159,7 +160,14 @@ function FolderRow({ folder, count, target, geometry, dispatch }: {
       {target ? (
         <Icon name="plus" size={16} color={theme.accentInk} weight="bold" />
       ) : count === 0 ? (
-        <IconButton icon="trash" label={`Delete folder ${folder.name}`} onPress={() => dispatch({ type: "deleteFolder", folder: folder.id })} />
+        <IconButton
+          icon="more"
+          label={`Options for ${folder.name}`}
+          onPress={() => {
+            const box = geometry.folders.get(folder.id);
+            if (box) dispatch({ type: "openFolderMenu", folder: folder.id, x: box.x, y: box.y + box.height });
+          }}
+        />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
           <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{count}</Text>

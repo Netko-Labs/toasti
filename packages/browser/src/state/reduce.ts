@@ -1,7 +1,7 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
 import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
-import { clampOpacity, DEFAULT_GLASS } from "../glass.ts";
+import { changeGlass } from "./space-appearance.ts";
 import { goUrl, isSearch, titleFor } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
@@ -121,7 +121,8 @@ export function reduce(state: BrowserState, action: Stamped): BrowserState {
   if (isFindAction(action)) return reduceFind(state, action, activeTab(state)?.id ?? null);
   if (isLibraryAction(action)) return reduceLibrary(state, action);
   const stepped = step(state, action as Exclude<Stamped, FindAction | LibraryAction>);
-  const next = settlePeek(settleFind(stepped, activeTab(stepped)?.id ?? null));
+  const switched = state.space !== stepped.space && stepped.customize ? { ...stepped, customize: false as const } : stepped;
+  const next = settlePeek(settleFind(switched, activeTab(switched)?.id ?? null));
   return action.at === undefined ? next : stamp(next, action.at);
 }
 
@@ -258,6 +259,19 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return settled(newFolder(state, action.tabs));
     case "moveToFolder":
       return settled(moveToFolder(state, action.tabs, action.folder));
+    case "editFolderIcon":
+      return currentSpace(state).folders.some((folder) => folder.id === action.folder)
+        ? { ...settled(state), customize: false, overlay: { kind: "folderIcon", folder: action.folder } }
+        : state;
+    case "setFolderIcon":
+      return settled(updateSpace(state, state.space, (space) => ({
+        ...space,
+        folders: space.folders.map((folder) => {
+          if (folder.id !== action.folder) return folder;
+          const { icon: _, ...plain } = folder;
+          return action.icon ? { ...plain, icon: action.icon } : plain;
+        }),
+      })));
     case "toggleFolder":
       return toggleFolder(state, action.folder);
     case "leaveFolder":
@@ -512,17 +526,15 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return state.sidebar === "peek" ? { ...state, sidebarHovered: false } : state;
     case "setTheme":
       return settled({ ...state, theme: action.theme });
-    case "setGlass": {
-      const change = action.glass;
-      const glass = { ...state.glass, ...change };
-      // Any colour keeps the opacity set (each colour draws at least at its own floor, `glass.ts`).
-      if (glass.opacity !== null) glass.opacity = clampOpacity(glass.opacity);
-      return { ...state, glass };
-    }
+    case "setGlass":
+      return changeGlass(state, action.space, action.glass);
     case "resetGlass":
-      return { ...state, glass: DEFAULT_GLASS };
-    case "customize":
-      return action.open ? { ...settled(state), customize: true } : { ...state, customize: false };
+      return changeGlass(state, action.space);
+    case "customize": {
+      if (!action.open) return { ...state, customize: false };
+      const scoped = action.scope === "space" && !currentSpace(state).agent;
+      return { ...settled(state), customize: scoped ? { space: state.space } : true };
+    }
     case "zen":
       return action.on ? { ...settled(state), customize: false, zen: true } : { ...state, zen: false };
   }

@@ -306,7 +306,7 @@ describe("first run and the settings file", () => {
       cleanup: "1w",
       contrast: "high",
       sidebarSide: "right",
-      accent: process.platform === "darwin" ? "marmalade" : "sky",
+      accent: "pepper",
       tabRows: "roomy",
       motion: "full",
       pinnedExtensions: [],

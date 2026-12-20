@@ -23,11 +23,11 @@ export const PALETTE: readonly PaletteColor[] = [
   { id: "peppermint", name: "Peppermint", light: "#16716A", dark: "#79CDC0" },
   { id: "avocado", name: "Avocado", light: "#546C1F", dark: "#B4C97C" },
   { id: "basil", name: "Basil", light: "#2E6B47", dark: "#8ACC9E" },
-  { id: "marmalade", name: "Marmalade", light: "#AC4518", dark: "#F6A375" },
+  { id: "marmalade", name: "Marmalade", light: "#C03418", dark: "#FF9277" },
   { id: "jam", name: "Jam", light: "#A8304D", dark: "#EE93A7" },
   { id: "fig", name: "Fig", light: "#7E3F72", dark: "#D2A1C9" },
-  { id: "crust", name: "Crust", light: "#7D5233", dark: "#D8B292" },
-  { id: "pepper", name: "Pepper", light: "#5D5954", dark: "#BAB4AC" },
+  { id: "crust", name: "Slate", light: "#485572", dark: "#B2C4E9" },
+  { id: "pepper", name: "Pepper", light: "#454545", dark: "#EEEEEE" },
 ];
 
 /** Space icons have a separate palette so the app accent never dictates their colours.
@@ -95,20 +95,26 @@ export function colorName(color: string): string {
  * might pass against a dark pane over white, then vanish over black.
  * For opaque surfaces, preserve any custom colour that already reads.
  */
-function legible(hex: string, ground: string, lightInk?: boolean): string {
+export function legible(hex: string, ground: string, lightInk?: boolean, minimum = 3): string {
   const white = lightInk ?? (contrast("#FFFFFF", ground) > contrast("#000000", ground));
   const pole = white ? "#FFFFFF" : "#000000";
   const level = luminance(ground);
   for (let step = 0; step < 10; step++) {
     const candidate = step === 0 ? hex : mix(pole, hex, step / 10);
     if (lightInk !== undefined && (luminance(candidate) > level) !== white) continue;
-    if (contrast(candidate, ground) >= 3) return candidate;
+    if (contrast(candidate, ground) >= minimum) return candidate;
   }
   return pole;
 }
 
+/** A valid accent id or a complete custom colour. */
+export function accentColor(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  return HEX.test(value) ? value.toUpperCase() : PALETTE.find((entry) => entry.id === value)?.id;
+}
+
 /** The icon colour on a solid ground or the least favourable edge of a glass tint. */
-export function spaceInk(color: string, dark: boolean, ground = dark ? "#1B1918" : "#F3EEE8", glass = false): string {
+export function spaceInk(color: string, dark: boolean, ground = dark ? "#151515" : "#F3F3F3", glass = false): string {
   const entry = SPACE_PALETTE.find((candidate) => candidate.id === color);
   const mode = dark ? "dark" : "light";
   const hex = entry?.[mode] ?? (HEX.test(color) ? color.toUpperCase() : swatch("pepper", SPACE_PALETTE)[mode]);

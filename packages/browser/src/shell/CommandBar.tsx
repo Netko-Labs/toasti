@@ -71,7 +71,7 @@ export function CommandBar({
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
-  /** The raised surfaces' glass (`glassLook(…, true)`); its words take `useTheme()`'s ink for it. */
+  /** The neutral panel surface shared with the other menus. */
   look: GlassLook;
 }): React.ReactElement | null {
   const theme = useTheme();
@@ -101,7 +101,6 @@ export function CommandBar({
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
           occlude
-          // Thick glass with the sidebar's tint over it, or solid (`glass.ts`).
           material={look.material}
           materialTint={look.materialTint}
           style={{

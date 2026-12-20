@@ -5,7 +5,7 @@ import { faviconFile } from "../favicon-files.ts";
 import { spaceMarkColor } from "./space-colors.ts";
 import type { InternalPage } from "../state/internal.ts";
 import type { Space } from "../state/types.ts";
-import { luminance } from "../glass.ts";
+import { inkOnFill, luminance } from "../colour.ts";
 import { HEIGHT, RADIUS, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
 import { Icon, type IconName, type IconWeight } from "./icons.tsx";
 import { MARKS, markOf, markSvg } from "./marks.ts";
@@ -164,7 +164,7 @@ export function SheetButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const fill = kind === "primary" ? theme.accent : kind === "danger" ? theme.dangerFill : theme.field;
+  const fill = kind === "primary" ? theme.accentInk : kind === "danger" ? theme.dangerFill : theme.field;
   return (
     <View
       accessibilityRole="button"
@@ -182,7 +182,7 @@ export function SheetButton({
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: kind === "plain" ? theme.ink : "#FFFFFF" }}>{label}</Text>
+      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: kind === "plain" ? theme.ink : inkOnFill(fill) }}>{label}</Text>
     </View>
   );
 }

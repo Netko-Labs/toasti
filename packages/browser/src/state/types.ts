@@ -76,9 +76,17 @@ export interface Folder {
   id: string;
   name: string;
   open: boolean;
+  /** A glyph inside the folder silhouette. Absent for a plain folder. */
+  icon?: SpaceIcon;
 }
 
-export interface Space {
+/** Missing values keep following the browser settings independently. */
+export interface SpaceAppearance {
+  accent?: string;
+  glass?: GlassSettings;
+}
+
+export interface Space extends SpaceAppearance {
   id: string;
   name: string;
   color: SpaceColor;
@@ -109,7 +117,7 @@ export interface CleanedTab {
 }
 
 /** The Space being made or edited in the sheet. */
-export interface SpaceDraft {
+export interface SpaceDraft extends SpaceAppearance {
   /** The Space edited; null for a new one. */
   space: string | null;
   name: string;
@@ -119,8 +127,6 @@ export interface SpaceDraft {
   cleanup: CleanupAfter;
   /** Tabs a new Space takes with it ("New Space with these"). */
   tabs: string[];
-  /** The custom colour field's text while it is typed. */
-  custom: string | null;
 }
 
 /** What floats over the sidebar: the Spaces list, a tab's menu, or the Space sheet. */
@@ -128,6 +134,7 @@ export type Overlay =
   | { kind: "spaces" }
   | { kind: "tabMenu"; tab: string; x: number; y: number; moving: boolean; /** Its "Split with ›" list instead. */ splitting?: boolean; /** Its "Move to folder ›" list instead. */ folders?: boolean }
   | { kind: "pinMenu"; pin: string; x: number; y: number }
+  | { kind: "folderIcon"; folder: string }
   | { kind: "folderMenu"; folder: string; x: number; y: number }
   /** The current Space and the Library both open menus from the sidebar footer. */
   | { kind: "spaceMenu"; x: number; y: number }
@@ -200,7 +207,7 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
-  /** The accent: one of the palette's colours (`palette.ts`), Marmalade on macOS and Sky elsewhere by default. */
+  /** The accent: one of the palette's colours (`palette.ts`), neutral Pepper by default. */
   accent: string;
   /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
   tabRows: TabRows;
@@ -233,7 +240,7 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
-  accent: process.platform === "darwin" ? "marmalade" : "sky",
+  accent: "pepper",
   tabRows: "roomy",
   motion: "full",
   pinnedExtensions: [],
@@ -294,7 +301,7 @@ export interface BrowserState {
   /** The sidebar's glass, as the person sets it (`glass.ts`). */
   glass: GlassSettings;
   /** The "Sidebar glass" panel is open. */
-  customize: boolean;
+  customize: boolean | { space: string };
   /** Zen mode: only the page, the address at the top edge (`shell/Zen.tsx`); Escape leaves. */
   zen?: boolean;
   /** Tabs cleaned up, newest first. */
@@ -416,6 +423,8 @@ export type Action =
   | { type: "newFolder"; tabs: string[] }
   /** Tabs into a folder of their Space, last in it (`state/spaces.ts`, `moveToFolder`). */
   | { type: "moveToFolder"; tabs: string[]; folder: string }
+  | { type: "editFolderIcon"; folder: string }
+  | { type: "setFolderIcon"; folder: string; icon: SpaceIcon | null }
   | { type: "toggleFolder"; folder: string }
   | { type: "leaveFolder"; tab: string }
   | { type: "deleteFolder"; folder: string }
@@ -514,10 +523,10 @@ export type Action =
   | { type: "peekSidebar"; open: boolean }
   | { type: "setTheme"; theme: ThemeSetting }
   /** Change some of the glass; a new tint takes its own default opacity. */
-  | { type: "setGlass"; glass: Partial<GlassSettings> }
-  | { type: "resetGlass" }
+  | { type: "setGlass"; glass: Partial<GlassSettings>; space?: string }
+  | { type: "resetGlass"; space?: string }
   /** Open or close the "Sidebar glass" panel. */
-  | { type: "customize"; open: boolean }
+  | { type: "customize"; open: boolean; scope?: "space" }
   /** Into Zen mode or out of it. */
   | { type: "zen"; on: boolean };
 

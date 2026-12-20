@@ -3,7 +3,7 @@
  * high-fidelity canvas's Settings and SettingsLight boards: sections on the
  * left with a search that looks across all of them, grouped rows on the
  * right. What the rows are and do is `state/settings-page.ts`. Its look is
- * the boards' page background (true black in Dark, Flour in Light),
+ * the boards' page background (true black in Dark, white in Light),
  * pill sections with the one showing washed
  * and its icon filled, the theme as thumbnails, and the rows in cards.
  */
@@ -22,6 +22,7 @@ import {
   settingsSections,
 } from "../state/settings-page.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
+import { inkOnFill } from "../colour.ts";
 import { RADIUS, SHADOW, SPACE, SWITCH_OFF, themeFor, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { Icon, isIconName } from "./icons.tsx";
@@ -268,7 +269,7 @@ function Dot({ on, look }: { on: boolean; look: Look }): React.ReactElement {
         flexShrink: 0,
         borderRadius: 8,
         borderWidth: on ? 5 : 1.5,
-        borderColor: on ? theme.accent : look.off,
+        borderColor: on ? theme.accentInk : look.off,
       }}
     />
   );
@@ -418,7 +419,7 @@ function ControlView({
           accessibilityLabel={name}
           accessibilityState={{ checked: control.on }}
           onPress={() => run(control.action)}
-          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accent : look.off }}
+          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accentInk : look.off }}
         >
           <View
             style={{
@@ -428,7 +429,7 @@ function ControlView({
               width: 18,
               height: 18,
               borderRadius: 9,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: control.on ? inkOnFill(theme.accentInk) : "#FFFFFF",
               shadow: "0 1 2 0 #00000040",
             }}
           />

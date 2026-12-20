@@ -199,10 +199,11 @@ and Help. Minimize with the yellow button or ⌘M. Click the Dock icon
 or use **Window → Bring to Front** to restore the same window. The red
 button closes the only window and ends this instance of Toasti.
 
-Toasti's own pages use warm paper in Light and true black in Dark. The
-sidebar keeps its glass tint in both themes. New Mac profiles start with
-Marmalade accents. Choose an accent in **Toasti → Settings → Appearance**
-and set each workspace's icon and colour separately in **Edit Space**.
+Toasti's own pages use white in Light and true black in Dark. Set the
+default accent and sidebar glass in **Toasti → Settings → Appearance**.
+New profiles use neutral Pepper. **Edit Space → Colours** previews each
+workspace's icon colour, accent and sidebar tint before you save. Right-click
+a sidebar folder and choose **Change icon…** to put a glyph inside it.
 Controls and body text use the Mac system font. Headings use Bricolage
 Grotesque.
 

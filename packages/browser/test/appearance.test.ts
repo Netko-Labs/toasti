@@ -77,10 +77,10 @@ describe("light and dark", () => {
     const host = { available: true, drawing: true };
     const night = themeFor(false, glassLook({ ...DEFAULT_GLASS, tint: "#171B20" }, false, host));
     // Night glass in Light: light words, light fills, the page's colors untouched.
-    expect(night).toMatchObject({ dark: false, glass: true, field: "#FFF8EF14", accent: LIGHT.accent });
+    expect(night).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
     expect(contrast(night.ink, "#FFFFFF")).toBeLessThan(1.2);
     const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
-    expect(auto).toMatchObject({ glass: false, toolbar: "#24211F", panel: "#24211F", ink: DARK.ink });
+    expect(auto).toMatchObject({ glass: false, toolbar: "#151515", panel: "#151515", ink: DARK.ink });
   });
 
   test("Chrome hears the scheme as a bridge line", () => {

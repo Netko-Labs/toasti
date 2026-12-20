@@ -246,7 +246,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "accent",
           name: "Accent",
-          note: "Buttons, links, the selected row and the focus ring",
+          note: "Default for Spaces without their own accent.",
           control: {
             kind: "swatches",
             options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.light, dark: entry.dark })),
@@ -279,7 +279,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         },
         {
           id: "glass",
-          name: "Colour and glass",
+          name: "Default colour and glass",
           note: state.glass.on ? `${tintName(state.glass.tint)}, frosted` : `${tintName(state.glass.tint)}, solid`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },

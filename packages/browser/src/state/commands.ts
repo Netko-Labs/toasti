@@ -429,9 +429,9 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       id: "customize",
       group: "Actions",
       label: "Sidebar colour",
-      detail: "Customize its colour and glass",
+      detail: `Colour and glass for ${here.name}`,
       icon: "palette",
-      action: { type: "customize", open: true },
+      action: { type: "customize", open: true, scope: "space" },
     },
     ...THEMES.map(({ theme, label, icon }) => ({
       id: `theme:${theme}`,

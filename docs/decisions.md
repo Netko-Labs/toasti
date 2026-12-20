@@ -55,6 +55,8 @@ record, with dates and reasons.
 | 2026-12-18 | Warm light and dark colours, native Mac type and menus | A cream page and charcoal dark theme bring the shell closer to the toast artwork. New Mac profiles use Marmalade and leave true black off. Saved settings still win. The nine palette IDs stay stable and Blueberry remains reserved for agents. Mac controls use the system font, headings keep Bricolage, and small Phosphor icons gain weight for legibility. The menu bar gives the single window a visible restore command on either sidebar side. |
 | 2026-12-18 | True black pages and separate Space colours | The owner confirmed that Dark always has a true black background on Toasti pages. Remove the switch and ignore older `trueBlack` values. Keep the nine existing Space IDs and custom hex colours. Give Space icons vivid shades for each surface so users can recognise their workspaces independently of the window accent. |
 | 2026-12-18 | Space controls in the sidebar footer | The selected Space in the switcher opens its menu. Moving the name and menu here removes the repeated heading above the tabs and gives that space back to the list. |
+| 2026-12-19 | Black and white surfaces with colour per Space | Use neutral menus and dialogs, white and black pages, and Pepper for new profiles. Spaces can override the accent and the sidebar glass independently. Both can inherit the browser defaults again. Sidebar folders can show a Phosphor glyph inside the folder. |
+| 2026-12-19 | Kagi and DuckDuckGo in the command bar | Offer Kagi alongside the existing engines. Allow one-off searches with `!kagi` and `!ddg` without changing any saved preference. |
 
 ## Open
 
