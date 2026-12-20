@@ -98,25 +98,21 @@ for local tests. The packaging scripts do not notarize it.
 
 ## Run the Metal shell with live pages
 
-Use a sibling `../mirin-browser` checkout with the macOS kind 9 embed
-and AppKit backdrop. Older hosts accept the node but leave the page empty.
-Build the host, then start the shell from this checkout.
+Follow the [local Metal build steps](../README.md#local-metal-build) to
+build the host and install the renderer from the same `../mirin` checkout.
+The macOS preview needs the kind 9 embed and AppKit backdrop. Older hosts
+accept the node but leave the page empty.
 
 ```sh
-(cd ../mirin-browser/crates/mirin-metal && cargo build --locked --release --bin mirin-metal-host)
-(cd packages/browser && bun install --frozen-lockfile)
 bin/toasti https://example.com
 ```
 
-If Bun links the local Metal files into a checkout with its own React,
-the shell and renderer may load two copies of React. Copy the installed
-package's source into the shell's dependency directory to keep resolution
-local, then repeat the checks from `packages/browser`.
+If the shell and renderer load separate React instances through a symlink,
+reinstall the local packages as files so both resolve React inside Toasti.
 
 ```sh
-rsync -a ../../../mirin-browser/packages/mirin-metal/{src,package.json} node_modules/@mirinjs/metal/
+(cd packages/browser && bun install --frozen-lockfile --force --backend=copyfile)
 ```
-
 
 `bin/toasti` uses the last successfully signed Perf build on the Mac.
 `CHROMIUM_OUT` can name another directory containing `Chromium.app`.
@@ -222,7 +218,7 @@ Frosted glass uses the solid fallback.
 cd packages/browser
 bun run typecheck
 TOASTI_TEST_CHROMIUM="$(cat ../../chromium/out/current-mac-perf)/Chromium.app/Contents/MacOS/Chromium" \
-MIRIN_METAL_TEST_HOST="$PWD/../../../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host" \
+MIRIN_METAL_TEST_HOST="$PWD/../../../mirin/crates/mirin-metal/target/release/mirin-metal-host" \
 bun test
 ```
 

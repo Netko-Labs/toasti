@@ -20,6 +20,23 @@ agents, the vault, actions, files and notifications.
 - Research (references, engines, facts, build machines): [`docs/research.md`](docs/research.md)
 - Next steps: [`tasks/todo.md`](tasks/todo.md)
 
+## Local Metal build
+
+Keep the [Mirin](https://github.com/Netko-Labs/mirin) checkout on `main` beside
+`toasti/`. From the Toasti root, run these commands after checkout and whenever
+Mirin changes.
+
+```sh
+cargo build --locked --release --manifest-path ../mirin/crates/mirin-metal/Cargo.toml --bin mirin-metal-host
+(cd packages/browser && bun install --frozen-lockfile)
+(cd tools/bare-browser && bun install --frozen-lockfile)
+```
+
+`bin/toasti --stub` runs the shell without Chromium. Local launches, the bare
+browser and `scripts/run-embed` use Mirin's release host by default.
+`scripts/package-mac-app` bundles that host with the macOS app.
+Set `MIRIN_METAL_HOST` to test a different binary.
+
 ## License
 
 MIT. See `LICENSE`. Chromium and ungoogled-chromium keep their own (BSD)

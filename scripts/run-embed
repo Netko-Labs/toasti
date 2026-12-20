@@ -4,13 +4,13 @@
 # serving that node's socket. Embeds need real hardware (CLAUDE.md,
 # "Verification"); watch `journalctl -k -f` for amdgpu faults meanwhile.
 # Usage: scripts/run-embed [url] [-- extra content_shell flags]
-# Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
+# Env: MIRIN_METAL_HOST (default ../mirin's release host),
 #      CHROMIUM_OUT (default chromium/src/out/Dev).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 url="${1:-https://example.com}"; shift || true
 [[ "${1:-}" == "--" ]] && shift
-host="${MIRIN_METAL_HOST:-$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host}"
+host="${MIRIN_METAL_HOST:-$root/../mirin/crates/mirin-metal/target/release/mirin-metal-host}"
 out="${CHROMIUM_OUT:-$root/chromium/src/out/Dev}"
 logs="$(mktemp -d "${TMPDIR:-/tmp}/dashi-embed.XXXXXX")"
 socket="$logs/page.sock"

@@ -8,7 +8,7 @@ source "$root/scripts/mac-signing.sh"
 identity=$(toasti_signing_identity)
 out="$root/chromium/out"
 browser="$root/packages/browser"
-host=${MIRIN_METAL_HOST:-"$root/../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"}
+host=${MIRIN_METAL_HOST:-"$root/../mirin/crates/mirin-metal/target/release/mirin-metal-host"}
 engine="${TOASTI_PERF_OUT:-$out}/Toasti-Perf-$CHROMIUM_VERSION-mac-$(uname -m)/Chromium.app"
 target=${1:-"$out/Toasti.app"}
 [[ "$target" = /* ]] || target="$PWD/$target"
