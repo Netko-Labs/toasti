@@ -82,8 +82,9 @@ handling; this is from a third-party reference.)
 6. **Any colour, HEX included, light ones too** (Zen #6148), and the panel
    itself solid, so its own words read whatever the glass shows.
 
-What it costs: Toasti's deep colours draw at 82–88% at least, Match light
-and dark at 47% by day and 60% after dark (73% and 81% while the blur isn't
+The [current floors](settings.md#words-that-read-on-any-backdrop) range from
+58–93% for the palette. Match light and dark has floors of 48% by day
+and 59% after dark (73% and 80% while the blur isn't
 confirmed). Zen keeps more transparency and, by its issues, loses the words.
 
 ## Sources

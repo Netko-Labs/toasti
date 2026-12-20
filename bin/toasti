@@ -9,7 +9,7 @@
 #   toasti mcp                                           the MCP server for agents (stdio)
 #   toasti --version
 #
-# CHROMIUM_OUT names Chrome's build. The default is the performance build
+# CHROMIUM_OUT overrides the signed macOS engine. Linux uses the performance build
 # (chromium/src/out/Perf) when there is one, else the development build
 # (out/Dev), in this checkout or in the main checkout when this is a git
 # worktree, which has no Chromium tree. MIRIN_METAL_HOST names the Metal host,
@@ -32,6 +32,15 @@ version() {
 chromium_out() {
   if [[ -n "${CHROMIUM_OUT:-}" ]]; then
     echo "$CHROMIUM_OUT"
+    return
+  fi
+  if [[ $(uname -s) == Darwin ]]; then
+    local selected="$repo/chromium/out/current-mac-perf"
+    if [[ ! -s "$selected" ]]; then
+      echo 'toasti: run scripts/package-mac-perf or scripts/build-chromium perf chrome for a signed engine' >&2
+      return 1
+    fi
+    cat "$selected"
     return
   fi
   # A worktree: Chromium's tree is only in the main checkout.
@@ -105,7 +114,12 @@ elif [[ $# -eq 1 && "$1" != -* ]]; then
 fi
 
 out=$(chromium_out)
-if [[ ! -x "$out/chrome" ]]; then
+if [[ $(uname -s) == Darwin ]]; then
+  if [[ ! -x "$out/Chromium.app/Contents/MacOS/Chromium" ]]; then
+    echo "toasti: no Chromium in $out (scripts/build-chromium perf chrome, or set CHROMIUM_OUT)" >&2
+    exit 1
+  fi
+elif [[ ! -x "$out/chrome" ]]; then
   echo "toasti: no Chrome at $out/chrome (scripts/build-chromium dev chrome, or set CHROMIUM_OUT)" >&2
   exit 1
 fi
@@ -147,7 +161,7 @@ capped() {
 # Not exec: the shell (Bun) is a child, so its end is logged, with its exit
 # code or the signal that ended it. A window that vanished says why: Chrome's
 # and the Metal host's ends are logged by the shell (main.tsx, engine.ts).
-CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome "${url[@]}" "$@" > >(capped) 2>&1 &
+CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome ${url[@]+"${url[@]}"} "$@" > >(capped) 2>&1 &
 shell=$!
 # The person's Ctrl+C or a stop reaches the shell, which quits Chrome as a person would.
 trap 'kill -TERM "$shell" 2>/dev/null' TERM INT HUP

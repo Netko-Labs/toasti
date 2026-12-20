@@ -3,7 +3,7 @@
  * symbols and emoji, Zen's icons and emoji, and, with none, the Space's
  * name, matched by words to an icon; the colour by hue to the palette's.
  */
-import { PALETTE } from "../palette.ts";
+import { SPACE_PALETTE } from "../palette.ts";
 import type { Rgb } from "./types.ts";
 
 /** Words (and emoji) that point at an icon, in Phosphor's names (decision 2, `tasks/hifi`). */
@@ -58,8 +58,8 @@ export function hexRgb(hex: string): Rgb {
 }
 
 /** The palette colour nearest by hue; a colour with little colour in it takes the greyest. Null keeps the sheet's own pick. */
-/** The nine colours as the importer matches them: by their Light ink. */
-const PALETTE_HEX = PALETTE.map((entry) => ({ id: entry.id, hex: entry.light }));
+/** The colours as the importer matches them: by their Light ink. */
+const PALETTE_HEX = SPACE_PALETTE.map((entry) => ({ id: entry.id, hex: entry.light }));
 
 export function colorFor(color: Rgb | null, palette: readonly { id: string; hex: string }[] = PALETTE_HEX): string | null {
   if (!color || palette.length === 0) return null;

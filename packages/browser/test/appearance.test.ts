@@ -80,7 +80,7 @@ describe("light and dark", () => {
     expect(night).toMatchObject({ dark: false, glass: true, field: "#FFFFFF14", accent: LIGHT.accent });
     expect(contrast(night.ink, "#FFFFFF")).toBeLessThan(1.2);
     const auto = themeFor(true, glassLook(DEFAULT_GLASS, true, { available: false, drawing: false }));
-    expect(auto).toMatchObject({ glass: false, toolbar: "#171B20", panel: "#171B20", ink: "#EEF1F5" });
+    expect(auto).toMatchObject({ glass: false, toolbar: "#151515", panel: "#151515", ink: DARK.ink });
   });
 
   test("Chrome hears the scheme as a bridge line", () => {

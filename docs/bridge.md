@@ -6,6 +6,10 @@ page area's `<Embed>` (the embed protocol, mirin's `docs/metal.md`), and
 it shows only the page. The bridge tells the shell about Chrome's tabs and
 carries the shell's commands to Chrome.
 
+The wire protocol below is the Linux bridge. The [macOS preview](mac-perf.md)
+uses a private DevTools pipe to implement the same shell-facing engine
+interface with a subset of these features.
+
 ## Chrome's own UI
 
 With the bridge on, a normal window doesn't show Chrome's tab strip,
@@ -159,8 +163,8 @@ Each tab has these fields:
 - `active`: whether it is the main window's active tab, the one the page
   area shows (a pane's or a glance's tab never is).
 - `favicon`: the page's favicon as a `data:image/png;base64,…` URL, at the
-  page's device scale (16 px times the scale), or empty when the page has
-  none (the shell draws its globe). Chrome encodes each image once.
+  page's device scale (16 px times the scale, with a 2× request on macOS).
+  An empty string clears the previous image and the shell draws its globe.
 - `progress`: how far the page has loaded, 0 to 1 (Chrome's
   `GetLoadProgress`), meaningful while `loading`. Chrome sends the tabs
   again as it changes, coalesced like any change.
@@ -202,8 +206,11 @@ A shell takes `favicon`, `progress`, `crashed`, `target`, `audible`, `muted`, `z
 and `sleep` as optional: a Chrome from before them sends none (no favicon, progress 0 while
 loading, else 1, no target, no speaker, 100%, no lock, awake).
 
-The message always lists every tab, not just the changes. That costs
-little for tens of tabs and can't drift.
+Each message lists every live tab. When the Mac engine advertises
+`faviconDeltas` in `hello.features`, it includes the PNG only when the
+image changes. An omitted `favicon` reuses the image for that tab id
+on this connection. The shell drops it when the tab disappears or the
+connection ends. Without that feature, an omitted icon means no image.
 
 ### The shell to Chrome
 

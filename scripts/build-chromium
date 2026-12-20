@@ -1,30 +1,81 @@
 #!/usr/bin/env bash
-# Builds Chromium targets with chromium/args/<config>.gn into chromium/src/out/<Config>.
-# Usage: scripts/build-chromium [config] [target...]   (default: dev content_shell)
+# Builds Chromium targets with the host's GN args into chromium/src/out/<Config>.
+# Linux defaults to dev content_shell. macOS defaults to perf chrome.
 # Jobs are capped by memory (about 2.5 GB per compile): DASHI_BUILD_JOBS overrides.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-config="${1:-dev}"; shift || true
-targets=("$@"); [[ ${#targets[@]} -gt 0 ]] || targets=(content_shell)
 export PATH="$root/chromium/depot_tools:$PATH"
 export DEPOT_TOOLS_UPDATE=0
-mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
-jobs="${DASHI_BUILD_JOBS:-$(( mem_gb * 10 / 25 ))}"
-out="out/${config^}"
+case "$(uname -s)" in
+  Darwin)
+    config=${1:-perf}
+    [[ "$config" == perf ]] || { echo "Use scripts/build-chromium perf chrome on macOS" >&2; exit 1; }
+    # Recent Xcode versions ship a stub that passes "xcrun --find metal"
+    # even when ANGLE cannot compile its shaders.
+    xcrun metal -v >/dev/null 2>&1 || {
+      echo "Missing Metal compiler. Run xcodebuild -downloadComponent MetalToolchain" >&2; exit 1; }
+    args=perf-mac
+    default_target=chrome
+    case "$(uname -m)" in
+      arm64) pgo=mac-arm ;;
+      x86_64) pgo=mac ;;
+      *) echo "Unknown Mac architecture" >&2; exit 1 ;;
+    esac
+    mem_bytes=$(sysctl -n hw.memsize)
+    cpus=$(sysctl -n hw.logicalcpu)
+    jobs=$(( mem_bytes / 1024 / 1024 / 1024 * 10 / 25 ))
+    if (( jobs > cpus )); then jobs=$cpus; fi
+    ;;
+  Linux)
+    config=${1:-dev}
+    args=$config
+    default_target=content_shell
+    pgo=linux
+    mem_gb=$(awk '/MemTotal/ {print int($2/1024/1024)}' /proc/meminfo)
+    jobs=$(( mem_gb * 10 / 25 ))
+    ;;
+  *) echo "Chromium builds require macOS or Linux" >&2; exit 1 ;;
+esac
+case "$config" in
+  dev) out=out/Dev ;;
+  perf) out=out/Perf ;;
+  *) echo "Unknown Chromium configuration: $config" >&2; exit 1 ;;
+esac
+if (( $# )); then shift; fi
+if (( ! $# )); then set -- "$default_target"; fi
+if (( jobs < 1 )); then jobs=1; fi
+jobs=${DASHI_BUILD_JOBS:-$jobs}
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "DASHI_BUILD_JOBS must be a positive integer" >&2; exit 1; }
 "$root/scripts/sync-chromium"
 cd "$root/chromium/src"
 if [[ "$config" == perf ]]; then
   # Chromium's PGO profile for this version (fetch-chromium skips it).
-  python3 tools/update_pgo_profiles.py --target=linux update \
+  python3 tools/update_pgo_profiles.py --target="$pgo" update \
     --gs-url-base=chromium-optimization-profiles/pgo_profiles
   # And V8's, for its builtins.
   (cd v8 && python3 tools/builtins-pgo/download_profiles.py download \
     --depot-tools "$root/chromium/depot_tools" --quiet)
 fi
 mkdir -p "$out"
-cp "$root/chromium/args/$config.gn" "$out/args.gn"
-gn gen "$out"
-echo "== building ${targets[*]} in $out with $jobs jobs"
+cp "$root/chromium/args/$args.gn" "$out/args.gn"
+if [[ "$args" == perf-mac ]]; then
+  gn gen "$out" --fail-on-unused-args
+else
+  gn gen "$out"
+fi
+echo "== building $* in $out with $jobs jobs"
 start=$(date +%s)
-autoninja -j "$jobs" -C "$out" "${targets[@]}"
+autoninja -j "$jobs" -C "$out" "$@"
 echo "== built in $(( ($(date +%s) - start) / 60 )) min"
+
+# Keep the build system's output untouched. The development launcher uses
+# the same signed engine as packaged builds.
+if [[ "$args" == perf-mac && " $* " == *" chrome "* ]]; then
+  source "$root/chromium/VERSION"
+  source "$root/scripts/mac-signing.sh"
+  identity=$(toasti_signing_identity)
+  mkdir -p "$root/chromium/out"
+  signed=$(mktemp -d "$root/chromium/out/Perf-signed.XXXXXXXX")
+  toasti_stage_engine "$signed/Chromium.app" "$identity"
+  toasti_select_engine "$signed"
+fi

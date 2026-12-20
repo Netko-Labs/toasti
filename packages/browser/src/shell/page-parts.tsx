@@ -6,6 +6,7 @@
  * buttons. On the page's own ground (`theme.page`).
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
+import { inkOnFill } from "../colour.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useFieldKeys } from "./field-keys.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -152,7 +153,7 @@ export function PageButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const ink = kind === "primary" ? "#FFFFFF" : kind === "danger" ? theme.danger : theme.ink;
+  const ink = kind === "primary" ? inkOnFill(theme.accentControl) : kind === "danger" ? theme.danger : theme.ink;
   return (
     <View
       accessibilityRole="button"
@@ -166,7 +167,7 @@ export function PageButton({
         flexShrink: 0,
         paddingHorizontal: height > 32 ? 14 : SPACE.md,
         borderRadius: height / 2,
-        backgroundColor: kind === "primary" ? theme.accent : theme.pageField,
+        backgroundColor: kind === "primary" ? theme.accentControl : theme.pageField,
         hoverBackgroundColor: kind === "primary" ? undefined : theme.pageHover,
       }}
     >

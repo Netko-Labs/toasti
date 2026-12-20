@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
-import { floatingLook, type GlassSettings, glassLook, sharpBackdrop } from "../glass.ts";
+import { floatingLook, type GlassLook, type GlassSettings, glassLook, inkFor, sharpBackdrop } from "../glass.ts";
 import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
@@ -37,6 +37,7 @@ import { DEFAULT_SETTINGS, prefsOf, type Settings, settingsPath } from "../setti
 import { START_NEW_TAB, engineId, tabId } from "../state/engine-tabs.ts";
 import { arrive, type Box, isMenuOverlay, isPopup, type Owners, sameOwners, shownRequests as showing, stalePopups, updateMenu } from "../state/popups.ts";
 import { engineOf } from "../state/search.ts";
+import { spaceAppearance } from "../state/space-appearance.ts";
 import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
@@ -78,6 +79,7 @@ import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
+import { type MacMenu, useMacMenu } from "./mac-menu.ts";
 import { useWindowLights } from "./window-lights.ts";
 import { MenuKeysContext, newMenuKeys } from "./menu-hands.tsx";
 import { lightsZone, usePeekHold } from "./peek-hold.ts";
@@ -191,6 +193,7 @@ export function Shell({
   session = EMPTY_SESSION,
   onSession,
   agents,
+  macMenu,
   firstRun = false,
 }: {
   /** No settings file at start: first run's welcome shows over the window. */
@@ -199,6 +202,7 @@ export function Shell({
   engine?: Engine;
   /** Agents (`toasti mcp`): their sheets, their bar and their Spaces. */
   agents?: AgentHub;
+  macMenu?: MacMenu;
   /** What was kept from the last run. */
   settings?: Settings;
   /** A theme kept for this run only (`--light`, `--dark`): the kept setting stays until the person picks one. */
@@ -229,7 +233,9 @@ export function Shell({
   const { available, drawing, untinted, tone } = glass;
   // While the colour panel drags a colour or the opacity, the glass shows it; the settings keep it when the button lifts.
   const [glassPreview, setGlassPreview] = useState<GlassSettings | null>(null);
-  const shownGlass = state.customize ? (glassPreview ?? state.glass) : state.glass;
+  const { accent, glass: effectiveGlass } = spaceAppearance(state);
+  const shownGlass = state.customize ? (glassPreview ?? effectiveGlass) : effectiveGlass;
+  const glassSpace = typeof state.customize === "object" ? currentSpace(state) : undefined;
   const look = useMemo(
     () => glassLook(shownGlass, dark, { available, drawing, untinted, tone }),
     [shownGlass, dark, available, drawing, untinted, tone],
@@ -239,18 +245,15 @@ export function Shell({
     () => floatingLook(shownGlass, dark, { available, drawing, untinted, tone }),
     [shownGlass, dark, available, drawing, untinted, tone],
   );
-  const raised = useMemo(
-    () => floatingLook(shownGlass, dark, { available, drawing, untinted, tone }, true),
-    [shownGlass, dark, available, drawing, untinted, tone],
-  );
   // The glass's surfaces take the ink their tint asks for; the page keeps the plain colors.
-  // The accent and true black pages are the person's (Settings › Appearance).
-  const { accent, trueBlack } = state.prefs;
-  const style = useMemo(() => ({ accent, trueBlack }), [accent, trueBlack]);
+  const style = useMemo(() => ({ accent }), [accent]);
   const theme = useMemo(() => themeFor(dark, look, high, style), [dark, look, high, style]);
   const floatTheme = useMemo(() => themeFor(dark, floatLook, high, style), [dark, floatLook, high, style]);
-  const raisedTheme = useMemo(() => themeFor(dark, raised, high, style), [dark, raised, high, style]);
-  const plain = themeFor(dark, undefined, high, style);
+  const plain = useMemo(() => themeFor(dark, undefined, high, style), [dark, high, style]);
+  // A Space colours its sidebar. Keep menus and dialogs neutral so its accent can stand on its own.
+  const raised = useMemo<GlassLook>(() => ({
+    solid: plain.panel, ink: inkFor(plain.panel), material: undefined, materialTint: undefined, tint: null,
+  }), [plain.panel]);
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -294,6 +297,7 @@ export function Shell({
     },
     [engine],
   );
+  useMacMenu(macMenu, state, dispatch);
   useTraceValue("split", splitOf(currentSpace(state)));
   useTraceValue("keyed", keyedLayoutPage(state) ?? null);
   // The tabs each Chrome reports first (at start, after a restart) are the
@@ -599,6 +603,7 @@ export function Shell({
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
   useWindowLights({
+    mac: platform === "mac",
     mode: state.sidebar,
     side: sidebarSide,
     floating,
@@ -617,6 +622,7 @@ export function Shell({
     ? lightsZone(chrome.titleBar === "unified" ? chrome.controls : null, {
         side: sidebarSide,
         placed: chrome.movable === true,
+        mac: platform === "mac",
         windowWidth,
         sidebarWidth: SIDEBAR_WIDTH,
       })
@@ -700,21 +706,21 @@ export function Shell({
             </ThemeContext.Provider>
             {state.find ? (
               <View style={{ position: "absolute", top: GUTTER + SPACE.sm, right: pageRight + SPACE.md }}>
-                <ThemeContext.Provider value={raisedTheme}>
+                <ThemeContext.Provider value={plain}>
                   <FindBar find={state.find} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
             {library.card ? (
               <View style={{ position: "absolute", right: pageRight + SPACE.md, bottom: GUTTER + SPACE.md }}>
-                <ThemeContext.Provider value={raisedTheme}>
+                <ThemeContext.Provider value={plain}>
                   <DownloadCard library={library} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
             ) : null}
             {nowPlaying.pill ? (
               <View style={{ position: "absolute", left: pageLeft + SPACE.md, bottom: GUTTER + SPACE.md }}>
-                <ThemeContext.Provider value={raisedTheme}>
+                <ThemeContext.Provider value={plain}>
                   <NowPlayingPill source={nowPlaying.pill} dispatch={dispatch} look={raised} />
                 </ThemeContext.Provider>
               </View>
@@ -725,6 +731,7 @@ export function Shell({
               Floating, coming back onto it holds it out again (`peekHover`). */}
           <View
             dragRegion
+            occlude={floating && side.drawn && !filled}
             onHoverChange={floating ? peekHover.layer : undefined}
             style={{
               position: "absolute",
@@ -759,26 +766,26 @@ export function Shell({
               </ThemeContext.Provider>
             ) : null}
           </View>
-          <ThemeContext.Provider value={raisedTheme}>
+          <ThemeContext.Provider value={plain}>
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
-              // The panel is the theme's own solid panel, whatever the glass: its words always read.
-              <ThemeContext.Provider value={plain}>
-                <GlassPanel
-                  glass={state.glass}
-                  dark={dark}
-                  sharp={sharpBackdrop({ available, drawing, untinted, tone })}
-                  place={panelPlace({
-                    side: sidebarSide,
-                    sidebar: filled || !side.drawn ? "hidden" : floating ? "floating" : "pinned",
-                    windowWidth,
-                    windowHeight,
-                  })}
-                  dispatch={dispatch}
-                  onPreview={setGlassPreview}
-                  onWindowKey={windowKey}
-                />
-              </ThemeContext.Provider>
+              <GlassPanel
+                key={glassSpace?.id ?? "default"}
+                glass={effectiveGlass}
+                space={glassSpace}
+                dark={dark}
+                sharp={sharpBackdrop({ available, drawing, untinted, tone })}
+                place={panelPlace({
+                  mac: platform === "mac",
+                  side: sidebarSide,
+                  sidebar: filled || !side.drawn ? "hidden" : floating ? "floating" : "pinned",
+                  windowWidth,
+                  windowHeight,
+                })}
+                dispatch={dispatch}
+                onPreview={setGlassPreview}
+                onWindowKey={windowKey}
+              />
             ) : null}
             <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
             {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}

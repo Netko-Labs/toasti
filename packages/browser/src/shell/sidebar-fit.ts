@@ -1,7 +1,7 @@
 /**
  * What fits in the sidebar's rows (the design picks of 2026-12-11): the
  * address's host before its path (`address-host`), the Favorites on their
- * shelf (`favorites-overflow`, `hit-targets`) and the Spaces as fixed tiles
+ * shelf (`favorites-overflow`, `hit-targets`) and the Spaces in the footer
  * (`spaces-row`). Metal measures no text for the shell, so words are sized
  * by an average advance per letter, a little generous: the `Text` still
  * cuts what doesn't fit, so an estimate off by a letter costs a letter.
@@ -95,32 +95,32 @@ export function favoriteShelf<T extends { id: string }>(
   return { rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
 }
 
-/** The Spaces track (SpacesWays, "Track"): a pill of 30 px icon circles, 3 px inside it. */
-export const TRACK_ICON = 30;
+/** Each Space has a 28 px target. The selected one also opens its menu. */
+export const TRACK_ICON = 28;
 export const TRACK_INSET = 3;
-/** The `+N` that opens All Spaces when they don't all fit. */
-export const TRACK_MORE = 34;
+export const TRACK_MORE = 30;
+export const TRACK_MENU = 44;
 
 /**
- * Which of your Spaces the track shows in `width` px (after the agents'
- * part, `reserved`): all of them and a + (New Space) when they fit, else
- * the current one always, the others in order, and how many go behind a
- * `+N` that opens All Spaces.
+ * Keep the selected Space and its menu visible. Give the name any spare
+ * room after the other icons, the agents and the + or overflow control.
+ * A selected agent already has one icon's width in `reserved`.
  */
 export function trackFit<T extends { id: string }>(
   spaces: readonly T[],
   current: string,
   width: number,
   reserved = 0,
-): { shown: T[]; hidden: number } {
+): { shown: T[]; hidden: number; currentWidth: number } {
   const room = width - 2 * TRACK_INSET - reserved;
-  if ((spaces.length + 1) * TRACK_ICON <= room) return { shown: [...spaces], hidden: 0 };
-  const fit = Math.max(1, Math.floor((room - TRACK_MORE) / TRACK_ICON));
-  const others = spaces.filter((space) => space.id !== current);
-  const mine = spaces.length > others.length;
-  const kept = new Set(others.slice(0, Math.max(0, fit - (mine ? 1 : 0))).map((space) => space.id));
-  return {
-    shown: spaces.filter((space) => space.id === current || kept.has(space.id)),
-    hidden: others.length - kept.size,
-  };
+  const available = room - (TRACK_MENU - TRACK_ICON);
+  const allFit = (spaces.length + 1) * TRACK_ICON <= available;
+  const capacity = allFit ? spaces.length : Math.max(1, Math.floor((available - TRACK_MORE) / TRACK_ICON));
+  const shown = spaces.slice(0, capacity);
+  const selected = spaces.find((space) => space.id === current);
+  if (selected && !shown.includes(selected)) shown[shown.length - 1] = selected;
+  const hidden = spaces.length - shown.length;
+  const remaining = room - (shown.length - 1) * TRACK_ICON - (hidden ? TRACK_MORE : TRACK_ICON);
+  const currentWidth = remaining >= 76 ? Math.min(remaining, 130) : TRACK_MENU;
+  return { shown, hidden, currentWidth };
 }

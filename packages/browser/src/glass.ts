@@ -1,11 +1,10 @@
 /**
  * The sidebar's glass, as the person sets it (the "Sidebar colour" panel,
  * `shell/GlassPanel.tsx`): frosted or not, any colour, its opacity and how
- * much blur. Auto is a Flour frost in
- * Light and a Night frost in Dark (Toasti's own tints, docs/decisions.md).
+ * much blur. Auto follows the neutral light and dark surfaces.
  *
- * It applies to the window's background (the sidebar and the gutter), the
- * floating sidebar and the command bar. Frosted, the compositor draws the
+ * The window and floating sidebar share the active Space's tint. Menus
+ * and dialogs use neutral panels. Frosted, the compositor draws the
  * level's glass and the shell lays the tint over it at its opacity: on a
  * Dashi that can (dashi-chrome-v1 version 5, mirin's `materialTint: false`,
  * `useWindowGlass().untinted`) the level's glass without its own tint, so
@@ -14,15 +13,9 @@
  * neutral tints as their own color, a colored tint mixed 35% into the
  * theme's base.
  *
- * The compositor blurs only what is behind the window, never what the
- * window draws itself. So the surfaces that float over the page inside the
- * window (the sidebar floating out, the command bar, the glass panel) can't
- * be glass: a pane there would show the page through a thin tint, sharp.
- * They are an opaque frost instead (`floatingLook`): the color the tint
- * comes out as over the blurred backdrop (the compositor's `tone`, or the
- * theme's neutral), so they read as the pinned sidebar's frost, solid, and
- * their words keep their contrast whatever the page shows. Until mirin
- * blurs what it draws under a view, that is the most they can be.
+ * The compositor blurs what is behind the window. The floating sidebar
+ * covers a page inside it, so it uses an opaque approximation of the frost
+ * instead (`floatingLook`). This keeps the text legible over any page.
  *
  * Words on the pinned sidebar's glass must read whatever is behind the
  * window (docs/research-glass.md): the backdrop may be unknown, black,
@@ -42,8 +35,8 @@ import { PALETTE } from "./palette.ts";
 export { contrast, luminance, mix, withAlpha };
 
 /**
- * The glass's colour as kept: `auto` (Flour by day, Night after dark), one
- * of Toasti's colours by its id (`palette.ts`, its deep twin), or any
+ * The glass's colour as kept: `auto` (white by day, near-black after dark), one
+ * of Toasti's colours by its id (`palette.ts`, its sidebar tint), or any
  * `#RRGGBB` the person picked.
  */
 export type GlassTint = string;
@@ -62,14 +55,15 @@ export interface GlassSettings {
 
 export const DEFAULT_GLASS: GlassSettings = { on: true, tint: "auto", opacity: null, blur: "regular" };
 
+/** Auto matches the neutral greys of the shell. Saved neutral swatches keep their original colour. */
+const AUTO_TINT = { light: "#F7F7F7", dark: "#151515" };
 const FLOUR = "#FAF9F6";
 const NIGHT = "#171B20";
 
-/** The colour panel's dots: Match light and dark, then Toasti's nine colours (their deep twins). */
-export const TINTS: readonly { id: GlassTint; name: string; hex: string | null }[] = [
-  { id: "auto", name: "Match light and dark", hex: null },
-  ...PALETTE.map((entry) => ({ id: entry.id, name: entry.name, hex: entry.light })),
-];
+/** The ten coloured dots. Match light and dark has its own split button. */
+export function tintChoices(dark: boolean): { id: GlassTint; name: string; hex: string }[] {
+  return PALETTE.map(({ id, name, tint }) => ({ id, name, hex: dark ? tint.dark : tint.light }));
+}
 
 /** Tints kept under earlier names (Toasti's first seven, then Dashi's), read as today's. */
 const RENAMED_TINTS: Record<string, GlassTint> = {
@@ -96,17 +90,13 @@ export const MIN_OPACITY = 35;
 export const MAX_OPACITY = 95;
 
 /** What stands in for the blurred backdrop when the ink is leaned (never for the worst case). */
-const BACKDROP = { light: "#E8E6E1", dark: "#1E232A" };
+export const BACKDROP = { light: "#EBEBEB", dark: "#202020" };
 /** How much of a colored tint a solid surface takes. */
 const SOLID_MIX = 0.35;
-/** The command bar and the panel sit on more of the tint than the sidebar. */
-const RAISED_EXTRA = 18;
-const RAISED_MAX = 92;
-
 /** The inks (Milk and Ash, Collie and Crumb): soft by default, deepened toward black or white when the surface needs it. */
 export const INK = {
-  light: { ink: "#EEF1F5", mute: "#A4ADB8" },
-  dark: { ink: "#1B2129", mute: "#5D6570" },
+  light: { ink: "#F8F8F8", mute: "#B5B5B5" },
+  dark: { ink: "#151515", mute: "#5E5E5E" },
 };
 /** Body text and secondary text keep these against the surface. */
 export const BODY_CONTRAST = 4.5;
@@ -124,10 +114,11 @@ export const ACTIVE_BACKING = "#00000033";
 const neutral = (tint: GlassTint): boolean => tint === "auto" || tint === FLOUR || tint === NIGHT;
 
 export function tintHex(tint: GlassTint, dark: boolean): string {
-  if (tint === "auto") return dark ? NIGHT : FLOUR;
+  const auto = dark ? AUTO_TINT.dark : AUTO_TINT.light;
+  if (tint === "auto") return auto;
   const entry = PALETTE.find((candidate) => candidate.id === tint);
-  if (entry) return entry.light;
-  return HEX.test(tint) ? tint.toUpperCase() : dark ? NIGHT : FLOUR;
+  if (entry) return dark ? entry.tint.dark : entry.tint.light;
+  return HEX.test(tint) ? tint.toUpperCase() : auto;
 }
 
 export function tintName(tint: GlassTint): string {
@@ -232,11 +223,6 @@ export function surfaceColor(
   return mix(tintHex(glass.tint, dark), backdrop, opacity / 100);
 }
 
-/** The opacity of a raised surface's tint (the command bar, the menus), percent. */
-export function raisedOpacity(glass: GlassSettings, dark: boolean): number {
-  return Math.min(RAISED_MAX, pickedOpacity(glass, dark) + RAISED_EXTRA);
-}
-
 /** `ink` moved toward `pure` until it keeps `ratio` on `surface`, or `pure` itself. */
 function deepen(ink: string, pure: string, surface: string, ratio: number): string {
   for (let step = 0; step <= 10; step++) {
@@ -333,25 +319,23 @@ export function sharpBackdrop(host: HostGlass): boolean {
 }
 
 /**
- * The look of the sidebar's surfaces (`raised` false: the window's
- * background and the floating sidebar) or the raised ones (the command bar,
- * the glass panel), given whether the host takes glass (`available`), the
+ * The pinned sidebar and window background, given whether the host takes glass (`available`), the
  * compositor draws it now (`drawing`) and leaves its own tint out
  * (`untinted`). Frosted, the tint is drawn at least at its colour's floor
  * (`glassFloor`) and the ink holds over any backdrop (`inkOver`), leaning
  * to the backdrop's `tone` where the compositor says it.
  */
-export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass, raised = false): GlassLook {
+export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass): GlassLook {
   const asked = glass.on && host.available;
   const frosted = asked && host.drawing;
   const untinted = asked && host.untinted === true;
   const hex = tintHex(glass.tint, dark);
   const sharp = sharpBackdrop(host);
-  const opacity = Math.max(raised ? raisedOpacity(glass, dark) : 0, frostOpacity(glass, dark, sharp));
+  const opacity = frostOpacity(glass, dark, sharp);
   const solid = solidColor(glass, dark);
   const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
   const look = {
-    material: asked ? (raised ? ("thick" as const) : glass.blur) : undefined,
+    material: asked ? glass.blur : undefined,
     materialTint: untinted ? (false as const) : undefined,
     tint: frosted ? withAlpha(hex, opacity / 100) : null,
     solid,
@@ -362,18 +346,13 @@ export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass, 
 }
 
 /**
- * The look of a surface that floats over the window's own content (`raised`
- * false: the floating sidebar; true: the command bar, the menus): no
- * pane (nothing could blur the page under it), and an opaque fill in the
- * color the frost comes out as where the glass is drawn (the tint at the
- * person's opacity over the backdrop's `tone`, or the theme's neutral),
- * else the solid color. Opaque, its words read whatever is behind, so it
- * keeps the person's opacity, not the floor.
+ * The floating sidebar shows a solid approximation of the requested glass.
+ * Its backdrop is known, so the chosen opacity can be used directly.
  */
-export function floatingLook(glass: GlassSettings, dark: boolean, host: HostGlass, raised = false): GlassLook {
+export function floatingLook(glass: GlassSettings, dark: boolean, host: HostGlass): GlassLook {
   const frosted = glass.on && host.available && host.drawing;
   const untinted = frosted && host.untinted === true;
-  const opacity = raised ? raisedOpacity(glass, dark) : pickedOpacity(glass, dark);
+  const opacity = pickedOpacity(glass, dark);
   const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
   const solid = surfaceColor(glass, dark, frosted, opacity, backdrop);
   return { material: undefined, materialTint: undefined, tint: null, solid, ink: inkFor(solid) };

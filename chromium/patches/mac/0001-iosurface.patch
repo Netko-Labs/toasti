@@ -1,0 +1,134 @@
+--- a/content/browser/devtools/devtools_video_consumer.h
++++ b/content/browser/devtools/devtools_video_consumer.h
+@@ -12,6 +12,10 @@
+ #include "content/common/content_export.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ #include "ui/gfx/geometry/size.h"
++
++#if BUILDFLAG(IS_MAC)
++#include "base/apple/scoped_mach_port.h"
++#endif
+ 
+ class SkBitmap;
+ 
+@@ -40,6 +44,9 @@
+ 
+   // If not currently capturing, this creates the capturer and starts capturing.
+   void StartCapture();
++#if BUILDFLAG(IS_MAC)
++  bool ConnectToastiSurface(const std::string& token);
++#endif
+ 
+   // Stops capturing and resets |capturer_|.
+   void StopCapture();
+@@ -94,6 +101,10 @@
+   viz::FrameSinkId frame_sink_id_;
+   media::VideoPixelFormat pixel_format_;
+ 
++#if BUILDFLAG(IS_MAC)
++  base::apple::ScopedMachSendRight toasti_surface_;
++#endif
++
+   // If |capturer_| is alive, then we are currently capturing.
+   std::unique_ptr<viz::ClientFrameSinkVideoCapturer> capturer_;
+ };
+--- a/content/browser/devtools/devtools_video_consumer.cc
++++ b/content/browser/devtools/devtools_video_consumer.cc
+@@ -17,6 +17,10 @@
+ #include "media/capture/mojom/video_capture_types.mojom.h"
+ #include "media/gfx/paint_canvas_video_renderer.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "content/browser/devtools/toasti_surface_mac.h"
++#endif
++
+ namespace content {
+ 
+ namespace {
+@@ -72,7 +76,17 @@
+   InnerStartCapture(CreateCapturer());
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++bool DevToolsVideoConsumer::ConnectToastiSurface(const std::string& token) {
++  toasti_surface_ = toasti::Connect(token);
++  return toasti_surface_.is_valid();
++}
++#endif
++
+ void DevToolsVideoConsumer::StopCapture() {
++#if BUILDFLAG(IS_MAC)
++  toasti_surface_.reset();
++#endif
+   if (!capturer_)
+     return;
+   capturer_.reset();
+@@ -125,6 +139,13 @@
+   capturer_->SetFormat(pixel_format_);
+   if (frame_sink_id_.is_valid())
+     capturer_->ChangeTarget(viz::VideoCaptureTarget(frame_sink_id_));
++#if BUILDFLAG(IS_MAC)
++  if (toasti_surface_.is_valid()) {
++    capturer_->Start(
++        this, viz::mojom::BufferFormatPreference::kPreferMappableSharedImage);
++    return;
++  }
++#endif
+   capturer_->Start(this, viz::mojom::BufferFormatPreference::kDefault);
+ }
+ 
+@@ -146,6 +167,19 @@
+     const gfx::Rect& content_rect,
+     mojo::PendingRemote<viz::mojom::FrameSinkVideoConsumerFrameCallbacks>
+         callbacks) {
++#if BUILDFLAG(IS_MAC)
++  if (toasti_surface_.is_valid()) {
++    if (data->is_gpu_memory_buffer_handle()) {
++      toasti::Send(toasti_surface_.get(), data->get_gpu_memory_buffer_handle(),
++                   content_rect == gfx::Rect(info->coded_size),
++                   std::move(callbacks));
++    }
++    return;
++  }
++  if (data->is_gpu_memory_buffer_handle()) {
++    return;
++  }
++#endif
+   CHECK(data->is_read_only_shmem_region());
+   base::ReadOnlySharedMemoryRegion& shmem_region =
+       data->get_read_only_shmem_region();
+--- a/content/browser/devtools/protocol/page_handler.cc
++++ b/content/browser/devtools/protocol/page_handler.cc
+@@ -1645,6 +1645,20 @@
+     return Response::InvalidParams("everyNthFrame must be a positive integer");
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  constexpr std::string_view kToasti = "toasti-iosurface:";
++  const bool toasti = format && format->starts_with(kToasti);
++  if (toasti) {
++    if (!is_trusted_ || !max_width || !max_height || *max_width < 1 ||
++        *max_height < 1 || *max_width > 8192 || *max_height > 8192 ||
++        *max_width * *max_height > 16 * 1024 * 1024 ||
++        !video_consumer_->ConnectToastiSurface(format->substr(kToasti.size()))) {
++      return Response::ServerError("Toasti IOSurface receiver unavailable");
++    }
++    // Preserve the screencast lifecycle. Native frames bypass this encoder.
++    format = Page::CaptureScreenshot::FormatEnum::Jpeg;
++  }
++#endif
+   auto encoder =
+       GetEncoder(format.value_or(Page::CaptureScreenshot::FormatEnum::Png),
+                  quality.value_or(kDefaultScreenshotQuality),
+@@ -1678,6 +1692,11 @@
+ 
+   gfx::Size snapshot_size = DetermineSnapshotSize(
+       surface_size, screencast_max_width_, screencast_max_height_);
++#if BUILDFLAG(IS_MAC)
++  if (toasti) {
++    snapshot_size = gfx::Size(*max_width, *max_height);
++  }
++#endif
+   if (!snapshot_size.IsEmpty()) {
+     video_consumer_->SetMinAndMaxFrameSize(snapshot_size, snapshot_size);
+   }

@@ -15,14 +15,15 @@
 import { ScrollView, Text, TextInput, type TextSelection, View, type ViewHandle } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
-import { spaceInk } from "../palette.ts";
+import { over } from "../colour.ts";
 import type { Platform } from "../platform.ts";
 import { type CommandGroup, type CommandItem, commandItems } from "../state/commands.ts";
+import { internalPage } from "../state/internal.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { DARK_HIGH_CONTRAST, HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
+import { DARK_HIGH_CONTRAST, HEIGHT, RADIUS, SHADOW, SPACE, type Theme, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { Icon } from "./icons.tsx";
-import { Favicon, GlassTint, Keycaps, SpaceMark } from "./parts.tsx";
+import { Favicon, GlassTint, Keycaps, PAGE_ICONS, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { clamp, type Size, useSize } from "./size.ts";
 
@@ -38,23 +39,18 @@ const FOOT = 36;
 const ROW = 42;
 
 /** Where the bar goes in a window this size: how far down, how wide, and the most its results may take. */
-export function commandFit(win: Size): { top: number; width: number; results: number } {
+export function commandFit(win: Size, mac = false): { top: number; width: number; results: number } {
   // 80 px down in a roomy window, closing to the 16 px edge in a short one.
-  const top = clamp(Math.round((win.height - 480) / 2), EDGE, 80);
+  const top = clamp(Math.round((win.height - 480) / 2), mac ? 44 : EDGE, 80);
   const width = Math.min(WIDTH, win.width - 2 * EDGE);
   // The results take what is left under the field (and its line, the list's foot, the keys' line and foot, and the border).
   const results = Math.max(ROW, win.height - top - EDGE - FIELD - 1 - LIST_PAD - 1 - FOOT - 2);
   return { top, width, results };
 }
 
-/**
- * The selected row's fill. On a bar that takes dark words the theme's wash
- * is the sidebar's white pill, which vanishes on the bar's white: there it
- * is Sky's wash, as the CommandBar board draws it. On a bar that takes
- * light words the theme's wash shows.
- */
-export function selectedWash(look: GlassLook, themeWash: string): string {
-  return look.ink.light ? themeWash : LIGHT.accentWash;
+/** Tint the selection to match the accent on the panel, including custom glass. */
+export function selectedWash(look: GlassLook, theme: Theme): string {
+  return look.backing ? theme.active : `${theme.accentInk}${look.ink.light ? "26" : "1A"}`;
 }
 
 /**
@@ -75,7 +71,7 @@ export function CommandBar({
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
-  /** The raised surfaces' glass (`glassLook(…, true)`); its words take `useTheme()`'s ink for it. */
+  /** The neutral panel surface shared with the other menus. */
   look: GlassLook;
 }): React.ReactElement | null {
   const theme = useTheme();
@@ -83,7 +79,8 @@ export function CommandBar({
   const copy = useCopy();
   const command = state.command;
   if (!command) return null;
-  const { top, width, results } = commandFit(win);
+  const mac = platform === "mac";
+  const { top, width, results } = commandFit(win, mac);
   const items = commandItems(state, platform);
   // An item that copies (a clean link) copies, then does its action.
   const run = (item: CommandItem): void => {
@@ -93,7 +90,7 @@ export function CommandBar({
   const selected = Math.min(command.selected, Math.max(0, items.length - 1));
   let group: CommandGroup | null = null;
   return (
-    <View onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+    <View occlude onLayout={onLayout} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       <View
         accessibilityLabel="Close the command bar"
         onPress={() => dispatch({ type: "closeCommand" })}
@@ -103,7 +100,7 @@ export function CommandBar({
         <View
           accessibilityRole="dialog"
           accessibilityLabel="Command bar"
-          // Thick glass with the sidebar's tint over it, or solid (`glass.ts`).
+          occlude
           material={look.material}
           materialTint={look.materialTint}
           style={{
@@ -136,10 +133,12 @@ export function CommandBar({
                 <View key={item.id}>
                   {header ? (
                     <View style={{ paddingLeft: 10, paddingTop: 10, paddingBottom: SPACE.xs }}>
-                      <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{header.toUpperCase()}</Text>
+                      <Text style={{ fontSize: mac ? TYPE.caption : 11, fontWeight: "semibold", color: theme.mute }}>
+                        {mac ? header : header.toUpperCase()}
+                      </Text>
                     </View>
                   ) : null}
-                  <Row item={item} selected={index === selected} wash={selectedWash(look, theme.accentWash)} onPress={() => run(item)} />
+                  <Row item={item} mac={mac} selected={index === selected} wash={selectedWash(look, theme)} onPress={() => run(item)} />
                 </View>
               );
             })}
@@ -154,16 +153,16 @@ export function CommandBar({
               paddingHorizontal: SPACE.lg,
               borderTopWidth: 1,
               borderColor: theme.line,
-              backgroundColor: theme.toolbar,
+              backgroundColor: mac ? undefined : theme.toolbar,
             }}
           >
-            <Keycaps label="↑↓" />
+            <Keycaps label="↑↓" mac={mac} whole={false} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>move</Text>
             <View style={{ width: 10 }} />
-            <Keycaps label="↵" />
+            <Keycaps label={mac ? "↩" : "↵"} mac={mac} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>run</Text>
             <View style={{ width: 10 }} />
-            <Keycaps label="Esc" whole />
+            <Keycaps label="Esc" whole mac={mac} />
             <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>close</Text>
           </View>
         </View>
@@ -238,11 +237,13 @@ function Query({
 
 function Row({
   item,
+  mac,
   selected,
   wash,
   onPress,
 }: {
   item: CommandItem;
+  mac: boolean;
   selected: boolean;
   /** The selected row's fill (`selectedWash`). */
   wash: string;
@@ -255,11 +256,14 @@ function Row({
     if (selected) ref.current?.scrollIntoView();
   }, [selected]);
   const chosen = selectedLook(theme, wash);
+  const ground = selected ? over(chosen.fill, theme.panel) : theme.panel;
+  const high = selected && chosen.fill === DARK_HIGH_CONTRAST.active;
+  const page = item.tab && internalPage(item.tab.url);
   return (
     <View
       ref={ref}
       accessibilityRole="button"
-      accessibilityLabel={item.label}
+      accessibilityLabel={item.tab && item.space ? `${item.label}, ${item.space.name}` : item.label}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={{
@@ -274,12 +278,19 @@ function Row({
       }}
     >
       <View style={{ width: 24, alignItems: "center", flexShrink: 0 }}>
-        {item.tab ? (
+        {page ? (
+          <Icon name={PAGE_ICONS[page]} size={18} color={high ? chosen.ink : theme.accentInk} weight="fill" />
+        ) : item.tab ? (
           <Favicon favicon={item.tab.favicon} />
         ) : item.space ? (
-          <SpaceMark space={item.space} size={20} />
+          <SpaceMark space={item.space} size={20} ground={ground} />
         ) : (
-          <Icon name={item.icon ?? "globe"} size={20} color={selected ? theme.accentInk : theme.mute} weight={selected ? "fill" : "regular"} />
+          <Icon
+            name={item.icon ?? "globe"}
+            size={mac ? 18 : 20}
+            color={high ? chosen.ink : selected ? theme.accentInk : theme.mute}
+            weight={selected ? "fill" : mac ? "bold" : "regular"}
+          />
         )}
       </View>
       <View style={{ flex: 1 }}>
@@ -287,14 +298,12 @@ function Row({
           {item.label}
         </Text>
       </View>
-      {item.tab && item.space ? (
-        <View style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.space.agent ? theme.agentInk : spaceInk(item.space.color, theme.dark, theme.panel) }} />
-      ) : null}
+      {item.tab && item.space ? <SpaceMark space={item.space} size={14} ground={ground} /> : null}
       {item.detail ? (
         isShortcut(item.detail) ? (
-          <Keycaps label={item.detail} />
+          <Keycaps label={item.detail} mac={mac} />
         ) : (
-          <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{item.detail}</Text>
+          <Text style={{ fontSize: TYPE.caption, color: high ? chosen.ink : theme.mute }}>{item.detail}</Text>
         )
       ) : null}
     </View>

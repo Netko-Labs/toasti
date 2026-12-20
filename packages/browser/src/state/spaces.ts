@@ -230,17 +230,24 @@ export function newFolder(state: BrowserState, ids: string[]): BrowserState {
  * "Move to folder ›": those of these tabs in the folder's Space go into it, last in it, unpinned,
  * and the folder opens so they show. Tabs in other Spaces stay where they are.
  */
-export function moveToFolder(state: BrowserState, ids: readonly string[], folder: string): BrowserState {
+export function moveToFolder(
+  state: BrowserState,
+  ids: readonly string[],
+  folder: string,
+  source: "menu" | "drop" = "menu",
+): BrowserState {
   const owner = state.spaces.find((space) => space.folders.some((f) => f.id === folder));
   if (!owner) return state;
-  const into = new Set(ids.filter((id) => owner.tabs.some((tab) => tab.id === id && tab.folder !== folder)));
-  if (into.size === 0) return state;
-  const moved = owner.tabs.filter((tab) => into.has(tab.id)).map(({ pinned: _, ...tab }) => ({ ...tab, folder }));
+  // A drop can also reorder tabs to the end of their own folder.
+  const into = new Set(ids);
+  const moving = (tab: Tab): boolean => into.has(tab.id) && (source === "drop" || tab.folder !== folder);
+  const moved = owner.tabs.filter(moving).map(({ pinned: _, ...tab }) => ({ ...tab, folder }));
+  if (moved.length === 0) return state;
   return mapSpace({ ...state, selected: [] }, owner.id, (space) =>
     normalize({
       ...space,
       folders: space.folders.map((f) => (f.id === folder ? { ...f, open: true } : f)),
-      tabs: [...space.tabs.filter((tab) => !into.has(tab.id)), ...moved],
+      tabs: [...space.tabs.filter((tab) => !moving(tab)), ...moved],
     }),
   );
 }
@@ -393,17 +400,18 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
       color: editing.color,
       icon: editing.icon,
       cleanup: editing.cleanup,
+      accent: editing.accent,
+      glass: editing.glass,
       tabs: [],
-      custom: null,
     };
   }
-  return { space: null, name: "", color: freeColor(state), icon: null, cleanup: state.prefs.cleanup, tabs, custom: null };
+  return { space: null, name: "", color: freeColor(state), icon: null, cleanup: state.prefs.cleanup, tabs };
 }
 
 /** The first Space colour no Space wears yet, for a new one. */
 export function freeColor(state: BrowserState): string {
   const used = new Set(state.spaces.map((s) => s.color));
-  return ["sky", "marmalade", "avocado", "jam", "peppermint", "fig", "basil", "crust", "pepper"].find((c) => !used.has(c)) ?? "sky";
+  return ["sky", "marmalade", "avocado", "jam", "peppermint", "fig", "basil", "crust", "slate", "pepper"].find((c) => !used.has(c)) ?? "sky";
 }
 
 /** Save the sheet: make the Space (and go to it, with its tabs) or change the one edited. */
@@ -417,6 +425,8 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
         color: draft.color,
         icon: draft.icon ?? guessSpaceIcon(draft.name),
         cleanup: draft.cleanup,
+        accent: draft.accent,
+        glass: draft.glass,
       })),
       overlay: null,
     };
@@ -428,6 +438,8 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
     color: draft.color,
     icon: draft.icon ?? guessSpaceIcon(draft.name),
     cleanup: draft.cleanup,
+    accent: draft.accent,
+    glass: draft.glass,
     tabs: [],
     folders: [],
     active: null,
@@ -440,13 +452,15 @@ export function saveDraft(state: BrowserState, draft: SpaceDraft): BrowserState 
   return { ...moveTabs(withSpace, draft.tabs, id), space: id };
 }
 
-/** Drop the dragged tab: onto a Space's dot (with the selection, if it is in it), or at a place in its list. */
+/** A drop on a Space or folder carries the selection when it includes the dragged tab. */
 export function dropTab(state: BrowserState, drag: DragState | null): BrowserState {
   const settled = { ...state, drag: null };
   if (!drag?.over) return settled;
-  if ("space" in drag.over) {
+  if ("space" in drag.over || "folder" in drag.over) {
     const tabs = state.selected.includes(drag.tab) ? state.selected : [drag.tab];
-    return moveTabs(settled, tabs, drag.over.space);
+    return "folder" in drag.over
+      ? moveToFolder(settled, tabs, drag.over.folder, "drop")
+      : moveTabs(settled, tabs, drag.over.space);
   }
   // Onto the page: the tab opens in split view (`splitWith`, which the row sends as it drops).
   if ("split" in drag.over) return settled;

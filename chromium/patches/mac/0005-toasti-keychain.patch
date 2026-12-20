@@ -1,0 +1,235 @@
+--- a/chrome/common/chrome_paths_mac.mm
++++ b/chrome/common/chrome_paths_mac.mm
+@@ -37,7 +37,7 @@
+ #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
+       product_dir_name = "Google/Chrome";
+ #else
+-      product_dir_name = "Chromium";
++      product_dir_name = "Toasti/Standalone";
+ #endif
+     }
+ 
+--- a/chrome/browser/browser_process_impl.cc
++++ b/chrome/browser/browser_process_impl.cc
+@@ -17,6 +17,7 @@
+ #include "base/atomic_ref_count.h"
+ #include "base/command_line.h"
+ #include "base/compiler_specific.h"
++#include "base/containers/span.h"
+ #include "base/debug/leak_annotations.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/bind.h"
+@@ -320,6 +321,10 @@
+ #if BUILDFLAG(IS_MAC)
+ namespace {
+ 
++// Older Toasti profiles used Chromium's custom-directory key. Record which
++// profiles started with Toasti's key so they never ask for the legacy item.
++constexpr char kToastiNewKeychain[] = "toasti.created_with_own_keychain";
++
+ // A KeyProvider that always reports `kTemporarilyUnavailable` for a given tag
+ // and is never used for encryption. Used when running with a non-default user
+ // data directory so that default user data directory ("v10") encrypted data
+@@ -1395,6 +1400,9 @@
+                                 GoogleUpdateSettings::GetCollectStatsConsent());
+   registry->RegisterBooleanPref(prefs::kDevToolsRemoteDebuggingAllowed, true);
+   registry->RegisterBooleanPref(prefs::kDevToolsRemoteDebuggingEnabled, false);
++#if BUILDFLAG(IS_MAC)
++  registry->RegisterBooleanPref(kToastiNewKeychain, false);
++#endif
+ 
+ #if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
+   os_crypt_async::SecretPortalKeyProvider::RegisterLocalPrefs(registry);
+@@ -1692,22 +1700,38 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+   if (base::FeatureList::IsEnabled(features::kUseKeychainKeyProvider)) {
+-    if (!base::FeatureList::IsEnabled(
+-            features::kKeychainKeyProviderUserDataDirProtection) ||
+-        chrome::IsUsingDefaultDataDirectory().value_or(false)) {
+-      providers.emplace_back(
+-          /*precedence=*/10u,
+-          std::make_unique<os_crypt_async::KeychainKeyProvider>());
+-    } else {
+-      constexpr auto kCustomUserDataSalt =
++    using Provider = os_crypt_async::KeychainKeyProvider;
++    const auto status = local_state()->GetInitializationStatus();
++    if (status == PrefService::INITIALIZATION_STATUS_CREATED_NEW_PREF_STORE) {
++      local_state()->SetBoolean(kToastiNewKeychain, true);
++    }
++    const auto is_default = chrome::IsUsingDefaultDataDirectory();
++    const bool standalone = is_default.value_or(false);
++    // Never load Chromium's default-profile key. Older Metal and Perf
++    // launches always supplied their own user data directory (v11).
++    providers.emplace_back(10u,
++                           std::make_unique<UnavailableKeyProvider>("v10"));
++    if (is_default == false &&
++        status == PrefService::INITIALIZATION_STATUS_SUCCESS &&
++        !local_state()->GetBoolean(kToastiNewKeychain)) {
++      constexpr auto kLegacySalt =
+           std::to_array<uint8_t>({'p', 'e', 'p', 'p', 'e', 'r'});
+       providers.emplace_back(
+-          /*precedence=*/10u, std::make_unique<UnavailableKeyProvider>("v10"));
+-      providers.emplace_back(
+-          /*precedence=*/15u,
+-          std::make_unique<os_crypt_async::KeychainKeyProvider>(
+-              "v11", kCustomUserDataSalt));
++          15u, std::make_unique<Provider>("v11", kLegacySalt,
++                                          Provider::Storage::kLegacyReadOnly));
++    } else {
++      providers.emplace_back(15u,
++                             std::make_unique<UnavailableKeyProvider>("v11"));
+     }
++    // Keep standalone and custom directories in separate encryption domains.
++    providers.emplace_back(18u, std::make_unique<UnavailableKeyProvider>(
++                                    standalone ? "t11" : "t10"));
++    const auto kStandaloneSalt = base::byte_span_from_cstring("toasti0");
++    const auto kShellSalt = base::byte_span_from_cstring("toasti1");
++    providers.emplace_back(20u, std::make_unique<Provider>(
++                                    standalone ? "t10" : "t11",
++                                    standalone ? kStandaloneSalt : kShellSalt,
++                                    Provider::Storage::kToasti));
+   }
+ #endif  // BUILDFLAG(IS_MAC)
+ 
+--- a/components/os_crypt/common/keychain_password_mac.h
++++ b/components/os_crypt/common/keychain_password_mac.h
+@@ -34,7 +34,8 @@
+   // If one exists then it is fetched from the Keychain and returned.
+   // If the user disallows access to the Keychain (or an error occurs) then an
+   // empty string is returned.
+-  std::string GetPassword() const;
++  // A read-only compatibility provider must never create a missing key.
++  std::string GetPassword(bool create_if_missing = true) const;
+ 
+   // The service and account names used in Chrome's Safe Storage keychain item.
+   static KeychainNameType& GetServiceName();
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -88,7 +88,7 @@
+ 
+ KeychainPassword::~KeychainPassword() = default;
+ 
+-std::string KeychainPassword::GetPassword() const {
++std::string KeychainPassword::GetPassword(bool create_if_missing) const {
+   FindGenericPasswordResult uma_result;
+   absl::Cleanup log_uma_result = [&uma_result] {
+     base::UmaHistogramEnumeration("OSCrypt.Mac.FindGenericPasswordResult",
+@@ -105,6 +105,9 @@
+ 
+   if (password.error() == errSecItemNotFound) {
+     uma_result = FindGenericPasswordResult::kPasswordNotFound;
++    if (!create_if_missing) {
++      return {};
++    }
+     return AddRandomPasswordToKeychain(*keychain_, GetServiceName(),
+                                        GetAccountName());
+   }
+--- a/components/os_crypt/async/browser/keychain_key_provider.h
++++ b/components/os_crypt/async/browser/keychain_key_provider.h
+@@ -27,9 +27,11 @@
+ class COMPONENT_EXPORT(OS_CRYPT_ASYNC) KeychainKeyProvider
+     : public KeyProvider {
+  public:
++  enum class Storage { kDefault, kToasti, kLegacyReadOnly };
+   KeychainKeyProvider();
+   KeychainKeyProvider(std::string key_tag,
+-                      base::span<const uint8_t> pbkdf2_salt);
++                      base::span<const uint8_t> pbkdf2_salt,
++                      Storage storage = Storage::kDefault);
+   KeychainKeyProvider(const KeychainKeyProvider&) = delete;
+   KeychainKeyProvider& operator=(const KeychainKeyProvider&) = delete;
+   ~KeychainKeyProvider() override;
+@@ -53,6 +55,7 @@
+   bool UseForEncryption() override;
+ 
+   raw_ptr<crypto::apple::KeychainV2> keychain_for_testing_ = nullptr;
++  const Storage storage_ = Storage::kDefault;
+   const std::string key_tag_;
+   const std::vector<uint8_t> pbkdf2_salt_;
+ };
+--- a/components/os_crypt/async/browser/keychain_key_provider.mm
++++ b/components/os_crypt/async/browser/keychain_key_provider.mm
+@@ -3,6 +3,9 @@
+ // found in the LICENSE file.
+ 
+ #include "components/os_crypt/async/browser/keychain_key_provider.h"
++
++#import <Foundation/Foundation.h>
++#import <Security/Security.h>
+ 
+ #include <array>
+ #include <memory>
+@@ -10,11 +13,14 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "base/apple/bridging.h"
+ #include "base/apple/osstatus_logging.h"
+ #include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/containers/to_vector.h"
+ #include "base/functional/bind.h"
++#include "base/rand_util.h"
++#include "base/strings/string_view_util.h"
+ #include "base/task/thread_pool.h"
+ #include "base/types/expected.h"
+ #include "components/os_crypt/async/common/algorithm.mojom.h"
+@@ -36,10 +42,13 @@
+     std::to_array<uint8_t>({'s', 'a', 'l', 't', 'y', 's', 'a', 'l', 't'});
+ constexpr size_t kIterations = 1003;
+ 
++#include "components/os_crypt/async/browser/toasti_keychain_mac.inc"
++
+ // This function runs on a worker thread and performs blocking Keychain IO.
+ base::expected<Encryptor::Key, KeyProvider::KeyError> GetKeyTask(
+     crypto::SubtlePassKey subtle_passkey,
+     base::span<const uint8_t> pbkdf2_salt,
++    KeychainKeyProvider::Storage storage,
+     crypto::apple::KeychainV2* keychain_for_testing) {
+   std::unique_ptr<crypto::apple::FakeKeychainV2> scoped_fake_keychain;
+   crypto::apple::KeychainV2* keychain_to_use = keychain_for_testing;
+@@ -54,8 +63,12 @@
+     }
+   }
+ 
+-  KeychainPassword keychain_password(*keychain_to_use);
+-  std::string password = keychain_password.GetPassword();
++  std::string password =
++      storage == KeychainKeyProvider::Storage::kToasti
++          ? ToastiPassword(*keychain_to_use)
++          : KeychainPassword(*keychain_to_use)
++                .GetPassword(storage !=
++                             KeychainKeyProvider::Storage::kLegacyReadOnly);
+ 
+   // `password` can be an empty string if keychain access is denied by the user
+   // or some other error occurs.
+@@ -77,8 +90,11 @@
+     : KeychainKeyProvider(kDefaultKeyTag, kDefaultSalt) {}
+ 
+ KeychainKeyProvider::KeychainKeyProvider(std::string key_tag,
+-                                         base::span<const uint8_t> pbkdf2_salt)
+-    : key_tag_(std::move(key_tag)), pbkdf2_salt_(base::ToVector(pbkdf2_salt)) {}
++                                         base::span<const uint8_t> pbkdf2_salt,
++                                         Storage storage)
++    : storage_(storage),
++      key_tag_(std::move(key_tag)),
++      pbkdf2_salt_(base::ToVector(pbkdf2_salt)) {}
+ 
+ KeychainKeyProvider::KeychainKeyProvider(
+     crypto::apple::KeychainV2* keychain_for_testing)
+@@ -101,12 +117,12 @@
+   base::ThreadPool::PostTaskAndReplyWithResult(
+       FROM_HERE, {base::TaskPriority::USER_BLOCKING, base::MayBlock()},
+       base::BindOnce(&GetKeyTask, crypto::SubtlePassKey{}, pbkdf2_salt_,
+-                     keychain_for_testing_),
++                     storage_, keychain_for_testing_),
+       base::BindOnce(std::move(callback), key_tag_));
+ }
+ 
+ bool KeychainKeyProvider::UseForEncryption() {
+-  return true;
++  return storage_ != Storage::kLegacyReadOnly;
+ }
+ 
+ }  // namespace os_crypt_async

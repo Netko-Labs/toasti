@@ -10,20 +10,21 @@
  * run. The theme, the sidebar's glass and whether the sidebar is pinned are
  * kept in the settings file (settings.ts, docs/settings.md).
  *
- * With --chrome the pages are real: Chrome (scripts/build-chromium dev
- * chrome) runs on the dashi Ozone platform as the page area's embed, and
- * the tabs are its own, through the bridge (docs/bridge.md). Linux only.
+ * --chrome connects the page embed to the Dashi Ozone bridge on Linux
+ * and to the Perf Chromium page stream on macOS (docs/mac-perf.md).
  *
  * Env: MIRIN_METAL_HOST (default ../mirin-browser's release host),
- * CHROMIUM_OUT (default chromium/src/out/Dev), TOASTI_SETTINGS (another
+ * CHROMIUM_OUT (signed Perf on macOS, otherwise chromium/src/out/Dev), TOASTI_SETTINGS (another
  * settings file).
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { render, spawnNativeHost } from "@mirinjs/metal";
 import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
+import { startMacEngine } from "./bridge/mac-engine.ts";
+import { assets, packaged } from "./paths.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
@@ -36,9 +37,10 @@ import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/se
 import type { ThemeSetting } from "./state/types.ts";
 
 const root = resolve(import.meta.dir, "../../..");
-const TITLE_FONT = resolve(import.meta.dir, "../assets/fonts/BricolageGrotesque.ttf");
+const TITLE_FONT = resolve(assets, "fonts/BricolageGrotesque.ttf");
 const host =
-  process.env.MIRIN_METAL_HOST ?? resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host");
+  process.env.MIRIN_METAL_HOST ?? (packaged ? resolve(process.execPath, "../mirin-metal-host")
+    : resolve(root, "../mirin-browser/crates/mirin-metal/target/release/mirin-metal-host"));
 if (!existsSync(host)) {
   console.error(`browser: no host at ${host} (cargo build --release --bin mirin-metal-host)`);
   process.exit(1);
@@ -63,19 +65,28 @@ const sessionSave = sessionSaver((next) => writeSession(next, sessionFile));
 let engine: Engine | undefined;
 let agents: Agents | undefined;
 const chromeAt = args.indexOf("--chrome");
-if (chromeAt !== -1) {
+if (chromeAt !== -1 || (packaged && platform === "mac" && !args.includes("--stub"))) {
   const next = args[chromeAt + 1];
   const url = next && !next.startsWith("--") ? next : undefined;
-  const out = process.env.CHROMIUM_OUT ?? resolve(root, "chromium/src/out/Dev");
   try {
+    const out = process.env.CHROMIUM_OUT ?? (packaged ? resolve(process.execPath, "../../Frameworks")
+      : platform === "mac" ? readFileSync(join(root, "chromium/out/current-mac-perf"), "utf8").trim()
+      : resolve(root, "chromium/src/out/Dev"));
     // Chrome starts in the shell's scheme; the bridge tells it each change.
     const dark = theme === "dark" || (theme === "system" && desktopPrefersDark());
-    // Settings › Startup: off, Chrome starts without the last session's tabs.
-    prepareStartup(defaultProfile(), settings.restore);
-    engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
-    // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
-    const started = engine;
-    agents = startAgents((listener) => started.onCdp(listener));
+    if (platform === "mac") {
+      engine = startMacEngine({
+        chrome: join(out, "Chromium.app/Contents/MacOS/Chromium"), url, dark,
+        profile: process.env.TOASTI_CHROMIUM_PROFILE, extraFlags: chromeFlags,
+      });
+    } else {
+      // Settings › Startup: off, Chrome starts without the last session's tabs.
+      prepareStartup(defaultProfile(), settings.restore);
+      engine = startEngine({ chrome: join(out, "chrome"), url, dark, extraFlags: chromeFlags });
+      // Agents drive the pages over Chrome's DevTools pipe (`toasti mcp`, docs/agents.md).
+      const started = engine;
+      agents = startAgents((listener) => started.onCdp(listener));
+    }
   } catch (error) {
     console.error(`toasti: ${error instanceof Error ? error.message : error}`);
     process.exit(1);
@@ -87,15 +98,15 @@ const transport = spawnNativeHost(host, {
   appId: "dev.netko.toasti",
   width: 1280,
   height: 820,
+  // Keep the pinned sidebar, search field and setup actions usable at the smallest size.
+  ...(platform === "mac" ? { minWidth: 480, minHeight: 370 } : {}),
   // The controls sit in the sidebar where the platform allows it (Dashi,
   // macOS); elsewhere the window keeps a standard title bar.
   titleBar: "unified",
-  // All of Toasti's own text is set in Bricolage Grotesque, which ships
-  // with Toasti (OFL, assets/fonts/OFL.txt): the host registers the file as
-  // it starts and sets the words (`font`) and the titles (`fontFamily:
-  // "display"`) in it. A host from before app fonts keeps the desktop's sans.
+  // Keep Bricolage for display titles. Mac controls and reading text use
+  // the system family so small text has regular, medium and semibold cuts.
   fonts: [TITLE_FONT],
-  font: "Bricolage Grotesque",
+  font: platform === "mac" ? ".SystemUIFont" : "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
 // Tracing presses keys and clicks in the window as the person would (`shell/trace-actions.ts`).
@@ -155,6 +166,13 @@ render(
     session={session}
     onSession={sessionSave.save}
     agents={agents?.hub}
+    macMenu={platform === "mac" ? {
+      desktop,
+      // Dispatch to the focused Metal field or Chromium page, through
+      // the window's own key bindings. No system-wide keystrokes.
+      edit: (keystroke) => transport.simulate({ kind: "key", keystroke }),
+      quit: () => void stop(0),
+    } : undefined}
     firstRun={firstRun}
   />
   </OpenPathContext.Provider>

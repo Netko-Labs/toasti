@@ -5,6 +5,7 @@ import {
   fitHost,
   TRACK_ICON,
   TRACK_INSET,
+  TRACK_MENU,
   TRACK_MORE,
   trackFit,
 } from "../src/shell/sidebar-fit.ts";
@@ -56,6 +57,15 @@ describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
 describe("the Spaces track (SpacesWays)", () => {
   const spaces = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}` }));
 
+  test("the three default Spaces leave room for the selected name, menu and plus", () => {
+    for (const width of [192, 194]) {
+      const fit = trackFit(spaces(3), "s2", width);
+      expect(fit.hidden).toBe(0);
+      expect(fit.currentWidth).toBeGreaterThanOrEqual(102);
+      expect(2 * TRACK_INSET + fit.currentWidth + 3 * TRACK_ICON).toBeLessThanOrEqual(width);
+    }
+  });
+
   test("all fit: no +N, and room for the +", () => {
     const fit = trackFit(spaces(4), "s0", 190);
     expect(fit.hidden).toBe(0);
@@ -72,6 +82,16 @@ describe("the Spaces track (SpacesWays)", () => {
     expect(fit.shown.map((s) => s.id)).toContain("s9");
     expect(fit.shown.length + fit.hidden).toBe(10);
     // Everything shown, and the +N, fits in the track.
-    expect(2 * TRACK_INSET + fit.shown.length * TRACK_ICON + TRACK_MORE).toBeLessThanOrEqual(190);
+    expect(fit.currentWidth).toBe(TRACK_MENU);
+    expect(2 * TRACK_INSET + (fit.shown.length - 1) * TRACK_ICON + fit.currentWidth + TRACK_MORE).toBeLessThanOrEqual(190);
+  });
+
+  test("an active agent keeps its menu and the overflow button in the track", () => {
+    const reserved = 9 + 2 * TRACK_ICON;
+    const fit = trackFit(spaces(8), "agent", 192, reserved);
+    expect(fit.hidden).toBeGreaterThan(0);
+    expect(fit.currentWidth).toBeGreaterThanOrEqual(TRACK_MENU);
+    const agents = reserved - TRACK_ICON + fit.currentWidth;
+    expect(2 * TRACK_INSET + fit.shown.length * TRACK_ICON + TRACK_MORE + agents).toBeLessThanOrEqual(192);
   });
 });

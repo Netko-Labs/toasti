@@ -2,9 +2,9 @@
  * The sidebar, as the high-fidelity screens draw it (`tasks/hifi`, `Main`,
  * `WindowLight`, `WindowRight`, `Compact`): the window controls' place and
  * the page's buttons, the address as a pill (with copy-link), the
- * Favorites on one shelf, the Space's icon and name heading its tabs
- * (`SidebarTabs.tsx`), New tab, what plays, and the foot: the Spaces on
- * the left (`SpacesRow.tsx`) and the Library on the right, ringed while a
+ * Favorites on one shelf, the tabs (`SidebarTabs.tsx`), New tab and
+ * what plays. The footer holds the Space switcher and its menu
+ * (`SpacesRow.tsx`) beside the Library, ringed while a
  * download runs. Two fingers swiped sideways over it go to the next or
  * previous Space. The window controls are the platform's
  * (`useWindowChrome`): the sidebar keeps their place clear when they sit in
@@ -27,16 +27,16 @@ import { showAddress } from "../state/address.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { keyedTab } from "../state/panes.ts";
-import { activeTab, currentSpace } from "../state/reduce.ts";
+import { currentSpace } from "../state/reduce.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
-import type { Action, BrowserState, Pin, Space, Tab } from "../state/types.ts";
+import type { Action, BrowserState, Pin, SidebarSide, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { useCopy } from "./clipboard.ts";
-import { Favicon, GlassTint, IconButton, SpaceMark } from "./parts.tsx";
+import { Favicon, GlassTint, IconButton } from "./parts.tsx";
 import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
@@ -76,7 +76,8 @@ export function Sidebar({
   const [tabsHeight, setTabsHeight] = useState<number | null>(null);
   const controls = chrome.titleBar === "unified" ? chrome.controls : null;
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
-  const frame = sidebarFrame(controls, floating, chrome.movable === true);
+  const macButtons = platform === "mac" && chrome.movable === true;
+  const frame = sidebarFrame(macButtons ? null : controls, floating, chrome.movable === true);
   const base: ViewStyle = {
     width: SIDEBAR_WIDTH,
     paddingTop: frame.padTop,
@@ -118,16 +119,19 @@ export function Sidebar({
       {floating ? <GlassTint color={look.tint} radius={RADIUS.frame - 1} /> : null}
       <TopRow
         tab={keyedTab(state)}
+        macButtons={macButtons}
         dispatch={dispatch}
         start={frame.left + frame.padX}
         pinned={!floating}
-        atEnd={lightsAtEnd(state.prefs.sidebarSide, chrome.movable === true)}
+        side={state.prefs.sidebarSide}
       />
       <Address state={state} dispatch={dispatch} width={inner} />
       {state.pins.length > 0 ? <Shelf state={state} dispatch={dispatch} /> : null}
-      <SpaceHeading space={currentSpace(state)} dispatch={dispatch} />
       <View
-        onLayout={(bounds) => setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height))}
+        onLayout={(bounds) => {
+          geometry.viewport = bounds;
+          setTabsHeight((was) => (was !== null && Math.abs(was - bounds.height) < 1 ? was : bounds.height));
+        }}
         style={{ flex: 1, gap: 2, overflow: "scroll" }}
       >
         <SpaceTabs state={state} dispatch={dispatch} platform={platform} geometry={geometry} />
@@ -135,7 +139,7 @@ export function Sidebar({
         <NewTab dispatch={dispatch} platform={platform} rows={state.prefs.tabRows} />
       </View>
       <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm, height: 48 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, height: 48 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <SpacesRow state={state} dispatch={dispatch} geometry={geometry} platform={platform} />
         </View>
@@ -146,24 +150,26 @@ export function Sidebar({
 }
 
 function TopRow({
+  macButtons,
   tab,
   dispatch,
   start,
   pinned,
-  atEnd,
+  side,
 }: {
   tab: Tab | null;
+  macButtons: boolean;
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
   pinned: boolean;
-  /** The lights end the row (a sidebar on the right, `lightsAtEnd`): the buttons come first. */
-  atEnd: boolean;
+  side: SidebarSide;
 }): React.ReactElement {
   const chrome = useWindowChrome();
+  const atEnd = lightsAtEnd(side, chrome.movable === true);
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = lightsReserve(controls, start, chrome.movable === true);
+  const reserve = macButtons && controls ? controls.width + SPACE.sm : lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
   return (
@@ -171,7 +177,7 @@ function TopRow({
       {atEnd ? null : room}
       <View style={{ flexDirection: "row", gap: SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
-          icon="sidebar"
+          icon={side === "right" ? "sidebarRight" : "sidebar"}
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
           on={!pinned}
           onPress={() => dispatch({ type: "toggleSidebar" })}
@@ -474,34 +480,6 @@ function Favorite({
         }}
       >
         <Icon name={playing.muted ? "muted" : "sound"} size={16} color={playing.muted ? theme.mute : theme.accentInk} weight={playing.muted ? "regular" : "fill"} />
-      </View>
-    </View>
-  );
-}
-
-/** The Space showing heads its list: its icon, filled in its colour, its name, and its menu. */
-function SpaceHeading({ space, dispatch }: { space: Space; dispatch: Dispatch }): React.ReactElement {
-  const theme = useTheme();
-  const at = useRef({ x: 0, y: 0, width: 0, height: 0 });
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 9, height: 38, paddingTop: 6, paddingLeft: 10, paddingRight: SPACE.xs }}>
-      <SpaceMark space={space} size={18} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "semibold", color: theme.ink }}>
-          {space.name}
-        </Text>
-      </View>
-      <View
-        accessibilityRole="button"
-        accessibilityLabel={`${space.name}: Space menu`}
-        onLayout={(bounds) => {
-          at.current = bounds;
-        }}
-        // The menu opens under the button.
-        onPress={() => dispatch({ type: "openMenu", menu: "spaceMenu", x: at.current.x, y: at.current.y + at.current.height + SPACE.xs })}
-        style={{ width: 26, height: 26, flexShrink: 0, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", hoverBackgroundColor: theme.fieldHover }}
-      >
-        <Icon name="more" size={17} color={theme.mute} weight="bold" />
       </View>
     </View>
   );

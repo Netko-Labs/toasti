@@ -1,0 +1,21 @@
+# Native Chromium.app for local performance measurements on macOS.
+# AppKit owns the window until the Metal shell can present macOS pages.
+is_official_build = true
+is_debug = false
+is_component_build = false
+use_system_xcode = true
+use_lld = true
+use_thin_lto = true
+chrome_pgo_phase = 2
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+enable_dsyms = false
+treat_warnings_as_errors = false
+
+# Keep the Perf codec and field trial choices, with no proprietary CDM.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+bundle_widevine_cdm = false
+disable_fieldtrial_testing_config = true

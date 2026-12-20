@@ -6,6 +6,7 @@ import { stubReadingList } from "./reading-list.ts";
 import { stubBookmarks, stubExtensions } from "./stub-bookmarks.ts";
 import type { TabMedia } from "../bridge/protocol.ts";
 import { DEFAULT_GLASS, type GlassSettings } from "../glass.ts";
+import { BLUEBERRY } from "../palette.ts";
 import { normalize } from "./spaces.ts";
 import { type BrowserState, DEFAULT_PREFS, type Pin, type SidebarMode, type Space, type Tab, type ThemeSetting } from "./types.ts";
 
@@ -59,7 +60,7 @@ const SPACES: Space[] = [
   {
     id: "agent-claude",
     name: "Claude Code",
-    color: "#5149B8",
+    color: BLUEBERRY.light,
     icon: "robot",
     cleanup: "off",
     folders: [],

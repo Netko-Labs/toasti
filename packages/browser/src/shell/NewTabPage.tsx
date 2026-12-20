@@ -12,6 +12,7 @@
  */
 import { Image, ScrollView, Text, View } from "@mirinjs/metal";
 import { resolve } from "node:path";
+import { assets } from "../paths.ts";
 import { type Platform, shortcutLabel } from "../platform.ts";
 import { newTabLists, newTabSites, SITES } from "../state/newtab.ts";
 import type { Action, BrowserState } from "../state/types.ts";
@@ -20,12 +21,14 @@ import { Icon } from "./icons.tsx";
 import { Favicon, Keycaps, SpaceMark } from "./parts.tsx";
 import { type Size, useSize } from "./size.ts";
 
-const ASSETS = resolve(import.meta.dir, "../../assets/pages");
+const ASSETS = resolve(assets, "pages");
 export const TOSTADA_PEEK = resolve(ASSETS, "tostada-peek.svg");
 export const TOSTADA_SIT = resolve(ASSETS, "tostada-sit.svg");
 
 /** The column's widest (the board's 680). */
 const COLUMN = 680;
+const MASCOT_SIZE = 76;
+const GREETING_GAP = 18;
 /** Under this width the plates wrap to two rows of four and the lists stack. */
 const NARROW = 560;
 /** A page shorter than this starts its content 56 px down, not 104. */
@@ -34,7 +37,16 @@ const SHORT = 640;
 /** The new tab page's layout on a page this size: the column's width, the plates' columns, whether the lists stack, and the top gap. */
 export function newTabFit(page: Size): { column: number; columns: number; stacked: boolean; top: number } {
   const column = Math.max(0, Math.min(COLUMN, page.width - 2 * SPACE.xl));
-  return { column, columns: column < NARROW ? SITES / 2 : SITES, stacked: column < NARROW, top: page.height < SHORT ? 56 : 104 };
+  const capacity = Math.max(1, Math.floor((column + SPACE.sm) / (PLACE + SPACE.sm)));
+  const columns = Math.min(capacity, column < NARROW ? SITES / 2 : SITES);
+  return { column, columns, stacked: column < NARROW, top: page.height < SHORT ? 56 : 104 };
+}
+
+/** Leave eight em for "Good afternoon" after Tostada and the gap. */
+export function greetingSize(column: number, mascot: boolean, mac: boolean): number {
+  if (!mac) return column < 300 ? 22 : 40;
+  const room = column - (mascot ? MASCOT_SIZE + GREETING_GAP : 0);
+  return Math.max(22, Math.min(36, Math.floor(room / 8)));
 }
 
 /** "Good morning" before noon, "Good afternoon" until six, then "Good evening". */
@@ -66,18 +78,29 @@ export function NewTabPage({
   const now = new Date();
   const lists = newTabLists(state, now.getTime());
   const fresh = sites.length === 0 && lists.length === 0;
-  const mascot = !state.prefs.classic;
   const [page, onLayout] = useSize();
   const { column, columns, stacked, top } = newTabFit(page);
+  const mac = platform === "mac";
+  const mascot = !state.prefs.classic && !state.welcome && column >= 360;
+  const titleSize = greetingSize(column, mascot, mac);
   return (
     <View onLayout={onLayout} style={{ flex: 1, borderRadius: RADIUS.card, overflow: "hidden", backgroundColor: theme.page }}>
       <ScrollView style={{ flex: 1 }}>
-        <View style={{ alignItems: "center", paddingTop: top, paddingBottom: 72, paddingHorizontal: SPACE.xl }}>
+        <View style={{ alignItems: "center", paddingTop: top, paddingBottom: SPACE.md, paddingHorizontal: SPACE.xl }}>
           <View style={{ width: column }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 18, marginBottom: 28 }}>
-              {mascot ? <Image source={TOSTADA_SIT} style={{ width: 76, height: 76 }} /> : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: GREETING_GAP, marginBottom: 28 }}>
+              {mascot ? <Image source={TOSTADA_SIT} style={{ width: MASCOT_SIZE, height: MASCOT_SIZE }} /> : null}
               <View style={{ flexShrink: 1, gap: 2 }}>
-                <Text numberOfLines={1} style={{ fontSize: 40, fontFamily: "display", fontWeight: "semibold", color: theme.ink }}>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: "display",
+                    fontSize: titleSize,
+                    lineHeight: mac ? Math.round(titleSize * 1.2) : undefined,
+                    fontWeight: "semibold",
+                    color: theme.ink,
+                  }}
+                >
                   {greeting(now)}
                 </Text>
                 <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.mute }}>{longDate(now)}</Text>
@@ -103,14 +126,14 @@ export function NewTabPage({
             >
               <Icon name="search" size={20} color={theme.mute} />
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ fontSize: TYPE.reading, fontWeight: "medium", color: theme.mute }}>
-                  Search or enter an address
+                <Text numberOfLines={1} style={{ fontSize: TYPE.reading, fontWeight: mac ? "normal" : "medium", color: theme.mute }}>
+                  {column < 290 ? "Search" : "Search or enter an address"}
                 </Text>
               </View>
-              <Keycaps label={shortcutLabel(platform, "L")} />
+              {column >= 260 ? <Keycaps label={shortcutLabel(platform, "L")} mac={mac} /> : null}
             </View>
             {fresh ? (
-              <Fresh width={column} columns={columns} />
+              <Fresh width={column} columns={columns} mac={mac} />
             ) : (
               <>
                 {sites.length > 0 ? (
@@ -199,7 +222,8 @@ export function NewTabPage({
           </View>
         </View>
       </ScrollView>
-      <View style={{ position: "absolute", right: 20, bottom: 18 }}>
+      {/* Keep the footer outside the scroll area so it never covers a site or list row. */}
+      <View style={{ alignItems: "flex-end", paddingRight: 20, paddingBottom: 18, paddingTop: SPACE.sm }}>
         <View
           accessibilityRole="button"
           accessibilityLabel="Customize: opens Settings"
@@ -257,15 +281,15 @@ function Grid({
 }
 
 /** Nothing yet: empty places, and what will fill them. */
-function Fresh({ width, columns }: { width: number; columns: number }): React.ReactElement {
+function Fresh({ width, columns, mac }: { width: number; columns: number; mac: boolean }): React.ReactElement {
   const theme = useTheme();
   return (
     <View style={{ width, alignItems: "center", gap: SPACE.md, marginTop: 28 }}>
       <Grid width={width} columns={columns} count={SITES}>
         {() => <View style={{ width: SITE, height: SITE, flexShrink: 0, borderRadius: SITE / 2, borderWidth: 1.5, borderColor: theme.popLine }} />}
       </Grid>
-      <View style={{ maxWidth: 440 }}>
-        <Text style={{ fontSize: TYPE.body, color: theme.mute, textAlign: "center" }}>
+      <View style={{ maxWidth: mac ? 360 : 440 }}>
+        <Text style={{ fontSize: mac ? TYPE.row : TYPE.body, color: theme.mute, textAlign: "center" }}>
           Sites you open often will settle in here by themselves. Nothing is pre-placed, sponsored or sent anywhere.
         </Text>
       </View>

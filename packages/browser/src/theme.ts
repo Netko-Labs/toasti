@@ -1,13 +1,13 @@
 /**
  * The shell's look: Toasti's own (decided 2026-12-14, docs/decisions.md,
  * "Toasti's own look"; drawn on the high-fidelity canvas, `tasks/hifi`'s
- * `theme()` and `COLORS`). Flour by day, Collie night after dark, and the
- * internal pages true black in Dark. Colour only where it counts: the
- * accent is the person's (Sky by default), a Space's colour shows only on
+ * `theme()` and `COLORS`). Neutral surfaces with
+ * true black pages. Colour only where it counts: the
+ * accent is the person's, a Space's colour shows only on
  * its own icon, Blueberry marks agents and nothing else. No yellow.
  *
  * Light or dark follows the setting (`ThemeSetting`: the desktop's, or one
- * kept). The window's background, the floating sidebar and the command bar
+ * kept). The window's background, the pinned sidebar and its floating version
  * wear the sidebar's glass as the person sets it (`glass.ts`): frosted
  * with a tint over it, or solid. The words and fills on them follow the
  * ink that surface takes, not the theme (`themeFor` with a look); the page
@@ -18,8 +18,9 @@
  */
 import type { WindowAppearance } from "@mirinjs/metal";
 import { createContext, useContext } from "react";
-import { ACTIVE_BACKING, type GlassLook } from "./glass.ts";
-import { PALETTE } from "./palette.ts";
+import { over } from "./colour.ts";
+import { ACTIVE_BACKING, BACKDROP, type GlassLook, INK } from "./glass.ts";
+import { BLUEBERRY, legible, PALETTE, swatch } from "./palette.ts";
 import type { ContrastSetting, ThemeSetting } from "./state/types.ts";
 
 /** Type sizes: captions 12 (the least), rows 13, body 14, reading 16, sheet titles 20, sections 24, pages 32. */
@@ -40,6 +41,8 @@ export interface Theme {
   dark: boolean;
   /** The compositor draws the glass now, the tint laid over it. */
   glass: boolean;
+  /** The least favourable background for coloured glyphs on translucent glass. */
+  glassGround?: string;
   /** Behind everything: the sidebar sits on it (glass's solid twin). */
   toolbar: string;
   /** Fields and the Favorites shelf on the sidebar. */
@@ -49,7 +52,7 @@ export interface Theme {
   panel: string;
   /** A hovered item, or a field, on a raised thing. */
   panelHover: string;
-  /** Toasti's own pages' ground: true black in Dark. */
+  /** Toasti's own pages' ground, true black in Dark. */
   page: string;
   /** A card on Toasti's own pages. */
   card: string;
@@ -69,13 +72,15 @@ export interface Theme {
   ink2: string;
   /** Secondary text, at 3:1 or better. */
   mute: string;
-  /** Never text: disabled glyphs, off tracks. */
+  /** Never text: disabled glyphs. */
   off: string;
   line: string;
   /** The hairline round pop-ups (menus, the command bar, sheets). */
   popLine: string;
-  /** The accent as a fill (white on it): the person's pick, Sky by default. */
+  /** The accent as a fill (white on it): the person's pick. */
   accent: string;
+  /** Switches and primary buttons choose a contrasting foreground with inkOnFill. */
+  accentControl: string;
   /** The accent as text, links, a selected icon and the focus ring. */
   accentInk: string;
   /** The accent's wash under a selected thing. */
@@ -93,74 +98,84 @@ export interface Theme {
   focus: string;
 }
 
-/** Flour: Toasti by day. */
+/** Keeps the white knob and the surrounding surface distinct in both themes. */
+export const SWITCH_OFF = "#808080";
+
+/** The standard accent, danger and success colours share the palette's day and night pairs. */
+const SKY = swatch("sky");
+const JAM = swatch("jam");
+const BASIL = swatch("basil");
+
+/** White pages with subtle grey surfaces. */
 export const LIGHT: Theme = {
   dark: false,
   glass: false,
-  toolbar: "#F4F3F0",
-  field: "#E8E6E1",
-  fieldHover: "#DCD8D0",
-  panel: "#FFFFFF",
-  panelHover: "#F1F0EC",
-  page: "#FAF9F6",
-  card: "#FFFFFF",
-  pageField: "#F1F0EC",
-  pageHover: "#E6E4DE",
-  pageLine: "#1B212914",
+  toolbar: "#F3F3F3",
+  field: BACKDROP.light,
+  fieldHover: "#DDDDDD",
+  panel: "#FAFAFA",
+  panelHover: "#F3F3F3",
+  page: "#FFFFFF",
+  card: "#FAFAFA",
+  pageField: "#F3F3F3",
+  pageHover: BACKDROP.light,
+  pageLine: "#15151519",
   active: "#FFFFFF",
-  activeInk: "#1B2129",
-  inset: "#F1F0EC",
-  ink: "#1B2129",
-  ink2: "#3A424C",
-  mute: "#5D6570",
-  off: "#A4ADB8",
-  line: "#1B21291A",
-  popLine: "#1B212924",
-  accent: "#2566AD",
-  accentInk: "#2566AD",
-  accentWash: "#2566AD1A",
-  agent: "#5149B8",
-  agentInk: "#5149B8",
-  danger: "#B02F4E",
-  dangerFill: "#B02F4E",
-  good: "#2B6B43",
-  scrim: "#1B212947",
-  focus: "#2566AD",
+  activeInk: INK.dark.ink,
+  inset: "#F3F3F3",
+  ink: INK.dark.ink,
+  ink2: "#494949",
+  mute: INK.dark.mute,
+  off: "#ACACAC",
+  line: "#1515151F",
+  popLine: "#15151529",
+  accent: SKY.light,
+  accentControl: SKY.control,
+  accentInk: SKY.light,
+  accentWash: `${SKY.light}1A`,
+  agent: BLUEBERRY.light,
+  agentInk: BLUEBERRY.light,
+  danger: JAM.light,
+  dangerFill: JAM.light,
+  good: BASIL.light,
+  scrim: "#15151547",
+  focus: SKY.light,
 };
 
-/** Collie night: Toasti after dark, its own pages true black. */
+/** Toasti after dark, its own pages true black. */
 export const DARK: Theme = {
   dark: true,
   glass: false,
-  toolbar: "#15191E",
-  field: "#1E232A",
-  fieldHover: "#283039",
-  panel: "#161A21",
-  panelHover: "#20262F",
+  toolbar: "#151515",
+  field: BACKDROP.dark,
+  fieldHover: "#2C2C2C",
+  panel: BACKDROP.dark,
+  panelHover: "#2C2C2C",
   page: "#000000",
-  card: "#0D1015",
-  pageField: "#161A21",
-  pageHover: "#20262F",
-  pageLine: "#FFFFFF17",
-  active: "#283039",
-  activeInk: "#EEF1F5",
-  inset: "#20262F",
-  ink: "#EEF1F5",
-  ink2: "#CDD3DB",
-  mute: "#A4ADB8",
-  off: "#5E6875",
-  line: "#FFFFFF1C",
+  card: "#121212",
+  pageField: "#1C1C1C",
+  pageHover: "#292929",
+  pageLine: "#FFFFFF1A",
+  active: "#353535",
+  activeInk: INK.light.ink,
+  inset: "#2C2C2C",
+  ink: INK.light.ink,
+  ink2: "#D9D9D9",
+  mute: INK.light.mute,
+  off: "#737373",
+  line: "#FFFFFF1F",
   popLine: "#FFFFFF2B",
-  accent: "#2566AD",
-  accentInk: "#86B6EC",
-  accentWash: "#86B6EC26",
-  agent: "#5149B8",
-  agentInk: "#A9A3F2",
-  danger: "#F08DA3",
-  dangerFill: "#B02F4E",
-  good: "#7FD39A",
+  accent: SKY.light,
+  accentControl: SKY.dark,
+  accentInk: SKY.dark,
+  accentWash: `${SKY.dark}26`,
+  agent: BLUEBERRY.light,
+  agentInk: BLUEBERRY.dark,
+  danger: JAM.dark,
+  dangerFill: JAM.light,
+  good: BASIL.dark,
   scrim: "#00000099",
-  focus: "#86B6EC",
+  focus: SKY.dark,
 };
 
 /**
@@ -169,7 +184,7 @@ export const DARK: Theme = {
  * black words on it, white lines.
  */
 export const DARK_HIGH_CONTRAST: Partial<Theme> = {
-  active: "#86B6EC",
+  active: SKY.dark,
   activeInk: "#000000",
   line: "#FFFFFF",
   popLine: "#FFFFFF",
@@ -178,9 +193,9 @@ export const DARK_HIGH_CONTRAST: Partial<Theme> = {
 
 /** The three shadows: lift (the active row, by day), pop (menus, the command bar), sheet (sheets and dialogs). */
 export const SHADOW = {
-  lift: "0 1 2 0 #1B212914",
-  pop: "0 12 32 0 #0B0E1259",
-  sheet: "0 28 72 0 #0B0E1273",
+  lift: "0 1 2 0 #15151514",
+  pop: "0 12 32 0 #00000059",
+  sheet: "0 28 72 0 #00000073",
 } as const;
 
 /**
@@ -193,68 +208,65 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
     field: "#FFFFFF14",
     fieldHover: "#FFFFFF1F",
     active: "#FFFFFF26",
-    activeInk: "#EEF1F5",
     inset: "#00000000",
-    line: "#FFFFFF1A",
-    popLine: "#FFFFFF2B",
+    panelHover: DARK.panelHover,
+    off: DARK.off,
+    line: DARK.line,
+    popLine: DARK.popLine,
     accentWash: "#FFFFFF26",
-    accentInk: "#86B6EC",
-    agentInk: "#A9A3F2",
-    focus: "#86B6EC",
-    scrim: "#00000099",
+    agentInk: DARK.agentInk,
+    scrim: DARK.scrim,
   },
   dark: {
-    field: "#1B21290F",
-    fieldHover: "#1B21291A",
+    field: "#1515150F",
+    fieldHover: "#1515151A",
     active: "#FFFFFFE6",
-    activeInk: "#1B2129",
+    activeInk: LIGHT.activeInk,
     inset: "#00000000",
-    line: "#1B21291A",
-    popLine: "#1B212924",
+    panelHover: LIGHT.field,
+    off: LIGHT.off,
+    line: LIGHT.line,
+    popLine: LIGHT.popLine,
     accentWash: "#FFFFFFE6",
-    accentInk: "#2566AD",
-    agentInk: "#5149B8",
-    focus: "#2566AD",
+    agentInk: LIGHT.agentInk,
   },
 };
 
-/** What the person picks of the look in Settings › Appearance (`Prefs`): the accent, and true black pages. */
+/** The accent selected in Appearance. Unknown colours default to Sky. */
 export interface ThemeStyle {
-  /** A palette colour's id (`palette.ts`); Sky when unknown. */
   accent?: string;
-  /** Toasti's own pages true black in Dark (the default); off, Collie night's ground. */
-  trueBlack?: boolean;
 }
-
-/** Toasti's own pages in Dark without true black: Collie night's ground, its cards a step up. */
-const DARK_PAGES: Partial<Theme> = { page: "#15191E", card: "#1E232A", pageField: "#283039", pageHover: "#323B46" };
 
 /**
  * The colors for light or dark: the plain ones (the page's), or, given a
  * surface's glass look (`glassLook`), the ones for words and fills on it:
  * its ink, its solid twin as `toolbar` and `panel`, and fills for that ink.
- * The accent is the person's (`style.accent`): its Light colour as a fill
- * (white on it), and the twin for the ink each surface takes as words.
+ * The accent has a deep fill for white labels, a text shade, and a
+ * brighter control shade for buttons that can choose their label ink.
  */
 export function themeFor(dark: boolean, look?: GlassLook, high = false, style: ThemeStyle = {}): Theme {
   const contrast = dark && high ? DARK_HIGH_CONTRAST : {};
   const base = dark && high ? { ...DARK, ...contrast } : dark ? DARK : LIGHT;
-  const accent = PALETTE.find((entry) => entry.id === style.accent) ?? (PALETTE[0] as (typeof PALETTE)[number]);
-  const pages = dark && style.trueBlack === false ? DARK_PAGES : {};
+  const custom = style.accent && /^#[a-f0-9]{6}$/i.test(style.accent) ? style.accent : undefined;
+  const accent = custom ? { light: legible(custom, "#FFFFFF", false, 4.5), dark: custom, control: custom }
+    : PALETTE.find((entry) => entry.id === style.accent) ?? SKY;
   if (!look) {
-    const ink = dark ? accent.dark : accent.light;
-    return { ...base, ...pages, accent: accent.light, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
+    const ink = legible(dark ? accent.dark : accent.light, base.panel, dark, 4.5);
+    const control = dark ? ink : legible(accent.control, base.field, false);
+    return { ...base, accent: accent.light, accentControl: control, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
   }
   const lightInk = look.ink.light;
-  const ink = lightInk ? accent.dark : accent.light;
+  const ground = look.tint ? over(look.tint, lightInk ? "#FFFFFF" : "#000000") : look.solid;
+  const ink = legible(lightInk ? accent.dark : accent.light, ground, lightInk, 4.5);
   return {
     ...base,
-    ...pages,
     ...ON_INK[lightInk ? "light" : "dark"],
     accent: accent.light,
+    accentControl: lightInk ? ink : legible(accent.control, ground, false),
     accentInk: ink,
     focus: ink,
     glass: look.tint !== null,
+    glassGround: look.tint ? ground : undefined,
     toolbar: look.solid,
     panel: look.solid,
     ink: look.ink.ink,
@@ -262,11 +274,11 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
     mute: look.ink.mute,
     // Light words on the selected row take the glass's ink, deepened for it (`inkOver`).
     ...(lightInk ? { activeInk: look.ink.ink } : {}),
-    // On glass that takes light words, all of it; on glass that takes dark
-    // words, only the active row: white lines and light grey would vanish.
-    ...(lightInk ? contrast : pick(contrast, ["active", "activeInk"])),
     // Where the selected row's white lift would break light words over a white backdrop: a darker backing.
     ...(look.backing ? { active: ACTIVE_BACKING, activeInk: look.ink.ink } : {}),
+    // The opaque high-contrast selection always takes precedence over a translucent backing.
+    // White lines and light grey words are only readable where the glass takes light ink.
+    ...(lightInk ? contrast : pick(contrast, ["active", "activeInk"])),
   };
 }
 

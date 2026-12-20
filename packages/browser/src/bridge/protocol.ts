@@ -610,15 +610,17 @@ export type ZoomHow = "in" | "out" | "reset" | "set";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-function parseTab(value: unknown): EngineTab | null {
+function parseTab(value: unknown, favicons?: ReadonlyMap<number, string>): EngineTab | null {
   if (!isRecord(value)) return null;
   const { id, window, title, url, loading, back, forward, active } = value;
   if (typeof id !== "number" || typeof window !== "number") return null;
   if (typeof title !== "string" || typeof url !== "string") return null;
   if (typeof loading !== "boolean" || typeof back !== "boolean") return null;
   if (typeof forward !== "boolean" || typeof active !== "boolean") return null;
-  // A Chrome from before favicons and progress sends neither.
-  const favicon = typeof value.favicon === "string" && value.favicon.startsWith("data:image/") ? value.favicon : "";
+  // Only negotiated Mac snapshots omit unchanged icons. An explicit empty
+  // string clears the previous page's image, even on a same-site navigation.
+  const icon = value.favicon === undefined ? favicons?.get(id) : value.favicon;
+  const favicon = typeof icon === "string" && icon.startsWith("data:image/") ? icon : "";
   const progress = typeof value.progress === "number" ? Math.min(1, Math.max(0, value.progress)) : loading ? 0 : 1;
   const crashed = (CRASH_REASONS.includes(value.crashed as string) ? value.crashed : "") as CrashReason;
   const target = typeof value.target === "string" ? value.target : "";
@@ -771,7 +773,7 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
 }
 
 /** One line from Chrome; null for a malformed or unknown one. */
-export function parseEngineLine(line: string): EngineMessage | null {
+export function parseEngineLine(line: string, favicons?: ReadonlyMap<number, string>): EngineMessage | null {
   let value: unknown;
   try {
     value = JSON.parse(line);
@@ -804,7 +806,7 @@ export function parseEngineLine(line: string): EngineMessage | null {
   const library = parseLibrary(value);
   if (library) return library;
   if (value.type === "tabs" && Array.isArray(value.tabs)) {
-    const tabs = value.tabs.map(parseTab);
+    const tabs = value.tabs.map((tab: unknown) => parseTab(tab, favicons));
     if (!tabs.every((tab) => tab !== null)) return null;
     // A Chrome from before split view sends no windows: every tab is the main window's.
     const windows = Array.isArray(value.windows) ? value.windows.map(parseWindow).filter((w) => w !== null) : [];

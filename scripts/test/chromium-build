@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Exercise the platform choices with a small checkout and no downloads.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+work=$(mktemp -d "${TMPDIR:-/tmp}/toasti-build.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir -p scripts chromium/{depot_tools,patches/toasti,patches/mac,mac,mac-native/chrome/browser/toasti,ozone-dashi,ui-bridge} \
+  chromium/src/{chrome/browser,v8,ui/ozone/platform}
+cp "$root"/scripts/{build-chromium,fetch-chromium,sync-chromium,sync-ozone} scripts/
+cp -R "$root"/chromium/{args,VERSION} chromium/
+cp "$root/scripts/mac-signing.sh" scripts/
+# Test selection with fixture fingerprints. Never use a real certificate.
+source scripts/mac-signing.sh
+unset TOASTI_MAC_SIGN_IDENTITY
+first=0123456789012345678901234567890123456789
+second=ABCDEF6789012345678901234567890123456789
+both=$(printf '%s\n%s' "$first" "$second")
+[[ $(toasti_choose_identity "$first") == "$first" ]]
+[[ $(TOASTI_MAC_SIGN_IDENTITY="$second" toasti_choose_identity "$both") == "$second" ]]
+if toasti_choose_identity "$both" 2>/dev/null; then exit 1; fi
+if toasti_choose_identity "" 2>/dev/null; then exit 1; fi
+if TOASTI_MAC_SIGN_IDENTITY=- toasti_choose_identity "$first" 2>/dev/null; then exit 1; fi
+cat >>scripts/mac-signing.sh <<'SIGNING'
+toasti_signing_identity() { echo fixture; }
+toasti_stage_engine() {
+  [[ "$2" == fixture ]]
+  [[ -z "${FAIL_SIGNING:-}" ]] || return 1
+  mkdir "$1"
+}
+SIGNING
+touch chromium/depot_tools/python3_bin_reldir.txt chromium/src/chrome/BUILD.gn
+git -C chromium/src init -q
+for patch in 0001-linux 0009-no-ai-components 0001-iosurface; do
+  cat >"chromium/patches/toasti/$patch.patch" <<PATCH
+--- /dev/null
++++ b/$patch
+@@ -0,0 +1 @@
++applied
+PATCH
+done
+
+mv chromium/patches/toasti/0001-iosurface.patch chromium/patches/mac/
+echo 'web contents fixture' >chromium/mac-native/chrome/browser/toasti/browser_mac.mm
+echo 'surface fixture' >chromium/mac/toasti_surface_mac.h
+
+# All the commands that could fetch, build or inspect the machine are local.
+cat >chromium/depot_tools/tool <<'TOOL'
+#!/usr/bin/env bash
+set -eu
+case "${0##*/}" in
+  uname) if [[ "$1" == -m ]]; then echo "$CPU"; else echo "$OS"; fi ;;
+  sysctl) if [[ "$2" == hw.memsize ]]; then echo 38654705664; else echo 12; fi ;;
+  awk) echo 16 ;;
+  xcrun) [[ "$*" == 'metal -v' && -z "${MISSING_METAL:-}" ]] ;;
+  *) echo "${0##*/} $*" >>"$LOG" ;;
+esac
+TOOL
+chmod +x chromium/depot_tools/tool
+for tool in uname sysctl awk xcrun gclient python3 gn autoninja; do
+  ln -s tool "chromium/depot_tools/$tool"
+done
+export LOG="$work/commands" PATH="$work/chromium/depot_tools:$PATH"
+export OS=Darwin CPU=arm64
+unset DASHI_BUILD_JOBS
+scripts/fetch-chromium
+grep -Fxq 'target_os = ["mac"]' chromium/.gclient
+scripts/build-chromium
+selected=$(cat chromium/out/current-mac-perf)
+[[ -d "$selected/Chromium.app" ]]
+if FAIL_SIGNING=1 scripts/build-chromium; then exit 1; fi
+[[ $(cat chromium/out/current-mac-perf) == "$selected" ]]
+cmp chromium/args/perf-mac.gn chromium/src/out/Perf/args.gn
+grep -Fq -- '--target=mac-arm update' "$LOG"
+grep -Fxq 'autoninja -j 12 -C out/Perf chrome' "$LOG"
+[[ -f chromium/src/0009-no-ai-components && ! -f chromium/src/0001-linux ]]
+[[ ! -d chromium/src/chrome/browser/dashi && -f chromium/src/0001-iosurface ]]
+cmp chromium/mac-native/chrome/browser/toasti/browser_mac.mm chromium/src/chrome/browser/toasti/browser_mac.mm
+cmp chromium/mac/toasti_surface_mac.h chromium/src/content/browser/devtools/toasti_surface_mac.h
+CPU=x86_64 DASHI_BUILD_JOBS=3 scripts/build-chromium perf chrome
+grep -Fq -- '--target=mac update' "$LOG"
+grep -Fxq 'autoninja -j 3 -C out/Perf chrome' "$LOG"
+if MISSING_METAL=1 scripts/build-chromium perf chrome 2>error; then exit 1; fi
+grep -Fq 'MetalToolchain' error
+
+export OS=Linux CPU=x86_64
+rm chromium/src/{0001-iosurface,chrome/browser/toasti/browser_mac.mm,content/browser/devtools/toasti_surface_mac.h}
+scripts/fetch-chromium
+grep -Fxq 'target_os = ["linux"]' chromium/.gclient
+scripts/build-chromium
+cmp chromium/args/dev.gn chromium/src/out/Dev/args.gn
+grep -Fxq 'autoninja -j 6 -C out/Dev content_shell' "$LOG"
+[[ -f chromium/src/0001-linux && -d chromium/src/chrome/browser/dashi ]]
+[[ ! -f chromium/src/chrome/browser/toasti/browser_mac.mm ]]
+[[ ! -f chromium/src/0001-iosurface && ! -f chromium/src/content/browser/devtools/toasti_surface_mac.h ]]
+scripts/build-chromium perf chrome dashi_bridge_unittests
+cmp chromium/args/perf.gn chromium/src/out/Perf/args.gn
+grep -Fq -- '--target=linux update' "$LOG"
+grep -Fxq 'autoninja -j 6 -C out/Perf chrome dashi_bridge_unittests' "$LOG"
+echo 'Chromium build script checks passed'

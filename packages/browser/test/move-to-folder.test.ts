@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { reduce } from "../src/state/reduce.ts";
+import { snapshotSession } from "../src/state/session.ts";
 import { folderTargets } from "../src/state/spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { Action, BrowserState, Space } from "../src/state/types.ts";
@@ -48,5 +49,39 @@ describe("the tab menu's Move to folder", () => {
     expect(state.overlay).toMatchObject({ kind: "tabMenu", folders: true });
     state = run(state, { type: "moveToFolder", tabs: ["prices"], folder: "f-reading" });
     expect(state.overlay).toBeNull();
+  });
+});
+
+describe("dropping tabs on a folder", () => {
+  const drag = { type: "dragTab", drag: { tab: "prices", over: { folder: "f-reading" } } } as const;
+
+  test("a collapsed folder opens, appends the selection in sidebar order and keeps the shown page", () => {
+    const before = run(
+      stubState(), { type: "switchSpace", space: "work" }, { type: "toggleFolder", folder: "f-reading" },
+      { type: "selectTab", tab: "prices", how: "toggle" }, { type: "selectTab", tab: "intranet", how: "toggle" },
+    );
+    const after = run(before, drag, { type: "dropTab" });
+    const workSpace = work(after);
+    expect(workSpace.folders[0]?.open).toBe(true);
+    expect(workSpace.tabs.filter((t) => t.folder === "f-reading").map((t) => t.id)).toEqual(["wiki", "intranet", "prices"]);
+    expect(workSpace.tabs.some((tab) => tab.pinned)).toBe(false);
+    expect(workSpace.active).toBe(work(before).active);
+    expect(after.selected).toEqual([]);
+    expect(after.drag).toBeNull();
+    expect(snapshotSession(after).tabs.filter((t) => t.folder === "f-reading")).toHaveLength(3);
+  });
+
+  test("dropping at the end of the same folder keeps the tab inside it", () => {
+    const before = run(stubState(), { type: "switchSpace", space: "work" }, drag, { type: "dropTab" });
+    const after = run(before, { type: "dragTab", drag: { tab: "wiki", over: { folder: "f-reading" } } }, { type: "dropTab" });
+    expect(work(after).tabs.filter((t) => t.folder === "f-reading").map((t) => t.id)).toEqual(["prices", "wiki"]);
+  });
+
+  test("a cancelled drag or a removed folder leaves every tab where it was", () => {
+    const before = run(stubState(), { type: "switchSpace", space: "work" });
+    const cancelled = run(before, drag, { type: "dragTab", drag: null }, { type: "dropTab" });
+    expect(cancelled.spaces).toBe(before.spaces);
+    const removed = run(before, drag, { type: "deleteFolder", folder: "f-reading" });
+    expect(reduce(removed, { type: "dropTab" }).spaces).toBe(removed.spaces);
   });
 });

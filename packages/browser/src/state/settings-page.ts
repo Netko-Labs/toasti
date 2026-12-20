@@ -246,19 +246,13 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "accent",
           name: "Accent",
-          note: "Buttons, links, the selected row and the focus ring",
+          note: "Default for Spaces without their own accent.",
           control: {
             kind: "swatches",
-            options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.light, dark: entry.dark })),
+            options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.control, dark: entry.dark })),
             value: prefs.accent,
             pick: (id) => setPrefs({ accent: id }),
           },
-        },
-        {
-          id: "trueBlack",
-          name: "True black pages",
-          note: "New tab, Settings and Toasti's other pages, in Dark",
-          control: { kind: "switch", on: prefs.trueBlack, action: setPrefs({ trueBlack: !prefs.trueBlack }) },
         },
         {
           id: "contrast",
@@ -285,7 +279,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         },
         {
           id: "glass",
-          name: "Colour and glass",
+          name: "Default colour and glass",
           note: state.glass.on ? `${tintName(state.glass.tint)}, frosted` : `${tintName(state.glass.tint)}, solid`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },
@@ -370,6 +364,8 @@ function search(state: BrowserState): Section {
           (engine): Row => ({
             id: `engine:${engine.id}`,
             name: engine.name,
+            ...(engine.id === "duckduckgo" ? { note: "Type !ddg before a search to use DuckDuckGo once." } : {}),
+            ...(engine.id === "kagi" ? { note: "Type !kagi for one search. Sign in at kagi.com." } : {}),
             control: { kind: "radio", on: picked === engine.id, action: { type: "setPrefs", prefs: { search: engine.id as EngineId } } },
           }),
         ),

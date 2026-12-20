@@ -1,15 +1,8 @@
 /**
- * The Spaces track at the sidebar's foot (the SpacesWays board, "Track"):
- * your Spaces as bare icons in one pill. The one showing stands raised,
- * filled and in its colour; the rest stay quiet. The pointer or the
- * keyboard on one names it in a tip above, with its key (⌃1–9), so nothing
- * moves under the pointer. Those that don't fit go behind a `+N` that opens
- * All Spaces; when all fit, a + makes a new one. A press switches; a long
- * press or a right click opens All Spaces (`SpaceOverlays.tsx`). After a
- * thin line, the agents' Spaces, each a robot in Blueberry, folded into one
- * past two; while an agent works, its icon wears a soft ring (no sound, no
- * banner; `WorkingSpaces` in `Agents.tsx`). A Space where a tab plays sound
- * shows a speaker. A tab dragged onto an icon moves there (`drag.ts`).
+ * The footer holds the Space switcher and the current Space's menu.
+ * Press an outline to switch or the filled Space to open its menu.
+ * Hold or right-click for All Spaces. Hover and focus show the full
+ * name and shortcut. Dropping a tab on an icon moves it there.
  */
 import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -20,7 +13,8 @@ import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { Keycaps, SpaceMark } from "./parts.tsx";
-import { TRACK_ICON, TRACK_INSET, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
+import { spaceMarkColor, spaceSelection } from "./space-colors.ts";
+import { TRACK_ICON, TRACK_INSET, TRACK_MENU, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -47,13 +41,36 @@ export function SpacesRow({
   const working = useContext(WorkingSpaces);
   const yours = state.spaces.filter((space) => !space.agent);
   const agents = state.spaces.filter((space) => space.agent);
-  const folded = agents.length > AGENT_ICONS;
+  // A grouped agent must still have its own menu when selected.
+  const visibleAgents = agents.length > AGENT_ICONS ? agents.filter((space) => space.id === state.space) : agents;
+  const folded = agents.length - visibleAgents.length;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
   // The track's room, once laid out: until then, the sidebar's less its padding and the Library button.
-  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.sm - 32);
-  const agentsWidth = agents.length === 0 ? 0 : LINE + (folded ? 1 : agents.length) * TRACK_ICON;
+  const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - 32);
+  const track = useRef({ x: 0, y: 0 });
+  const agentSlots = visibleAgents.length + (folded ? 1 : 0);
+  const agentsWidth = agentSlots ? LINE + agentSlots * TRACK_ICON : 0;
   const fit = trackFit(yours, state.space, width, agentsWidth);
+  const menu = {
+    width: fit.currentWidth,
+    open: () => dispatch({ type: "openMenu", menu: "spaceMenu", x: track.current.x, y: track.current.y - SPACE.xs }),
+  };
   const over = state.drag?.over;
+  const icon = (space: Space) => (
+    <SpaceIcon
+      key={space.id}
+      space={space}
+      menu={space.id === state.space ? menu : null}
+      tip={hovered === space.id && !state.overlay ? (
+        <Tip text={space.name} keyLabel={keyOf(platform, yours, space)} right={state.prefs.sidebarSide === "right"} />
+      ) : null}
+      target={!space.agent && !!over && "space" in over && over.space === space.id}
+      working={working.has(space.id)}
+      dispatch={dispatch}
+      geometry={geometry}
+      onHover={hover(space.id)}
+    />
+  );
   return (
     <View
       onContextMenu={() => dispatch({ type: "openSpaces" })}
@@ -63,6 +80,7 @@ export function SpacesRow({
       <View
         accessibilityRole="tablist"
         accessibilityLabel="Spaces"
+        onLayout={(bounds) => { track.current = bounds; }}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -72,19 +90,7 @@ export function SpacesRow({
           backgroundColor: theme.field,
         }}
       >
-        {fit.shown.map((space) => (
-          <SpaceIcon
-            key={space.id}
-            space={space}
-            on={space.id === state.space}
-            named={hovered === space.id}
-            keyLabel={keyOf(platform, yours, space)}
-            target={over !== null && over !== undefined && "space" in over && over.space === space.id}
-            dispatch={dispatch}
-            geometry={geometry}
-            onHover={hover(space.id)}
-          />
-        ))}
+        {fit.shown.map(icon)}
         {fit.hidden > 0 ? (
           <View
             accessibilityRole="button"
@@ -104,29 +110,14 @@ export function SpacesRow({
           </View>
         ) : null}
         {agents.length > 0 ? <View style={{ width: 1, height: 16, flexShrink: 0, backgroundColor: theme.line, marginLeft: SPACE.xs, marginRight: SPACE.xs }} /> : null}
-        {folded ? (
+        {visibleAgents.map(icon)}
+        {folded > 0 ? (
           <AgentsIcon
-            count={agents.length}
-            on={agents.some((space) => space.id === state.space)}
-            working={agents.some((space) => working.has(space.id))}
+            count={folded}
+            working={agents.some((space) => space.id !== state.space && working.has(space.id))}
             dispatch={dispatch}
           />
-        ) : (
-          agents.map((space) => (
-            <SpaceIcon
-              key={space.id}
-              space={space}
-              on={space.id === state.space}
-              named={hovered === space.id}
-              keyLabel={null}
-              target={false}
-              working={working.has(space.id)}
-              dispatch={dispatch}
-              geometry={geometry}
-              onHover={hover(space.id)}
-            />
-          ))
-        )}
+        ) : null}
         {fit.hidden === 0 ? (
           <View
             accessibilityRole="button"
@@ -142,7 +133,7 @@ export function SpacesRow({
               hoverBackgroundColor: theme.fieldHover,
             }}
           >
-            <Icon name="plus" size={15} color={theme.off} weight="bold" />
+            <Icon name="plus" size={15} color={theme.mute} weight="bold" />
           </View>
         ) : null}
       </View>
@@ -158,9 +149,8 @@ function keyOf(platform: Platform, yours: readonly Space[], space: Space): strin
 
 function SpaceIcon({
   space,
-  on,
-  named,
-  keyLabel,
+  menu,
+  tip,
   target,
   working = false,
   dispatch,
@@ -168,11 +158,10 @@ function SpaceIcon({
   onHover,
 }: {
   space: Space;
-  /** The Space showing: raised, its icon filled in its colour. */
-  on: boolean;
-  /** The pointer or the keyboard is on it: its name and key in a tip above it. */
-  named: boolean;
-  keyLabel: string | null;
+  /** Only the selected Space has a menu and gets extra room. */
+  menu: { width: number; open: () => void } | null;
+  /** The name and shortcut while the pointer or keyboard is on the Space. */
+  tip: React.ReactElement | null;
   /** A dragged tab is over it. */
   target: boolean;
   /** Its agent is at work: the soft ring. */
@@ -192,11 +181,16 @@ function SpaceIcon({
     [geometry, space.id],
   );
   // A tab in it plays sound (and isn't muted): a speaker by the icon, so sound is never from nowhere.
+  const on = menu !== null;
+  const showName = menu && menu.width > TRACK_MENU;
   const playing = playsSound(space);
+  const label = space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`;
+  const preview = tip !== null || target;
+  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? `${theme.agent}38` : undefined;
   return (
     <View
       accessibilityRole="tab"
-      accessibilityLabel={`${space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`}${playing ? ", playing sound" : ""}`}
+      accessibilityLabel={`${label}${on ? ", menu" : ""}${playing ? ", playing sound" : ""}`}
       accessibilityState={{ selected: on }}
       focusable
       onFocusChange={(info) => onHover(info.focused && info.visible)}
@@ -216,44 +210,57 @@ function SpaceIcon({
       }}
       onPress={() => {
         if (longPressed.current) longPressed.current = false;
+        else if (menu) menu.open();
         else dispatch({ type: "switchSpace", space: space.id });
       }}
       style={{
-        width: TRACK_ICON,
+        width: menu?.width ?? TRACK_ICON,
         height: TRACK_ICON,
         flexShrink: 0,
+        flexDirection: "row",
+        gap: 3,
+        paddingHorizontal: on ? 6 : 0,
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
         // A dragged tab over it: the focus colour's ring.
-        borderWidth: target ? 2 : 0,
-        borderColor: target ? theme.focus : undefined,
-        backgroundColor: on ? theme.active : target ? theme.accentWash : working ? "#5149B838" : undefined,
-        hoverBackgroundColor: on ? undefined : theme.fieldHover,
+        borderWidth: target ? 2 : on ? 1 : 0,
+        borderColor: target ? theme.focus : theme.line,
+        backgroundColor: fill,
         shadow: on ? SHADOW.lift : undefined,
       }}
     >
-      <SpaceMark space={space} size={17} on={on} />
-      {playing ? (
-        <View style={{ position: "absolute", top: -2, right: -2 }}>
-          <Icon name="sound" size={11} color={theme.accentInk} weight="fill" />
+      <SpaceMark space={space} size={17} on={on} ground={fill ?? theme.field} />
+      {showName ? (
+        <View style={{ flex: 1, minWidth: 0, alignItems: "center" }}>
+          <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.activeInk, textAlign: "center" }}>
+            {space.name}
+          </Text>
         </View>
       ) : null}
-      {named ? <Tip text={space.name} keyLabel={keyLabel} /> : null}
+      {on ? <Icon name="up" size={10} color={theme.activeInk} weight="bold" /> : null}
+      {playing ? (
+        <View style={{ position: "absolute", top: -2, right: -2 }}>
+          <Icon name="sound" size={11} color={on ? theme.activeInk : theme.accentInk} weight="fill" />
+        </View>
+      ) : null}
+      {tip}
     </View>
   );
 }
 
 /** A Space's name and key over its icon, while the pointer or the keyboard is on it. */
-function Tip({ text, keyLabel }: { text: string; keyLabel: string | null }): React.ReactElement {
+function Tip({ text, keyLabel, right }: { text: string; keyLabel: string | null; right: boolean }): React.ReactElement {
   const theme = useTheme();
   return (
     <View
       style={{
         position: "absolute",
         bottom: TRACK_ICON + TRACK_INSET + SPACE.sm,
-        left: -SPACE.xs,
-        height: 28,
+        // Grow into the window, including on a right-hand sidebar.
+        ...(right ? { right: -SPACE.xs } : { left: -SPACE.xs }),
+        minHeight: 28,
+        paddingVertical: SPACE.xs,
         flexDirection: "row",
         alignItems: "center",
         gap: 7,
@@ -266,9 +273,11 @@ function Tip({ text, keyLabel }: { text: string; keyLabel: string | null }): Rea
         shadow: SHADOW.pop,
       }}
     >
-      <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
-        {text}
-      </Text>
+      <View style={{ maxWidth: 220 }}>
+        <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
+          {text}
+        </Text>
+      </View>
       {keyLabel ? <Keycaps label={keyLabel} /> : null}
     </View>
   );
@@ -279,8 +288,8 @@ function playsSound(space: Space): boolean {
   return space.tabs.some((tab) => tab.audible && !tab.muted);
 }
 
-/** Three agents or more: one robot that opens All Spaces, with their count. */
-function AgentsIcon({ count, on, working, dispatch }: { count: number; on: boolean; working: boolean; dispatch: Dispatch }): React.ReactElement {
+/** The remaining agents share a button that opens All Spaces. */
+function AgentsIcon({ count, working, dispatch }: { count: number; working: boolean; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   return (
     <View
@@ -294,12 +303,11 @@ function AgentsIcon({ count, on, working, dispatch }: { count: number; on: boole
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: on ? theme.active : working ? "#5149B838" : undefined,
-        hoverBackgroundColor: on ? undefined : theme.fieldHover,
-        shadow: on ? SHADOW.lift : undefined,
+        backgroundColor: working ? `${theme.agent}38` : undefined,
+        hoverBackgroundColor: theme.fieldHover,
       }}
     >
-      <Icon name="robot" size={17} color={theme.agentInk} weight={on ? "fill" : "regular"} />
+      <Icon name="robot" size={17} color={spaceMarkColor(theme, { agent: true, color: theme.agent }, theme.field)} />
       <View style={{ position: "absolute", top: -2, right: -4, minWidth: 14, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: theme.agent }}>
         <Text style={{ fontSize: 9, fontWeight: "bold", color: "#FFFFFF" }}>{`${count}`}</Text>
       </View>

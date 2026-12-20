@@ -3,8 +3,8 @@
  * high-fidelity canvas's Settings and SettingsLight boards: sections on the
  * left with a search that looks across all of them, grouped rows on the
  * right. What the rows are and do is `state/settings-page.ts`. Its look is
- * the boards': the page's own ground (true black in Dark unless the person
- * turns it off, Flour in Light), pill sections with the one showing washed
+ * the boards' page background (true black in Dark, white in Light),
+ * pill sections with the one showing washed
  * and its icon filled, the theme as thumbnails, and the rows in cards.
  */
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
@@ -22,7 +22,8 @@ import {
   settingsSections,
 } from "../state/settings-page.ts";
 import type { Action, BrowserState, ThemeSetting } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { inkOnFill } from "../colour.ts";
+import { RADIUS, SHADOW, SPACE, SWITCH_OFF, themeFor, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { Icon, isIconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
@@ -31,15 +32,15 @@ import { PermissionChip, PermissionChoices } from "./SiteControls.tsx";
 
 const NAV = 232;
 
-/** The page's own colours (the theme's: true black or Collie night in Dark, Flour in Light), and a picked segment's. */
+/** Page surfaces and the selected segment. */
 function pageLook(theme: ReturnType<typeof useTheme>) {
   return {
     page: theme.page,
     line: theme.pageLine,
     field: theme.pageField,
     hover: theme.pageHover,
-    seg: theme.dark ? "#2A313B" : "#FFFFFF",
-    off: theme.dark ? "#2A313B" : "#D3CFC7",
+    seg: theme.dark ? theme.pageHover : theme.card,
+    off: SWITCH_OFF,
   };
 }
 type Look = ReturnType<typeof pageLook>;
@@ -268,7 +269,7 @@ function Dot({ on, look }: { on: boolean; look: Look }): React.ReactElement {
         flexShrink: 0,
         borderRadius: 8,
         borderWidth: on ? 5 : 1.5,
-        borderColor: on ? theme.accent : look.off,
+        borderColor: on ? theme.accentInk : look.off,
       }}
     />
   );
@@ -282,16 +283,17 @@ const THEMES: { id: ThemeSetting; label: string }[] = [
 
 /** A window in little, by day or after dark: the sidebar's lines and the page. */
 function MiniWindow({ dark }: { dark: boolean }): React.ReactElement {
-  const bar = dark ? "#283039" : "#DCD8D0";
-  const line = dark ? "#283039" : "#E8E6E1";
+  const preview = themeFor(dark);
+  const bar = preview.fieldHover;
+  const line = preview.line;
   return (
-    <View style={{ flex: 1, flexDirection: "row", gap: 5, padding: 6, backgroundColor: dark ? "#15191E" : "#F4F3F0" }}>
+    <View style={{ flex: 1, flexDirection: "row", gap: 5, padding: 6, backgroundColor: preview.toolbar }}>
       <View style={{ width: 30, gap: 4 }}>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: bar }} />
         <View style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: line }} />
         <View style={{ width: 26, height: 4, borderRadius: 2, backgroundColor: line }} />
       </View>
-      <View style={{ flex: 1, borderRadius: 5, backgroundColor: dark ? "#000000" : "#FFFFFF" }} />
+      <View style={{ flex: 1, borderRadius: 5, backgroundColor: preview.page }} />
     </View>
   );
 }
@@ -372,7 +374,7 @@ function ControlView({
                   flexShrink: 0,
                   borderRadius: 15,
                   borderWidth: 2,
-                  borderColor: on ? theme.accentInk : "#00000000",
+                  borderColor: on ? theme.ink : "#00000000",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
@@ -417,7 +419,7 @@ function ControlView({
           accessibilityLabel={name}
           accessibilityState={{ checked: control.on }}
           onPress={() => run(control.action)}
-          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accent : look.off }}
+          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accentControl : look.off }}
         >
           <View
             style={{
@@ -427,7 +429,7 @@ function ControlView({
               width: 18,
               height: 18,
               borderRadius: 9,
-              backgroundColor: "#FFFFFF",
+              backgroundColor: control.on ? inkOnFill(theme.accentControl) : "#FFFFFF",
               shadow: "0 1 2 0 #00000040",
             }}
           />

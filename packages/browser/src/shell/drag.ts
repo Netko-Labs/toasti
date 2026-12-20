@@ -12,16 +12,18 @@ export interface Box {
   height: number;
 }
 
-/** What the sidebar has painted: each Space's pill and each tab row shown, by id; and the page area. */
+/** Painted bounds in window coordinates. Only the visible part of the tab list accepts drops. */
 export interface Geometry {
   spaces: Map<string, Box>;
-  rows: Map<string, Box>;
+  rows: Map<string, Box & { folder?: string }>;
+  folders: Map<string, Box>;
+  viewport?: Box;
   /** The page area, where a dropped tab opens in split view. */
   page?: Box;
 }
 
 export function newGeometry(): Geometry {
-  return { spaces: new Map(), rows: new Map() };
+  return { spaces: new Map(), rows: new Map(), folders: new Map() };
 }
 
 /** How far the pointer moves before a press on a tab becomes a drag. */
@@ -34,7 +36,7 @@ const inside = (box: Box, x: number, y: number, slop = 0): boolean =>
   x >= box.x - slop && x <= box.x + box.width + slop && y >= box.y - slop && y <= box.y + box.height + slop;
 
 /**
- * Onto another Space's pill (`{ space }`), or before a place in the
+ * Onto another Space's pill, a folder header, or before a place in the
  * Space's list counted without the dragged tab (`{ index }`, as
  * `reorderTab` takes it), or onto the page to open it in split view
  * (`{ split: true }`, when `canSplit`), or nowhere (`null`). `order` is the
@@ -52,8 +54,16 @@ export function dropTarget(
   for (const [space, box] of geometry.spaces) {
     if (space !== current && inside(box, x, y, 4)) return { space };
   }
-  const among = amongRows(geometry, x, y, tab, order);
-  if (among !== null) return among;
+  const view = geometry.viewport;
+  if (!view || (y >= view.y && y < view.y + view.height)) {
+    // Headers take priority over the insertion zone around adjacent rows,
+    // including when there are no visible tabs in the folder.
+    for (const [folder, box] of geometry.folders) {
+      if (inside(box, x, y)) return { folder };
+    }
+    const among = amongRows(geometry, x, y, tab, order);
+    if (among !== null) return among;
+  }
   return canSplit && geometry.page && inside(geometry.page, x, y) ? { split: true } : null;
 }
 
@@ -69,9 +79,17 @@ function amongRows(geometry: Geometry, x: number, y: number, tab: string, order:
   const top = Math.min(...shown.map(({ box }) => box.y));
   const bottom = Math.max(...shown.map(({ box }) => box.y + box.height));
   if (x < left - SIDE_SLOP || x > right + SIDE_SLOP || y < top - 36 || y > bottom + 36) return null;
-  const before = shown.find(({ box }) => y < box.y + box.height / 2);
+  const next = shown.findIndex(({ box }) => y < box.y + box.height / 2);
+  const before = shown[next];
+  const previous = next < 0 ? shown.at(-1) : shown[next - 1];
+  // The lower half of the last child belongs to its folder. Inferring the
+  // section from the next visible row would put the tab in the next group.
+  const last = previous?.box;
+  if (last?.folder && last.folder !== before?.box.folder && inside(last, x, y)) {
+    return { folder: last.folder };
+  }
   if (before) return { index: rest.indexOf(before.id) };
-  return { index: rest.indexOf((shown.at(-1) as { id: string }).id) + 1 };
+  return previous ? { index: rest.indexOf(previous.id) + 1 } : null;
 }
 
 /** Whether the pointer has gone far enough from where it went down to start a drag. */

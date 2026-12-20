@@ -40,6 +40,7 @@ export function useSettled(key: string, ms: number): boolean {
 }
 
 export interface LightsInput {
+  mac?: boolean;
   mode: SidebarMode;
   side: SidebarSide;
   floating: boolean;

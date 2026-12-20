@@ -129,8 +129,12 @@ export function applyEngineTabs(
     ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? known.get(beside.get(shownId) ?? "")?.space ?? state.space)
     : state.space;
   const placed = new Map<string, { space: string; tab: Tab }>();
+  const icons = new Map<string, string>();
   for (const engineTab of tabs) {
     const fresh = fromEngine(engineTab);
+    if (state.pins.length && fresh.favicon && (engineTab.active || !icons.has(fresh.url))) {
+      icons.set(fresh.url, fresh.favicon);
+    }
     const was = known.get(fresh.id);
     if (was) {
       const { pinned, name, home, folder } = was.tab;
@@ -177,12 +181,22 @@ export function applyEngineTabs(
     if (!mine.some((tab) => tab.id === active)) active = mine[0]?.id ?? null;
     return normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
   });
+  // A Favorite may have been saved before Chromium finished fetching
+  // the icon. Keep its latest exact-match image even when the tab closes.
+  let pins = state.pins;
+  for (const [index, pin] of state.pins.entries()) {
+    const favicon = icons.get(pin.url);
+    if (!favicon || favicon === pin.favicon) continue;
+    if (pins === state.pins) pins = [...pins];
+    pins[index] = { ...pin, favicon };
+  }
   const selected = state.selected.filter((id) => placed.has(id));
   const engineStart = start ? startAsk(spaces.find((space) => space.id === current), shownId) : startHolding ? asked : null;
   return {
     ...state,
     spaces,
     space: current,
+    pins,
     selected,
     engineShown: shownId,
     engineWant: holding ? want : null,

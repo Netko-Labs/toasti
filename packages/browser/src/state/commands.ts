@@ -7,6 +7,7 @@
 import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { isSearch, toUrl } from "./address.ts";
+import { searchShortcut } from "./search.ts";
 import { cleanLink } from "./clean-link.ts";
 import { engineId } from "./engine-tabs.ts";
 import { internalPage } from "./internal.ts";
@@ -207,6 +208,19 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
   if (command?.mode === "split") return splitItems(currentSpace(state), activeTab(state), state.engine, query).slice(0, MOST);
   const items: CommandItem[] = [];
 
+  const shortcut = searchShortcut(query);
+  if (shortcut) {
+    const { engine, words } = shortcut;
+    const url = words ? engine.url + encodeURIComponent(words) : new URL(engine.url).origin;
+    return [{
+      id: "go",
+      group: "Go",
+      label: words ? `Search ${engine.name} for “${words}”` : `Open ${engine.name}`,
+      detail: command?.newTab || activeTab(state) === null ? "New tab" : "This tab",
+      icon: "search",
+      action: { type: "go", text: url, newTab: command?.newTab ?? false },
+    }];
+  }
   const url = toUrl(query, state.prefs.search ?? undefined);
   if (url !== null) {
     const search = isSearch(query);
@@ -415,9 +429,9 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       id: "customize",
       group: "Actions",
       label: "Sidebar colour",
-      detail: "Customize its colour and glass",
+      detail: `Colour and glass for ${here.name}`,
       icon: "palette",
-      action: { type: "customize", open: true },
+      action: { type: "customize", open: true, scope: "space" },
     },
     ...THEMES.map(({ theme, label, icon }) => ({
       id: `theme:${theme}`,

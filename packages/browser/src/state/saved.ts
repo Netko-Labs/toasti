@@ -5,12 +5,13 @@
  * session's (`session.ts`, beside this file).
  * Read leniently: what is valid is kept, the rest dropped.
  */
+import { parseSpaceAppearance } from "./space-appearance.ts";
 import { spaceColor } from "../palette.ts";
 import { normalize } from "./spaces.ts";
-import { spaceIconFor } from "./space-icons.ts";
-import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceIcon } from "./types.ts";
+import { isSpaceIcon, spaceIconFor } from "./space-icons.ts";
+import type { BrowserState, CleanedTab, CleanupAfter, Folder, Pin, Space, SpaceAppearance, SpaceIcon } from "./types.ts";
 
-export interface SavedSpace {
+export interface SavedSpace extends SpaceAppearance {
   id: string;
   name: string;
   color: string;
@@ -34,7 +35,9 @@ export function snapshot(state: BrowserState): SavedSpaces {
   const mine = state.spaces.filter((space) => !space.agent);
   return {
     current: mine.some((space) => space.id === state.space) ? state.space : (mine[0]?.id ?? state.space),
-    spaces: mine.map(({ id, name, color, icon, cleanup, folders }) => ({ id, name, color, icon, cleanup, folders })),
+    spaces: mine.map(({ id, name, color, icon, cleanup, folders, accent, glass }) => ({
+      id, name, color, icon, cleanup, folders, ...(accent ? { accent } : {}), ...(glass ? { glass } : {}),
+    })),
     favorites: state.pins,
     cleaned: state.cleaned.map(slimCleaned),
   };
@@ -50,7 +53,8 @@ function parseFolder(value: unknown): Folder | null {
   if (!isRecord(value)) return null;
   const id = text(value.id, 64);
   const name = text(value.name);
-  return id && name ? { id, name, open: value.open !== false } : null;
+  const icon = isSpaceIcon(value.icon) ? value.icon : undefined;
+  return id && name ? { id, name, open: value.open !== false, ...(icon ? { icon } : {}) } : null;
 }
 
 function parseSpace(value: unknown): SavedSpace | null {
@@ -66,7 +70,7 @@ function parseSpace(value: unknown): SavedSpace | null {
   const folders = list(value.folders, 64)
     .map(parseFolder)
     .filter((folder): folder is Folder => folder !== null);
-  return { id, name, color, icon, cleanup, folders };
+  return { id, name, color, icon, cleanup, folders, ...parseSpaceAppearance(value) };
 }
 
 function parsePin(value: unknown): Pin | null {
@@ -137,9 +141,13 @@ export function withSaved(base: BrowserState, saved: SavedSpaces | undefined): B
     });
     return normalize({ ...kept, tabs: fitting, active: stub.get(kept.id)?.active ?? fitting[0]?.id ?? null });
   });
+  // The next generated folder, Space or Favorite must not reuse a restored id.
+  const ids = [...spaces.flatMap((space) => [space.id, ...space.folders.map((f) => f.id)]), ...saved.favorites.map((p) => p.id)];
+  const nextId = ids.reduce((next, id) => /^[fsp]\d{1,12}$/.test(id) ? Math.max(next, Number(id.slice(1)) + 1) : next, base.nextId);
   const agents = base.spaces.filter((space) => space.agent);
   return {
     ...base,
+    nextId,
     spaces: [...spaces, ...agents],
     space: saved.current,
     pins: saved.favorites,

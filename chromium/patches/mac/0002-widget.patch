@@ -1,0 +1,26 @@
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -5,6 +5,8 @@
+ #include "content/browser/renderer_host/render_widget_host_view_mac.h"
+ 
+ #import <Carbon/Carbon.h>
++
++#include "content/browser/renderer_host/toasti_widget_mac.inc"
+ 
+ #include <limits>
+ #include <memory>
+@@ -216,6 +218,14 @@
+   // before the frame is up.
+   SetBackgroundLayerColor(last_frame_root_background_color_);
+ 
++  // Toasti hosts the GPU process's layer in Mirin. Do not attach it to
++  // a second, detached NSView.
++  if (toasti::client && toasti::client->Present(
++          this, ca_layer_params.ca_context_id, ca_layer_params.pixel_size,
++          ca_layer_params.scale_factor)) {
++    return;
++  }
++
+   // Update the contents that the NSView is displaying.
+   ns_view_->SetCALayerParams(std::move(ca_layer_params));
+ }

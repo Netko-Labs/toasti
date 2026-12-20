@@ -2,12 +2,24 @@
 import { Image, Svg, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { faviconFile } from "../favicon-files.ts";
-import { BLUEBERRY, spaceInk } from "../palette.ts";
+import { spaceMarkColor } from "./space-colors.ts";
+import type { InternalPage } from "../state/internal.ts";
 import type { Space } from "../state/types.ts";
-import { luminance } from "../glass.ts";
+import { inkOnFill, luminance } from "../colour.ts";
 import { HEIGHT, RADIUS, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
 import { Icon, type IconName, type IconWeight } from "./icons.tsx";
 import { MARKS, markOf, markSvg } from "./marks.ts";
+
+/** Toasti's own pages wear their own icon, filled in the accent (the NewTab and Settings boards), not a favicon. */
+export const PAGE_ICONS: Record<InternalPage, IconName> = {
+  newtab: "paw-print",
+  settings: "gear-six",
+  history: "clock-counter-clockwise",
+  downloads: "download-simple",
+  about: "info",
+  library: "books",
+  extensions: "puzzle-piece",
+};
 
 /** Whether words on this surface are light (so it is dark): bare marks take their night twins. */
 function onDark(ink: string): boolean {
@@ -95,7 +107,7 @@ export function IconButton({
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Icon name={icon} size={Math.round(size * 0.6)} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
+      <Icon name={icon} size={Math.round(size * 0.64)} color={on ? theme.accentInk : theme.mute} weight={on ? "fill" : "regular"} />
     </View>
   );
 }
@@ -120,23 +132,24 @@ export function spaceIconName(space: Pick<Space, "icon" | "agent">): IconName {
 
 /**
  * A Space's icon, bare (no tile): filled and in its colour when it is the
- * one showing (`on`), else regular in the quiet ink. An agent's is in
- * Blueberry (docs/decisions.md, "Colour only where it counts").
+ * one showing (`on`). Other Spaces keep their colour in the outline.
+ * Agent Spaces use Blueberry.
  */
 export function SpaceMark({
   space,
   size = 18,
   on = true,
+  ground,
 }: {
   space: Pick<Space, "color" | "icon" | "agent">;
   size?: number;
   on?: boolean;
+  ground?: string;
 }): React.ReactElement {
   const theme = useTheme();
-  const dark = surfaceIsDark(theme);
-  const color = space.agent ? (dark ? BLUEBERRY.dark : BLUEBERRY.light) : spaceInk(space.color, dark, theme.toolbar);
+  const color = spaceMarkColor(theme, space, ground);
   const weight: IconWeight = on ? "fill" : "regular";
-  return <Icon name={spaceIconName(space)} size={size} color={on ? color : theme.mute} weight={weight} />;
+  return <Icon name={spaceIconName(space)} size={size} color={color} weight={weight} />;
 }
 
 export function SheetButton({
@@ -151,7 +164,7 @@ export function SheetButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const fill = kind === "primary" ? theme.accent : kind === "danger" ? theme.dangerFill : theme.field;
+  const fill = kind === "primary" ? theme.accentControl : kind === "danger" ? theme.dangerFill : theme.field;
   return (
     <View
       accessibilityRole="button"
@@ -169,16 +182,17 @@ export function SheetButton({
         opacity: enabled ? 1 : 0.4,
       }}
     >
-      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: kind === "plain" ? theme.ink : "#FFFFFF" }}>{label}</Text>
+      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: kind === "plain" ? theme.ink : inkOnFill(fill) }}>{label}</Text>
     </View>
   );
 }
 
 /**
  * A shortcut as keycaps: "⌃2" as ⌃ and 2, "Alt+2" as Alt and 2 (the
- * SpacesWays and SpacesAll boards).
+ * SpacesWays and SpacesAll boards). Mac shortcuts keep their modifiers and
+ * letter together, like a single menu key equivalent.
  */
-export function Keycaps({ label, whole = false }: { label: string; whole?: boolean }): React.ReactElement {
+export function Keycaps({ label, mac = false, whole = mac }: { label: string; whole?: boolean; mac?: boolean }): React.ReactElement {
   const theme = useTheme();
   // "Esc" and other named keys stay one cap (`whole`); "Ctrl+T" splits at its pluses.
   const keys = whole ? [label] : label.includes("+") ? label.split("+") : [...label];
@@ -188,8 +202,8 @@ export function Keycaps({ label, whole = false }: { label: string; whole?: boole
         <View
           key={`${index}${key}`}
           style={{
-            minWidth: 18,
-            height: 18,
+            minWidth: mac ? 20 : 18,
+            height: mac ? 20 : 18,
             paddingHorizontal: 4,
             borderRadius: 5,
             borderWidth: 1,
@@ -199,7 +213,7 @@ export function Keycaps({ label, whole = false }: { label: string; whole?: boole
             justifyContent: "center",
           }}
         >
-          <Text style={{ fontSize: 11, fontWeight: "semibold", color: theme.mute }}>{key}</Text>
+          <Text style={{ fontSize: mac ? 12 : 11, fontWeight: mac ? "medium" : "semibold", color: theme.mute }}>{key}</Text>
         </View>
       ))}
     </View>

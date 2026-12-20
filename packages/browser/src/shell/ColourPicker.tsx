@@ -1,14 +1,14 @@
 /**
  * The colour picker (the Pickers board): the area (saturation across, value
  * down) and the hue strip, both dragged; the colour as HEX or RGB, typed;
- * nine of Toasti's colours as swatches; Done. No eyedropper: the host can't
+ * Toasti's colours as swatches; Done. No eyedropper: the host can't
  * read a pixel off the screen yet. Return answers, Escape leaves the field as
  * it was. The gradients are SVG files `<Image>` draws (`colour-images.ts`).
  */
 import { Image, Text, TextInput, View } from "@mirinjs/metal";
 import { useRef, useState } from "react";
 import type { Answer, PickerRequest } from "../bridge/protocol.ts";
-import { PALETTE } from "../palette.ts";
+import { PALETTE, swatch } from "../palette.ts";
 import { type Hsv, hsvToRgb, parseHex, type Rgb, rgbToHsv, toHex } from "../state/pickers.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { areaImage, hueImage } from "./colour-images.ts";
@@ -20,8 +20,9 @@ const WIDTH = 276;
 const INNER = WIDTH - 28;
 const AREA_HEIGHT = 136;
 const HUE_HEIGHT = 12;
-/** The swatches: nine of Toasti's colours, as the board shows them. */
-const SWATCHES = ["sky", "peppermint", "avocado", "basil", "marmalade", "jam", "fig", "crust", "pepper"];
+
+/** Colour fields and sidebar glass start with the same hue for missing input. */
+export const PICKER_SKY = parseHex(swatch("sky").control) ?? { r: 0, g: 0, b: 0 };
 
 type Bounds = { x: number; y: number; width: number; height: number };
 
@@ -30,7 +31,7 @@ const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 export function ColourPicker({ request, answer }: { request: PickerRequest; answer: (answer: Answer) => void }): React.ReactElement {
   const theme = useTheme();
   const fieldKeys = useFieldKeys();
-  const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(parseHex(request.value) ?? { r: 0x25, g: 0x66, b: 0xad }));
+  const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(parseHex(request.value) ?? PICKER_SKY));
   const [mode, setMode] = useState<"HEX" | "RGB">("HEX");
   // What is typed, while it is typed; the colour follows once it reads as one.
   const [typed, setTyped] = useState<string | null>(null);
@@ -41,10 +42,6 @@ export function ColourPicker({ request, answer }: { request: PickerRequest; answ
     const to = rgbToHsv(next);
     // A grey has no hue: keep the one the strip shows.
     return to.s === 0 ? { ...to, h: was.h } : to;
-  });
-  const swatches = SWATCHES.flatMap((id) => {
-    const color = PALETTE.find((c) => c.id === id);
-    return color ? [theme.dark ? color.dark : color.light] : [];
   });
   return (
     <PickerCard
@@ -108,22 +105,23 @@ export function ColourPicker({ request, answer }: { request: PickerRequest; answ
       </View>
       <View style={{ height: 1, backgroundColor: theme.line }} />
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {swatches.map((color, i) => {
+        {PALETTE.map((entry) => {
+          const color = theme.dark ? entry.dark : entry.control;
           const on = color.toLowerCase() === hex;
           return (
             // The picked one is ringed in the accent, a gap of the card between.
             <View
               key={color}
               accessibilityRole="button"
-              accessibilityLabel={`${PALETTE.find((c) => c.id === SWATCHES[i])?.name ?? "Colour"} ${color}`}
+              accessibilityLabel={`${entry.name} ${color}`}
               accessibilityState={{ selected: on }}
               onPress={() => {
                 setTyped(null);
                 setRgb(parseHex(color) ?? rgb);
               }}
               style={{
-                width: 26,
-                height: 26,
+                width: 24,
+                height: 24,
                 flexShrink: 0,
                 borderRadius: RADIUS.pill,
                 alignItems: "center",

@@ -9,12 +9,13 @@
  * carry each tab's DevTools target id (`target`), so `AgentTabPairer`
  * pairs the two exactly by it, whichever is heard first.
  */
+import { BLUEBERRY } from "../palette.ts";
 import { AGENT_SPACE_ICON } from "./space-icons.ts";
 import { freeColor } from "./spaces.ts";
 import type { BrowserState, Space } from "./types.ts";
 
-/** The agent colour (Blueberry, #5149B8), as Spaces take colours. */
-export const AGENT_SPACE_COLOR = "#5149B8";
+/** The agent colour (Blueberry), as Spaces take colours. */
+export const AGENT_SPACE_COLOR = BLUEBERRY.light;
 
 export const agentSpaceId = (agent: string): string => `agent:${agent}`;
 

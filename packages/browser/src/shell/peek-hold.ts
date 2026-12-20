@@ -66,12 +66,12 @@ export class PeekHold {
  */
 export function lightsZone(
   controls: Bounds | null,
-  { side, placed, windowWidth, sidebarWidth }: { side: SidebarSide; placed: boolean; windowWidth: number; sidebarWidth: number },
+  { side, placed, windowWidth, sidebarWidth, mac }: { mac?: boolean; side: SidebarSide; placed: boolean; windowWidth: number; sidebarWidth: number },
 ): Bounds | null {
   if (!controls) return null;
   const layerX = side === "left" ? 0 : windowWidth - layerWidth(sidebarWidth, true);
   let at: { x: number; y: number } | null = { x: controls.x, y: controls.y };
-  if (placed) at = lightsOrigin(controls, { side, floating: true, windowWidth, sidebarWidth });
+  if (placed) at = lightsOrigin(controls, { mac, side, floating: true, windowWidth, sidebarWidth });
   else if (side === "right") return null;
   if (!at) return null;
   // Inside the layer: the lights sit at its top-left corner's inset, or its top-right's on the right.

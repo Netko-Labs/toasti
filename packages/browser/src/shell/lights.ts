@@ -4,8 +4,8 @@
  * it: the row of page buttons centred on the lights' middle line, and the
  * sidebar's content starting where the first light does.
  *
- * Where the platform places the lights (`useWindowChrome().movable`: Dashi's
- * dashi-chrome-v1 version 6), the lights follow the sidebar (`lightsOrigin`),
+ * Where the platform places the lights (`useWindowChrome().movable` on
+ * macOS and Dashi's dashi-chrome-v1 version 6), the lights follow the sidebar (`lightsOrigin`),
  * pinned or in the floating pane as it peeks in, laid out there as the
  * pinned sidebar is in the window. On the left they start its first row
  * (where they always were); on the right they end it, in the window's
@@ -110,9 +110,15 @@ export const layerWidth = (sidebarWidth: number, floating: boolean): number =>
  */
 export function lightsOrigin(
   controls: Bounds,
-  { side, floating, windowWidth, sidebarWidth }: { side: SidebarSide; floating: boolean; windowWidth: number; sidebarWidth: number },
+  { side, floating, windowWidth, sidebarWidth, mac }: { side: SidebarSide; floating: boolean; windowWidth: number; sidebarWidth: number; mac?: boolean },
 ): { x: number; y: number } | null {
   if (windowWidth <= 0) return null;
+  if (mac) {
+    // AppKit reports the buttons themselves, without Dashi's surrounding strip.
+    const inset = floating ? FLOAT_INSET : 0;
+    const x = side === "left" ? inset + PAD_X : windowWidth - inset - PAD_X - controls.width;
+    return { x: Math.max(0, x), y: Math.round(inset + PAD_TOP + (ROW - controls.height) / 2) };
+  }
   const layerX = side === "left" ? 0 : windowWidth - layerWidth(sidebarWidth, floating);
   const frame = sidebarFrame(controls, floating, true);
   const y = Math.round(frame.top + frame.padTop + ROW / 2 - controls.height / 2);

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Check the local Perf build without touching an existing Chromium profile.
+# An optional app path checks a packaged copy against this checkout.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=/dev/null
+source "$root/chromium/VERSION"
+export PATH="$root/chromium/depot_tools:$PATH"
+export DEPOT_TOOLS_UPDATE=0
+app=${1:-"$root/chromium/src/out/Perf/Chromium.app"}
+if [[ "$app" != /* ]]; then app="$PWD/$app"; fi
+cd "$root/chromium/src"
+binary="$app/Contents/MacOS/Chromium"
+[[ -x "$binary" ]] || { echo "No executable at $binary" >&2; exit 1; }
+arch=$(uname -m)
+case "$arch" in
+  arm64) profile=mac-arm ;;
+  x86_64) profile=mac ;;
+  *) echo "Unexpected architecture: $arch" >&2; exit 1 ;;
+esac
+lipo -verify_arch "$arch" "$binary"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+[[ "$version" == "$CHROMIUM_VERSION" ]] || { echo "Unexpected version: $version" >&2; exit 1; }
+flags=$(gn desc out/Perf //base:base cflags)
+[[ "$flags" == *"-flto=thin"* && "$flags" == *"-fprofile-use="*"$(cat "chrome/build/$profile.pgo.txt")"* ]] || {
+  echo "Expected ThinLTO and the pinned $profile PGO profile" >&2; exit 1; }
+
+# Require JavaScript execution in a real renderer. The expected result is
+# absent from the input HTML, and the fixture makes no network requests.
+python3 - "$binary" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory(prefix="toasti-perf-") as temp:
+    page = Path(temp) / "test.html"
+    page.write_text('<main></main><script>document.querySelector("main").textContent = 6 * 7</script>')
+    result = subprocess.run([
+        sys.argv[1], "--headless", "--no-first-run", "--no-default-browser-check",
+        "--use-mock-keychain", "--disable-background-networking", "--disable-component-update",
+        f"--user-data-dir={temp}/profile", "--dump-dom", page.as_uri(),
+    ], check=True, stdout=subprocess.PIPE, timeout=60)
+    if b"<main>42</main>" not in result.stdout:
+        sys.exit("Chromium did not render the test document")
+PY
+echo "Verified Chromium $version ($arch), ThinLTO, $profile PGO and local page rendering"

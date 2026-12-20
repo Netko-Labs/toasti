@@ -95,7 +95,13 @@ describe("Arc", () => {
 
   test("is found in a folder copied from a Mac, or the Arc folder above it", () => {
     expect(arcFolder(FIXTURE)?.sidebar).toBe(join(FIXTURE, "StorableSidebar.json"));
-    expect(arcFolder(join(FIXTURE, ".."))).toBeNull();
+    const copy = join(scratch, "copied-sidebar");
+    mkdirSync(copy);
+    expect(arcFolder(copy)).toBeNull();
+    mkdirSync(join(copy, "Arc"));
+    const sidebar = join(copy, "Arc", "StorableSidebar.json");
+    writeFileSync(sidebar, arcText);
+    expect(arcFolder(copy)?.sidebar).toBe(sidebar);
     const profile = readProfile(arcFolder(FIXTURE)!);
     expect(profile.spaces).toHaveLength(2);
   });
@@ -477,7 +483,8 @@ describe("the sheet", () => {
 
   test("draws the browsers found and the picked one's counts", async () => {
     const home = join(scratch, "home-sheet");
-    const profile = join(home, ".zen", "q1.default");
+    const profiles = process.platform === "darwin" ? join(home, "Library", "Application Support", "zen", "Profiles") : join(home, ".zen");
+    const profile = join(profiles, "q1.default");
     mkdirSync(profile, { recursive: true });
     const db = new Database(join(profile, "places.sqlite"));
     db.run("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, hidden INTEGER)");
@@ -511,7 +518,9 @@ describe("the sheet", () => {
     } finally {
       process.env.HOME = was;
     }
-    for (const text of ["Bring your things along", "Arc", "Zen", "Spaces, with their icons and colours", "1 tab", "Favorites", "Nothing leaves this computer.", "Import from Zen", "Not now"]) {
+    // The extra option to import a copied Arc folder appears on Linux.
+    if (process.platform === "linux") expect(frame).toContain("Arc");
+    for (const text of ["Bring your things along", "Zen", "Spaces, with their icons and colours", "1 tab", "Favorites", "Nothing leaves this computer.", "Import from Zen", "Not now"]) {
       expect(frame).toContain(text);
     }
   });

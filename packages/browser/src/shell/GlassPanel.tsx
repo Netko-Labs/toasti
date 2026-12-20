@@ -3,7 +3,7 @@
  * colour-panel mockup, `tasks/hifi/colour-panel.mjs`). Opened from the
  * Space's menu, the command bar's "Sidebar colour" and Settings ›
  * Appearance; Escape or a press outside closes it. Rows: the title and
- * Reset; ten dots (Match light and dark, then Toasti's nine colours); the
+ * Reset; Match light and dark and Toasti's ten colours; the
  * area and the hue strip for any colour, shared with a page's colour field
  * (`ColourPicker.tsx`); its HEX, typed; then Frosted glass, and only while
  * it is on, Opacity and Blur. No paragraph.
@@ -25,13 +25,15 @@ import {
   frostOpacity,
   type GlassSettings,
   opacityRange,
-  TINTS,
+  tintChoices,
   tintHex,
 } from "../glass.ts";
 import { type Hsv, hsvToRgb, parseHex, rgbToHsv, toHex } from "../state/pickers.ts";
 import type { Action } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, useTheme } from "../theme.ts";
-import { ColourArea, type DragPhase, Field, HueStrip, stepArea } from "./ColourPicker.tsx";
+import { inkOnFill } from "../colour.ts";
+import { RADIUS, SHADOW, SPACE, SWITCH_OFF, useTheme } from "../theme.ts";
+import { AutoTintDot, ColourDot } from "./ColourDot.tsx";
+import { ColourArea, type DragPhase, Field, HueStrip, PICKER_SKY, stepArea } from "./ColourPicker.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { FLOAT_INSET, SIDEBAR_WIDTH } from "./Sidebar.tsx";
 import { GUTTER } from "./slide.ts";
@@ -41,11 +43,11 @@ type Dispatch = (action: Action) => void;
 export const PANEL_WIDTH = 276;
 const PAD = 16;
 const AREA_HEIGHT = 128;
-const DOT = 26;
 /** Between the panel and the sidebar, or the window's edge. */
 const GAP = 12;
 /** What the panel keeps clear of the window's edges. */
 const MARGIN = 8;
+const MAC_TOP = 44;
 /** About the panel's height with Opacity and Blur showing. */
 export const PANEL_HEIGHT = 482;
 /** What an opacity key step moves, percent. */
@@ -58,6 +60,8 @@ export interface PanelPlace {
   width: number;
   /** The window is shorter than the panel: it fills the height and scrolls. */
   tight: boolean;
+  /** Keep the native window controls clear. AppKit controls the blur. */
+  mac?: boolean;
 }
 
 /**
@@ -71,26 +75,29 @@ export function panelPlace(o: {
   sidebar: "pinned" | "floating" | "hidden";
   windowWidth: number;
   windowHeight: number;
+  mac?: boolean;
 }): PanelPlace {
   const beside = o.sidebar === "pinned" ? SIDEBAR_WIDTH : o.sidebar === "floating" ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : GUTTER;
   const known = o.windowWidth > 0;
   const width = known ? Math.min(PANEL_WIDTH, Math.max(160, o.windowWidth - 2 * MARGIN)) : PANEL_WIDTH;
   let offset = beside + GAP;
   if (known && offset + width + MARGIN > o.windowWidth) offset = Math.max(MARGIN, o.windowWidth - width - MARGIN);
-  return { edge: o.side, offset, width, tight: o.windowHeight > 0 && o.windowHeight < PANEL_HEIGHT + 2 * 14 };
+  const height = PANEL_HEIGHT + 14 + (o.mac ? MAC_TOP : 14);
+  return { edge: o.side, offset, width, tight: o.windowHeight > 0 && o.windowHeight < height, ...(o.mac ? { mac: true } : {}) };
 }
 
 /** Sky's hue: what the area shows for a grey or a near-white (Flour's own hue would paint it yellow). */
-const GREY_HUE = 211;
+const GREY_HUE = rgbToHsv(PICKER_SKY).h;
 
 const hsvOf = (hex: string, keep?: Hsv): Hsv => {
-  const to = rgbToHsv(parseHex(hex) ?? { r: 0x25, g: 0x66, b: 0xad });
+  const to = rgbToHsv(parseHex(hex) ?? PICKER_SKY);
   // A grey, or nearly one, has no hue to show: keep the one the strip shows, else Sky's.
   return to.s < 0.08 ? { ...to, h: keep?.h ?? GREY_HUE } : to;
 };
 
 export function GlassPanel({
   glass,
+  space,
   dark,
   sharp,
   place,
@@ -99,6 +106,7 @@ export function GlassPanel({
   onWindowKey,
 }: {
   glass: GlassSettings;
+  space?: { id: string; name: string };
   dark: boolean;
   /** The blur isn't confirmed (`sharpBackdrop`): the opacity's floor is higher. */
   sharp: boolean;
@@ -116,6 +124,7 @@ export function GlassPanel({
   const [draft, setDraft] = useState<GlassSettings | null>(null);
   const shown = draft ?? glass;
   const hex = tintHex(shown.tint, dark);
+  const tints = tintChoices(dark);
   const [hsv, setHsv] = useState<Hsv>(() => hsvOf(hex));
   // A colour picked elsewhere (a dot, Reset, Settings, the HEX field) moves the area and the strip.
   useEffect(() => {
@@ -131,7 +140,8 @@ export function GlassPanel({
     else if (focused.current === what) focused.current = null;
   };
 
-  const commit = (change: Partial<GlassSettings>): void => dispatch({ type: "setGlass", glass: change });
+  const target = space ? { space: space.id } : {};
+  const commit = (change: Partial<GlassSettings>): void => dispatch({ type: "setGlass", glass: change, ...target });
   const drag = (change: Partial<GlassSettings>, phase: DragPhase): void => {
     if (phase === "end") {
       setDraft(null);
@@ -176,15 +186,20 @@ export function GlassPanel({
   const body = (
     <>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Text style={{ fontSize: 15, fontWeight: "semibold", color: theme.ink }}>Sidebar colour</Text>
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "semibold", color: theme.ink }}>
+            {space ? `${space.name} sidebar` : "Default sidebar"}
+          </Text>
+        </View>
+        <AutoTintDot on={shown.tint === "auto"} onPress={() => { setTyped(null); commit({ tint: "auto" }); }} />
         <View
           accessibilityRole="button"
           accessibilityLabel="Reset sidebar colour"
           focusable
-          onPress={() => dispatch({ type: "resetGlass" })}
+          onPress={() => { setTyped(null); dispatch({ type: "resetGlass", ...target }); }}
           style={{ marginLeft: "auto", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.chip, hoverBackgroundColor: theme.panelHover }}
         >
-          <Text style={{ fontSize: 12, fontWeight: "semibold", color: theme.mute }}>Reset</Text>
+          <Text style={{ fontSize: 12, fontWeight: "semibold", color: theme.mute }}>{space ? "Use default" : "Reset"}</Text>
         </View>
       </View>
       <View
@@ -194,14 +209,14 @@ export function GlassPanel({
         // Two rows of five, each dot's ring inside the padding (a scrolling panel would clip it outside).
         style={{ gap: 4 }}
       >
-        {[TINTS.slice(0, 5), TINTS.slice(5)].map((dots) => (
+        {[tints.slice(0, 5), tints.slice(5)].map((dots) => (
           <View key={dots[0]?.id} style={{ flexDirection: "row", justifyContent: "space-between" }}>
             {dots.map((tint) => (
-              <Dot
+              <ColourDot
                 key={tint.id}
                 name={tint.name}
                 hex={tint.hex}
-                on={tint.id === shown.tint || (tint.hex !== null && tint.hex.toUpperCase() === shown.tint.toUpperCase())}
+                on={tint.id === shown.tint || tint.hex === shown.tint.toUpperCase()}
                 radio={roles}
                 onPress={() => {
                   setTyped(null);
@@ -236,14 +251,16 @@ export function GlassPanel({
       {shown.on ? (
         <>
           <Opacity value={opacity} min={range.min} max={range.max} roles={roles} onFocus={focus("opacity")} onChange={setOpacity} />
-          <Blur value={shown.blur} onChange={(blur) => commit({ blur })} />
+          {place.mac ? (
+            <Text style={{ fontSize: 12, color: theme.mute }}>macOS controls the blur. Reduce Transparency keeps the sidebar solid.</Text>
+          ) : <Blur value={shown.blur} onChange={(blur) => commit({ blur })} />}
         </>
       ) : null}
     </>
   );
 
   return (
-    <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} onWindowKeyDown={keys}>
+    <View occlude style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} onWindowKeyDown={keys}>
       <View
         accessibilityLabel="Close sidebar colour"
         onPress={() => dispatch({ type: "customize", open: false })}
@@ -257,7 +274,7 @@ export function GlassPanel({
         style={{
           position: "absolute",
           [place.edge]: place.offset,
-          ...(place.tight ? { top: MARGIN, bottom: MARGIN } : { bottom: 14 }),
+          ...(place.tight ? { top: place.mac ? MAC_TOP : MARGIN, bottom: MARGIN } : { bottom: 14 }),
           width: place.width,
           padding: PAD,
           gap: 14,
@@ -280,60 +297,6 @@ export function GlassPanel({
   );
 }
 
-/** A colour's dot, ringed in the ink when it is the one; Match light and dark is half Flour, half Night. */
-function Dot({
-  name,
-  hex,
-  on,
-  radio,
-  onPress,
-}: {
-  name: string;
-  /** Null: Match light and dark. */
-  hex: string | null;
-  on: boolean;
-  radio: boolean;
-  onPress: () => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole={radio ? "radio" : "button"}
-      accessibilityLabel={name}
-      accessibilityState={radio ? { checked: on } : { selected: on }}
-      focusable
-      onPress={onPress}
-      style={{
-        width: DOT + 8,
-        height: DOT + 8,
-        flexShrink: 0,
-        borderRadius: (DOT + 8) / 2,
-        borderWidth: 2,
-        borderColor: on ? theme.ink : "#00000000",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <View
-        style={{
-          width: DOT,
-          height: DOT,
-          flexShrink: 0,
-          borderRadius: DOT / 2,
-          backgroundColor: hex ?? "#F4F3F0",
-          // Its light half would vanish on a white panel: a hairline round it.
-          ...(hex === null ? { borderWidth: 1, borderColor: theme.line } : {}),
-          overflow: "hidden",
-        }}
-      >
-        {hex === null ? (
-          <View style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: DOT / 2, backgroundColor: "#15191E" }} />
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
 function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }): React.ReactElement {
   const theme = useTheme();
   return (
@@ -348,12 +311,12 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
         width: 36,
         height: 22,
         borderRadius: RADIUS.pill,
-        backgroundColor: on ? theme.accent : theme.dark ? "#2A313B" : "#D3CFC7",
+        backgroundColor: on ? theme.accentControl : SWITCH_OFF,
         justifyContent: "center",
         paddingLeft: on ? 17 : 3,
       }}
     >
-      <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: "#FFFFFF", shadow: "0 1 2 0 #00000040" }} />
+      <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: on ? inkOnFill(theme.accentControl) : "#FFFFFF", shadow: "0 1 2 0 #00000040" }} />
     </View>
   );
 }
@@ -396,7 +359,7 @@ function Opacity({
         style={{ flex: 1, height: 20, justifyContent: "center" }}
       >
         <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.panelHover }}>
-          <View style={{ width: percent, height: 6, borderRadius: 3, backgroundColor: theme.accentInk }} />
+          <View style={{ width: percent, height: 6, borderRadius: 3, backgroundColor: theme.accentControl }} />
         </View>
         <View style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center" }}>
           <View style={{ width: percent }} />
@@ -446,8 +409,8 @@ function Blur({ value, onChange }: { value: GlassSettings["blur"]; onChange: (bl
                 paddingHorizontal: 13,
                 borderRadius: RADIUS.pill,
                 justifyContent: "center",
-                backgroundColor: on ? (theme.dark ? "#2A313B" : "#FFFFFF") : undefined,
-                shadow: on && !theme.dark ? "0 1 2 0 #1B21291F" : undefined,
+                backgroundColor: on ? (theme.dark ? theme.active : "#FFFFFF") : undefined,
+                shadow: on && !theme.dark ? "0 1 2 0 #0000001F" : undefined,
               }}
             >
               <Text style={{ fontSize: 13, fontWeight: on ? "semibold" : "medium", color: on ? theme.ink : theme.mute }}>{blur.name}</Text>

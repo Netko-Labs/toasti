@@ -15,7 +15,13 @@ export PATH="$root/chromium/depot_tools:$PATH"
 export DEPOT_TOOLS_UPDATE=0
 # Bootstraps depot_tools' own Python and tools (autoninja needs it; a luci-auth
 # error here is harmless without Google's remote execution).
-[[ -f depot_tools/python3_bin_reldir.txt ]] || depot_tools/ensure_bootstrap || true
+[[ -f depot_tools/python3_bin_reldir.txt ]] || "$PWD/depot_tools/ensure_bootstrap" || true
+
+case "$(uname -s)" in
+  Darwin) target_os=mac ;;
+  Linux) target_os=linux ;;
+  *) echo "Chromium builds require macOS or Linux" >&2; exit 1 ;;
+esac
 
 cat > .gclient <<GCLIENT
 solutions = [{
@@ -25,7 +31,7 @@ solutions = [{
   "custom_deps": {},
   "custom_vars": {"checkout_pgo_profiles": False},
 }]
-target_os = ["linux"]
+target_os = ["$target_os"]
 GCLIENT
 
 echo "== sync ${CHROMIUM_VERSION} (no history)"

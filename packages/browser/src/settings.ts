@@ -46,8 +46,6 @@ export interface Settings {
   sidebarSide: SidebarSide;
   /** The accent, a palette colour's id. */
   accent: string;
-  /** Toasti's own pages true black in Dark. */
-  trueBlack: boolean;
   /** The sidebar's tab rows, roomy or snug. */
   tabRows: TabRows;
   /** The sidebar slides, or moves at once. */
@@ -71,7 +69,6 @@ export const DEFAULT_SETTINGS: Settings = {
   contrast: DEFAULT_PREFS.contrast,
   sidebarSide: DEFAULT_PREFS.sidebarSide,
   accent: DEFAULT_PREFS.accent,
-  trueBlack: DEFAULT_PREFS.trueBlack,
   tabRows: DEFAULT_PREFS.tabRows,
   motion: DEFAULT_PREFS.motion,
   pinnedExtensions: DEFAULT_PREFS.pinnedExtensions,
@@ -88,7 +85,6 @@ export const prefsOf = (settings: Settings): Prefs => ({
   contrast: settings.contrast,
   sidebarSide: settings.sidebarSide,
   accent: settings.accent,
-  trueBlack: settings.trueBlack,
   tabRows: settings.tabRows,
   motion: settings.motion,
   pinnedExtensions: settings.pinnedExtensions,
@@ -147,7 +143,6 @@ export function parseSettings(text: string): Settings {
     contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
     sidebarSide: SIDES.find((value) => value === read.get("sidebarSide")) ?? DEFAULT_SETTINGS.sidebarSide,
     accent: PALETTE.find((entry) => entry.id === read.get("accent"))?.id ?? DEFAULT_SETTINGS.accent,
-    trueBlack: typeof read.get("trueBlack") === "boolean" ? (read.get("trueBlack") as boolean) : DEFAULT_SETTINGS.trueBlack,
     tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
     motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,
     pinnedExtensions: extensionIds(read.get("pinnedExtensions")),

@@ -14,20 +14,20 @@ import { type Ask, type Answer, DEFAULT_SCOPES, SCOPE_NAMES, type Scope } from "
 import type { AgentHub, AgentsSnapshot, AgentView } from "../agents/server.ts";
 import { CLI_CLIENT } from "../agents/mcp.ts";
 import type { Engine } from "../bridge/engine.ts";
+import { BLUEBERRY, swatch } from "../palette.ts";
 import { AgentTabPairer, agentSpaceId } from "../state/agent-spaces.ts";
 import { closedEntry } from "../state/spaces.ts";
 import { engineId, tabId } from "../state/engine-tabs.ts";
 import { activeTab } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
-import { useTheme } from "../theme.ts";
+import { SWITCH_OFF, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 
 /** Blueberry, the agents' colour, with white on it. */
-export const AGENT_COLOR = "#5149B8";
-/** Toasti blue: the sheet's main answer, white on it. */
-const BLUE = "#2566AD";
-/** Jam: stop. */
-const STOP = "#B02F4E";
+export const AGENT_COLOR = BLUEBERRY.light;
+const SKY = swatch("sky");
+const JAM = swatch("jam");
+const MARMALADE = swatch("marmalade");
 /** How long the bar stays after an agent's last call. */
 const BAR_LINGER_MS = 8000;
 /** How long the working dot stays after a call: an agent thinks between calls, and the dot shouldn't blink with each. */
@@ -248,7 +248,7 @@ function AgentBar({
       </View>
       <Button label="Activity" onPress={onActivity} />
       {agent.stopped ? null : <Button label="Take over" onPress={onTakeOver} />}
-      {agent.stopped ? <Button label="Resume" onPress={onResume} /> : <Button label="Stop" onPress={onStop} fill={STOP} ink="#FFFFFF" />}
+      {agent.stopped ? <Button label="Resume" onPress={onResume} /> : <Button label="Stop" onPress={onStop} fill={JAM.light} ink="#FFFFFF" />}
     </View>
   );
 }
@@ -257,11 +257,11 @@ function AgentBar({
 function toneInk(tone: ActivityTone, dark: boolean, mute: string): string {
   switch (tone) {
     case "ok":
-      return dark ? "#86B6EC" : BLUE;
+      return dark ? SKY.dark : SKY.light;
     case "asked":
-      return dark ? "#F4A26A" : "#A84B0C";
+      return dark ? MARMALADE.dark : MARMALADE.light;
     case "refused":
-      return dark ? "#F08DA3" : STOP;
+      return dark ? JAM.dark : JAM.light;
     case "none":
       return mute;
   }
@@ -353,7 +353,7 @@ function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle:
       accessibilityRole="switch"
       accessibilityLabel={label}
       onPress={onToggle}
-      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? BLUE : theme.dark ? "#5E6875" : "#A4ADB8", flexShrink: 0 }}
+      style={{ width: 40, height: 24, borderRadius: 12, backgroundColor: on ? theme.accent : SWITCH_OFF, flexShrink: 0 }}
     >
       <View style={{ position: "absolute", top: 3, left: on ? 19 : 3, width: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF" }} />
     </View>
@@ -436,7 +436,7 @@ export function ConsentSheet({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: A
           <Button label="Don’t allow" onPress={() => onAnswer("deny")} />
           <View style={{ flex: 1 }} />
           <Button label="Only this session" onPress={() => onAnswer("session", scopes())} />
-          <Button label={first ? "Allow" : `Allow ${SCOPE_NAMES[ask.scope as Scope]}`} onPress={() => onAnswer("allow", scopes())} fill={BLUE} ink="#FFFFFF" />
+          <Button label={first ? "Allow" : `Allow ${SCOPE_NAMES[ask.scope as Scope]}`} onPress={() => onAnswer("allow", scopes())} fill={theme.accent} ink="#FFFFFF" />
         </View>
       </View>
     </View>

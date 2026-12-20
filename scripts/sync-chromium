@@ -7,14 +7,28 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/chromium/src"
-"$root/scripts/sync-ozone"
-mkdir -p "$src/chrome/browser/dashi"
-# --checksum: unchanged files keep their mtime, so nothing rebuilds for nothing;
-# no -t: a changed file gets the time it is copied, so a branch switch that
-# brings back an older file still rebuilds it.
-rsync -rlp --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
-shopt -s nullglob
-for patch in "$root"/chromium/patches/toasti/*.patch; do
+[[ -d "$src/.git" && -f "$src/chrome/BUILD.gn" ]] || {
+  echo "no Chromium tree: run scripts/fetch-chromium first" >&2; exit 1; }
+series="$root/chromium/patches/toasti"
+case "$(uname -s)" in
+  Darwin)
+    # The Views hooks call symbols only built on Linux. Keep Chrome's native
+    # Mac window for Perf. The private surface transport is opt-in.
+    mkdir -p "$src/content/browser/devtools"
+    rsync -rlp --checksum "$root/chromium/mac/" "$src/content/browser/devtools/"
+    rsync -rlp --checksum "$root/chromium/mac-native/" "$src/"
+    patches=("$series/0009-no-ai-components.patch" "$root"/chromium/patches/mac/*.patch)
+    ;;
+  Linux)
+    "$root/scripts/sync-ozone"
+    mkdir -p "$src/chrome/browser/dashi"
+    # Preserve mtimes for unchanged files across branch switches.
+    rsync -rlp --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
+    patches=("$series"/*.patch)
+    ;;
+  *) echo "Chromium builds require macOS or Linux" >&2; exit 1 ;;
+esac
+for patch in "${patches[@]}"; do
   if git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
     continue  # already in
   fi

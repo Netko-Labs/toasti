@@ -216,6 +216,28 @@ describe("drag geometry", () => {
     expect(dropTarget(geometry, 600, 150, "stock", order, "home")).toBeNull();
   });
 
+  test("a visible folder header takes drops even without any visible tab rows", () => {
+    const list = newGeometry();
+    list.viewport = { x: 1040, y: 96, width: 230, height: 510 };
+    list.folders.set("reading", { x: 1040, y: 80, width: 230, height: 34 });
+    expect(dropTarget(list, 1100, 105, "only", ["only"], "work")).toEqual({ folder: "reading" });
+    expect(dropTarget(list, 1100, 89, "only", ["only"], "work")).toBeNull();
+    list.rows.set("next", { x: 1040, y: 118, width: 230, height: 34 });
+    expect(dropTarget(list, 1100, 110, "only", ["only", "next"], "work")).toEqual({ folder: "reading" });
+    expect(dropTarget(list, 1100, 124, "only", ["only", "next"], "work")).toEqual({ index: 0 });
+  });
+
+  test("the lower half of the last child stays in its folder before Today", () => {
+    const list = newGeometry();
+    list.rows.set("stock", { x: 28, y: 100, width: 212, height: 28, folder: "recipes" });
+    list.rows.set("kombu", { x: 28, y: 132, width: 212, height: 28, folder: "recipes" });
+    list.rows.set("ume", { x: 10, y: 200, width: 230, height: 28 });
+    const target = (y: number) => dropTarget(list, 100, y, "knife", [...order, "knife"], "home");
+    expect(target(123)).toEqual({ index: 1 });
+    expect(target(155)).toEqual({ folder: "recipes" });
+    expect(target(202)).toEqual({ index: 2 });
+  });
+
   test("onto the page, a tab opens in split view where it can", () => {
     const withPage = { ...geometry, page: { x: 258, y: 8, width: 1000, height: 780 } };
     expect(dropTarget(withPage, 600, 150, "stock", order, "home", true)).toEqual({ split: true });
