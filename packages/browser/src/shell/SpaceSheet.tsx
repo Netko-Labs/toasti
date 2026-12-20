@@ -1,7 +1,7 @@
 /**
  * The sheet that makes or edits a Space (the owner's picks; the SpaceNew
  * board): its icon and name side by side, an icon grid with a search, the
- * nine colours (or a custom `#RRGGBB`), and whether it cleans up idle
+ * ten colours (or a custom `#RRGGBB`), and whether it cleans up idle
  * tabs. Until an icon is picked, the name suggests one (`guessSpaceIcon`).
  * Edited, it can be deleted (asked first: its tabs go to Cleaned up).
  * Every change is in the draft (`BrowserState.overlay`) until Save.

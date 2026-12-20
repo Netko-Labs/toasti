@@ -186,7 +186,7 @@ function SpaceIcon({
   const playing = playsSound(space);
   const label = space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`;
   const preview = tip !== null || target;
-  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? "#5149B838" : undefined;
+  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? `${theme.agent}38` : undefined;
   return (
     <View
       accessibilityRole="tab"
@@ -303,7 +303,7 @@ function AgentsIcon({ count, working, dispatch }: { count: number; working: bool
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: working ? "#5149B838" : undefined,
+        backgroundColor: working ? `${theme.agent}38` : undefined,
         hoverBackgroundColor: theme.fieldHover,
       }}
     >

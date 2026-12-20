@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { type NativeTransport, render } from "@mirinjs/metal";
 import { DEFAULT_GLASS, type GlassSettings, tintHex } from "../src/glass.ts";
+import { PALETTE } from "../src/palette.ts";
 import { GlassPanel, PANEL_HEIGHT, PANEL_WIDTH, panelPlace } from "../src/shell/GlassPanel.tsx";
 import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
 import type { Action } from "../src/state/types.ts";
@@ -32,7 +33,7 @@ function find(node: unknown, label: string): Node | null {
   return null;
 }
 
-async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}): Promise<unknown> {
+async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}, dark = false): Promise<unknown> {
   let last = "";
   const transport: NativeTransport = {
     send(line) {
@@ -45,7 +46,7 @@ async function tree(glass: GlassSettings, dispatch: (action: Action) => void = (
   };
   const place = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 });
   const root = render(
-    <GlassPanel glass={glass} dark={false} sharp place={place} dispatch={dispatch} onPreview={() => {}} />,
+    <GlassPanel glass={glass} dark={dark} sharp place={place} dispatch={dispatch} onPreview={() => {}} />,
     transport,
   );
   await new Promise((done) => setTimeout(done, 20));
@@ -84,12 +85,25 @@ describe("the colour panel's controls", () => {
       const control = find(await tree({ ...DEFAULT_GLASS, tint }), "Match light and dark");
       expect(control?.props?.access).toMatchObject({ selected: tint === "auto" });
       expect(control?.children?.[0]).toMatchObject({
-        props: { direction: "row", width: 26, height: 26 },
+        props: { direction: "row", width: 18, height: 18 },
         children: [false, true].map((dark) => ({
           type: "svg",
-          props: { width: 12, height: 24, color: tintHex("auto", dark) },
+          props: { width: 8, height: 16, color: tintHex("auto", dark) },
         })),
       });
+    }
+  });
+
+  test("the two rows show the ten tints in order and preview the active theme", async () => {
+    for (const dark of [false, true]) {
+      const panel = await tree(DEFAULT_GLASS, undefined, dark);
+      const names = PALETTE.map((entry) => entry.name);
+      expect(labels(panel, []).filter((label) => names.includes(label))).toEqual(names);
+      for (const entry of PALETTE) {
+        expect(find(panel, entry.name)?.children?.[0]).toMatchObject({
+          props: { width: 26, height: 26, background: tintHex(entry.id, dark) },
+        });
+      }
     }
   });
 

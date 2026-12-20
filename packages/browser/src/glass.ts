@@ -36,7 +36,7 @@ export { contrast, luminance, mix, withAlpha };
 
 /**
  * The glass's colour as kept: `auto` (white by day, near-black after dark), one
- * of Toasti's colours by its id (`palette.ts`, its deep twin), or any
+ * of Toasti's colours by its id (`palette.ts`, its sidebar tint), or any
  * `#RRGGBB` the person picked.
  */
 export type GlassTint = string;
@@ -60,11 +60,10 @@ const AUTO_TINT = { light: "#F7F7F7", dark: "#151515" };
 const FLOUR = "#FAF9F6";
 const NIGHT = "#171B20";
 
-/** The colour panel's dots: Match light and dark, then Toasti's nine colours (their deep twins). */
-export const TINTS: readonly { id: GlassTint; name: string; hex: string | null }[] = [
-  { id: "auto", name: "Match light and dark", hex: null },
-  ...PALETTE.map((entry) => ({ id: entry.id, name: entry.name, hex: entry.light })),
-];
+/** The ten coloured dots. Match light and dark has its own split button. */
+export function tintChoices(dark: boolean): { id: GlassTint; name: string; hex: string }[] {
+  return PALETTE.map(({ id, name, tint }) => ({ id, name, hex: dark ? tint.dark : tint.light }));
+}
 
 /** Tints kept under earlier names (Toasti's first seven, then Dashi's), read as today's. */
 const RENAMED_TINTS: Record<string, GlassTint> = {
@@ -118,7 +117,7 @@ export function tintHex(tint: GlassTint, dark: boolean): string {
   const auto = dark ? AUTO_TINT.dark : AUTO_TINT.light;
   if (tint === "auto") return auto;
   const entry = PALETTE.find((candidate) => candidate.id === tint);
-  if (entry) return entry.light;
+  if (entry) return dark ? entry.tint.dark : entry.tint.light;
   return HEX.test(tint) ? tint.toUpperCase() : auto;
 }
 

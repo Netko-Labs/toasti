@@ -79,6 +79,8 @@ export interface Theme {
   popLine: string;
   /** The accent as a fill (white on it): the person's pick. */
   accent: string;
+  /** Switches and primary buttons choose a contrasting foreground with inkOnFill. */
+  accentControl: string;
   /** The accent as text, links, a selected icon and the focus ring. */
   accentInk: string;
   /** The accent's wash under a selected thing. */
@@ -128,6 +130,7 @@ export const LIGHT: Theme = {
   line: "#1515151F",
   popLine: "#15151529",
   accent: SKY.light,
+  accentControl: SKY.control,
   accentInk: SKY.light,
   accentWash: `${SKY.light}1A`,
   agent: BLUEBERRY.light,
@@ -163,6 +166,7 @@ export const DARK: Theme = {
   line: "#FFFFFF1F",
   popLine: "#FFFFFF2B",
   accent: SKY.light,
+  accentControl: SKY.dark,
   accentInk: SKY.dark,
   accentWash: `${SKY.dark}26`,
   agent: BLUEBERRY.light,
@@ -237,18 +241,19 @@ export interface ThemeStyle {
  * The colors for light or dark: the plain ones (the page's), or, given a
  * surface's glass look (`glassLook`), the ones for words and fills on it:
  * its ink, its solid twin as `toolbar` and `panel`, and fills for that ink.
- * The accent is the person's (`style.accent`): its Light colour as a fill
- * (white on it), and the twin for the ink each surface takes as words.
+ * The accent has a deep fill for white labels, a text shade, and a
+ * brighter control shade for buttons that can choose their label ink.
  */
 export function themeFor(dark: boolean, look?: GlassLook, high = false, style: ThemeStyle = {}): Theme {
   const contrast = dark && high ? DARK_HIGH_CONTRAST : {};
   const base = dark && high ? { ...DARK, ...contrast } : dark ? DARK : LIGHT;
   const custom = style.accent && /^#[a-f0-9]{6}$/i.test(style.accent) ? style.accent : undefined;
-  const accent = custom ? { light: legible(custom, "#FFFFFF", false, 4.5), dark: custom }
+  const accent = custom ? { light: legible(custom, "#FFFFFF", false, 4.5), dark: custom, control: custom }
     : PALETTE.find((entry) => entry.id === style.accent) ?? SKY;
   if (!look) {
     const ink = legible(dark ? accent.dark : accent.light, base.panel, dark, 4.5);
-    return { ...base, accent: accent.light, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
+    const control = dark ? ink : legible(accent.control, base.field, false);
+    return { ...base, accent: accent.light, accentControl: control, accentInk: ink, accentWash: `${ink}${dark ? "26" : "1A"}`, focus: ink };
   }
   const lightInk = look.ink.light;
   const ground = look.tint ? over(look.tint, lightInk ? "#FFFFFF" : "#000000") : look.solid;
@@ -257,6 +262,7 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
     ...base,
     ...ON_INK[lightInk ? "light" : "dark"],
     accent: accent.light,
+    accentControl: lightInk ? ink : legible(accent.control, ground, false),
     accentInk: ink,
     focus: ink,
     glass: look.tint !== null,

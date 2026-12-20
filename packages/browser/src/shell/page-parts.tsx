@@ -153,7 +153,7 @@ export function PageButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const ink = kind === "primary" ? inkOnFill(theme.accentInk) : kind === "danger" ? theme.danger : theme.ink;
+  const ink = kind === "primary" ? inkOnFill(theme.accentControl) : kind === "danger" ? theme.danger : theme.ink;
   return (
     <View
       accessibilityRole="button"
@@ -167,7 +167,7 @@ export function PageButton({
         flexShrink: 0,
         paddingHorizontal: height > 32 ? 14 : SPACE.md,
         borderRadius: height / 2,
-        backgroundColor: kind === "primary" ? theme.accentInk : theme.pageField,
+        backgroundColor: kind === "primary" ? theme.accentControl : theme.pageField,
         hoverBackgroundColor: kind === "primary" ? undefined : theme.pageHover,
       }}
     >

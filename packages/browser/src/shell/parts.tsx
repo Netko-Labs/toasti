@@ -164,7 +164,7 @@ export function SheetButton({
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
-  const fill = kind === "primary" ? theme.accentInk : kind === "danger" ? theme.dangerFill : theme.field;
+  const fill = kind === "primary" ? theme.accentControl : kind === "danger" ? theme.dangerFill : theme.field;
   return (
     <View
       accessibilityRole="button"

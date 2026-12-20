@@ -57,6 +57,7 @@ record, with dates and reasons.
 | 2026-12-18 | Space controls in the sidebar footer | The selected Space in the switcher opens its menu. Moving the name and menu here removes the repeated heading above the tabs and gives that space back to the list. |
 | 2026-12-19 | Black and white surfaces with colour per Space | Use neutral menus and dialogs, white and black pages, and Pepper for new profiles. Spaces can override the accent and the sidebar glass independently. Both can inherit the browser defaults again. Sidebar folders can show a Phosphor glyph inside the folder. |
 | 2026-12-19 | Kagi and DuckDuckGo in the command bar | Offer Kagi alongside the existing engines. Allow one-off searches with `!kagi` and `!ddg` without changing any saved preference. |
+| 2026-12-19 | More vivid colours on neutral pages | Match ten colour families across icon, accent and sidebar choices. Keep deeper ink for text and brighter colours for controls. Each named sidebar tint adapts to light and dark. A custom hex stays fixed. Preserve the orange `crust` icon and the cool `crust` accent and sidebar when opening older profiles. |
 
 ## Open
 

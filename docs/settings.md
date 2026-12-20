@@ -54,9 +54,8 @@ last change, whole, through a temporary file renamed over it
 - `theme`: `system` (follows the desktop), `light` or `dark`. `--light` and
   `--dark` keep one for that run only: the file keeps its theme until the
   person picks one in the command bar.
-- `glass`: the sidebar's glass (below). `tint` is `auto`, one of Toasti's
-  colours by name (`sky`, `peppermint`, `avocado`, `basil`, `marmalade`,
-  `jam`, `fig`, `crust`, `pepper`) or any colour as `#RRGGBB`; the older
+- `glass`: the sidebar's glass (below). `tint` is `auto`, one of the
+  ten accent ids listed below, or any colour as `#RRGGBB`. Older
   names still load (`flour` and `night` as `#FAF9F6` and `#171B20`, Dashi's
   as below). `opacity` is a percent, 35 to 95, or `null` for the tint's own
   default; it is what the person set, drawn at least at the colour's floor.
@@ -87,11 +86,12 @@ last change, whole, through a temporary file renamed over it
   so it changes nothing there.
 
 - `accent` stores the palette colour's id (`sky`,
-  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
-  `pepper`). New profiles start with neutral `pepper`. Existing
-  profiles keep their selection. Links, focus rings and buttons use the
-  chosen accent with a shade adjusted for contrast. The stored `crust`
-  accent and tint now display as Slate.
+  `peppermint`, `basil`, `avocado`, `tangerine`, `marmalade`, `jam`,
+  `fig`, `crust`, `pepper`). New profiles start with neutral `pepper`. Existing
+  profiles keep their selection. Links and text keep 4.5:1 contrast.
+  Switches and primary buttons can use a brighter 3:1 shade with a
+  black or white label that keeps 4.5:1. The stored `crust` accent
+  and tint display as Slate.
 - `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
   `snug` (28 px).
 - `motion`: `full` (the sidebar slides in and out where the host eases
@@ -182,8 +182,11 @@ customize the sidebar. Click an outlined icon to switch Spaces.
 A high-contrast selection uses black ink on Sky.
 
 In **Edit Space → Colours**, set the icon colour, accent and sidebar tint.
-Each row accepts a palette choice or a six-digit hex code. The window
-previews the draft. Save keeps the changes and Cancel discards them.
+Each column shows one colour family. Space icons, buttons and sidebar
+glass use different shades for their sizes and backgrounds. Choose a
+swatch or type a six-digit hex code in each row. The split circle beside
+Sidebar matches light and dark even if the browser default is a colour.
+The window previews the draft. Save keeps the changes and Cancel discards them.
 **Use default** on either the accent or sidebar restores inheritance
 from **Settings → Appearance**. Choosing a sidebar tint keeps a copy of
 the current frosting, opacity and blur for this Space. Use **Sidebar colour
@@ -224,9 +227,10 @@ speaker mutes or unmutes that tab.
 - `current`: the Space shown at the last save.
 - `spaces`: yours, in the row's order (agents' Spaces aren't kept: they
   come from the agents). `color` is a palette colour's id (`sky`,
-  `peppermint`, `avocado`, `basil`, `marmalade`, `jam`, `fig`, `crust`,
-  `pepper`; `palette.ts`) or a custom `#RRGGBB`, drawn moved toward black
-  or white until its icon keeps 3:1. Colours saved under Dashi's old names
+  `peppermint`, `basil`, `avocado`, `crust`, `marmalade`, `jam`,
+  `fig`, `slate`, `pepper`) or a custom `#RRGGBB`. Older icons keep
+  their orange `crust` under the name Tangerine. Slate icons use `slate`.
+  An icon moves toward black or white until it keeps 3:1. Colours saved under Dashi's old names
   (`kombu`, `mizu`, `kabocha`, …) load as the nearest of these. `icon` is
   the name of one of the Space icons Phosphor gives (`house`,
   `briefcase`, `airplane-tilt`, …; `state/space-icons.ts`). A Space saved
@@ -363,9 +367,10 @@ the blur as one stop each, walked with the arrows); the arrows move the
 area (←/→ saturation, ↑/↓ brightness), the hue and the opacity while they
 have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
 
-- **Colour** offers ten dots. Match light and dark uses `#F7F7F7` by day
-  and `#151515` after dark. The other nine use the deep colours from
-  `palette.ts`. For a custom colour, use the saturation and brightness
+- **Colour** offers ten tints with a light and a dark shade in
+  `palette.ts`. The split circle matches light and dark using `#F7F7F7`
+  by day and `#151515` after dark. A custom hex keeps its hue and
+  brightness in both themes. Use the saturation and brightness
   area and the hue strip or type a hex value. The picker is shared with
   page colour fields (`shell/ColourPicker.tsx`). Older `flour`, `night`,
   `white` and `graphite` tints retain their original hex values.
@@ -399,9 +404,8 @@ worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
 
 1. **The ink.** The tint at opacity *a* comes out, pixel by pixel, between
    itself over black (`lo`) and over white (`hi`); every backdrop lies
-   between. Words are black or white leaning, from the softer pair (Collie
-   `#1B2129` and Crumb `#5D6570` dark, Milk `#EEF1F5` and Ash `#A4ADB8`
-   light) deepened until body text keeps 4.5:1 and secondary 3:1 over their
+   between. Words are black or white leaning, from the neutral pairs
+   (`#151515` and `#5E5E5E` dark, `#F8F8F8` and `#B5B5B5` light) deepened until body text keeps 4.5:1 and secondary 3:1 over their
    own worst case (`hi` for light words, `lo` for dark ones). Where both
    sides read, the one that reads better over the compositor's `tone`.
 2. **The floor.** Where no ink can, the opacity rises: each colour has the
@@ -417,24 +421,25 @@ worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
    takes a darker backing (`#00000033`) instead. Nothing else is
    recoloured, and nothing is outlined.
 
-What it costs in transparency (lowest opacity drawn, blur confirmed / not):
+The table shows the lowest opacity with confirmed blur first and
+unconfirmed blur second. A single value applies in both cases.
 
-| Colour | Floor |
-| --- | --- |
-| Match light and dark, by day | 48% / 73% |
-| Match light and dark, after dark | 59% / 80% |
-| Fig | 80% / 82% |
-| Jam | 81% |
-| Slate | 81% / 83% |
-| Pepper | 74% / 83% |
-| Sky | 84% |
-| Basil | 85% |
-| Marmalade | 87% |
-| Peppermint, Avocado | 88% |
-| A light colour (`#D8B08A`, `#86B6EC`) | 64–66% / 77% |
-| A mid grey (`#777777`) | 98% |
+| Colour | Light | Dark |
+| --- | --- | --- |
+| Match light and dark | 48% / 73% | 59% / 80% |
+| Sky | 85% | 83% |
+| Peppermint | 63% / 76% | 90% |
+| Basil | 63% / 75% | 90% |
+| Avocado | 58% / 75% | 91% |
+| Tangerine | 71% / 77% | 93% |
+| Marmalade | 82% | 89% |
+| Jam | 86% | 81% |
+| Fig | 90% | 81% |
+| Slate | 82% | 81% |
+| Pepper | 69% / 83% | 79% / 83% |
+| Custom mid grey (`#777777`) | 98% | 98% |
 
-A deep colour is nearly solid. A 42% Slate draws at 81% with confirmed blur. The defaults
+A 42% Slate draws at 82% in Light and 81% in Dark. The defaults
 (58% and 62%) keep their look where the blur is confirmed. Without
 confirmed blur, Match light and dark draws at 80% after dark. The solid surfaces and the opaque floating
 ones don't need a floor: their words are read on their own colour (`inkFor`).

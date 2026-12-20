@@ -143,6 +143,7 @@ describe("Settings", () => {
     const accent = find("accent");
     if (accent?.kind !== "swatches") throw new Error("the accent is swatches");
     expect(accent.options.map((o) => o.id)).not.toContain("butter");
+    expect(accent.options).toEqual(PALETTE.map(({ id, name, control, dark }) => ({ id, label: name, light: control, dark })));
     state = reduce(state, accent.pick("basil"));
     expect(state.prefs.accent).toBe("basil");
     const basil = PALETTE.find((entry) => entry.id === "basil");

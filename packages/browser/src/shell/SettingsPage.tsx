@@ -374,7 +374,7 @@ function ControlView({
                   flexShrink: 0,
                   borderRadius: 15,
                   borderWidth: 2,
-                  borderColor: on ? theme.accentInk : "#00000000",
+                  borderColor: on ? theme.ink : "#00000000",
                   alignItems: "center",
                   justifyContent: "center",
                 }}
@@ -419,7 +419,7 @@ function ControlView({
           accessibilityLabel={name}
           accessibilityState={{ checked: control.on }}
           onPress={() => run(control.action)}
-          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accentInk : look.off }}
+          style={{ width: 40, height: 24, borderRadius: RADIUS.pill, backgroundColor: control.on ? theme.accentControl : look.off }}
         >
           <View
             style={{
@@ -429,7 +429,7 @@ function ControlView({
               width: 18,
               height: 18,
               borderRadius: 9,
-              backgroundColor: control.on ? inkOnFill(theme.accentInk) : "#FFFFFF",
+              backgroundColor: control.on ? inkOnFill(theme.accentControl) : "#FFFFFF",
               shadow: "0 1 2 0 #00000040",
             }}
           />

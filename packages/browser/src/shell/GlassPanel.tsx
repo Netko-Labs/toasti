@@ -3,7 +3,7 @@
  * colour-panel mockup, `tasks/hifi/colour-panel.mjs`). Opened from the
  * Space's menu, the command bar's "Sidebar colour" and Settings ›
  * Appearance; Escape or a press outside closes it. Rows: the title and
- * Reset; ten dots (Match light and dark, then Toasti's nine colours); the
+ * Reset; Match light and dark and Toasti's ten colours; the
  * area and the hue strip for any colour, shared with a page's colour field
  * (`ColourPicker.tsx`); its HEX, typed; then Frosted glass, and only while
  * it is on, Opacity and Blur. No paragraph.
@@ -25,15 +25,15 @@ import {
   frostOpacity,
   type GlassSettings,
   opacityRange,
-  TINTS,
+  tintChoices,
   tintHex,
 } from "../glass.ts";
 import { type Hsv, hsvToRgb, parseHex, rgbToHsv, toHex } from "../state/pickers.ts";
 import type { Action } from "../state/types.ts";
 import { inkOnFill } from "../colour.ts";
 import { RADIUS, SHADOW, SPACE, SWITCH_OFF, useTheme } from "../theme.ts";
-import { ColourDot } from "./ColourDot.tsx";
-import { ColourArea, type DragPhase, Field, HueStrip, stepArea } from "./ColourPicker.tsx";
+import { AutoTintDot, ColourDot } from "./ColourDot.tsx";
+import { ColourArea, type DragPhase, Field, HueStrip, PICKER_SKY, stepArea } from "./ColourPicker.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { FLOAT_INSET, SIDEBAR_WIDTH } from "./Sidebar.tsx";
 import { GUTTER } from "./slide.ts";
@@ -87,10 +87,10 @@ export function panelPlace(o: {
 }
 
 /** Sky's hue: what the area shows for a grey or a near-white (Flour's own hue would paint it yellow). */
-const GREY_HUE = 211;
+const GREY_HUE = rgbToHsv(PICKER_SKY).h;
 
 const hsvOf = (hex: string, keep?: Hsv): Hsv => {
-  const to = rgbToHsv(parseHex(hex) ?? { r: 0x25, g: 0x66, b: 0xad });
+  const to = rgbToHsv(parseHex(hex) ?? PICKER_SKY);
   // A grey, or nearly one, has no hue to show: keep the one the strip shows, else Sky's.
   return to.s < 0.08 ? { ...to, h: keep?.h ?? GREY_HUE } : to;
 };
@@ -124,6 +124,7 @@ export function GlassPanel({
   const [draft, setDraft] = useState<GlassSettings | null>(null);
   const shown = draft ?? glass;
   const hex = tintHex(shown.tint, dark);
+  const tints = tintChoices(dark);
   const [hsv, setHsv] = useState<Hsv>(() => hsvOf(hex));
   // A colour picked elsewhere (a dot, Reset, Settings, the HEX field) moves the area and the strip.
   useEffect(() => {
@@ -190,6 +191,7 @@ export function GlassPanel({
             {space ? `${space.name} sidebar` : "Default sidebar"}
           </Text>
         </View>
+        <AutoTintDot on={shown.tint === "auto"} onPress={() => { setTyped(null); commit({ tint: "auto" }); }} />
         <View
           accessibilityRole="button"
           accessibilityLabel="Reset sidebar colour"
@@ -207,14 +209,14 @@ export function GlassPanel({
         // Two rows of five, each dot's ring inside the padding (a scrolling panel would clip it outside).
         style={{ gap: 4 }}
       >
-        {[TINTS.slice(0, 5), TINTS.slice(5)].map((dots) => (
+        {[tints.slice(0, 5), tints.slice(5)].map((dots) => (
           <View key={dots[0]?.id} style={{ flexDirection: "row", justifyContent: "space-between" }}>
             {dots.map((tint) => (
               <ColourDot
                 key={tint.id}
                 name={tint.name}
                 hex={tint.hex}
-                on={tint.id === shown.tint || (tint.hex !== null && tint.hex.toUpperCase() === shown.tint.toUpperCase())}
+                on={tint.id === shown.tint || tint.hex === shown.tint.toUpperCase()}
                 radio={roles}
                 onPress={() => {
                   setTyped(null);
@@ -309,12 +311,12 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
         width: 36,
         height: 22,
         borderRadius: RADIUS.pill,
-        backgroundColor: on ? theme.accentInk : SWITCH_OFF,
+        backgroundColor: on ? theme.accentControl : SWITCH_OFF,
         justifyContent: "center",
         paddingLeft: on ? 17 : 3,
       }}
     >
-      <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: on ? inkOnFill(theme.accentInk) : "#FFFFFF", shadow: "0 1 2 0 #00000040" }} />
+      <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: on ? inkOnFill(theme.accentControl) : "#FFFFFF", shadow: "0 1 2 0 #00000040" }} />
     </View>
   );
 }
@@ -357,7 +359,7 @@ function Opacity({
         style={{ flex: 1, height: 20, justifyContent: "center" }}
       >
         <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.panelHover }}>
-          <View style={{ width: percent, height: 6, borderRadius: 3, backgroundColor: theme.accentInk }} />
+          <View style={{ width: percent, height: 6, borderRadius: 3, backgroundColor: theme.accentControl }} />
         </View>
         <View style={{ position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center" }}>
           <View style={{ width: percent }} />

@@ -411,7 +411,7 @@ export function draftFor(state: BrowserState, space: string | null, tabs: string
 /** The first Space colour no Space wears yet, for a new one. */
 export function freeColor(state: BrowserState): string {
   const used = new Set(state.spaces.map((s) => s.color));
-  return ["sky", "marmalade", "avocado", "jam", "peppermint", "fig", "basil", "crust", "pepper"].find((c) => !used.has(c)) ?? "sky";
+  return ["sky", "marmalade", "avocado", "jam", "peppermint", "fig", "basil", "crust", "slate", "pepper"].find((c) => !used.has(c)) ?? "sky";
 }
 
 /** Save the sheet: make the Space (and go to it, with its tabs) or change the one edited. */

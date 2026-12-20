@@ -23,7 +23,7 @@ import {
   sharpBackdrop,
   solidColor,
   surfaceColor,
-  TINTS,
+  tintChoices,
   tintHex,
 } from "../src/glass.ts";
 import { PALETTE } from "../src/palette.ts";
@@ -65,7 +65,8 @@ const BACKDROPS = [
 
 /** Any colour the panel can pick: every hue, saturation and brightness on a grid, the dots, and Flour and Night. */
 const ANY_COLOUR = [
-  ...TINTS.map((tint) => tint.id),
+  "auto",
+  ...PALETTE.map((entry) => entry.id),
   "#FAF9F6",
   "#171B20",
   ...[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].flatMap((h) =>
@@ -144,21 +145,24 @@ describe("words on the sidebar's glass read on any backdrop", () => {
   });
 
   // What the worst case costs in transparency: the lowest opacity each colour draws at (docs/research-glass.md).
-  test("the floors: Toasti's colours from 74%, Auto from 48% by day and 59% after dark, denser unblurred", () => {
-    const floors = Object.fromEntries(PALETTE.map((entry) => [entry.id, glassFloor(entry.light, false)]));
-    expect(floors).toEqual({ sky: 84, peppermint: 88, avocado: 88, basil: 85, marmalade: 87, jam: 81, fig: 80, crust: 81, pepper: 74 });
+  test("the floors: Toasti's colours from 58%, Auto from 48% by day and 59% after dark, denser unblurred", () => {
+    const floors = Object.fromEntries(PALETTE.map(({ id, tint }) => [id, [glassFloor(tint.light, false), glassFloor(tint.dark, false)]]));
+    expect(floors).toEqual({
+      sky: [85, 83], peppermint: [63, 90], basil: [63, 90], avocado: [58, 91], tangerine: [71, 93],
+      marmalade: [82, 89], jam: [86, 81], fig: [90, 81], crust: [82, 81], pepper: [69, 79],
+    });
     const day = tintHex("auto", false);
     const night = tintHex("auto", true);
     expect([glassFloor(day, false), glassFloor(day, true)]).toEqual([48, 73]);
     expect([glassFloor(night, false), glassFloor(night, true)]).toEqual([59, 80]);
     // A colour between light and dark words reads only when nearly solid.
     expect(glassFloor("#777777", false)).toBe(98);
-    // Slate at 42% draws at its 83% floor when blur is unconfirmed.
+    // Slate at 42% draws at its 81% floor when blur is unconfirmed.
     const owner = parseGlass({ on: true, tint: "crust", opacity: 42 });
     expect(owner).toEqual({ on: true, tint: "crust", opacity: 42, blur: "regular" });
-    expect(frostOpacity(owner, true, true)).toBe(83);
-    expect(glassLook(owner, true, drawing).tint).toBe("#485572D4");
-    expect(opacityRange(owner, true, true)).toEqual({ min: 83, max: 95 });
+    expect(frostOpacity(owner, true, true)).toBe(81);
+    expect(glassLook(owner, true, drawing).tint).toBe("#4540E5CF");
+    expect(opacityRange(owner, true, true)).toEqual({ min: 81, max: 95 });
     expect(opacityRange({ ...DEFAULT_GLASS, tint: "#777777" }, false, false)).toEqual({ min: 98, max: 98 });
   });
 
@@ -198,7 +202,7 @@ describe("the glass's look", () => {
     expect(glassLook(DEFAULT_GLASS, false, drawing).tint).toBe("#F7F7F7BA");
     // Colours start at 40% and draw at their floor.
     expect(pickedOpacity({ ...DEFAULT_GLASS, tint: "peppermint" }, false)).toBe(40);
-    expect(glassLook({ ...DEFAULT_GLASS, tint: "peppermint" }, false, drawing).tint).toBe("#16716AE0");
+    expect(glassLook({ ...DEFAULT_GLASS, tint: "peppermint" }, false, drawing).tint).toBe("#00D2C5C2");
     // Any HEX, as picked.
     expect(tintHex("#7a3f8f", false)).toBe("#7A3F8F");
     expect(glassLook({ ...DEFAULT_GLASS, tint: "#7A3F8F" }, true, drawing).tint?.slice(0, 7)).toBe("#7A3F8F");
@@ -223,7 +227,7 @@ describe("the glass's look", () => {
   test("off, or with no glass drawn, it is solid: neutrals as they are, colors mixed 35%", () => {
     const off = glassLook({ ...DEFAULT_GLASS, on: false }, false, drawing);
     expect(off).toMatchObject({ material: undefined, tint: null, solid: "#F7F7F7" });
-    expect(solidColor({ ...DEFAULT_GLASS, tint: "jam" }, false)).toBe(mix("#A8304D", "#EBEBEB", 0.35));
+    expect(solidColor({ ...DEFAULT_GLASS, tint: "jam" }, false)).toBe(mix("#FF2E87", "#EBEBEB", 0.35));
     expect(solidColor({ ...DEFAULT_GLASS, tint: "#171B20" }, false)).toBe("#171B20");
     // The host takes glass but the compositor isn't drawing yet: the level is asked, the solid shows.
     const waiting = glassLook({ ...DEFAULT_GLASS, tint: "#171B20" }, false, { available: true, drawing: false });
@@ -240,8 +244,16 @@ describe("the glass's look", () => {
     expect(
       ["flour", "night", "sky", "peppermint", "jam", "crust", "white", "graphite", "mizu", "kombu", "ume", "broth"].map((tint) => parseGlass({ tint }).tint),
     ).toEqual(["#FAF9F6", "#171B20", "sky", "peppermint", "jam", "crust", "#FAF9F6", "#171B20", "sky", "peppermint", "jam", "crust"]);
-    // Every one draws in its palette colour.
-    for (const tint of ["sky", "peppermint", "jam", "crust"]) expect(tintHex(tint, true)).toBe(PALETTE.find((entry) => entry.id === tint)?.light as string);
+    // The picker and compositor agree, independent of the button or text shade.
+    for (const dark of [false, true]) {
+      const choices = tintChoices(dark);
+      for (const entry of PALETTE) {
+        const shade = dark ? entry.tint.dark : entry.tint.light;
+        expect(choices.find((dot) => dot.id === entry.id)?.hex).toBe(shade);
+        expect(tintHex(entry.id, dark)).toBe(shade);
+        expect(shade).not.toBe(entry.light);
+      }
+    }
     expect(parseGlass({ tint: "#7a3f8f" }).tint).toBe("#7A3F8F");
     expect(parseGlass({ tint: "#7a3f8" }).tint).toBe("auto");
     expect(parseGlass({ opacity: 10 }).opacity).toBe(35);
@@ -292,11 +304,11 @@ describe("what floats over the page inside the window", () => {
 
   for (const tone of [null, "#000000", "#FFFFFF", "#3D7AB0"]) {
     test(`over ${tone ?? "no tone"}, every swatch and opacity keeps body text at 4.5:1 and secondary at 3:1`, () => {
-      for (const tint of TINTS) {
+      for (const tint of ["auto", ...PALETTE.map((entry) => entry.id)]) {
         for (const dark of [false, true]) {
           for (const opacity of [MIN_OPACITY, 58, MAX_OPACITY]) {
             for (const on of [true, false]) {
-              const glass: GlassSettings = { ...DEFAULT_GLASS, tint: tint.id, opacity, on };
+              const glass: GlassSettings = { ...DEFAULT_GLASS, tint, opacity, on };
               const look = floatingLook(glass, dark, { ...drawing, untinted: true, tone });
               expect(contrast(look.ink.ink, look.solid)).toBeGreaterThanOrEqual(BODY_CONTRAST);
               expect(contrast(look.ink.mute, look.solid)).toBeGreaterThanOrEqual(MUTE_CONTRAST);

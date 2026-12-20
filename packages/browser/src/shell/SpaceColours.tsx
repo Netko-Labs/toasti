@@ -1,26 +1,27 @@
 import { Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
-import { TINTS } from "../glass.ts";
+import { tintChoices } from "../glass.ts";
 import { PALETTE, SPACE_PALETTE } from "../palette.ts";
 import type { SpaceAppearance, SpaceDraft } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
-import { ColourDot } from "./ColourDot.tsx";
+import { AutoTintDot, ColourDot } from "./ColourDot.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 interface Choice {
   id: string;
   name: string;
-  hex: string | null;
+  hex: string;
 }
 
 /** Only complete hex colours reach the draft, so partial input never paints the window. */
-function ColourRow({ title, choices, value, onPick, onReset, inherited }: {
+function ColourRow({ title, choices, value, onPick, onReset, inherited, auto }: {
   title: string;
   choices: readonly Choice[];
   value: string;
   onPick: (color: string) => void;
   onReset?: () => void;
   inherited?: boolean;
+  auto?: boolean;
 }): React.ReactElement {
   const theme = useTheme();
   const fieldKeys = useFieldKeys();
@@ -33,6 +34,7 @@ function ColourRow({ title, choices, value, onPick, onReset, inherited }: {
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.ink }}>{title}</Text>
         </View>
+        {auto ? <AutoTintDot on={value === "auto"} onPress={() => { setText(null); onPick("auto"); }} /> : null}
         {onReset ? (
           <View
             accessibilityRole="button"
@@ -99,7 +101,7 @@ export function SpaceColours({ draft, change, defaults }: {
       <View style={{ height: 1, backgroundColor: theme.line }} />
       <ColourRow
         title="Accent"
-        choices={PALETTE.map((entry) => ({ ...entry, hex: entry[tone] }))}
+        choices={PALETTE.map((entry) => ({ ...entry, hex: theme.dark ? entry.dark : entry.control }))}
         value={draft.accent ?? defaults.accent}
         inherited={draft.accent === undefined}
         onPick={(accent) => change({ accent })}
@@ -108,7 +110,8 @@ export function SpaceColours({ draft, change, defaults }: {
       <View style={{ height: 1, backgroundColor: theme.line }} />
       <ColourRow
         title="Sidebar"
-        choices={TINTS}
+        auto
+        choices={tintChoices(theme.dark)}
         value={glass.tint}
         inherited={draft.glass === undefined}
         onPick={(tint) => change({ glass: { ...glass, tint } })}

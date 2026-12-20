@@ -1,11 +1,16 @@
 import { Svg, View } from "@mirinjs/metal";
-import { tintHex } from "../glass.ts";
+import { tintHex, tintName } from "../glass.ts";
 import { useTheme } from "../theme.ts";
 
 // Metal tints each SVG separately. Two half-discs meet at the centre
 // and leave a 1 px rim, independent of the selection ring.
 const LIGHT_HALF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 2"><path d="M1 0A1 1 0 0 0 1 2Z"/></svg>';
 const DARK_HALF = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 2"><path d="M0 0A1 1 0 0 1 0 2Z"/></svg>';
+
+/** Match light and dark is independent of resetting a Space to the browser default. */
+export function AutoTintDot({ on, onPress }: { on: boolean; onPress: () => void }): React.ReactElement {
+  return <ColourDot size={18} name={tintName("auto")} hex={null} on={on} radio={false} onPress={onPress} />;
+}
 
 /** Each tint has a dot, with a separate ring for the selected one. */
 export function ColourDot({

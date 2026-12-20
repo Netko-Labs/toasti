@@ -2,10 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inkOnFill } from "../src/colour.ts";
 import { faviconFile, parseFaviconUrl } from "../src/favicon-files.ts";
 import { contrast, mix } from "../src/glass.ts";
 import { BLUEBERRY, isSpaceColor, PALETTE, SPACE_PALETTE, spaceColor, spaceInk } from "../src/palette.ts";
 import { MARKS, markOf } from "../src/shell/marks.ts";
+import { parseHex, rgbToHsv } from "../src/state/pickers.ts";
 import { DARK, LIGHT, SWITCH_OFF, themeFor } from "../src/theme.ts";
 
 /** An 8-bit alpha over a ground, as the eye gets it. */
@@ -65,6 +67,7 @@ describe("Toasti's own tokens", () => {
     };
     const colors = [LIGHT, DARK].flatMap((theme) => Object.values(theme).filter((v): v is string => typeof v === "string"));
     for (const entry of [...PALETTE, ...SPACE_PALETTE, BLUEBERRY]) colors.push(entry.light, entry.dark);
+    colors.push(...PALETTE.flatMap((entry) => [entry.control, entry.tint.light, entry.tint.dark]));
     for (const color of colors) {
       const h = hue(color);
       if (h !== null) expect(h < 40 || h > 65).toBe(true);
@@ -73,9 +76,11 @@ describe("Toasti's own tokens", () => {
 });
 
 describe("a Space's colours", () => {
-  test("nine, each keeping 3:1 as an icon on the sidebar by day and by night", () => {
-    expect(PALETTE.map((entry) => entry.id)).toEqual(["sky", "peppermint", "avocado", "basil", "marmalade", "jam", "fig", "crust", "pepper"]);
-    expect(SPACE_PALETTE.map((entry) => entry.id).sort()).toEqual(PALETTE.map((entry) => entry.id).sort());
+  test("ten, each keeping 3:1 as an icon on the sidebar by day and by night", () => {
+    expect(PALETTE.map((entry) => entry.id)).toEqual(["sky", "peppermint", "basil", "avocado", "tangerine", "marmalade", "jam", "fig", "crust", "pepper"]);
+    expect(SPACE_PALETTE.map((entry) => entry.name)).toEqual(PALETTE.map((entry) => entry.name));
+    expect(SPACE_PALETTE.find((entry) => entry.id === "crust")?.name).toBe("Tangerine");
+    expect(PALETTE.find((entry) => entry.id === "crust")?.name).toBe("Slate");
     for (const entry of SPACE_PALETTE) {
       expect(spaceInk(entry.id, false)).toBe(entry.light);
       expect(spaceInk(entry.id, true)).toBe(entry.dark);
@@ -91,6 +96,34 @@ describe("a Space's colours", () => {
         expect(contrast("#FFFFFF", theme.accent)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.accentInk, theme.panel)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.focus, theme.toolbar)).toBeGreaterThanOrEqual(3);
+        expect(theme.accentControl).toBe(dark ? entry.dark : entry.control);
+        expect(contrast(inkOnFill(theme.accentControl), theme.accentControl)).toBeGreaterThanOrEqual(4.5);
+        for (const ground of [theme.panel, theme.page, theme.field, theme.card]) {
+          expect(contrast(theme.accentControl, ground)).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  test("the accent, sidebar and icon keep their colour family in both themes", () => {
+    const hsv = (hex: string) => {
+      const rgb = parseHex(hex);
+      if (!rgb) throw new Error(hex);
+      return rgbToHsv(rgb);
+    };
+    for (const [index, entry] of PALETTE.entries()) {
+      const icon = SPACE_PALETTE[index];
+      if (!icon) throw new Error(entry.name);
+      const surfaces = [entry.light, entry.dark, entry.control, entry.tint.light, entry.tint.dark];
+      if (entry.id === "pepper") {
+        for (const hex of surfaces) expect(hsv(hex).s).toBe(0);
+        continue;
+      }
+      for (const hex of [...surfaces, icon.light, icon.dark]) {
+        const { h, s } = hsv(hex);
+        const gap = Math.abs(h - hsv(entry.light).h);
+        expect(Math.min(gap, 360 - gap)).toBeLessThan(20);
+        expect(s).toBeGreaterThan(0.35);
       }
     }
   });

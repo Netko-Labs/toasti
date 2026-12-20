@@ -1,5 +1,5 @@
 /**
- * Toasti's own nine colours (`tasks/hifi`'s `COLORS`, the colours page),
+ * Toasti's colours,
  * each with its Light and its Dark twin; Spaces wear `SPACE_PALETTE`'s.
  * A Space's colour shows only on its own icon (docs/decisions.md, "Colour only where it
  * counts"). Blueberry is the agents' and never a Space's.
@@ -18,33 +18,45 @@ export interface PaletteColor {
   dark: string;
 }
 
-export const PALETTE: readonly PaletteColor[] = [
-  { id: "sky", name: "Sky", light: "#2D5F9C", dark: "#8DB5E3" },
-  { id: "peppermint", name: "Peppermint", light: "#16716A", dark: "#79CDC0" },
-  { id: "avocado", name: "Avocado", light: "#546C1F", dark: "#B4C97C" },
-  { id: "basil", name: "Basil", light: "#2E6B47", dark: "#8ACC9E" },
-  { id: "marmalade", name: "Marmalade", light: "#C03418", dark: "#FF9277" },
-  { id: "jam", name: "Jam", light: "#A8304D", dark: "#EE93A7" },
-  { id: "fig", name: "Fig", light: "#7E3F72", dark: "#D2A1C9" },
-  { id: "crust", name: "Slate", light: "#485572", dark: "#B2C4E9" },
-  { id: "pepper", name: "Pepper", light: "#454545", dark: "#EEEEEE" },
+/** The sidebar covers a much larger area than a glyph. Give it its own tint,
+ * independent of the shade that must carry white text on a button. */
+interface AccentColor extends PaletteColor {
+  /** Daytime switches and fills can use a brighter shade with a contrasting label. */
+  control: string;
+  tint: { light: string; dark: string };
+}
+
+export const PALETTE: readonly AccentColor[] = [
+  { id: "sky", name: "Sky", light: "#005DEE", dark: "#51A6FF", control: "#006DFF", tint: { light: "#0055F0", dark: "#0052EE" } },
+  { id: "peppermint", name: "Peppermint", light: "#007977", dark: "#00D9CA", control: "#008E8A", tint: { light: "#00D2C5", dark: "#007576" } },
+  { id: "basil", name: "Basil", light: "#007D37", dark: "#24E573", control: "#009542", tint: { light: "#00D965", dark: "#007A32" } },
+  { id: "avocado", name: "Avocado", light: "#527700", dark: "#ABE635", control: "#679000", tint: { light: "#A1DE00", dark: "#547300" } },
+  { id: "tangerine", name: "Tangerine", light: "#B84900", dark: "#FFAD37", control: "#DC5800", tint: { light: "#FF8510", dark: "#BE4900" } },
+  { id: "marmalade", name: "Marmalade", light: "#CE3000", dark: "#FF7356", control: "#F5350B", tint: { light: "#FF5034", dark: "#D22A00" } },
+  { id: "jam", name: "Jam", light: "#CE0058", dark: "#FF68A6", control: "#E90062", tint: { light: "#FF2E87", dark: "#CF005D" } },
+  { id: "fig", name: "Fig", light: "#9700E5", dark: "#D376FF", control: "#AB10F0", tint: { light: "#AC14F9", dark: "#A100F1" } },
+  { id: "crust", name: "Slate", light: "#3842D1", dark: "#9C9FFF", control: "#534EFF", tint: { light: "#4441EC", dark: "#4540E5" } },
+  { id: "pepper", name: "Pepper", light: "#303030", dark: "#F1F1F1", control: "#303030", tint: { light: "#373737", dark: "#515151" } },
 ];
 
-/** Space icons have a separate palette so the app accent never dictates their colours.
- * Follow the hue wheel from blue to plum, with neutral Pepper at the end. */
+/** Matching columns in all three rows of the Space editor. A saved "crust"
+ * is Tangerine on an icon and Slate on a surface, so keep the ids separate. */
 export const SPACE_PALETTE: readonly PaletteColor[] = [
-  { id: "sky", name: "Sky", light: "#007AF2", dark: "#37ABFF" },
-  { id: "peppermint", name: "Peppermint", light: "#008F8B", dark: "#13E3CF" },
-  { id: "basil", name: "Basil", light: "#00953B", dark: "#40E875" },
-  { id: "avocado", name: "Avocado", light: "#6B8B00", dark: "#B4EC36" },
-  { id: "crust", name: "Crust", light: "#CA6500", dark: "#FFAD50" },
-  { id: "marmalade", name: "Marmalade", light: "#EF4013", dark: "#FF6846" },
-  { id: "jam", name: "Jam", light: "#E41670", dark: "#FF599A" },
-  { id: "fig", name: "Fig", light: "#A42EE8", dark: "#D072FF" },
-  { id: "pepper", name: "Pepper", light: "#68738A", dark: "#C1CDE4" },
+  { id: "sky", name: "Sky", light: "#0077FF", dark: "#20B8FF" },
+  { id: "peppermint", name: "Peppermint", light: "#008F93", dark: "#00F0D2" },
+  { id: "basil", name: "Basil", light: "#00963D", dark: "#23F579" },
+  { id: "avocado", name: "Avocado", light: "#638F00", dark: "#B4F913" },
+  { id: "crust", name: "Tangerine", light: "#D16000", dark: "#FF9B0A" },
+  { id: "marmalade", name: "Marmalade", light: "#F43C00", dark: "#FF5639" },
+  { id: "jam", name: "Jam", light: "#EC0066", dark: "#FF3989" },
+  { id: "fig", name: "Fig", light: "#AD00E7", dark: "#D650FF" },
+  { id: "slate", name: "Slate", light: "#4D5FFF", dark: "#8896FF" },
+  { id: "pepper", name: "Pepper", light: "#57647D", dark: "#B7CAEA" },
 ];
 
 /** Retrieve a built-in colour by its stable id. */
+export function swatch(id: string): AccentColor;
+export function swatch(id: string, palette: readonly PaletteColor[]): PaletteColor;
 export function swatch(id: string, palette: readonly PaletteColor[] = PALETTE): PaletteColor {
   const entry = palette.find((color) => color.id === id);
   if (!entry) throw new Error(`Missing Toasti colour ${id}`);
@@ -52,7 +64,7 @@ export function swatch(id: string, palette: readonly PaletteColor[] = PALETTE): 
 }
 
 /** The agents' colour: their icons and pills, never a Space's. */
-export const BLUEBERRY: PaletteColor = { id: "blueberry", name: "Blueberry", light: "#5149B8", dark: "#A9A3F2" };
+export const BLUEBERRY: PaletteColor = { id: "blueberry", name: "Blueberry", light: "#6128F3", dark: "#AB90FF" };
 
 /** The old (Dashi) colour names, read as Toasti's nearest. */
 const RENAMED: Record<string, string> = {

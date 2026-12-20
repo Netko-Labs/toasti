@@ -58,7 +58,7 @@ export function hexRgb(hex: string): Rgb {
 }
 
 /** The palette colour nearest by hue; a colour with little colour in it takes the greyest. Null keeps the sheet's own pick. */
-/** The nine colours as the importer matches them: by their Light ink. */
+/** The colours as the importer matches them: by their Light ink. */
 const PALETTE_HEX = SPACE_PALETTE.map((entry) => ({ id: entry.id, hex: entry.light }));
 
 export function colorFor(color: Rgb | null, palette: readonly { id: string; hex: string }[] = PALETTE_HEX): string | null {

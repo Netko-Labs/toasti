@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { contrast, mix, over } from "../src/colour.ts";
 import { DEFAULT_GLASS, floatingLook, glassLook } from "../src/glass.ts";
 import { colorFor, hexRgb } from "../src/import/map.ts";
-import { BLUEBERRY, SPACE_PALETTE, spaceInk, swatch } from "../src/palette.ts";
+import { BLUEBERRY, PALETTE, SPACE_PALETTE, spaceInk } from "../src/palette.ts";
 import { spaceMarkColor, spaceSelection } from "../src/shell/space-colors.ts";
 import { themeFor } from "../src/theme.ts";
 
@@ -18,8 +18,10 @@ describe("Space colours on the shell", () => {
   test("Space imports match the icon palette independently of the window accent", () => {
     for (const entry of SPACE_PALETTE) {
       expect(colorFor(hexRgb(entry.light))).toBe(entry.id);
-      expect(entry.light).not.toBe(swatch(entry.id).light);
-      expect(entry.dark).not.toBe(swatch(entry.id).dark);
+      const accent = PALETTE.find((item) => item.name === entry.name);
+      if (!accent) throw new Error(entry.name);
+      expect(entry.light).not.toBe(accent.light);
+      expect(entry.dark).not.toBe(accent.dark);
     }
     expect(spaceInk("#123ABC", false, "#FFFFFF")).toBe("#123ABC");
   });

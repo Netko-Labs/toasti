@@ -83,7 +83,7 @@ handling; this is from a third-party reference.)
    itself solid, so its own words read whatever the glass shows.
 
 The [current floors](settings.md#words-that-read-on-any-backdrop) range from
-74–88% for the palette. Match light and dark has floors of 48% by day
+58–93% for the palette. Match light and dark has floors of 48% by day
 and 59% after dark (73% and 80% while the blur isn't
 confirmed). Zen keeps more transparency and, by its issues, loses the words.
 

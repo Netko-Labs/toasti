@@ -249,7 +249,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
           note: "Default for Spaces without their own accent.",
           control: {
             kind: "swatches",
-            options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.light, dark: entry.dark })),
+            options: PALETTE.map((entry) => ({ id: entry.id, label: entry.name, light: entry.control, dark: entry.dark })),
             value: prefs.accent,
             pick: (id) => setPrefs({ accent: id }),
           },

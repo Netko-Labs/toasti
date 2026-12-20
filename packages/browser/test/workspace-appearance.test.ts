@@ -69,6 +69,8 @@ describe("Space colours", () => {
             expect(contrast(theme.accent, "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
             expect(contrast(theme.accentInk, theme.glassGround ?? theme.panel)).toBeGreaterThanOrEqual(4.5);
             expect(contrast(theme.accentInk, inkOnFill(theme.accentInk))).toBeGreaterThanOrEqual(4.5);
+            expect(contrast(theme.accentControl, inkOnFill(theme.accentControl))).toBeGreaterThanOrEqual(4.5);
+            expect(contrast(theme.accentControl, theme.glassGround ?? theme.panel)).toBeGreaterThanOrEqual(3);
           }
         }
       }
