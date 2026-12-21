@@ -7,6 +7,7 @@ import {
   type GlassLook,
   type GlassSettings,
   glassLook,
+  inkFor,
   MAX_OPACITY,
   MIN_OPACITY,
   MUTE_CONTRAST,
@@ -75,11 +76,14 @@ describe("words on a gradient", () => {
     for (const theme of THEMES) {
       for (const dark of [false, true]) {
         const stops = theme[dark ? "dark" : "light"];
-        expect(readableStops(stops, dark)).toEqual([...stops]);
+        expect(readableStops(stops)).toEqual([...stops]);
       }
     }
-    expect(readableStops(["#FFFFFF", "#000000"], true)).not.toEqual(["#FFFFFF", "#000000"]);
-    expect(readableStops(["#808080"], true)).toEqual(["#808080"]);
+    expect(readableStops(["#FFFFFF", "#000000"])).not.toEqual(["#FFFFFF", "#000000"]);
+    expect(readableStops(["#808080"])).toEqual(["#808080"]);
+    // Two strong colours take white words, pastels black ones.
+    expect(inkFor(blendSamples(readableStops(["#0A5CFF", "#FF2E87"]))).light).toBe(true);
+    expect(inkFor(blendSamples(readableStops(["#C4F1FF", "#FF2E87"]))).light).toBe(false);
   });
 });
 

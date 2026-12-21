@@ -62,14 +62,14 @@ export function pickedPaint(glass: GlassSettings, dark: boolean): GlassPaint {
 }
 
 /** Whether a colour is drawn lighter or darker than picked, so one ink reads on all of them. */
-export function isShifted({ stops }: GlassPaint, dark: boolean): boolean {
-  return readableStops(stops, dark).some((hex, index) => hex !== stops[index]);
+export function isShifted({ stops }: GlassPaint): boolean {
+  return readableStops(stops).some((hex, index) => hex !== stops[index]);
 }
 
 /** The colours as drawn, and every shade between them: what the words are judged on. */
 function paintOf(glass: GlassSettings, dark: boolean): GlassPaint & { samples: string[] } {
   const picked = pickedPaint(glass, dark);
-  const stops = readableStops(picked.stops, dark);
+  const stops = readableStops(picked.stops);
   return { ...picked, stops, samples: blendSamples(stops) };
 }
 
@@ -177,7 +177,7 @@ export function floatingLook(glass: GlassSettings, dark: boolean, host: HostGlas
   const paint = paintOf(glass, dark);
   const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
   // Mixed with the backdrop a gradient's stops can part again, so they are made to read once more.
-  const mixed = frosted ? readableStops(paint.stops.map((hex) => mix(hex, backdrop, pickedOpacity(glass, dark) / 100)), dark) : paint.stops;
+  const mixed = frosted ? readableStops(paint.stops.map((hex) => mix(hex, backdrop, pickedOpacity(glass, dark) / 100))) : paint.stops;
   const samples = blendSamples(mixed);
   const ink = inkFor(samples);
   return {

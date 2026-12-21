@@ -62,7 +62,7 @@ export function ColoursPage({ glass, dark, width, roles, nudges, onChange }: {
       <ColourStops
         stops={paint.stops}
         picked={at}
-        isMoved={isShifted(paint, dark)}
+        isMoved={isShifted(paint)}
         onPick={(index) => { setTyped(null); setStop(index); }}
         onAdd={() => { setTyped(null); setStop(tints.length); onChange(repaint(glass, [...tints, neighbour(paint.stops.at(-1) ?? hex)]), "end"); }}
         onRemove={() => { setTyped(null); setStop(Math.max(0, at - 1)); onChange(repaint(glass, tints.filter((_, index) => index !== at)), "end"); }}

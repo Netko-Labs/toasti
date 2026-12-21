@@ -94,21 +94,20 @@ function readableStop(hex: string, ink: "#FFFFFF" | "#000000"): { hex: string; m
   return { hex: ink === "#FFFFFF" ? "#000000" : "#FFFFFF", moved: 1 };
 }
 
-/** How much further the stops may move for light words than for dark ones: strong colours look better under white, more so after dark. */
-const LIGHT_LEAN = { light: 1.4, dark: 2 };
+/** How much further the stops may move for light words than for dark ones: strong colours read better under white. */
+const LIGHT_LEAN = 2;
 
 /**
  * The stops as drawn. One colour stays as picked: black or white always reads on it. Of several,
  * a pale and a deep one would each ask for the other's ink, so all of them move to whichever side
  * is nearer.
  */
-export function readableStops(stops: readonly string[], dark: boolean): string[] {
+export function readableStops(stops: readonly string[]): string[] {
   if (stops.length < 2) return [...stops];
   const underLight = stops.map((hex) => readableStop(hex, "#FFFFFF"));
   const underDark = stops.map((hex) => readableStop(hex, "#000000"));
   const cost = (list: typeof underLight): number => list.reduce((sum, stop) => sum + stop.moved, 0);
-  const lean = dark ? LIGHT_LEAN.dark : LIGHT_LEAN.light;
-  return (cost(underLight) < cost(underDark) * lean ? underLight : underDark).map((stop) => stop.hex);
+  return (cost(underLight) < cost(underDark) * LIGHT_LEAN ? underLight : underDark).map((stop) => stop.hex);
 }
 
 /** The gradient as a picture `width` by `height`, its colours spread over `box` (the sidebar) and held past it. */
