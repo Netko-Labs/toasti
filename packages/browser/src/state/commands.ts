@@ -4,8 +4,10 @@
  * (settings, agents, actions) here too; those come when the shell finds Dashi
  * at run time.
  */
+import { tintName } from "../glass.ts";
 import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { IconName } from "../shell/icons.tsx";
+import { THEMES as SIDEBAR_THEMES } from "../themes.ts";
 import { isSearch, toUrl } from "./address.ts";
 import { searchShortcut } from "./search.ts";
 import { cleanLink } from "./clean-link.ts";
@@ -452,6 +454,14 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       detail: state.theme === theme ? "Current" : undefined,
       icon,
       action: { type: "setTheme", theme } as Action,
+    })),
+    ...(here.agent ? [] : ["auto", ...SIDEBAR_THEMES.map((theme) => theme.id)]).map((id) => ({
+      id: `sidebarTheme:${id}`,
+      group: "Actions" as const,
+      label: `Sidebar theme: ${tintName(id)}`,
+      detail: (here.glass ?? state.glass).tint === id ? "Current" : `For ${here.name}`,
+      icon: "palette" as const,
+      action: { type: "wearTheme", theme: id, space: here.id } as Action,
     })),
   ];
   items.push(...actions.filter((item) => query === "" || matches(query, item.label)));

@@ -225,7 +225,7 @@ export interface Prefs {
 
 export type LibraryView = "grid" | "list";
 
-export type TabRows = "roomy" | "snug";
+export type TabRows = "snug" | "roomy" | "large";
 
 export type MotionSetting = "full" | "reduced";
 
@@ -528,6 +528,8 @@ export type Action =
   /** Change some of the glass; a new tint takes its own default opacity. */
   | { type: "setGlass"; glass: Partial<GlassSettings>; space?: string }
   | { type: "resetGlass"; space?: string }
+  /** A theme by its id (`themes.ts`), or `auto`. */
+  | { type: "wearTheme"; theme: string; space?: string }
   /** Open or close the "Sidebar glass" panel. */
   | { type: "customize"; open: boolean; scope?: "space" }
   /** Into Zen mode or out of it. */

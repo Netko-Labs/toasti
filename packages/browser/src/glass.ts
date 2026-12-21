@@ -32,7 +32,7 @@
 import type { Material } from "@mirinjs/metal";
 import { contrast, luminance, mix, withAlpha } from "./colour.ts";
 import { glassFloor, hardest, type Ink, inkFor, inkOver, needsBacking, type Surface } from "./glass-ink.ts";
-import { DEFAULT_ANGLE, type GlassSettings, isHex, MAX_OPACITY, MIN_OPACITY, pickedOpacity, tintHex } from "./glass-settings.ts";
+import { DEFAULT_ANGLE, type GlassSettings, isHex, MAX_OPACITY, MIN_OPACITY, pickedOpacity, stopTints, tintHex } from "./glass-settings.ts";
 import { blendSamples, readableStops } from "./gradient.ts";
 import { themeOf } from "./themes.ts";
 
@@ -55,10 +55,15 @@ export interface GlassPaint {
 export function pickedPaint(glass: GlassSettings, dark: boolean): GlassPaint {
   const theme = themeOf(glass.tint);
   return {
-    stops: theme ? [...theme[dark ? "dark" : "light"]] : [glass.tint, ...(glass.blend ?? [])].map((tint) => tintHex(tint, dark)),
+    stops: stopTints(glass, dark).map((tint) => tintHex(tint, dark)),
     angle: glass.angle ?? theme?.angle ?? DEFAULT_ANGLE,
     grain: glass.grain ?? theme?.grain ?? 0,
   };
+}
+
+/** Whether a colour is drawn lighter or darker than picked, so one ink reads on all of them. */
+export function isShifted({ stops }: GlassPaint, dark: boolean): boolean {
+  return readableStops(stops, dark).some((hex, index) => hex !== stops[index]);
 }
 
 /** The colours as drawn, and every shade between them: what the words are judged on. */

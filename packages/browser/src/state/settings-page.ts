@@ -221,8 +221,9 @@ function contrastNote(desktop: boolean | null | undefined): string {
 }
 
 const ROWS: { id: TabRows; label: string }[] = [
-  { id: "roomy", label: "Roomy" },
   { id: "snug", label: "Snug" },
+  { id: "roomy", label: "Roomy" },
+  { id: "large", label: "Large" },
 ];
 
 const MOTIONS: { id: MotionSetting; label: string }[] = [
@@ -317,7 +318,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "tabRows",
           name: "Tab rows",
-          note: "Snug fits more tabs in the sidebar",
+          note: "Snug fits more tabs in the sidebar; Large has bigger words",
           control: { kind: "choice", options: ROWS, value: prefs.tabRows, pick: (id) => setPrefs({ tabRows: id as TabRows }) },
         },
         {

@@ -64,11 +64,14 @@ export function SpaceOverlays({
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
     >
-      <Scrim dim={overlay.kind === "sheet" || overlay.kind === "folderIcon" || overlay.kind === "confirmDelete"} dispatch={dispatch} />
+      <Scrim dim={overlay.kind === "sheet" ? "faint" : overlay.kind === "folderIcon" || overlay.kind === "confirmDelete" ? "full" : null} dispatch={dispatch} />
       <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} features={features} />
     </View>
   );
 }
+
+/** Under the Space sheet: the window behind it previews the colours being picked. */
+const FAINT_SCRIM = "#00000033";
 
 /**
  * Under a menu, a popover or a sheet, the whole window: a press there with either button puts it
@@ -76,7 +79,7 @@ export function SpaceOverlays({
  * Under a menu or a popover (not a sheet), a right press goes on to what is under it once it has
  * gone, so it opens the menu there (`presses.ts`).
  */
-function Scrim({ dim, dispatch }: { dim: boolean; dispatch: Dispatch }): React.ReactElement {
+function Scrim({ dim, dispatch }: { dim: "full" | "faint" | null; dispatch: Dispatch }): React.ReactElement {
   const theme = useTheme();
   const close = (): void => dispatch({ type: "closeOverlay" });
   return (
@@ -86,7 +89,7 @@ function Scrim({ dim, dispatch }: { dim: boolean; dispatch: Dispatch }): React.R
       onPress={close}
       onContextMenu={close}
       {...(dim ? {} : PASS_RIGHT_PRESS)}
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dim ? theme.scrim : undefined }}
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: dim === "full" ? theme.scrim : dim === "faint" ? FAINT_SCRIM : undefined }}
     />
   );
 }

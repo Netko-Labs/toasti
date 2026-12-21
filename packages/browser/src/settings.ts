@@ -100,7 +100,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 const SIDES: readonly SidebarSide[] = ["left", "right"];
-const ROWS: readonly TabRows[] = ["roomy", "snug"];
+const ROWS: readonly TabRows[] = ["snug", "roomy", "large"];
 const MOTIONS: readonly MotionSetting[] = ["full", "reduced"];
 const LIBRARY_VIEWS: readonly LibraryView[] = ["grid", "list"];
 

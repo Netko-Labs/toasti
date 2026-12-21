@@ -32,7 +32,7 @@ export const PALETTE: readonly AccentColor[] = [
   { id: "basil", name: "Basil", light: "#007D37", dark: "#24E573", control: "#009542", tint: { light: "#00D965", dark: "#007A32" } },
   { id: "avocado", name: "Avocado", light: "#527700", dark: "#ABE635", control: "#679000", tint: { light: "#A1DE00", dark: "#547300" } },
   { id: "tangerine", name: "Tangerine", light: "#B84900", dark: "#FFAD37", control: "#DC5800", tint: { light: "#FF8510", dark: "#C84300" } },
-  { id: "marmalade", name: "Marmalade", light: "#CE3000", dark: "#FF7356", control: "#F5350B", tint: { light: "#D92A00", dark: "#C92300" } },
+  { id: "marmalade", name: "Marmalade", light: "#CE3000", dark: "#FF7356", control: "#E12C00", tint: { light: "#D92A00", dark: "#C92300" } },
   { id: "jam", name: "Jam", light: "#CE0058", dark: "#FF68A6", control: "#E90062", tint: { light: "#DC0068", dark: "#CF005D" } },
   { id: "fig", name: "Fig", light: "#9700E5", dark: "#D376FF", control: "#AB10F0", tint: { light: "#AC14F9", dark: "#A100F1" } },
   { id: "crust", name: "Slate", light: "#3842D1", dark: "#9C9FFF", control: "#534EFF", tint: { light: "#4441EC", dark: "#4540E5" } },

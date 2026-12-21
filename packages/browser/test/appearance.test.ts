@@ -63,7 +63,7 @@ describe("light and dark", () => {
     let state = reduce(stubState(), { type: "openCommand", newTab: false });
     state = reduce(state, { type: "query", text: "theme" });
     const items = actions(commandItems(state, "dashi"));
-    expect(items.map((item) => item.label)).toEqual(["Theme: System", "Theme: Light", "Theme: Dark"]);
+    expect(items.map((item) => item.label).slice(0, 3)).toEqual(["Theme: System", "Theme: Light", "Theme: Dark"]);
     expect(items[0]?.detail).toBe("Current");
     state = reduce(state, items[2]?.action ?? { type: "closeCommand" });
     expect(state.theme).toBe("dark");

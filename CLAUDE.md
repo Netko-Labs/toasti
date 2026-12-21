@@ -90,11 +90,12 @@ without the owner's answer.
   switches it; the page's address is edited in the command bar (the
   sidebar's address pill or ❖L opens it on the address, all selected;
   what the sidebar cuts shows whole in a card beside it while the pointer
-  rests there, `shell/HoverCard.tsx`; its copy-link button copies it without trackers, through the host's
+  rests there, `shell/HoverCard.tsx`; the pill's copy-link button copies it without trackers, through the host's
   clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
   address opens the site controls from its sliders, and shows a zoom badge,
-  `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,
-  its words kept readable on any backdrop: `glass.ts`,
+  `shell/SiteControls.tsx`); the sidebar's colour and glass (a theme, any
+  colour or a gradient of up to three, its words kept readable on any
+  backdrop: `themes.ts`, `gradient.ts`, `glass.ts`,
   `docs/research-glass.md`) are customized in one panel
   (`shell/GlassPanel.tsx`) from the Space menu at the bottom, the command
   bar or Settings. Settings sets the browser defaults. The

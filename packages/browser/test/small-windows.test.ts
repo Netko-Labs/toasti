@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
-import { panelPlace } from "../src/shell/GlassPanel.tsx";
+import { panelPlace } from "../src/shell/panel-place.ts";
 import { greetingSize, newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
 import { DARK, DARK_HIGH_CONTRAST, HEIGHT, themeFor } from "../src/theme.ts";

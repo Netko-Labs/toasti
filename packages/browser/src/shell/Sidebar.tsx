@@ -43,6 +43,7 @@ import { Favicon, IconButton } from "./parts.tsx";
 import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
+import { ROW_SIZES } from "./tab-rows.ts";
 
 export { FLOAT_INSET } from "./lights.ts";
 export { pinnedSidebarWidth, SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
@@ -244,8 +245,10 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
     dispatch(open ? { type: "closeOverlay" } : { type: "openMenu", menu: "siteControls", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm });
   // The room for words: less the pill's insets, the first circle, copy link's, the badge and the gaps.
   const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 9 + 14 + SPACE.xs : 0);
-  const host = shown ? fitHost(shown.host, room) : "";
-  const isCut = shown !== null && (host !== shown.host || (host.length + shown.rest.length) * ROW_ADVANCE > room);
+  const { text } = ROW_SIZES[state.prefs.tabRows];
+  const letter = (ROW_ADVANCE * text) / TYPE.row;
+  const host = shown ? fitHost(shown.host, room, letter) : "";
+  const isCut = shown !== null && (host !== shown.host || (host.length + shown.rest.length) * letter > room);
   const hover = useHoverTarget(useContext(HoverCards), "address", isCut && tab ? { title: "", url: tab.url } : null);
   return (
     <View
@@ -303,21 +306,21 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
         )}
         {shown ? (
           <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
-            <View style={{ flexShrink: host.length * ROW_ADVANCE <= room ? 0 : 1 }}>
-              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
+            <View style={{ flexShrink: host.length * letter <= room ? 0 : 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "medium", color: theme.ink }}>
                 {host}
               </Text>
             </View>
             {shown.rest !== "" && host === shown.host ? (
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>
+                <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "medium", color: theme.mute }}>
                   {shown.rest}
                 </Text>
               </View>
             ) : null}
           </View>
         ) : (
-          <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
+          <Text style={{ fontSize: text, color: theme.mute }}>Search or type an address</Text>
         )}
       </View>
       {badge ? (

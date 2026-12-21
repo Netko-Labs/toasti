@@ -90,6 +90,23 @@ export function tintName(tint: GlassTint): string {
 
 export const DEFAULT_ANGLE = 180;
 
+/** The glass's colours as it keeps them: a theme's as plain colours, for the theme drawn. */
+export function stopTints(glass: GlassSettings, dark: boolean): GlassTint[] {
+  const theme = themeOf(glass.tint);
+  return theme ? [...theme[dark ? "dark" : "light"]] : [glass.tint, ...(glass.blend ?? [])];
+}
+
+/** The change that gives the glass these colours. A theme's direction and grain stay, now the person's own. */
+export function repaint(glass: GlassSettings, stops: readonly GlassTint[]): Partial<GlassSettings> {
+  const theme = themeOf(glass.tint);
+  const [tint = DEFAULT_GLASS.tint, ...blend] = stops;
+  return {
+    tint,
+    blend: blend.length > 0 ? blend : undefined,
+    ...(theme ? { angle: glass.angle ?? theme.angle, grain: glass.grain ?? theme.grain } : {}),
+  };
+}
+
 /**
  * Dense enough that a colour stays the colour picked: at 40% over a dark
  * desktop orange came out brown and white came out grey. Dark neutrals show

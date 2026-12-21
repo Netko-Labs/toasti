@@ -114,7 +114,7 @@ export function SpaceColours({ draft, change, defaults }: {
         choices={tintChoices(theme.dark)}
         value={glass.tint}
         inherited={draft.glass === undefined}
-        onPick={(tint) => change({ glass: { ...glass, tint } })}
+        onPick={(tint) => change({ glass: { ...glass, tint, blend: undefined } })}
         onReset={() => change({ glass: undefined })}
       />
     </View>

@@ -65,9 +65,11 @@ export function hueImage(width: number, height: number): string | null {
 const COARSE = 16;
 
 /** The sidebar's gradient for a window `width` by `height`, its colours spread over `box` (`gradientSvg`). */
-export function gradientImage(o: Parameters<typeof gradientSvg>[0]): string | null {
-  const small = (px: number): number => Math.max(1, Math.ceil(px / COARSE));
-  const svg = gradientSvg({ ...o, width: small(o.width), height: small(o.height), box: { x: o.box.x / COARSE, width: o.box.width / COARSE } });
+export function gradientImage(o: Parameters<typeof gradientSvg>[0], coarse = COARSE): string | null {
+  const small = (px: number): number => Math.max(1, Math.ceil(px / coarse));
+  // Whole coarse pixels, so dragging the sidebar's edge makes a new picture every 16 px, not every move.
+  const box = { x: Math.round(o.box.x / coarse), width: Math.max(1, Math.round(o.box.width / coarse)) };
+  const svg = gradientSvg({ ...o, width: small(o.width), height: small(o.height), box });
   return written(`glass-${Bun.hash(svg).toString(36)}.svg`, svg);
 }
 

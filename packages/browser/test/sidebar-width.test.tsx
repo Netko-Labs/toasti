@@ -1,7 +1,7 @@
 /** The sidebar's width: automatic, dragged by its edge (`shell/SidebarGrip.tsx`), by keys, and kept. */
 import { describe, expect, test } from "bun:test";
 import { type KeyDownInfo, type NativeEvent, type NativeTransport, render } from "@mirinjs/metal";
-import { panelPlace } from "../src/shell/GlassPanel.tsx";
+import { panelPlace } from "../src/shell/panel-place.ts";
 import { FLOAT_INSET } from "../src/shell/lights.ts";
 import { SidebarGrip, widthKeyStep } from "../src/shell/SidebarGrip.tsx";
 import { sidebarLayout } from "../src/shell/slide.ts";

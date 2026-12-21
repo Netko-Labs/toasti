@@ -10,7 +10,7 @@
  * or Space takes the selection with it. Escape cancels the drag.
  */
 import { Text, View } from "@mirinjs/metal";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { type Platform, shortcutKey, shortcutLabel } from "../platform.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import { internalPage } from "../state/internal.ts";
@@ -18,22 +18,18 @@ import { fromLayoutPage, keyedPage, MAX_PANES, panesOf, splitCandidates, splitOf
 import { pagesIn } from "../state/split.ts";
 import { sidebarTabs, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state/types.ts";
-import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, SHADOW, SPACE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { FolderMark } from "./FolderIcon.tsx";
 import { HoverCards } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, PAGE_ICONS, surfaceIsDark } from "./parts.tsx";
+import { ROW_SIZES, RowSizes } from "./tab-rows.ts";
 
 type Dispatch = (action: Action) => void;
 
 /** A drag over the page, as the row keeps it (`dropTarget`'s `{ split: true }`). */
 const SPLIT_OVER = JSON.stringify({ split: true });
-
-/** A row in the list: a pill, 34 px (the mockups'), or 28 px with snug tab rows (Settings › Appearance). */
-export const rowHeight = (rows: TabRows): number => (rows === "snug" ? 28 : 34);
-
-const RowHeight = createContext(rowHeight("roomy"));
 
 export function SpaceTabs({
   state,
@@ -72,7 +68,7 @@ export function SpaceTabs({
     );
   };
   return (
-    <RowHeight.Provider value={rowHeight(state.prefs.tabRows)}>
+    <RowSizes.Provider value={ROW_SIZES[state.prefs.tabRows]}>
       {pinned.map((tab) => row(tab))}
       {space.folders.map((folder) => (
         <View key={folder.id} style={{ gap: SPACE.xs }}>
@@ -90,7 +86,7 @@ export function SpaceTabs({
       {today.length > 0 ? <Heading text="Today" /> : null}
       {today.map((tab) => row(tab))}
       {landing === "end" ? <DropLine /> : null}
-    </RowHeight.Provider>
+    </RowSizes.Provider>
   );
 }
 
@@ -102,9 +98,10 @@ function Line(): React.ReactElement {
 
 function Heading({ text }: { text: string }): React.ReactElement {
   const theme = useTheme();
+  const { caption } = useContext(RowSizes);
   return (
     <View style={{ height: 30, justifyContent: "flex-end", paddingLeft: 10, paddingBottom: 6 }}>
-      <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>
+      <Text numberOfLines={1} style={{ fontSize: caption, fontWeight: "semibold", color: theme.mute }}>
         {text}
       </Text>
     </View>
@@ -124,7 +121,7 @@ function FolderRow({ folder, count, target, geometry, dispatch }: {
   dispatch: Dispatch;
 }): React.ReactElement {
   const theme = useTheme();
-  const height = useContext(RowHeight);
+  const { height, text, caption } = useContext(RowSizes);
   useEffect(() => () => void geometry.folders.delete(folder.id), [geometry, folder.id]);
   return (
     <View
@@ -154,7 +151,7 @@ function FolderRow({ folder, count, target, geometry, dispatch }: {
       ) : null}
       <FolderMark icon={folder.icon} open={folder.open} target={target} />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
+        <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "medium", color: theme.ink }}>
           {folder.name}
         </Text>
       </View>
@@ -171,7 +168,7 @@ function FolderRow({ folder, count, target, geometry, dispatch }: {
         />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}>
-          <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{count}</Text>
+          <Text style={{ fontSize: caption, color: theme.mute }}>{count}</Text>
           <Icon name={folder.open ? "chevronDown" : "chevronRight"} size={12} color={theme.mute} weight="bold" />
         </View>
       )}
@@ -197,7 +194,7 @@ function TabRow({
   geometry: Geometry;
 }): React.ReactElement {
   const theme = useTheme();
-  const height = useContext(RowHeight);
+  const { height, text, caption } = useContext(RowSizes);
   const page = internalPage(tab.url);
   const active = tab.id === space.active;
   const selected = state.selected.includes(tab.id);
@@ -290,7 +287,7 @@ function TabRow({
       <View style={{ flex: 1 }}>
         <Text
           numberOfLines={1}
-          style={{ fontSize: TYPE.row, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : asleep ? theme.mute : theme.ink }}
+          style={{ fontSize: text, fontWeight: active ? "semibold" : "medium", color: active ? theme.activeInk : asleep ? theme.mute : theme.ink }}
         >
           {tabLabel(tab)}
         </Text>
@@ -326,7 +323,7 @@ function SplitRow({
   indent: number;
 }): React.ReactElement {
   const theme = useTheme();
-  const height = useContext(RowHeight);
+  const { height, text, caption } = useContext(RowSizes);
   const tabs = pages.flatMap((page) => {
     const id = fromLayoutPage(shown, page);
     const tab = space.tabs.find((t) => t.id === id);
@@ -376,7 +373,7 @@ function SplitRow({
           >
             <Favicon favicon={tab.favicon} size={16} />
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "semibold", color: theme.activeInk }}>
+              <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "semibold", color: theme.activeInk }}>
                 {tabLabel(tab)}
               </Text>
             </View>
@@ -437,7 +434,7 @@ function SoundTile({ tab, dispatch }: { tab: Tab; dispatch: Dispatch }): React.R
 
 export function NewTab({ dispatch, platform, rows = "roomy" }: { dispatch: Dispatch; platform: Platform; rows?: TabRows }): React.ReactElement {
   const theme = useTheme();
-  const height = rowHeight(rows);
+  const { height, text } = ROW_SIZES[rows];
   return (
     <View
       accessibilityRole="button"
@@ -457,7 +454,7 @@ export function NewTab({ dispatch, platform, rows = "roomy" }: { dispatch: Dispa
     >
       <Icon name="plus" size={16} color={theme.mute} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>New tab</Text>
+        <Text style={{ fontSize: text, fontWeight: "medium", color: theme.mute }}>New tab</Text>
       </View>
       <Text style={{ fontSize: 11, fontWeight: "medium", color: theme.mute }}>{shortcutLabel(platform, "T")}</Text>
     </View>

@@ -61,7 +61,8 @@ import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPaint } from "./GlassPaint.tsx";
-import { GlassPanel, panelPlace } from "./GlassPanel.tsx";
+import { GlassPanel } from "./GlassPanel.tsx";
+import { panelPlace } from "./panel-place.ts";
 import { cardPlace, HoverCard } from "./HoverCard.tsx";
 import { HoverCards, useHoverCard } from "./hover-card.ts";
 import { ImportLayer } from "./ImportSheet.tsx";
@@ -815,6 +816,7 @@ export function Shell({
               <GlassPanel
                 key={glassSpace?.id ?? "default"}
                 glass={effectiveGlass}
+                accent={accent}
                 space={glassSpace}
                 dark={dark}
                 drawing={drawing}

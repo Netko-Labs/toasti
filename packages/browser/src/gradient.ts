@@ -44,6 +44,22 @@ export function blendMix(a: string, b: string, at: number): string {
   return hexOf([x[0] + (y[0] - x[0]) * at, x[1] + (y[1] - x[1]) * at, x[2] + (y[2] - x[2]) * at]);
 }
 
+/** Hues a colour is never suggested in, degrees in OKLab: browns, oranges gone muddy and yellows. */
+const MUDDY = { from: 45, to: 130 };
+const BLUE = 255;
+
+/** A neighbour of `hex` to mix it with: as light, a step round the wheel; a grey's is blue. */
+export function neighbour(hex: string): string {
+  const [L, a, b] = labOf(hex);
+  const chroma = Math.hypot(a, b);
+  const from = (Math.atan2(b, a) * 180) / Math.PI;
+  const turned = [from + 50, from - 50, from + 100].map((hue) => ((hue % 360) + 360) % 360);
+  const hue = chroma < 0.03 ? BLUE : (turned.find((to) => to < MUDDY.from || to > MUDDY.to) ?? BLUE);
+  const reach = Math.max(0.09, chroma);
+  const turn = (hue * Math.PI) / 180;
+  return hexOf([L, reach * Math.cos(turn), reach * Math.sin(turn)]);
+}
+
 /** Between each two stops, how many steps are drawn and judged. */
 const STEPS = 6;
 
@@ -78,18 +94,21 @@ function readableStop(hex: string, ink: "#FFFFFF" | "#000000"): { hex: string; m
   return { hex: ink === "#FFFFFF" ? "#000000" : "#FFFFFF", moved: 1 };
 }
 
+/** How much further the stops may move for light words than for dark ones: strong colours look better under white, more so after dark. */
+const LIGHT_LEAN = { light: 1.4, dark: 2 };
+
 /**
  * The stops as drawn. One colour stays as picked: black or white always reads on it. Of several,
- * a pale and a deep one would each ask for the other's ink, so they move to whichever side is
- * nearer for all of them together (`dark` breaks a tie).
+ * a pale and a deep one would each ask for the other's ink, so all of them move to whichever side
+ * is nearer.
  */
 export function readableStops(stops: readonly string[], dark: boolean): string[] {
   if (stops.length < 2) return [...stops];
-  const onWhite = stops.map((hex) => readableStop(hex, "#FFFFFF"));
-  const onBlack = stops.map((hex) => readableStop(hex, "#000000"));
-  const cost = (list: typeof onWhite): number => list.reduce((sum, stop) => sum + stop.moved, 0);
-  const light = Math.abs(cost(onWhite) - cost(onBlack)) < 0.01 ? dark : cost(onWhite) < cost(onBlack);
-  return (light ? onWhite : onBlack).map((stop) => stop.hex);
+  const underLight = stops.map((hex) => readableStop(hex, "#FFFFFF"));
+  const underDark = stops.map((hex) => readableStop(hex, "#000000"));
+  const cost = (list: typeof underLight): number => list.reduce((sum, stop) => sum + stop.moved, 0);
+  const lean = dark ? LIGHT_LEAN.dark : LIGHT_LEAN.light;
+  return (cost(underLight) < cost(underDark) * lean ? underLight : underDark).map((stop) => stop.hex);
 }
 
 /** The gradient as a picture `width` by `height`, its colours spread over `box` (the sidebar) and held past it. */

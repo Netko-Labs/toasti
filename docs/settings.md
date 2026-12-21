@@ -105,11 +105,12 @@ last change, whole, through a temporary file renamed over it
   `peppermint`, `basil`, `avocado`, `tangerine`, `marmalade`, `jam`,
   `fig`, `crust`, `pepper`). New profiles start with neutral `pepper`. Existing
   profiles keep their selection. Links and text keep 4.5:1 contrast.
-  Switches and primary buttons can use a brighter 3:1 shade with a
-  black or white label that keeps 4.5:1. The stored `crust` accent
-  and tint display as Slate.
-- `tabRows`: the sidebar's tab rows, `roomy` (34 px, the default) or
-  `snug` (28 px).
+  Switches and primary buttons can use a brighter 3:1 shade, with a white
+  label wherever white keeps 4.5:1 and a black one elsewhere. The stored
+  `crust` accent and tint display as Slate.
+- `tabRows`: the sidebar's tab rows, `snug` (28 px), `roomy` (34 px, the
+  default) or `large` (40 px, with 15 px titles and address instead of 13;
+  `shell/tab-rows.ts`).
 - `motion`: `full` (the sidebar slides in and out where the host eases
   moves) or `reduced` (it comes and goes at once). Toasti doesn't read the
   desktop's reduced-motion setting yet.
@@ -133,7 +134,7 @@ and SettingsLight boards). A row is there only if it works, and a section
 that would be empty is left out:
 
 - **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
-  nine swatches, high contrast, Classic; the sidebar's
+  swatches, high contrast, Classic; the sidebar's
   side, its width (Automatic, Narrow, Wide, or as dragged), its colour and glass (its colour's name, frosted or solid;
   "Customize…" opens the same Sidebar colour panel), compact mode
   (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
@@ -197,12 +198,18 @@ up chevron. Click it to edit the Space, create one, see All Spaces or
 customize the sidebar. Click an outlined icon to switch Spaces.
 A high-contrast selection uses black ink on Sky.
 
+In **Edit Space → Themes**, each tile is a small window as that theme would
+paint it (`shell/ThemePicker.tsx`): its gradient, words, selected row and
+accent. Picking one sets the Space's sidebar and accent together; either can
+be changed after.
+
 In **Edit Space → Colours**, set the icon colour, accent and sidebar tint.
 Each column shows one colour family. Space icons, buttons and sidebar
 glass use different shades for their sizes and backgrounds. Choose a
 swatch or type a six-digit hex code in each row. The split circle beside
 Sidebar matches light and dark even if the browser default is a colour.
-The window previews the draft. Save keeps the changes and Cancel discards them.
+The window previews the draft, dimmed only faintly behind the sheet. Save
+keeps the changes and Cancel discards them.
 **Use default** on either the accent or sidebar restores inheritance
 from **Settings → Appearance**. Choosing a sidebar tint keeps a copy of
 the current frosting, opacity and blur for this Space. Use **Sidebar colour
@@ -376,14 +383,29 @@ It stands beside the sidebar on its side (left or right), pinned, peeking
 or hidden, stays inside a small window (narrower, and scrolling when the
 window is shorter than it), and is the theme's own solid panel so its words
 read whatever the glass is. Escape or a press outside closes it. A pick
-applies at once; a drag (the area, the hue strip, the opacity) shows on the
+applies at once; a drag (the area, the hue strip, a slider) shows on the
 sidebar as it moves and is kept in the file when the button lifts, so the
-file isn't written on every move. Tab reaches every control (the dots and
-the blur as one stop each, walked with the arrows); the arrows move the
-area (←/→ saturation, ↑/↓ brightness), the hue and the opacity while they
+file isn't written on every move. Tab reaches every control (the themes, the
+dots and the blur as one stop each, walked with the arrows); the arrows move
+the area (←/→ saturation, ↑/↓ brightness), the hue and the sliders while they
 have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
+The panel opens on the page that shows what the sidebar wears.
 
-- **Colour** offers ten tints with a light and a dark shade in
+- **Themes** are ten gradients with a light and a dark version, an accent
+  and, for some, grain (`themes.ts`): Ink, Mist, Lagoon, Aurora, Meadow,
+  Dusk, Orchid, Ember, Neon and Midnight, after Auto (match light and dark)
+  and before "Your own" (the Colours page). A theme sets the sidebar and the
+  accent together and leaves the material, opacity and blur. Taken off
+  (**Use default**, **Reset**), its accent goes with it unless another was
+  picked since. The command bar has them too, "Sidebar theme: Aurora", for
+  the current Space. No yellow and no brown, in any shade between.
+- **Colours** mixes one to three colours. **+** adds a neighbour of the last
+  one, **−** takes the selected one away, and the dots, the area, the hue
+  strip and HEX change the selected one. Changing a theme's colour makes the
+  gradient the person's own. **Direction** turns it, **Grain** lays film
+  grain over it. "Shifted for text" says a colour is drawn lighter or darker
+  than picked so one ink reads on the whole gradient (below).
+- The dots are ten tints with a light and a dark shade in
   `palette.ts`. The split circle matches light and dark using `#F7F7F7`
   by day and `#151515` after dark. A custom hex keeps its hue and
   brightness in both themes. Use the saturation and brightness
