@@ -20,7 +20,7 @@
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
 import { Svg, Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
@@ -33,6 +33,7 @@ import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, SidebarSide, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
+import { HoverCards, useHoverTarget } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
@@ -234,11 +235,15 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
   // The room for words: less the pill's insets, the first circle, copy link's, the badge and the gaps.
   const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 9 + 14 + SPACE.xs : 0);
   const host = shown ? fitHost(shown.host, room) : "";
+  const isCut = shown !== null && (host !== shown.host || (host.length + shown.rest.length) * ROW_ADVANCE > room);
+  const hover = useHoverTarget(useContext(HoverCards), "address", isCut && tab ? { title: "", url: tab.url } : null);
   return (
     <View
       onLayout={(bounds) => {
         at.current = bounds;
+        hover.onLayout(bounds);
       }}
+      onHoverChange={hover.onHoverChange}
       // Its menu opens under the pill, where the site controls do.
       onContextMenu={() => dispatch({ type: "openMenu", menu: "addressMenu", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm })}
       style={{
@@ -448,11 +453,13 @@ function Favorite({
   const theme = useTheme();
   const open = () => dispatch({ type: "openPin", pin: pin.id });
   const menu = (event: { x: number; y: number }) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y });
+  const hover = useHoverTarget(useContext(HoverCards), `pin:${pin.id}`, { title: pin.title, url: pin.url });
   const site = (
     <View
       accessibilityRole="button"
       accessibilityLabel={pin.title}
       accessibilityState={{ selected: active }}
+      {...hover}
       onPress={open}
       onContextMenu={menu}
       style={{

@@ -21,6 +21,7 @@ import type { Action, BrowserState, Folder, Space, Tab, TabRows } from "../state
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { dropTarget, type Geometry, pastSlop } from "./drag.ts";
 import { FolderMark } from "./FolderIcon.tsx";
+import { HoverCards } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
 import { Favicon, IconButton, PAGE_ICONS, surfaceIsDark } from "./parts.tsx";
 
@@ -212,12 +213,18 @@ function TabRow({
     if (!dragged && press.current?.dragging) press.current = null;
   }, [dragged]);
   const toggleKey = shortcutKey(platform) === "super" ? "super" : "control";
+  const point = useContext(HoverCards);
   return (
     <View
       accessibilityRole="tab"
       accessibilityLabel={asleep ? `${tabLabel(tab)}, asleep` : tabLabel(tab)}
       accessibilityState={{ selected: active }}
       onLayout={(bounds) => geometry.rows.set(tab.id, { ...bounds, folder: tab.folder })}
+      onHoverChange={(on) => {
+        const at = geometry.rows.get(tab.id);
+        const note = asleep ? "Asleep to save memory" : tab.muted ? "Muted" : tab.audible ? "Playing sound" : undefined;
+        point(tab.id, on && at && !page ? { title: tabLabel(tab), url: tab.url, at, ...(note ? { note } : {}) } : null);
+      }}
       onPress={(info) => {
         if (draggedLast.current) {
           draggedLast.current = false;

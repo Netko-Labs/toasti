@@ -61,6 +61,7 @@ record, with dates and reasons.
 | 2026-12-20 | Use the sibling `../mirin` checkout for Toasti's Metal package and native host | Building both from one revision keeps the driver and host in sync and removes the need for a browser-specific checkout. |
 | 2026-12-21 | Use native Liquid Glass for glass-enabled sidebars on macOS 26 and up. Fit the pinned sidebar to smaller Mac windows. | Keep Frosted and Solid available per Space, honour Reduce Transparency and leave pages opaque. At 840 points wide, a 196-point sidebar gives 54 points back to the page. A floating sidebar keeps its full width. |
 | 2026-12-21 | The sidebar's edge drags | The owner asked for it first after the live comparison with Ardia. One width for every Space, kept in settings. The page resizes along with the pointer: on a 120 Hz Mac its frames stayed at 8.3 ms (95% under 9.4 ms) while it reflowed three columns of text, so nothing is throttled. Needs mirin's `cursor` style for the resize arrows; an older host keeps the plain arrow. |
+| 2026-12-21 | Whole titles and addresses on hover | A tab, a Favorite or a cut address shows its whole title and address in a card beside the sidebar after 0.55 s, and at once when moving on to the next. The rows stay short, and the card takes no pointer or keys. A screen reader already hears the whole words from the row. |
 
 ## Open
 

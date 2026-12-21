@@ -89,7 +89,8 @@ without the owner's answer.
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
   sidebar's address pill or ❖L opens it on the address, all selected;
-  its copy-link button copies it without trackers, through the host's
+  what the sidebar cuts shows whole in a card beside it while the pointer
+  rests there, `shell/HoverCard.tsx`; its copy-link button copies it without trackers, through the host's
   clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
   address opens the site controls from its sliders, and shows a zoom badge,
   `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,

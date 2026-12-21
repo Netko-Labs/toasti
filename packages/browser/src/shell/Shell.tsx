@@ -61,6 +61,8 @@ import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPanel, panelPlace } from "./GlassPanel.tsx";
+import { cardPlace, HoverCard } from "./HoverCard.tsx";
+import { HoverCards, useHoverCard } from "./hover-card.ts";
 import { ImportLayer } from "./ImportSheet.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -601,6 +603,10 @@ export function Shell({
   const side = sidebarLayout(state.sidebar, held, motion, pinnedWidth, floatingWidth);
   const floating = side.look === "floating";
   const sidebarWidth = floating ? floatingWidth : pinnedWidth;
+  // The whole title and address of what the pointer rests on in the sidebar, until something opens or changes.
+  const hover = useHoverCard(
+    [state.space, shownId, state.sidebar, state.overlay?.kind, !!state.command, !!state.customize, !!state.drag, draggedWidth].join(),
+  );
   // Which edge of the window the sidebar is on; the page's box keeps the gutter on the other.
   const sidebarSide = state.prefs.sidebarSide;
   const right = sidebarSide === "right";
@@ -758,6 +764,7 @@ export function Shell({
             {side.drawn && !filled ? (
               <ThemeContext.Provider value={floating ? floatTheme : theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>
+                  <HoverCards.Provider value={hover.point}>
                   <NowPlayingContext.Provider value={nowPlaying}>
                   <Sidebar
                     width={sidebarWidth}
@@ -770,6 +777,7 @@ export function Shell({
                     geometry={geometry}
                   />
                   </NowPlayingContext.Provider>
+                  </HoverCards.Provider>
                 </WorkingSpaces.Provider>
               </ThemeContext.Provider>
             ) : null}
@@ -786,6 +794,18 @@ export function Shell({
             />
           ) : null}
           <ThemeContext.Provider value={plain}>
+            {hover.card && side.drawn && !filled ? (
+              <HoverCard
+                card={hover.card}
+                place={cardPlace({
+                  at: hover.card.at,
+                  side: sidebarSide,
+                  beside: floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth,
+                  windowWidth,
+                  windowHeight,
+                })}
+              />
+            ) : null}
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
               <GlassPanel
