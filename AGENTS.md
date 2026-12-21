@@ -98,8 +98,9 @@ without the owner's answer.
   (`shell/GlassPanel.tsx`) from the Space menu at the bottom, the command
   bar or Settings. Settings sets the browser defaults. The
   Library button at the sidebar's foot opens Bookmarks, History and
-  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
-  side (left or right) are kept in a settings file (`docs/settings.md`);
+  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning,
+  side (left or right) and width (its edge drags: `shell/SidebarGrip.tsx`)
+  are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the

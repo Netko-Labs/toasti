@@ -77,9 +77,11 @@ export function panelPlace(o: {
   windowWidth: number;
   windowHeight: number;
   mac?: boolean;
+  /** How wide the sidebar is drawn, where the person picked its width. */
+  sidebarWidth?: number;
 }): PanelPlace {
-  const pinned = pinnedSidebarWidth(o.windowWidth, o.mac === true);
-  const beside = o.sidebar === "pinned" ? pinned : o.sidebar === "floating" ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : GUTTER;
+  const pinned = o.sidebarWidth ?? pinnedSidebarWidth(o.windowWidth, o.mac === true);
+  const beside = o.sidebar === "pinned" ? pinned : o.sidebar === "floating" ? (o.sidebarWidth ?? SIDEBAR_WIDTH) + 2 * FLOAT_INSET : GUTTER;
   const known = o.windowWidth > 0;
   const width = known ? Math.min(PANEL_WIDTH, Math.max(160, o.windowWidth - 2 * MARGIN)) : PANEL_WIDTH;
   let offset = beside + GAP;

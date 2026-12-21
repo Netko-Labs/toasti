@@ -42,6 +42,7 @@ import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
 import { MAIN, pagesIn } from "../state/split.ts";
+import { floatingSidebarWidth, pinnedSidebarWidth } from "../state/sidebar-width.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
@@ -75,7 +76,8 @@ import { useSites } from "../bridge/site.ts";
 import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
 import { GlassTint } from "./parts.tsx";
-import { FLOAT_INSET, pinnedSidebarWidth, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
+import { FLOAT_INSET, Sidebar } from "./Sidebar.tsx";
+import { DragShield, SidebarGrip } from "./SidebarGrip.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
@@ -592,10 +594,13 @@ export function Shell({
   );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
   const [windowWidth, setWindowWidth] = useState(0);
-  const pinnedWidth = pinnedSidebarWidth(windowWidth, platform === "mac");
-  const side = sidebarLayout(state.sidebar, held, motion, pinnedWidth);
+  // While its edge is dragged the sidebar is as wide as the pointer says; the settings keep it when the button lifts.
+  const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
+  const pinnedWidth = draggedWidth ?? pinnedSidebarWidth(windowWidth, platform === "mac", state.prefs.sidebarWidth);
+  const floatingWidth = floatingSidebarWidth(state.prefs.sidebarWidth);
+  const side = sidebarLayout(state.sidebar, held, motion, pinnedWidth, floatingWidth);
   const floating = side.look === "floating";
-  const sidebarWidth = floating ? SIDEBAR_WIDTH : pinnedWidth;
+  const sidebarWidth = floating ? floatingWidth : pinnedWidth;
   // Which edge of the window the sidebar is on; the page's box keeps the gutter on the other.
   const sidebarSide = state.prefs.sidebarSide;
   const right = sidebarSide === "right";
@@ -769,6 +774,17 @@ export function Shell({
               </ThemeContext.Provider>
             ) : null}
           </View>
+          {draggedWidth === null ? null : <DragShield />}
+          {pinned && side.drawn && !filled ? (
+            <SidebarGrip
+              width={sidebarWidth}
+              windowWidth={windowWidth}
+              side={sidebarSide}
+              dispatch={dispatch}
+              onDraft={setDraggedWidth}
+              keys={handleKeys}
+            />
+          ) : null}
           <ThemeContext.Provider value={plain}>
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
@@ -785,6 +801,7 @@ export function Shell({
                   sidebar: filled || !side.drawn ? "hidden" : floating ? "floating" : "pinned",
                   windowWidth,
                   windowHeight,
+                  sidebarWidth,
                 })}
                 dispatch={dispatch}
                 onPreview={setGlassPreview}

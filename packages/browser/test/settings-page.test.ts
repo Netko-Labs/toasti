@@ -298,7 +298,7 @@ describe("first run and the settings file", () => {
 
   test("prefs are kept, and what's wrong of them is the default", () => {
     const parsed = parseSettings(
-      '{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high","sidebarSide":"right"}',
+      '{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high","sidebarSide":"right","sidebarWidth":312}',
     );
     expect(prefsOf(parsed)).toEqual({
       classic: true,
@@ -307,6 +307,7 @@ describe("first run and the settings file", () => {
       cleanup: "1w",
       contrast: "high",
       sidebarSide: "right",
+      sidebarWidth: 312,
       accent: "pepper",
       tabRows: "roomy",
       motion: "full",
@@ -326,7 +327,7 @@ describe("first run and the settings file", () => {
     });
     expect(prefsOf(parseSettings('{"accent":"butter","tabRows":"tiny","motion":"none"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(
-      prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top"}')),
+      prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top","sidebarWidth":"300"}')),
     ).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(DEFAULT_SETTINGS.sidebarSide).toBe("left");
     const path = join(scratch(), "settings.json");

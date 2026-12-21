@@ -28,6 +28,7 @@ import { cleanLink } from "../state/clean-link.ts";
 import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { keyedTab } from "../state/panes.ts";
 import { currentSpace } from "../state/reduce.ts";
+import { SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, SidebarSide, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -42,13 +43,7 @@ import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
 
 export { FLOAT_INSET } from "./lights.ts";
-export const SIDEBAR_WIDTH = 250;
-
-/** Keep a full floating sidebar. A pinned Mac sidebar yields room to the page on narrow windows. */
-export function pinnedSidebarWidth(windowWidth: number, mac: boolean): number {
-  if (!mac || windowWidth <= 0) return SIDEBAR_WIDTH;
-  return Math.min(SIDEBAR_WIDTH, Math.max(196, Math.round(windowWidth * 0.23)));
-}
+export { pinnedSidebarWidth, SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
 
 type Dispatch = (action: Action) => void;
 

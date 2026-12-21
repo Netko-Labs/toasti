@@ -28,6 +28,7 @@ last change, whole, through a temporary file renamed over it
   "cleanup": "off",
   "contrast": "system",
   "sidebarSide": "left",
+  "sidebarWidth": null,
   "accent": "pepper",
   "tabRows": "roomy",
   "motion": "full",
@@ -66,6 +67,17 @@ last change, whole, through a temporary file renamed over it
   Appearance › Sidebar or with "Move sidebar to the right" ("… to the
   left") in the command bar. The window's controls go with it where the
   platform can place them (`shell/window-lights.ts`).
+- `sidebarWidth`: how wide the person dragged the sidebar, 196 to 420 px,
+  or `null` for automatic: 250 px, down to 196 px on a narrow Mac window
+  (`state/sidebar-width.ts`). The width is kept as picked and only drawn
+  narrower while the window has under 420 px left for the page. Drag the
+  pinned sidebar's edge to set it (`shell/SidebarGrip.tsx`): the page
+  resizes along, and the file is written when the button lifts. Dragged to
+  within 110 px of the window's edge, the sidebar hides and keeps its
+  width. A double-click on the edge goes back to automatic, and so does
+  "Reset sidebar width" in the command bar. Tab reaches the edge, then
+  ← and → move it by 10 px, ⇧ by 40 px. A floating sidebar uses the same
+  width.
 - `spaces`: the Spaces (below, "Spaces").
 - `classic`: Tostada off everywhere (the new tab page, first run).
 - `search`: the search engine typed words go to: `startpage`,
@@ -118,7 +130,7 @@ that would be empty is left out:
 
 - **Appearance**: the theme as thumbnails (Auto, Light, Dark), the accent's
   nine swatches, high contrast, Classic; the sidebar's
-  side, its colour and glass (its colour's name, frosted or solid;
+  side, its width (Automatic, Narrow, Wide, or as dragged), its colour and glass (its colour's name, frosted or solid;
   "Customize…" opens the same Sidebar colour panel), compact mode
   (the sidebar hidden, peeking at the edge: the same as ❖S); tab rows and
   motion.

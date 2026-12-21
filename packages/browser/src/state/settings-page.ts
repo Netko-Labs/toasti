@@ -31,6 +31,7 @@ import { homeShort } from "./folders.ts";
 import { newBookmarkFolder } from "./library.ts";
 import { folderList, totalBookmarks } from "./library-page.ts";
 import { ENGINES, type EngineId } from "./search.ts";
+import { NARROW_SIDEBAR, WIDE_SIDEBAR } from "./sidebar-width.ts";
 import { engineId } from "./engine-tabs.ts";
 import {
   type Action,
@@ -164,6 +165,12 @@ const SIDES: { id: SidebarSide; label: string }[] = [
   { id: "right", label: "Right" },
 ];
 
+const WIDTHS: { id: string; label: string; width: number | null }[] = [
+  { id: "auto", label: "Automatic", width: null },
+  { id: "narrow", label: "Narrow", width: NARROW_SIDEBAR },
+  { id: "wide", label: "Wide", width: WIDE_SIDEBAR },
+];
+
 const CONTRASTS: { id: ContrastSetting; label: string }[] = [
   { id: "system", label: "System" },
   { id: "high", label: "On" },
@@ -278,6 +285,17 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
           name: "Side",
           note: "Pinned or floating out. The window's controls go with it.",
           control: { kind: "choice", options: SIDES, value: prefs.sidebarSide, pick: (id) => setPrefs({ sidebarSide: id as SidebarSide }) },
+        },
+        {
+          id: "sidebarWidth",
+          name: "Width",
+          note: `Or drag the sidebar's edge; double-click it for Automatic.${prefs.sidebarWidth === null ? "" : ` Now ${prefs.sidebarWidth} px.`}`,
+          control: {
+            kind: "choice",
+            options: WIDTHS,
+            value: WIDTHS.find((entry) => entry.width === prefs.sidebarWidth)?.id ?? null,
+            pick: (id) => setPrefs({ sidebarWidth: WIDTHS.find((entry) => entry.id === id)?.width ?? null }),
+          },
         },
         {
           id: "glass",

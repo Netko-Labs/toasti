@@ -406,6 +406,18 @@ export function commandItems(state: BrowserState, platform: Platform, now = Date
       icon: "sidebar",
       action: { type: "setPrefs", prefs: { sidebarSide: state.prefs.sidebarSide === "right" ? "left" : "right" } },
     },
+    ...(state.prefs.sidebarWidth === null
+      ? []
+      : [
+          {
+            id: "sidebarWidth",
+            group: "Actions" as const,
+            label: "Reset sidebar width",
+            detail: `Now ${state.prefs.sidebarWidth} px`,
+            icon: "sidebar" as const,
+            action: { type: "setPrefs", prefs: { sidebarWidth: null } } as Action,
+          },
+        ]),
     {
       id: "import",
       group: "Actions",

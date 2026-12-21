@@ -207,6 +207,8 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
+  /** How wide the person dragged the sidebar, px; null is automatic (`state/sidebar-width.ts`). */
+  sidebarWidth: number | null;
   /** The accent: one of the palette's colours (`palette.ts`), neutral Pepper by default. */
   accent: string;
   /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
@@ -240,6 +242,7 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
+  sidebarWidth: null,
   accent: "pepper",
   tabRows: "roomy",
   motion: "full",
