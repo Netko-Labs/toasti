@@ -21,7 +21,7 @@ import {
 import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { tintName } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
-import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel, supportsLiquidGlass } from "../platform.ts";
 import type { ClearSince, ClearWhat, SiteSetting } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
@@ -227,6 +227,8 @@ const setPrefs = (prefs: Partial<BrowserState["prefs"]>): Action => ({ type: "se
 
 function appearance(state: BrowserState, context: SettingsContext): Section {
   const prefs = state.prefs;
+  const material = !state.glass.on ? "solid"
+    : context.platform === "mac" && supportsLiquidGlass && state.glass.macStyle !== "frosted" ? "Liquid Glass" : "frosted";
   return section("appearance", "Appearance", [
     {
       title: "Theme",
@@ -280,7 +282,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "glass",
           name: "Default colour and glass",
-          note: state.glass.on ? `${tintName(state.glass.tint)}, frosted` : `${tintName(state.glass.tint)}, solid`,
+          note: `${tintName(state.glass.tint)}, ${material}`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },
         {

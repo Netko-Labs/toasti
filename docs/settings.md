@@ -375,25 +375,26 @@ have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
   page colour fields (`shell/ColourPicker.tsx`). Older `flour`, `night`,
   `white` and `graphite` tints retain their original hex values.
   `mizu`, `kombu`, `ume` and `broth` map to Sky, Peppermint, Jam and Slate.
-- **Frosted glass**: on, the window's background (the pinned sidebar and
-  the gutter) is the compositor's glass, what is behind the window
-  blurred, with the tint laid over it (a translucent fill under everything
-  else: mirin paints no background on a material view while the
-  compositor draws it). The floating sidebar uses an opaque approximation
-  of that tint because the compositor cannot blur a page inside the window.
-  Menus, the command bar and dialogs stay neutral in both themes.
-  With frosting off, the automatic tint uses its solid colour and a palette
-  or custom colour mixes 35% into the theme's base. The solid fallback
-  also applies when glass is unavailable or Reduce Transparency is enabled
-  on macOS.
-- **Opacity** (only while frosted): from the colour's floor (35% at least)
+- **Sidebar material** controls the pinned sidebar and gutter. On macOS
+  26 and later, choose **Liquid Glass** (default), **Frosted** or **Solid**.
+  Earlier Macs and other platforms keep the **Frosted glass** switch.
+  The optional `glass.macStyle` is `liquid` or `frosted`. It is stored
+  with the browser or Space tint and ignored outside supported Macs.
+  `glass.on: false` always means Solid. Existing profiles with glass off
+  keep it off. Reduce Transparency on macOS and unavailable glass also
+  use the solid fallback.
+- The floating sidebar uses an opaque version of the tint because the
+  backdrop is behind the window. Menus, the command bar and dialogs
+  stay neutral in both themes. In Solid, the automatic tint uses its
+  solid colour. A palette or custom colour mixes 35% into the theme base.
+- **Opacity** while glass is active ranges from the colour's floor (35% at least)
   to 95%. The floor is the lowest opacity at which the sidebar's words keep
   their contrast on any backdrop (below); the slider starts there, and an
   opacity saved under it is drawn at the floor. Match light and dark starts
   at 58% by day and 62% after dark, a colour at 40%; another colour keeps
   the opacity set.
-- **Blur** (only while frosted): Light, Medium, Strong, the glass levels
-  `thin`, `regular` and `thick`, for the window's background.
+- **Blur** on other platforms offers Light, Medium and Strong
+  (`thin`, `regular` and `thick`). AppKit controls the blur on macOS.
 
 ### Words that read on any backdrop
 

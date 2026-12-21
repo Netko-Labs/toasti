@@ -41,12 +41,14 @@ export function SpacesRow({
   const working = useContext(WorkingSpaces);
   const yours = state.spaces.filter((space) => !space.agent);
   const agents = state.spaces.filter((space) => space.agent);
-  // A grouped agent must still have its own menu when selected.
-  const visibleAgents = agents.length > AGENT_ICONS ? agents.filter((space) => space.id === state.space) : agents;
-  const folded = agents.length - visibleAgents.length;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
   // The track's room, once laid out: until then, the sidebar's less its padding and the Library button.
   const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - 32);
+  // On a narrow track the second agent would crowd out the active Space's menu.
+  // Always keep a selected agent out of the group so its menu can open.
+  const agentLimit = width < 2 * TRACK_INSET + LINE + 2 * TRACK_ICON + TRACK_MENU + TRACK_MORE ? 1 : AGENT_ICONS;
+  const visibleAgents = agents.length > agentLimit ? agents.filter((space) => space.id === state.space) : agents;
+  const folded = agents.length - visibleAgents.length;
   const track = useRef({ x: 0, y: 0 });
   const agentSlots = visibleAgents.length + (folded ? 1 : 0);
   const agentsWidth = agentSlots ? LINE + agentSlots * TRACK_ICON : 0;
@@ -183,6 +185,7 @@ function SpaceIcon({
   // A tab in it plays sound (and isn't muted): a speaker by the icon, so sound is never from nowhere.
   const on = menu !== null;
   const showName = menu && menu.width > TRACK_MENU;
+  const compact = showName && menu.width < 90;
   const playing = playsSound(space);
   const label = space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`;
   const preview = tip !== null || target;
@@ -218,8 +221,8 @@ function SpaceIcon({
         height: TRACK_ICON,
         flexShrink: 0,
         flexDirection: "row",
-        gap: 3,
-        paddingHorizontal: on ? 6 : 0,
+        gap: compact ? 2 : 3,
+        paddingHorizontal: compact ? 3 : on ? 6 : 0,
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",

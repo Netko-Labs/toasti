@@ -51,6 +51,8 @@ export interface GlassSettings {
   /** Percent, 35 to 95, as the person set it; null takes the tint's default for the theme (`defaultOpacity`). */
   opacity: number | null;
   blur: GlassBlur;
+  /** macOS only. Older profiles use Liquid Glass on supported systems. */
+  macStyle?: "liquid" | "frosted";
 }
 
 export const DEFAULT_GLASS: GlassSettings = { on: true, tint: "auto", opacity: null, blur: "regular" };
@@ -300,6 +302,8 @@ export interface GlassLook {
 
 /** What the window's host and compositor say of its glass (mirin's `useWindowGlass()`). */
 export interface HostGlass {
+  /** The macOS host can draw an AppKit Liquid Glass veil. */
+  liquid?: boolean;
   available: boolean;
   drawing: boolean;
   /** The compositor leaves its tint out of an untinted pane: the person's tint is the whole tint. */
@@ -334,8 +338,9 @@ export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass):
   const opacity = frostOpacity(glass, dark, sharp);
   const solid = solidColor(glass, dark);
   const backdrop = backdropFor(dark, untinted ? (host.tone ?? null) : null);
+  const material: Material = host.liquid && glass.macStyle !== "frosted" ? "veil" : glass.blur;
   const look = {
-    material: asked ? glass.blur : undefined,
+    material: asked ? material : undefined,
     materialTint: untinted ? (false as const) : undefined,
     tint: frosted ? withAlpha(hex, opacity / 100) : null,
     solid,
@@ -364,8 +369,10 @@ export function parseGlass(value: unknown): GlassSettings {
   const read = new Map<string, unknown>(Object.entries(value));
   const on = read.get("on");
   const opacity = read.get("opacity");
+  const macStyle = read.get("macStyle");
   return {
     on: typeof on === "boolean" ? on : DEFAULT_GLASS.on,
+    ...(macStyle === "liquid" || macStyle === "frosted" ? { macStyle } : {}),
     tint: readTint(read.get("tint")),
     opacity: typeof opacity === "number" && Number.isFinite(opacity) ? clampOpacity(opacity) : null,
     blur: BLURS.find((entry) => entry.id === read.get("blur"))?.id ?? DEFAULT_GLASS.blur,

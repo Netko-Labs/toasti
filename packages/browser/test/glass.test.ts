@@ -194,6 +194,16 @@ describe("words on the sidebar's glass read on any backdrop", () => {
 });
 
 describe("the glass's look", () => {
+  test("Liquid Glass selects a root veil only when supported and enabled", () => {
+    const host = { available: true, drawing: true, untinted: true, liquid: true };
+    expect(glassLook(DEFAULT_GLASS, true, host).material).toBe("veil");
+    expect(glassLook({ ...DEFAULT_GLASS, macStyle: "frosted" }, true, host).material).toBe("regular");
+    expect(glassLook({ ...DEFAULT_GLASS, macStyle: "liquid", blur: "thick" }, true, { ...host, liquid: false }).material).toBe("thick");
+    expect(glassLook({ ...DEFAULT_GLASS, on: false }, true, host).material).toBeUndefined();
+    expect(glassLook(DEFAULT_GLASS, false, { ...host, drawing: false }).tint).toBeNull();
+    expect(parseGlass({ ...DEFAULT_GLASS, macStyle: "unknown" })).toEqual(DEFAULT_GLASS);
+  });
+
   test("Auto is neutral in Light and Dark, at least at their floors", () => {
     const blurred = { ...drawing, tone: "#808080" };
     expect(glassLook(DEFAULT_GLASS, false, blurred)).toMatchObject({ material: "regular", tint: "#F7F7F794", ink: { light: false } });

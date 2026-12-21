@@ -44,6 +44,12 @@ import { SpacesRow } from "./SpacesRow.tsx";
 export { FLOAT_INSET } from "./lights.ts";
 export const SIDEBAR_WIDTH = 250;
 
+/** Keep a full floating sidebar. A pinned Mac sidebar yields room to the page on narrow windows. */
+export function pinnedSidebarWidth(windowWidth: number, mac: boolean): number {
+  if (!mac || windowWidth <= 0) return SIDEBAR_WIDTH;
+  return Math.min(SIDEBAR_WIDTH, Math.max(196, Math.round(windowWidth * 0.23)));
+}
+
 type Dispatch = (action: Action) => void;
 
 export function Sidebar({
@@ -52,6 +58,7 @@ export function Sidebar({
   platform,
   look,
   floating = false,
+  width = SIDEBAR_WIDTH,
   download = null,
   geometry: shared,
 }: {
@@ -61,6 +68,7 @@ export function Sidebar({
   /** The sidebar's glass (`glassLook`): the floating sidebar wears it on its own pane. */
   look: GlassLook;
   floating?: boolean;
+  width?: number;
   /** How far the downloads in progress are, 0 to 1, or null when none runs: the Library's ring. */
   download?: number | null;
   /** Where things were painted, shared with the page area so a tab can be dropped on it (`drag.ts`). */
@@ -79,14 +87,14 @@ export function Sidebar({
   const macButtons = platform === "mac" && chrome.movable === true;
   const frame = sidebarFrame(macButtons ? null : controls, floating, chrome.movable === true);
   const base: ViewStyle = {
-    width: SIDEBAR_WIDTH,
+    width,
     paddingTop: frame.padTop,
     paddingBottom: SPACE.md,
     paddingHorizontal: frame.padX,
     gap: SPACE.sm,
   };
   // The rows' width inside the sidebar's padding.
-  const inner = SIDEBAR_WIDTH - 2 * frame.padX;
+  const inner = width - 2 * frame.padX;
   const float: ViewStyle = {
     position: "absolute",
     left: frame.left,
@@ -120,6 +128,7 @@ export function Sidebar({
       <TopRow
         tab={keyedTab(state)}
         macButtons={macButtons}
+        compact={width < 222}
         dispatch={dispatch}
         start={frame.left + frame.padX}
         pinned={!floating}
@@ -151,6 +160,7 @@ export function Sidebar({
 
 function TopRow({
   macButtons,
+  compact,
   tab,
   dispatch,
   start,
@@ -159,6 +169,7 @@ function TopRow({
 }: {
   tab: Tab | null;
   macButtons: boolean;
+  compact: boolean;
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
@@ -169,13 +180,13 @@ function TopRow({
   const atEnd = lightsAtEnd(side, chrome.movable === true);
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = macButtons && controls ? controls.width + SPACE.sm : lightsReserve(controls, start, chrome.movable === true);
+  const reserve = macButtons && controls ? controls.width + (compact ? SPACE.xs : SPACE.sm) : lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: 2 } : { paddingLeft: 2 }) }}>
       {atEnd ? null : room}
-      <View style={{ flexDirection: "row", gap: SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
+      <View style={{ flexDirection: "row", gap: compact ? 0 : SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
           icon={side === "right" ? "sidebarRight" : "sidebar"}
           label={pinned ? "Hide sidebar" : "Pin sidebar"}

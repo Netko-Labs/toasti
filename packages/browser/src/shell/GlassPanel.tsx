@@ -5,7 +5,7 @@
  * Appearance; Escape or a press outside closes it. Rows: the title and
  * Reset; Match light and dark and Toasti's ten colours; the
  * area and the hue strip for any colour, shared with a page's colour field
- * (`ColourPicker.tsx`); its HEX, typed; then Frosted glass, and only while
+ * (`ColourPicker.tsx`), its typed HEX, then the material and only while
  * it is on, Opacity and Blur. No paragraph.
  *
  * It stands beside the sidebar on whichever side it is, pinned, peeking or
@@ -35,7 +35,8 @@ import { RADIUS, SHADOW, SPACE, SWITCH_OFF, useTheme } from "../theme.ts";
 import { AutoTintDot, ColourDot } from "./ColourDot.tsx";
 import { ColourArea, type DragPhase, Field, HueStrip, PICKER_SKY, stepArea } from "./ColourPicker.tsx";
 import { useFieldKeys } from "./field-keys.ts";
-import { FLOAT_INSET, SIDEBAR_WIDTH } from "./Sidebar.tsx";
+import { supportsLiquidGlass } from "../platform.ts";
+import { FLOAT_INSET, pinnedSidebarWidth, SIDEBAR_WIDTH } from "./Sidebar.tsx";
 import { GUTTER } from "./slide.ts";
 
 type Dispatch = (action: Action) => void;
@@ -77,7 +78,8 @@ export function panelPlace(o: {
   windowHeight: number;
   mac?: boolean;
 }): PanelPlace {
-  const beside = o.sidebar === "pinned" ? SIDEBAR_WIDTH : o.sidebar === "floating" ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : GUTTER;
+  const pinned = pinnedSidebarWidth(o.windowWidth, o.mac === true);
+  const beside = o.sidebar === "pinned" ? pinned : o.sidebar === "floating" ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : GUTTER;
   const known = o.windowWidth > 0;
   const width = known ? Math.min(PANEL_WIDTH, Math.max(160, o.windowWidth - 2 * MARGIN)) : PANEL_WIDTH;
   let offset = beside + GAP;
@@ -100,6 +102,7 @@ export function GlassPanel({
   space,
   dark,
   sharp,
+  drawing = true,
   place,
   dispatch,
   onPreview,
@@ -110,6 +113,7 @@ export function GlassPanel({
   dark: boolean;
   /** The blur isn't confirmed (`sharpBackdrop`): the opacity's floor is higher. */
   sharp: boolean;
+  drawing?: boolean;
   place: PanelPlace;
   dispatch: Dispatch;
   /** The glass while something is dragged (the sidebar shows it), null when it lifts. */
@@ -244,16 +248,22 @@ export function GlassPanel({
         <View style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, backgroundColor: hex, borderWidth: 1, borderColor: theme.line }} />
       </View>
       <View style={{ height: 1, backgroundColor: theme.line }} />
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Text style={{ fontSize: 13, fontWeight: "medium", color: theme.ink }}>Frosted glass</Text>
-        <Switch on={shown.on} label="Frosted glass" onChange={(on) => commit({ on })} />
-      </View>
+      {place.mac && supportsLiquidGlass ? (
+        <MacMaterial glass={shown} commit={commit} />
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ fontSize: 13, fontWeight: "medium", color: theme.ink }}>Frosted glass</Text>
+          <Switch on={shown.on} label="Frosted glass" onChange={(on) => commit({ on })} />
+        </View>
+      )}
       {shown.on ? (
         <>
-          <Opacity value={opacity} min={range.min} max={range.max} roles={roles} onFocus={focus("opacity")} onChange={setOpacity} />
-          {place.mac ? (
-            <Text style={{ fontSize: 12, color: theme.mute }}>macOS controls the blur. Reduce Transparency keeps the sidebar solid.</Text>
-          ) : <Blur value={shown.blur} onChange={(blur) => commit({ blur })} />}
+          {place.mac && !drawing ? (
+            <Text style={{ fontSize: 12, color: theme.mute }}>Glass is unavailable. Check Reduce Transparency in macOS Accessibility settings.</Text>
+          ) : (
+            <Opacity value={opacity} min={range.min} max={range.max} roles={roles} onFocus={focus("opacity")} onChange={setOpacity} />
+          )}
+          {place.mac ? null : <Blur value={shown.blur} onChange={(blur) => commit({ blur })} />}
         </>
       ) : null}
     </>
@@ -293,6 +303,44 @@ export function GlassPanel({
           body
         )}
       </View>
+    </View>
+  );
+}
+
+const MAC_MATERIALS = [["liquid", "Liquid Glass"], ["frosted", "Frosted"], ["solid", "Solid"]] as const;
+
+function MacMaterial({ glass, commit }: {
+  glass: GlassSettings;
+  commit: (change: Partial<GlassSettings>) => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const selected = glass.on ? glass.macStyle ?? "liquid" : "solid";
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel="Sidebar material"
+      style={{ flexDirection: "row", padding: 3, borderRadius: RADIUS.control, backgroundColor: theme.panelHover }}
+    >
+      {MAC_MATERIALS.map(([id, name]) => {
+        const on = selected === id;
+        return (
+          <View
+            key={id}
+            accessibilityRole="radio"
+            accessibilityLabel={name}
+            accessibilityState={{ checked: on }}
+            focusable
+            onPress={() => commit(id === "solid" ? { on: false } : { on: true, macStyle: id })}
+            style={{
+              flex: id === "liquid" ? 1.5 : 1, height: 28, alignItems: "center", justifyContent: "center",
+              borderRadius: RADIUS.control - 2, backgroundColor: on ? theme.active : undefined,
+              shadow: on && !theme.dark ? "0 1 2 0 #0000001F" : undefined,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: on ? "semibold" : "medium", color: on ? theme.ink : theme.mute }}>{name}</Text>
+          </View>
+        );
+      })}
     </View>
   );
 }

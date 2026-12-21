@@ -186,8 +186,10 @@ session restore. Those integrations are still pending on macOS. Website challeng
 and protected media depend on the service and browser configuration.
 
 The macOS window has a minimum content size of 480 × 370 points. The
-native window buttons follow either sidebar, including its floating
-position. Setup and the command bar leave room for the buttons. The
+pinned sidebar uses 23% of the window width, rounded to the nearest
+point and limited to 196–250 points. The floating sidebar stays 250
+points wide. The native window buttons follow the sidebar on either side,
+including its floating position. Setup and the command bar leave room for the buttons. The
 floating sidebar and dialogs consume clicks before they reach a page.
 
 The native menu bar includes Toasti, File, Edit, View, History, Window
@@ -204,13 +206,20 @@ Controls and body text use the Mac system font. Headings use Bricolage
 Grotesque.
 
 Click the selected Space at the bottom of the sidebar and choose
-**Sidebar colour and glass…** to adjust the tint and opacity. You can
-also search for **Sidebar colour** with Command-L.
-AppKit blurs the desktop behind the window. The pinned sidebar and
-gutter expose that backdrop. Toasti supplies the tint and opacity, and
-the page remains opaque. The floating sidebar and command bar use solid
-fills. macOS sets blur strength. Reduce Transparency or turning off
-Frosted glass uses the solid fallback.
+**Sidebar colour and glass…** to change its material, tint and opacity.
+You can also search for **Sidebar colour** with Command-L. **Use default**
+restores the browser setting for this Space.
+
+On macOS 26 or later, **Liquid Glass** is the default when glass is on.
+The Mirin host draws an AppKit `NSGlassEffectView` behind the window
+content. **Frosted** uses the classic behind-window blur, also used on
+older macOS versions. **Solid** turns both off. Rebuild the host along
+with Toasti to enable the new effect.
+
+The pinned sidebar and gutter expose the backdrop through Toasti’s tint.
+The page stays opaque. The floating sidebar and command bar use solid
+fills. macOS controls blur strength. Reduce Transparency keeps the
+window solid without changing the saved choice.
 
 ## Check the integration
 

@@ -24,7 +24,7 @@ import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, type GlassLook, type GlassSettings, glassLook, inkFor, sharpBackdrop } from "../glass.ts";
-import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
+import { holdsShortcutKey, holdsSpaceKey, type Platform, supportsLiquidGlass } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { bookmarkable } from "../state/library.ts";
@@ -75,7 +75,7 @@ import { useSites } from "../bridge/site.ts";
 import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
 import { GlassTint } from "./parts.tsx";
-import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
+import { FLOAT_INSET, pinnedSidebarWidth, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
@@ -237,8 +237,8 @@ export function Shell({
   const shownGlass = state.customize ? (glassPreview ?? effectiveGlass) : effectiveGlass;
   const glassSpace = typeof state.customize === "object" ? currentSpace(state) : undefined;
   const look = useMemo(
-    () => glassLook(shownGlass, dark, { available, drawing, untinted, tone }),
-    [shownGlass, dark, available, drawing, untinted, tone],
+    () => glassLook(shownGlass, dark, { available, drawing, untinted, tone, liquid: platform === "mac" && supportsLiquidGlass }),
+    [shownGlass, dark, available, drawing, untinted, tone, platform],
   );
   // What floats over the page inside the window can't be blurred: an opaque frost (`floatingLook`).
   const floatLook = useMemo(
@@ -591,14 +591,16 @@ export function Shell({
     [host, platform, live],
   );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
-  const side = sidebarLayout(state.sidebar, held, motion);
+  const [windowWidth, setWindowWidth] = useState(0);
+  const pinnedWidth = pinnedSidebarWidth(windowWidth, platform === "mac");
+  const side = sidebarLayout(state.sidebar, held, motion, pinnedWidth);
   const floating = side.look === "floating";
+  const sidebarWidth = floating ? SIDEBAR_WIDTH : pinnedWidth;
   // Which edge of the window the sidebar is on; the page's box keeps the gutter on the other.
   const sidebarSide = state.prefs.sidebarSide;
   const right = sidebarSide === "right";
   const pageLeft = right ? GUTTER : side.pageStart;
   const pageRight = right ? side.pageStart : GUTTER;
-  const [windowWidth, setWindowWidth] = useState(0);
   const [windowHeight, setWindowHeight] = useState(0);
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
@@ -609,7 +611,7 @@ export function Shell({
     floating,
     filled,
     windowWidth,
-    sidebarWidth: SIDEBAR_WIDTH,
+    sidebarWidth,
     slideMs: side.ms,
   });
   // Floating, the pointer leaving the sidebar and its inset puts it away, unless it went onto the
@@ -624,7 +626,7 @@ export function Shell({
         placed: chrome.movable === true,
         mac: platform === "mac",
         windowWidth,
-        sidebarWidth: SIDEBAR_WIDTH,
+        sidebarWidth,
       })
     : null;
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
@@ -735,10 +737,10 @@ export function Shell({
             onHoverChange={floating ? peekHover.layer : undefined}
             style={{
               position: "absolute",
-              ...edge(sidebarSide, filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.offset),
+              ...edge(sidebarSide, filled ? -(sidebarWidth + 2 * FLOAT_INSET) : side.offset),
               top: 0,
               bottom: 0,
-              width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
+              width: floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth,
               transitionMs: side.ms,
             }}
           >
@@ -753,6 +755,7 @@ export function Shell({
                 <WorkingSpaces.Provider value={workingSpaces}>
                   <NowPlayingContext.Provider value={nowPlaying}>
                   <Sidebar
+                    width={sidebarWidth}
                     state={state}
                     dispatch={dispatch}
                     platform={platform}
@@ -774,6 +777,7 @@ export function Shell({
                 glass={effectiveGlass}
                 space={glassSpace}
                 dark={dark}
+                drawing={drawing}
                 sharp={sharpBackdrop({ available, drawing, untinted, tone })}
                 place={panelPlace({
                   mac: platform === "mac",

@@ -17,6 +17,22 @@ const reload = (state: BrowserState): BrowserState => {
 };
 
 describe("Space colours", () => {
+  test("the Mac material saves independently for each Space and inherits again on reset", () => {
+    const state = run(stubState(true),
+      { type: "setGlass", glass: { macStyle: "liquid" } },
+      { type: "switchSpace", space: "work" },
+      { type: "setGlass", glass: { macStyle: "frosted" }, space: "work" },
+      { type: "switchSpace", space: "home" },
+    );
+    const saved = reload(state);
+    expect(spaceAppearance(saved).glass.macStyle).toBe("liquid");
+    const work = reduce(saved, { type: "switchSpace", space: "work" });
+    expect(spaceAppearance(work).glass.macStyle).toBe("frosted");
+    const solid = reload(reduce(work, { type: "setGlass", glass: { on: false }, space: "work" }));
+    expect(spaceAppearance(solid).glass.on).toBe(false);
+    expect(spaceAppearance(reduce(solid, { type: "resetGlass", space: "work" })).glass).toEqual(state.glass);
+  });
+
   const glass = { ...DEFAULT_GLASS, tint: "#383563", opacity: 91 };
 
   test("preview never saves a draft, even for another Space", () => {

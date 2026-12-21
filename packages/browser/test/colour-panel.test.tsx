@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { type NativeTransport, render } from "@mirinjs/metal";
 import { DEFAULT_GLASS, type GlassSettings, tintHex } from "../src/glass.ts";
+import { supportsLiquidGlass } from "../src/platform.ts";
 import { PALETTE } from "../src/palette.ts";
 import { GlassPanel, PANEL_HEIGHT, PANEL_WIDTH, panelPlace } from "../src/shell/GlassPanel.tsx";
 import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
@@ -13,7 +14,7 @@ import type { Action } from "../src/state/types.ts";
 
 type Node = { type: string; props?: Record<string, unknown>; children?: unknown[] };
 
-function labels(node: unknown, out: string[]): string[] {
+function labels(node: unknown, out: string[] = []): string[] {
   if (!node || typeof node !== "object") return out;
   const { props = {}, children = [] } = node as Node;
   const label = (props.access as { label?: unknown } | undefined)?.label;
@@ -33,7 +34,7 @@ function find(node: unknown, label: string): Node | null {
   return null;
 }
 
-async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}, dark = false): Promise<unknown> {
+async function tree(glass: GlassSettings, dispatch: (action: Action) => void = () => {}, dark = false, mac = false, drawing = true): Promise<unknown> {
   let last = "";
   const transport: NativeTransport = {
     send(line) {
@@ -44,9 +45,9 @@ async function tree(glass: GlassSettings, dispatch: (action: Action) => void = (
     simulate() {},
     close() {},
   };
-  const place = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 });
+  const place = panelPlace({ mac, side: "left", sidebar: "pinned", windowWidth: 1200, windowHeight: 800 });
   const root = render(
-    <GlassPanel glass={glass} dark={dark} sharp place={place} dispatch={dispatch} onPreview={() => {}} />,
+    <GlassPanel glass={glass} dark={dark} sharp drawing={drawing} place={place} dispatch={dispatch} onPreview={() => {}} />,
     transport,
   );
   await new Promise((done) => setTimeout(done, 20));
@@ -68,6 +69,14 @@ describe("where the colour panel stands", () => {
     expect(panelPlace({ side: "left", sidebar: "hidden", windowWidth: 1200, windowHeight: 800 }).offset).toBeLessThan(40);
   });
 
+  test("the Mac colour panel follows the compact pinned sidebar, on either side", () => {
+    for (const side of ["left", "right"] as const) {
+      const place = panelPlace({ side, mac: true, sidebar: "pinned", windowWidth: 840, windowHeight: 900 });
+      expect(place.offset).toBe(196 + 12);
+      expect(place.edge).toBe(side);
+    }
+  });
+
   test("a small window keeps it inside, narrower and scrolling where it must", () => {
     const narrow = panelPlace({ side: "left", sidebar: "pinned", windowWidth: 420, windowHeight: 800 });
     expect(narrow.offset + narrow.width).toBeLessThanOrEqual(420 - 8);
@@ -80,6 +89,22 @@ describe("where the colour panel stands", () => {
 });
 
 describe("the colour panel's controls", () => {
+  test("the Mac material selector reflects the saved choice, with no opacity on solid glass", async () => {
+    const panel = await tree(DEFAULT_GLASS, undefined, false, true);
+    if (!supportsLiquidGlass) {
+      expect(labels(panel)).toContain("Frosted glass");
+      expect(labels(panel)).not.toContain("Liquid Glass");
+      return;
+    }
+    expect(find(panel, "Liquid Glass")?.props?.access).toMatchObject({ checked: true });
+    const frosted = await tree({ ...DEFAULT_GLASS, macStyle: "frosted" }, undefined, false, true);
+    expect(find(frosted, "Frosted")?.props?.access).toMatchObject({ checked: true });
+    const solid = await tree({ ...DEFAULT_GLASS, on: false }, undefined, false, true);
+    expect(find(solid, "Solid")?.props?.access).toMatchObject({ checked: true });
+    expect(labels(solid)).not.toContain("Opacity");
+    expect(labels(await tree(DEFAULT_GLASS, undefined, true, true, false))).not.toContain("Opacity");
+  });
+
   test("the automatic tint has equal halves inside a separate rim, even when deselected", async () => {
     for (const tint of ["auto", "sky"]) {
       const control = find(await tree({ ...DEFAULT_GLASS, tint }), "Match light and dark");

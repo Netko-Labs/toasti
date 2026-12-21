@@ -4,6 +4,11 @@
  * desktops, and whatever is Dashi's is found here at run time.
  */
 
+import { release } from "node:os";
+
+/** macOS 26 is Darwin 25. The host also checks the native class before using it. */
+export const supportsLiquidGlass = process.platform === "darwin" && Number.parseInt(release(), 10) >= 25;
+
 export type Platform = "dashi" | "mac" | "windows" | "linux";
 
 export function detectPlatform(

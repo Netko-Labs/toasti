@@ -59,6 +59,7 @@ record, with dates and reasons.
 | 2026-12-19 | Kagi and DuckDuckGo in the command bar | Offer Kagi alongside the existing engines. Allow one-off searches with `!kagi` and `!ddg` without changing any saved preference. |
 | 2026-12-19 | More vivid colours on neutral pages | Match ten colour families across icon, accent and sidebar choices. Keep deeper ink for text and brighter colours for controls. Each named sidebar tint adapts to light and dark. A custom hex stays fixed. Preserve the orange `crust` icon and the cool `crust` accent and sidebar when opening older profiles. |
 | 2026-12-20 | Use the sibling `../mirin` checkout for Toasti's Metal package and native host | Building both from one revision keeps the driver and host in sync and removes the need for a browser-specific checkout. |
+| 2026-12-21 | Use native Liquid Glass for glass-enabled sidebars on macOS 26 and up. Fit the pinned sidebar to smaller Mac windows. | Keep Frosted and Solid available per Space, honour Reduce Transparency and leave pages opaque. At 840 points wide, a 196-point sidebar gives 54 points back to the page. A floating sidebar keeps its full width. |
 
 ## Open
 
