@@ -60,6 +60,7 @@ import { ExtensionsPage } from "./ExtensionsPage.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
+import { GlassPaint } from "./GlassPaint.tsx";
 import { GlassPanel, panelPlace } from "./GlassPanel.tsx";
 import { cardPlace, HoverCard } from "./HoverCard.tsx";
 import { HoverCards, useHoverCard } from "./hover-card.ts";
@@ -77,7 +78,6 @@ import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
-import { GlassTint } from "./parts.tsx";
 import { FLOAT_INSET, Sidebar } from "./Sidebar.tsx";
 import { DragShield, SidebarGrip } from "./SidebarGrip.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -688,7 +688,10 @@ export function Shell({
         onHoverChange={floating ? peekHover.window : undefined}
       >
         <FieldKeysContext.Provider value={fieldKey}>
-          <GlassTint color={look.tint} />
+          <GlassPaint
+            look={look}
+            box={{ width: windowWidth, height: windowHeight, sidebar: { x: right ? windowWidth - pinnedWidth : 0, width: pinnedWidth } }}
+          />
           {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
               and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
           <View style={filled ? { flex: 1 } : { flex: 1, padding: GUTTER, paddingLeft: pageLeft, paddingRight: pageRight }}>
@@ -768,6 +771,7 @@ export function Shell({
                   <NowPlayingContext.Provider value={nowPlaying}>
                   <Sidebar
                     width={sidebarWidth}
+                    windowHeight={windowHeight}
                     state={state}
                     dispatch={dispatch}
                     platform={platform}

@@ -38,7 +38,8 @@ import { Icon } from "./icons.tsx";
 import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { useCopy } from "./clipboard.ts";
-import { Favicon, GlassTint, IconButton } from "./parts.tsx";
+import { GlassPaint } from "./GlassPaint.tsx";
+import { Favicon, IconButton } from "./parts.tsx";
 import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
@@ -55,6 +56,7 @@ export function Sidebar({
   look,
   floating = false,
   width = SIDEBAR_WIDTH,
+  windowHeight = 0,
   download = null,
   geometry: shared,
 }: {
@@ -65,6 +67,8 @@ export function Sidebar({
   look: GlassLook;
   floating?: boolean;
   width?: number;
+  /** For the floating pane's gradient. */
+  windowHeight?: number;
   /** How far the downloads in progress are, 0 to 1, or null when none runs: the Library's ring. */
   download?: number | null;
   /** Where things were painted, shared with the page area so a tab can be dropped on it (`drag.ts`). */
@@ -120,7 +124,13 @@ export function Sidebar({
       materialTint={floating ? look.materialTint : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
-      {floating ? <GlassTint color={look.tint} radius={RADIUS.frame - 1} /> : null}
+      {floating ? (
+        <GlassPaint
+          look={look}
+          box={{ width: width - 2, height: windowHeight - frame.top - frame.left - 2, sidebar: { x: 0, width: width - 2 } }}
+          radius={RADIUS.frame - 1}
+        />
+      ) : null}
       <TopRow
         tab={keyedTab(state)}
         macButtons={macButtons}

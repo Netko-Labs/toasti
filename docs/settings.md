@@ -56,10 +56,14 @@ last change, whole, through a temporary file renamed over it
   `--dark` keep one for that run only: the file keeps its theme until the
   person picks one in the command bar.
 - `glass`: the sidebar's glass (below). `tint` is `auto`, one of the
-  ten accent ids listed below, or any colour as `#RRGGBB`. Older
-  names still load (`flour` and `night` as `#FAF9F6` and `#171B20`, Dashi's
-  as below). `opacity` is a percent, 35 to 95, or `null` for the tint's own
-  default; it is what the person set, drawn at least at the colour's floor.
+  ten accent ids listed below, a theme's id (`themes.ts`), or any colour as
+  `#RRGGBB`. Older names still load (`flour` and `night` as `#FAF9F6` and
+  `#171B20`, Dashi's as below). Optional `blend` holds one or two more
+  colours after `tint` for a gradient, `angle` its direction in degrees as
+  CSS counts them and `grain` the film grain in percent; a theme brings its
+  own `angle` and `grain`. `opacity` is a percent, 35 to 95, or `null` for
+  the tint's own default; it is what the person set, drawn at least at the
+  colour's floor.
 - `sidebar`: `pinned` or `hidden` (a sidebar floating out when Toasti quits
   is kept as hidden).
 - `sidebarSide`: the side of the window the sidebar sits on, pinned or
@@ -397,14 +401,16 @@ have the keyboard, ⇧ in bigger steps; each has a name for a screen reader.
   use the solid fallback.
 - The floating sidebar uses an opaque version of the tint because the
   backdrop is behind the window. Menus, the command bar and dialogs
-  stay neutral in both themes. In Solid, the automatic tint uses its
-  solid colour. A palette or custom colour mixes 35% into the theme base.
+  stay neutral in both themes. Solid is the colour or the gradient as
+  picked.
 - **Opacity** while glass is active ranges from the colour's floor (35% at least)
   to 95%. The floor is the lowest opacity at which the sidebar's words keep
   their contrast on any backdrop (below); the slider starts there, and an
-  opacity saved under it is drawn at the floor. Match light and dark starts
-  at 58% by day and 62% after dark, a colour at 40%; another colour keeps
-  the opacity set.
+  opacity saved under it is drawn at the floor. A colour, a theme and Match
+  light and dark by day start at 92%, so a colour stays the colour picked
+  over any desktop. Match light and dark starts at 85% after dark: thinner,
+  secondary text would need a title's ink. Another colour keeps the opacity
+  set.
 - **Blur** on other platforms offers Light, Medium and Strong
   (`thin`, `regular` and `thick`). AppKit controls the blur on macOS.
 
@@ -418,9 +424,11 @@ worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
 1. **The ink.** The tint at opacity *a* comes out, pixel by pixel, between
    itself over black (`lo`) and over white (`hi`); every backdrop lies
    between. Words are black or white leaning, from the neutral pairs
-   (`#151515` and `#5E5E5E` dark, `#F8F8F8` and `#B5B5B5` light) deepened until body text keeps 4.5:1 and secondary 3:1 over their
-   own worst case (`hi` for light words, `lo` for dark ones). Where both
-   sides read, the one that reads better over the compositor's `tone`.
+   (`#151515` and `#5E5E5E` dark, `#F8F8F8` and `#B5B5B5` light) deepened
+   until every word, secondary text too, keeps 4.5:1 over its own worst case
+   (`hi` for light words, `lo` for dark ones), on the fill it sits on: a
+   field, or the selected row. Where both sides read, the one that reads
+   better over the compositor's `tone`.
 2. **The floor.** Where no ink can, the opacity rises: each colour has the
    lowest opacity at which one side reads over both `lo` and `hi`
    (`glassFloor`, judged at the alpha byte painted). Unless the compositor
@@ -431,8 +439,13 @@ worst case, not against a mean colour (`docs/research-glass.md`; `glass.ts`):
    so every colour has a floor.
 3. **A local backing.** The selected row's white lift under light words
    would break them over a white backdrop for some colours; there the row
-   takes a darker backing (`#00000033`) instead. Nothing else is
-   recoloured, and nothing is outlined.
+   takes a darker backing (`#00000033`) instead. Nothing is outlined.
+4. **Every shade of a gradient.** One ink has to read on all of it, so the
+   floor and the ink are judged on every shade it passes through, mixed in
+   OKLab (`gradient.ts`). Where two colours ask for opposite inks (white and
+   black, say), the stops move lighter or darker, whichever is nearer for
+   all of them, until one ink keeps 5.2:1 (`readableStops`). The ten themes
+   are drawn as designed.
 
 The table shows the lowest opacity with confirmed blur first and
 unconfirmed blur second. A single value applies in both cases.
@@ -444,22 +457,32 @@ unconfirmed blur second. A single value applies in both cases.
 | Peppermint | 63% / 76% | 90% |
 | Basil | 63% / 75% | 90% |
 | Avocado | 58% / 75% | 91% |
-| Tangerine | 71% / 77% | 93% |
-| Marmalade | 82% | 89% |
-| Jam | 86% | 81% |
+| Tangerine | 71% / 77% | 94% |
+| Marmalade | 93% | 84% |
+| Jam | 88% | 81% |
 | Fig | 90% | 81% |
 | Slate | 82% | 81% |
 | Pepper | 69% / 83% | 79% / 83% |
+| Ink | 52% / 74% | 64% / 82% |
+| Mist | 57% / 76% | 73% / 83% |
+| Lagoon | 60% / 76% | 86% |
+| Aurora | 56% / 75% | 81% / 82% |
+| Meadow | 54% / 74% | 85% |
+| Dusk | 56% / 75% | 69% / 81% |
+| Orchid | 56% / 75% | 79% / 81% |
+| Ember | 59% / 76% | 86% |
+| Neon | 87% | 81% |
+| Midnight | 66% / 82% | 62% / 81% |
 | Custom mid grey (`#777777`) | 98% | 98% |
 
-A 42% Slate draws at 82% in Light and 81% in Dark. The defaults
-(58% and 62%) keep their look where the blur is confirmed. Without
-confirmed blur, Match light and dark draws at 80% after dark. The solid surfaces and the opaque floating
-ones don't need a floor: their words are read on their own colour (`inkFor`).
+A 42% Slate draws at 82% in Light and 81% in Dark. The solid surfaces and
+the opaque floating ones don't need a floor: their words are read on their
+own colour (`inkFor`).
 `test/glass.test.ts` proves it over every hue, saturation and brightness on
 a grid, the dots, every opacity from 35 to 95%, Light and Dark, with and
 without `tone`, over black, white, saturated colours and greys, on a row
-and on the selected row.
+and on the selected row. `test/themes.test.ts` does the same for every
+shade of the themes and of any two or three colours, floating and solid too.
 
 ### On Dashi
 
