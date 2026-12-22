@@ -21,7 +21,7 @@ stage=$(mktemp -d "$out/.toasti.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cd "$stage"
 app="$stage/Toasti.app"
-bun "$browser/node_modules/@mirinjs/metal/src/cli.ts" build "$browser/src/main.tsx" \
+bun "$browser/node_modules/@mirinjs/metal/src/cli.ts" build "$browser/src/app.ts" \
   --id dev.netko.toasti --name Toasti --host "$host" --out "$app"
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/Frameworks" "$resources/assets"

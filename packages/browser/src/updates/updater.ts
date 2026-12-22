@@ -12,12 +12,16 @@ export type UpdateStatus =
   | { kind: "downloading"; share: number }
   | { kind: "ready"; release: number }
   | { kind: "installing"; release: number }
+  /** This release crashed after its restart, and Metal went back to this copy. */
+  | { kind: "undone"; release: number }
   | { kind: "failed"; what: "check" | "install" };
 
 export interface Updater {
   status: () => UpdateStatus;
   subscribe: (listener: () => void) => () => void;
   check: () => Promise<void>;
+  /** Checks, and takes a release that was undone here too. */
+  retry: () => Promise<void>;
   /** Installs the downloaded release and starts it in this one's place. */
   install: () => Promise<void>;
   /** Checks a moment after the start, then every few hours. */
@@ -27,7 +31,7 @@ export interface Updater {
 export interface UpdaterParts {
   /** The channel's release, if it is newer than this copy. */
   find: () => Promise<UpdateCandidate | null>;
-  /** Removes the version the last update replaced: this one has started well. */
+  /** Removes the version the last update replaced, once this one works. */
   settle: () => Promise<unknown>;
   /** Closes everything; the process still runs after it. */
   quit: () => Promise<boolean>;
@@ -52,7 +56,7 @@ export function createUpdater({ find, settle, quit, now = Date.now, log = consol
     set({ kind: "failed", what });
   };
 
-  async function look(): Promise<void> {
+  async function look(takesUndone: boolean): Promise<void> {
     // A release that waits for its restart keeps its place while a newer one is looked for.
     const waiting = ready;
     if (!waiting) set({ kind: "checking" });
@@ -61,6 +65,10 @@ export function createUpdater({ find, settle, quit, now = Date.now, log = consol
       const found = await find();
       if (!found || (waiting && found.release <= waiting.release)) {
         if (!waiting) set({ kind: "current", checkedAt: now() });
+        return;
+      }
+      if (found.hasFailed && !takesUndone) {
+        if (!waiting) set({ kind: "undone", release: found.release });
         return;
       }
       if (!waiting) set({ kind: "downloading", share: 0 });
@@ -80,9 +88,9 @@ export function createUpdater({ find, settle, quit, now = Date.now, log = consol
     }
   }
 
-  const check = (): Promise<void> => {
+  const check = (takesUndone = false): Promise<void> => {
     if (status.kind === "installing") return Promise.resolve();
-    checking ??= look().finally(() => {
+    checking ??= look(takesUndone).finally(() => {
       checking = null;
     });
     return checking;
@@ -96,7 +104,8 @@ export function createUpdater({ find, settle, quit, now = Date.now, log = consol
         listeners.delete(listener);
       };
     },
-    check,
+    check: () => check(),
+    retry: () => check(true),
     async install() {
       const candidate = ready;
       if (!candidate?.installAndRestart || status.kind === "installing") return;

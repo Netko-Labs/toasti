@@ -10,6 +10,7 @@ const none = (): null => null;
 export interface UpdateModel {
   status: UpdateStatus;
   check: () => void;
+  retry: () => void;
   install: () => void;
 }
 
@@ -17,5 +18,5 @@ export function useUpdates(): UpdateModel | null {
   const updater = useContext(UpdaterContext);
   const status = useSyncExternalStore<UpdateStatus | null>(updater?.subscribe ?? never, updater?.status ?? none);
   if (!updater || !status) return null;
-  return { status, check: () => void updater.check(), install: () => void updater.install() };
+  return { status, check: () => void updater.check(), retry: () => void updater.retry(), install: () => void updater.install() };
 }

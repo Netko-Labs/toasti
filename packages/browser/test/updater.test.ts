@@ -9,6 +9,7 @@ import { updateWords } from "../src/shell/UpdateCard.tsx";
 import type { Action } from "../src/state/types.ts";
 import { stubState } from "../src/state/stub.ts";
 import { installedRelease } from "../src/updates/channel.ts";
+import { watchHealth } from "../src/updates/health.ts";
 import { createUpdater, type UpdaterParts, type UpdateStatus } from "../src/updates/updater.ts";
 
 function candidate(release: number, parts: Partial<UpdateCandidate> = {}): UpdateCandidate {
@@ -16,6 +17,7 @@ function candidate(release: number, parts: Partial<UpdateCandidate> = {}): Updat
     release,
     size: 1,
     sha256: "",
+    hasFailed: false,
     stage: async (progress) => {
       for (const received of [0, 50, 100]) progress?.({ received, total: 100 });
       return "/tmp/release";
@@ -91,6 +93,38 @@ test("a newer release that finishes during an install doesn't offer a second one
   await installing;
 });
 
+test("a release that was undone waits for the person, and a newer one doesn't", async () => {
+  const releases = [candidate(4, { hasFailed: true }), candidate(4, { hasFailed: true }), candidate(5)];
+  const { updater, seen } = fixture(async () => releases.shift() ?? null);
+  await updater.check();
+  expect(seen.map(({ kind }) => kind)).toEqual(["checking", "undone"]);
+  expect(updateWords(updater.status(), 1000)).toMatchObject({ press: "retry", label: "Try again" });
+  await updater.retry();
+  expect(updater.status()).toEqual({ kind: "ready", release: 4 });
+  await updater.check();
+  expect(updater.status()).toEqual({ kind: "ready", release: 5 });
+});
+
+test("a copy works once pages load, until Chromium crashes", () => {
+  let hello = (): void => {};
+  let exit = (_code: number): void => {};
+  const health = watchHealth({
+    onHello: (listener) => { hello = listener; return () => {}; },
+    onExit: (listener) => { exit = listener; return () => {}; },
+  });
+  const now = () => [health.isWorking(), health.hasLostPages()];
+  expect(now()).toEqual([false, false]);
+  hello();
+  expect(now()).toEqual([true, false]);
+  exit(0);
+  expect(now()).toEqual([true, false]);
+  exit(5);
+  expect(now()).toEqual([false, true]);
+  hello();
+  expect(now()).toEqual([true, false]);
+  expect(watchHealth(undefined).isWorking()).toBe(true);
+});
+
 test("nothing newer says when it was checked; a failure says which step failed", async () => {
   const quiet = fixture(async () => null);
   await quiet.updater.check();
@@ -148,7 +182,7 @@ test("the Toasti menu checks for updates, then restarts into one", () => {
       menu,
       menuState(stubState(false)),
       (action) => log.push(action),
-      status ? { status, check: () => log.push("check"), install: () => log.push("install") } : null,
+      status ? { status, check: () => log.push("check"), retry: () => log.push("retry"), install: () => log.push("install") } : null,
     );
   const label = (status?: UpdateStatus) =>
     commands(status).menus[0]?.items.flatMap((item) => (item.type === "command" && item.id === "update" ? [item.label] : []));
