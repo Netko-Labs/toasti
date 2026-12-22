@@ -86,6 +86,14 @@ describe("the Spaces track (SpacesWays)", () => {
     expect(2 * TRACK_INSET + (fit.shown.length - 1) * TRACK_ICON + fit.currentWidth + TRACK_MORE).toBeLessThanOrEqual(190);
   });
 
+  test("a narrow track keeps the selected agent and its group clear of the Library", () => {
+    const reserved = 9 + 2 * TRACK_ICON;
+    const fit = trackFit(spaces(4), "agent", 140, reserved);
+    expect(fit.hidden).toBe(4);
+    expect(2 * TRACK_INSET + TRACK_MORE + reserved - TRACK_ICON + fit.currentWidth).toBeLessThanOrEqual(140);
+    expect(trackFit(spaces(4), "s3", 140, 9 + TRACK_ICON).shown).toEqual([{ id: "s3" }]);
+  });
+
   test("an active agent keeps its menu and the overflow button in the track", () => {
     const reserved = 9 + 2 * TRACK_ICON;
     const fit = trackFit(spaces(8), "agent", 192, reserved);

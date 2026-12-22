@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast, DEFAULT_GLASS, glassLook } from "../src/glass.ts";
 import { commandFit, selectedLook, selectedWash } from "../src/shell/CommandBar.tsx";
-import { panelPlace } from "../src/shell/GlassPanel.tsx";
+import { panelPlace } from "../src/shell/panel-place.ts";
 import { greetingSize, newTabFit } from "../src/shell/NewTabPage.tsx";
 import { BODY, sheetFit } from "../src/shell/Welcome.tsx";
 import { DARK, DARK_HIGH_CONTRAST, HEIGHT, themeFor } from "../src/theme.ts";
@@ -111,15 +111,15 @@ describe("contrast", () => {
 });
 
 describe("the command bar's selected row", () => {
-  test("both panels tint their selection with the chosen accent", () => {
-    const light = glassLook(DEFAULT_GLASS, false, { available: false, drawing: false, untinted: false, tone: null });
-    const theme = themeFor(false, light, false, { accent: "marmalade" });
-    expect(light.ink.light).toBe(false);
-    expect(selectedWash(light, theme)).toBe(`${theme.accent}1A`);
-    const dark = glassLook(DEFAULT_GLASS, true, { available: false, drawing: false, untinted: false, tone: null });
-    const darkTheme = themeFor(true, dark, false, { accent: "marmalade" });
-    expect(dark.ink.light).toBe(true);
-    expect(selectedWash(dark, darkTheme)).toBe(`${darkTheme.accentInk}26`);
-    expect(selectedWash({ ...dark, backing: true }, darkTheme)).toBe(darkTheme.active);
+  test("the plain panel tints its selection with the accent, a Space's colour lifts it as the sidebar does", () => {
+    const style = { accent: "marmalade" };
+    for (const dark of [false, true]) {
+      const plain = themeFor(dark, undefined, false, style);
+      const look = glassLook(DEFAULT_GLASS, dark, { available: false, drawing: false, untinted: false, tone: null });
+      expect(selectedWash(look, plain)).toBe(`${plain.accentInk}${dark ? "26" : "1A"}`);
+      const worn = themeFor(dark, look, false, style);
+      expect(selectedWash(look, worn)).toBe(worn.active);
+      expect(selectedWash({ ...look, backing: true }, worn)).toBe(worn.active);
+    }
   });
 });

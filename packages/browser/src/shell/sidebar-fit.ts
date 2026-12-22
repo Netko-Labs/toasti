@@ -115,9 +115,10 @@ export function trackFit<T extends { id: string }>(
   const room = width - 2 * TRACK_INSET - reserved;
   const available = room - (TRACK_MENU - TRACK_ICON);
   const allFit = (spaces.length + 1) * TRACK_ICON <= available;
-  const capacity = allFit ? spaces.length : Math.max(1, Math.floor((available - TRACK_MORE) / TRACK_ICON));
-  const shown = spaces.slice(0, capacity);
   const selected = spaces.find((space) => space.id === current);
+  // With a selected agent, the other Spaces can all live under +N.
+  const capacity = allFit ? spaces.length : Math.max(selected ? 1 : 0, Math.floor((available - TRACK_MORE) / TRACK_ICON));
+  const shown = spaces.slice(0, capacity);
   if (selected && !shown.includes(selected)) shown[shown.length - 1] = selected;
   const hidden = spaces.length - shown.length;
   const remaining = room - (shown.length - 1) * TRACK_ICON - (hidden ? TRACK_MORE : TRACK_ICON);

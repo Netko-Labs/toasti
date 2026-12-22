@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { DEFAULT_GLASS, type GlassSettings, parseGlass } from "./glass.ts";
 import { parseSavedSpaces, type SavedSpaces } from "./state/saved.ts";
 import { type EngineId, isEngineId } from "./state/search.ts";
+import { parseSidebarWidth } from "./state/sidebar-width.ts";
 import {
   type CleanupAfter,
   type ContrastSetting,
@@ -44,6 +45,8 @@ export interface Settings {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on. */
   sidebarSide: SidebarSide;
+  /** The sidebar's width as dragged, px, or null for automatic. */
+  sidebarWidth: number | null;
   /** The accent, a palette colour's id. */
   accent: string;
   /** The sidebar's tab rows, roomy or snug. */
@@ -68,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cleanup: DEFAULT_PREFS.cleanup,
   contrast: DEFAULT_PREFS.contrast,
   sidebarSide: DEFAULT_PREFS.sidebarSide,
+  sidebarWidth: DEFAULT_PREFS.sidebarWidth,
   accent: DEFAULT_PREFS.accent,
   tabRows: DEFAULT_PREFS.tabRows,
   motion: DEFAULT_PREFS.motion,
@@ -84,6 +88,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
   cleanup: settings.cleanup,
   contrast: settings.contrast,
   sidebarSide: settings.sidebarSide,
+  sidebarWidth: settings.sidebarWidth,
   accent: settings.accent,
   tabRows: settings.tabRows,
   motion: settings.motion,
@@ -95,7 +100,7 @@ export const prefsOf = (settings: Settings): Prefs => ({
 const CLEANUPS: readonly CleanupAfter[] = ["off", "12h", "1d", "1w"];
 const CONTRASTS: readonly ContrastSetting[] = ["system", "high", "standard"];
 const SIDES: readonly SidebarSide[] = ["left", "right"];
-const ROWS: readonly TabRows[] = ["roomy", "snug"];
+const ROWS: readonly TabRows[] = ["snug", "roomy", "large"];
 const MOTIONS: readonly MotionSetting[] = ["full", "reduced"];
 const LIBRARY_VIEWS: readonly LibraryView[] = ["grid", "list"];
 
@@ -142,6 +147,7 @@ export function parseSettings(text: string): Settings {
     cleanup: CLEANUPS.find((value) => value === read.get("cleanup")) ?? DEFAULT_SETTINGS.cleanup,
     contrast: CONTRASTS.find((value) => value === read.get("contrast")) ?? DEFAULT_SETTINGS.contrast,
     sidebarSide: SIDES.find((value) => value === read.get("sidebarSide")) ?? DEFAULT_SETTINGS.sidebarSide,
+    sidebarWidth: parseSidebarWidth(read.get("sidebarWidth")),
     accent: PALETTE.find((entry) => entry.id === read.get("accent"))?.id ?? DEFAULT_SETTINGS.accent,
     tabRows: ROWS.find((value) => value === read.get("tabRows")) ?? DEFAULT_SETTINGS.tabRows,
     motion: MOTIONS.find((value) => value === read.get("motion")) ?? DEFAULT_SETTINGS.motion,

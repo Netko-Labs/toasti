@@ -24,7 +24,7 @@ import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, type GlassLook, type GlassSettings, glassLook, inkFor, sharpBackdrop } from "../glass.ts";
-import { holdsShortcutKey, holdsSpaceKey, type Platform } from "../platform.ts";
+import { holdsShortcutKey, holdsSpaceKey, type Platform, supportsLiquidGlass } from "../platform.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { bookmarkable } from "../state/library.ts";
@@ -42,6 +42,7 @@ import { snapshot, withSaved } from "../state/saved.ts";
 import { visitsPath, type Visits } from "../state/visits.ts";
 import { EMPTY_SESSION, restoredPlaces, restoredSplits, type SavedSession, snapshotSession } from "../state/session.ts";
 import { MAIN, pagesIn } from "../state/split.ts";
+import { floatingSidebarWidth, pinnedSidebarWidth } from "../state/sidebar-width.ts";
 import { stubState } from "../state/stub.ts";
 import type { Action, BrowserState, SidebarSide, ThemeSetting } from "../state/types.ts";
 import { readDesktopContrast } from "../desktop-contrast.ts";
@@ -59,7 +60,12 @@ import { ExtensionsPage } from "./ExtensionsPage.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
 import { Requests, frontRequest } from "./Requests.tsx";
-import { GlassPanel, panelPlace } from "./GlassPanel.tsx";
+import { GlassPaint } from "./GlassPaint.tsx";
+import { GlassPanel } from "./GlassPanel.tsx";
+import { LauncherTheme, useLauncher } from "./launcher.ts";
+import { panelPlace } from "./panel-place.ts";
+import { cardPlace, HoverCard } from "./HoverCard.tsx";
+import { HoverCards, useHoverCard } from "./hover-card.ts";
 import { ImportLayer } from "./ImportSheet.tsx";
 import { NewTabPage } from "./NewTabPage.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -74,8 +80,8 @@ import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
-import { GlassTint } from "./parts.tsx";
-import { FLOAT_INSET, SIDEBAR_WIDTH, Sidebar } from "./Sidebar.tsx";
+import { FLOAT_INSET, Sidebar } from "./Sidebar.tsx";
+import { DragShield, SidebarGrip } from "./SidebarGrip.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
 import { LeaveHint, useExclusiveAccess } from "./Fullscreen.tsx";
 import { GUTTER, HIDE_MS, PEEK_DELAY_MS, sidebarLayout, useHeld } from "./slide.ts";
@@ -237,8 +243,8 @@ export function Shell({
   const shownGlass = state.customize ? (glassPreview ?? effectiveGlass) : effectiveGlass;
   const glassSpace = typeof state.customize === "object" ? currentSpace(state) : undefined;
   const look = useMemo(
-    () => glassLook(shownGlass, dark, { available, drawing, untinted, tone }),
-    [shownGlass, dark, available, drawing, untinted, tone],
+    () => glassLook(shownGlass, dark, { available, drawing, untinted, tone, liquid: platform === "mac" && supportsLiquidGlass }),
+    [shownGlass, dark, available, drawing, untinted, tone, platform],
   );
   // What floats over the page inside the window can't be blurred: an opaque frost (`floatingLook`).
   const floatLook = useMemo(
@@ -250,10 +256,13 @@ export function Shell({
   const theme = useMemo(() => themeFor(dark, look, high, style), [dark, look, high, style]);
   const floatTheme = useMemo(() => themeFor(dark, floatLook, high, style), [dark, floatLook, high, style]);
   const plain = useMemo(() => themeFor(dark, undefined, high, style), [dark, high, style]);
-  // A Space colours its sidebar. Keep menus and dialogs neutral so its accent can stand on its own.
+  // Menus and dialogs stay neutral, so the accent can stand on its own; what the Space switcher opens doesn't (`launcher.ts`).
   const raised = useMemo<GlassLook>(() => ({
     solid: plain.panel, ink: inkFor(plain.panel), material: undefined, materialTint: undefined, tint: null,
   }), [plain.panel]);
+  const neutral = useMemo(() => ({ look: raised, theme: plain }), [raised, plain]);
+  const launcher = useLauncher({ glass: shownGlass, sidebar: floatLook, plain: neutral, dark, high, style });
+  const overlayWears = state.overlay?.kind === "spaceMenu" || state.overlay?.kind === "spaces" ? launcher : neutral;
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -591,14 +600,23 @@ export function Shell({
     [host, platform, live],
   );
   const held = useHeld(state.sidebar, motion ? HIDE_MS : 0);
-  const side = sidebarLayout(state.sidebar, held, motion);
+  const [windowWidth, setWindowWidth] = useState(0);
+  // While its edge is dragged the sidebar is as wide as the pointer says; the settings keep it when the button lifts.
+  const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
+  const pinnedWidth = draggedWidth ?? pinnedSidebarWidth(windowWidth, platform === "mac", state.prefs.sidebarWidth);
+  const floatingWidth = floatingSidebarWidth(state.prefs.sidebarWidth);
+  const side = sidebarLayout(state.sidebar, held, motion, pinnedWidth, floatingWidth);
   const floating = side.look === "floating";
+  const sidebarWidth = floating ? floatingWidth : pinnedWidth;
+  // The whole title and address of what the pointer rests on in the sidebar, until something opens or changes.
+  const hover = useHoverCard(
+    [state.space, shownId, state.sidebar, state.overlay?.kind, !!state.command, !!state.customize, !!state.drag, draggedWidth].join(),
+  );
   // Which edge of the window the sidebar is on; the page's box keeps the gutter on the other.
   const sidebarSide = state.prefs.sidebarSide;
   const right = sidebarSide === "right";
   const pageLeft = right ? GUTTER : side.pageStart;
   const pageRight = right ? side.pageStart : GUTTER;
-  const [windowWidth, setWindowWidth] = useState(0);
   const [windowHeight, setWindowHeight] = useState(0);
   // The window controls sit in the sidebar's top row: they go with it (pinned or
   // peeking keeps them), on a compositor that can hide them, and follow it where it can place them.
@@ -609,7 +627,7 @@ export function Shell({
     floating,
     filled,
     windowWidth,
-    sidebarWidth: SIDEBAR_WIDTH,
+    sidebarWidth,
     slideMs: side.ms,
   });
   // Floating, the pointer leaving the sidebar and its inset puts it away, unless it went onto the
@@ -624,7 +642,7 @@ export function Shell({
         placed: chrome.movable === true,
         mac: platform === "mac",
         windowWidth,
-        sidebarWidth: SIDEBAR_WIDTH,
+        sidebarWidth,
       })
     : null;
   // Now playing: at the sidebar's foot, or a pill over the page while the sidebar is hidden.
@@ -675,7 +693,10 @@ export function Shell({
         onHoverChange={floating ? peekHover.window : undefined}
       >
         <FieldKeysContext.Provider value={fieldKey}>
-          <GlassTint color={look.tint} />
+          <GlassPaint
+            look={look}
+            box={{ width: windowWidth, height: windowHeight, sidebar: { x: right ? windowWidth - pinnedWidth : 0, width: pinnedWidth } }}
+          />
           {/* The same box whether the sidebar is hidden or floats over it: Chrome isn't resized for a peek,
               and is resized once as a pinned sidebar comes or goes, never with its frames (`slide.ts`). */}
           <View style={filled ? { flex: 1 } : { flex: 1, padding: GUTTER, paddingLeft: pageLeft, paddingRight: pageRight }}>
@@ -735,10 +756,10 @@ export function Shell({
             onHoverChange={floating ? peekHover.layer : undefined}
             style={{
               position: "absolute",
-              ...edge(sidebarSide, filled ? -(SIDEBAR_WIDTH + 2 * FLOAT_INSET) : side.offset),
+              ...edge(sidebarSide, filled ? -(sidebarWidth + 2 * FLOAT_INSET) : side.offset),
               top: 0,
               bottom: 0,
-              width: floating ? SIDEBAR_WIDTH + 2 * FLOAT_INSET : SIDEBAR_WIDTH,
+              width: floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth,
               transitionMs: side.ms,
             }}
           >
@@ -749,10 +770,13 @@ export function Shell({
               />
             ) : null}
             {side.drawn && !filled ? (
-              <ThemeContext.Provider value={floating ? floatTheme : theme}>
+              <ThemeContext.Provider value={floating ? floatTheme : theme}><LauncherTheme.Provider value={launcher.theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>
+                  <HoverCards.Provider value={hover.point}>
                   <NowPlayingContext.Provider value={nowPlaying}>
                   <Sidebar
+                    width={sidebarWidth}
+                    windowHeight={windowHeight}
                     state={state}
                     dispatch={dispatch}
                     platform={platform}
@@ -762,18 +786,44 @@ export function Shell({
                     geometry={geometry}
                   />
                   </NowPlayingContext.Provider>
+                  </HoverCards.Provider>
                 </WorkingSpaces.Provider>
-              </ThemeContext.Provider>
+              </LauncherTheme.Provider></ThemeContext.Provider>
             ) : null}
           </View>
+          {draggedWidth === null ? null : <DragShield />}
+          {pinned && side.drawn && !filled ? (
+            <SidebarGrip
+              width={sidebarWidth}
+              windowWidth={windowWidth}
+              side={sidebarSide}
+              dispatch={dispatch}
+              onDraft={setDraggedWidth}
+              keys={handleKeys}
+            />
+          ) : null}
           <ThemeContext.Provider value={plain}>
+            {hover.card && side.drawn && !filled ? (
+              <HoverCard
+                card={hover.card}
+                place={cardPlace({
+                  at: hover.card.at,
+                  side: sidebarSide,
+                  beside: floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth,
+                  windowWidth,
+                  windowHeight,
+                })}
+              />
+            ) : null}
             <ZenLayer on={zen} tab={activeTab(state)} look={raised} dispatch={dispatch} />
             {state.customize ? (
               <GlassPanel
                 key={glassSpace?.id ?? "default"}
                 glass={effectiveGlass}
+                accent={accent}
                 space={glassSpace}
                 dark={dark}
+                drawing={drawing}
                 sharp={sharpBackdrop({ available, drawing, untinted, tone })}
                 place={panelPlace({
                   mac: platform === "mac",
@@ -781,13 +831,16 @@ export function Shell({
                   sidebar: filled || !side.drawn ? "hidden" : floating ? "floating" : "pinned",
                   windowWidth,
                   windowHeight,
+                  sidebarWidth,
                 })}
                 dispatch={dispatch}
                 onPreview={setGlassPreview}
                 onWindowKey={windowKey}
               />
             ) : null}
-            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
+            <ThemeContext.Provider value={overlayWears.theme}>
+              <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={overlayWears.look} features={engine ? engine.features() : null} />
+            </ThemeContext.Provider>
             {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}
             {shownRequests.length > 0 ? (
               <Requests
@@ -821,7 +874,9 @@ export function Shell({
               dispatch={dispatch}
             />
             <ImportLayer state={state} dispatch={dispatch} />
-            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <ThemeContext.Provider value={launcher.theme}>
+              <CommandBar state={state} dispatch={dispatch} platform={platform} look={launcher.look} />
+            </ThemeContext.Provider>
             <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
           <ThemeContext.Provider value={plain}>

@@ -30,6 +30,7 @@ export const SHOW_MS = 180;
 export const HIDE_MS = 140;
 /** Off the window's edge: past the floating sidebar, its inset and its shadow. */
 export const OFF = -(SIDEBAR_WIDTH + 2 * FLOAT_INSET + 40);
+const offBy = (width: number): number => OFF - Math.max(0, width - SIDEBAR_WIDTH);
 
 export interface SidebarLayout {
   /** How it looks: beside the page, or floating over it. */
@@ -48,13 +49,19 @@ export interface SidebarLayout {
  * The sidebar's layer and the page for `mode`, `held` being the mode it
  * left while it is still sliding away (`useHeld`).
  */
-export function sidebarLayout(mode: SidebarMode, held: SidebarMode, motion: boolean): SidebarLayout {
+export function sidebarLayout(
+  mode: SidebarMode,
+  held: SidebarMode,
+  motion: boolean,
+  pinnedWidth = SIDEBAR_WIDTH,
+  floatingWidth = SIDEBAR_WIDTH,
+): SidebarLayout {
   const ms = motion ? (mode === "hidden" ? HIDE_MS : SHOW_MS) : undefined;
-  if (mode === "pinned") return { look: "pinned", offset: 0, drawn: true, pageStart: SIDEBAR_WIDTH, ms };
+  if (mode === "pinned") return { look: "pinned", offset: 0, drawn: true, pageStart: pinnedWidth, ms };
   if (mode === "peek") return { look: "floating", offset: 0, drawn: true, pageStart: GUTTER, ms };
   // Hidden: a pinned one slides away as it was and the page waits for it.
-  if (held === "pinned") return { look: "pinned", offset: OFF, drawn: true, pageStart: SIDEBAR_WIDTH, ms };
-  return { look: "floating", offset: OFF, drawn: held === "peek", pageStart: GUTTER, ms };
+  if (held === "pinned") return { look: "pinned", offset: offBy(pinnedWidth), drawn: true, pageStart: pinnedWidth, ms };
+  return { look: "floating", offset: offBy(floatingWidth), drawn: held === "peek", pageStart: GUTTER, ms };
 }
 
 /**

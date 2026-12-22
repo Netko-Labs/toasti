@@ -22,9 +22,9 @@ export function mix(a: string, b: string, w: number): string {
   return toHex(x.map((v, i) => v * w + (y[i] as number) * (1 - w)));
 }
 
-/** Choose the more legible foreground for a solid glyph or button. */
+/** The words on a solid button or glyph: white wherever it keeps 4.5:1 (on a strong colour it reads better than black at the same ratio). */
 export function inkOnFill(fill: string): string {
-  return contrast("#000000", fill) > contrast("#FFFFFF", fill) ? "#000000" : "#FFFFFF";
+  return contrast("#FFFFFF", fill) >= 4.5 ? "#FFFFFF" : "#000000";
 }
 
 /** The colour under a glyph after a solid or translucent fill is drawn. */

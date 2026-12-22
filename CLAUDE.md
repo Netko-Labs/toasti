@@ -89,17 +89,20 @@ without the owner's answer.
   `--dark` or `--light` keeps one, and the command bar's "Theme: …"
   switches it; the page's address is edited in the command bar (the
   sidebar's address pill or ❖L opens it on the address, all selected;
-  its copy-link button copies it without trackers, through the host's
+  what the sidebar cuts shows whole in a card beside it while the pointer
+  rests there, `shell/HoverCard.tsx`; the pill's copy-link button copies it without trackers, through the host's
   clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
   address opens the site controls from its sliders, and shows a zoom badge,
-  `shell/SiteControls.tsx`); the sidebar's colour and glass (any colour,
-  its words kept readable on any backdrop: `glass.ts`,
+  `shell/SiteControls.tsx`); the sidebar's colour and glass (a theme, any
+  colour or a gradient of up to three, its words kept readable on any
+  backdrop: `themes.ts`, `gradient.ts`, `glass.ts`,
   `docs/research-glass.md`) are customized in one panel
   (`shell/GlassPanel.tsx`) from the Space menu at the bottom, the command
   bar or Settings. Settings sets the browser defaults. The
   Library button at the sidebar's foot opens Bookmarks, History and
-  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning and
-  side (left or right) are kept in a settings file (`docs/settings.md`);
+  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning,
+  side (left or right) and width (its edge drags: `shell/SidebarGrip.tsx`)
+  are kept in a settings file (`docs/settings.md`);
   the window's controls follow the sidebar's first row where the platform
   can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
   `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
@@ -118,7 +121,8 @@ without the owner's answer.
   sessions (`shell/NowPlaying.tsx`, `docs/bridge.md`, "Now playing");
   Spaces hold tabs, pinned tabs and folders, with an icon and a colour, and
   are switched, made, edited and moved between from the Spaces track (one
-  pill of icons, `shell/SpacesRow.tsx`; All Spaces and the New Space
+  pill of icons, `shell/SpacesRow.tsx`; it, what it opens and the command
+  bar wear the Space's colour, `shell/launcher.ts`; All Spaces and the New Space
   sheet with its icon grid, `shell/SpaceOverlays.tsx`,
   `shell/SpaceSheet.tsx`; icons in `state/space-icons.ts`), the
   tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,

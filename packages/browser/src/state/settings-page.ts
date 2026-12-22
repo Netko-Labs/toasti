@@ -21,7 +21,7 @@ import {
 import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { tintName } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
-import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel, supportsLiquidGlass } from "../platform.ts";
 import type { ClearSince, ClearWhat, SiteSetting } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
@@ -31,6 +31,7 @@ import { homeShort } from "./folders.ts";
 import { newBookmarkFolder } from "./library.ts";
 import { folderList, totalBookmarks } from "./library-page.ts";
 import { ENGINES, type EngineId } from "./search.ts";
+import { NARROW_SIDEBAR, WIDE_SIDEBAR } from "./sidebar-width.ts";
 import { engineId } from "./engine-tabs.ts";
 import {
   type Action,
@@ -164,6 +165,12 @@ const SIDES: { id: SidebarSide; label: string }[] = [
   { id: "right", label: "Right" },
 ];
 
+const WIDTHS: { id: string; label: string; width: number | null }[] = [
+  { id: "auto", label: "Automatic", width: null },
+  { id: "narrow", label: "Narrow", width: NARROW_SIDEBAR },
+  { id: "wide", label: "Wide", width: WIDE_SIDEBAR },
+];
+
 const CONTRASTS: { id: ContrastSetting; label: string }[] = [
   { id: "system", label: "System" },
   { id: "high", label: "On" },
@@ -214,8 +221,9 @@ function contrastNote(desktop: boolean | null | undefined): string {
 }
 
 const ROWS: { id: TabRows; label: string }[] = [
-  { id: "roomy", label: "Roomy" },
   { id: "snug", label: "Snug" },
+  { id: "roomy", label: "Roomy" },
+  { id: "large", label: "Large" },
 ];
 
 const MOTIONS: { id: MotionSetting; label: string }[] = [
@@ -227,6 +235,8 @@ const setPrefs = (prefs: Partial<BrowserState["prefs"]>): Action => ({ type: "se
 
 function appearance(state: BrowserState, context: SettingsContext): Section {
   const prefs = state.prefs;
+  const material = !state.glass.on ? "solid"
+    : context.platform === "mac" && supportsLiquidGlass && state.glass.macStyle !== "frosted" ? "Liquid Glass" : "frosted";
   return section("appearance", "Appearance", [
     {
       title: "Theme",
@@ -278,9 +288,20 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
           control: { kind: "choice", options: SIDES, value: prefs.sidebarSide, pick: (id) => setPrefs({ sidebarSide: id as SidebarSide }) },
         },
         {
+          id: "sidebarWidth",
+          name: "Width",
+          note: `Or drag the sidebar's edge; double-click it for Automatic.${prefs.sidebarWidth === null ? "" : ` Now ${prefs.sidebarWidth} px.`}`,
+          control: {
+            kind: "choice",
+            options: WIDTHS,
+            value: WIDTHS.find((entry) => entry.width === prefs.sidebarWidth)?.id ?? null,
+            pick: (id) => setPrefs({ sidebarWidth: WIDTHS.find((entry) => entry.id === id)?.width ?? null }),
+          },
+        },
+        {
           id: "glass",
           name: "Default colour and glass",
-          note: state.glass.on ? `${tintName(state.glass.tint)}, frosted` : `${tintName(state.glass.tint)}, solid`,
+          note: `${tintName(state.glass.tint)}, ${material}`,
           control: { kind: "button", label: "Customize…", action: { type: "customize", open: true } },
         },
         {
@@ -297,7 +318,7 @@ function appearance(state: BrowserState, context: SettingsContext): Section {
         {
           id: "tabRows",
           name: "Tab rows",
-          note: "Snug fits more tabs in the sidebar",
+          note: "Snug fits more tabs in the sidebar; Large has bigger words",
           control: { kind: "choice", options: ROWS, value: prefs.tabRows, pick: (id) => setPrefs({ tabRows: id as TabRows }) },
         },
         {

@@ -8,12 +8,13 @@ import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
 import { type Platform, spaceKeyLabel } from "../platform.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, ThemeContext, TYPE, useTheme } from "../theme.ts";
 import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
+import { LauncherTheme } from "./launcher.ts";
 import { Keycaps, SpaceMark } from "./parts.tsx";
-import { spaceMarkColor, spaceSelection } from "./space-colors.ts";
+import { spaceMarkColor } from "./space-colors.ts";
 import { TRACK_ICON, TRACK_INSET, TRACK_MENU, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
@@ -41,12 +42,14 @@ export function SpacesRow({
   const working = useContext(WorkingSpaces);
   const yours = state.spaces.filter((space) => !space.agent);
   const agents = state.spaces.filter((space) => space.agent);
-  // A grouped agent must still have its own menu when selected.
-  const visibleAgents = agents.length > AGENT_ICONS ? agents.filter((space) => space.id === state.space) : agents;
-  const folded = agents.length - visibleAgents.length;
   const hover = (id: string) => (on: boolean) => setHovered((was) => (on ? id : was === id ? null : was));
   // The track's room, once laid out: until then, the sidebar's less its padding and the Library button.
   const [width, setWidth] = useState(250 - 2 * 10 - SPACE.xs - 32);
+  // On a narrow track the second agent would crowd out the active Space's menu.
+  // Always keep a selected agent out of the group so its menu can open.
+  const agentLimit = width < 2 * TRACK_INSET + LINE + 2 * TRACK_ICON + TRACK_MENU + TRACK_MORE ? 1 : AGENT_ICONS;
+  const visibleAgents = agents.length > agentLimit ? agents.filter((space) => space.id === state.space) : agents;
+  const folded = agents.length - visibleAgents.length;
   const track = useRef({ x: 0, y: 0 });
   const agentSlots = visibleAgents.length + (folded ? 1 : 0);
   const agentsWidth = agentSlots ? LINE + agentSlots * TRACK_ICON : 0;
@@ -183,10 +186,11 @@ function SpaceIcon({
   // A tab in it plays sound (and isn't muted): a speaker by the icon, so sound is never from nowhere.
   const on = menu !== null;
   const showName = menu && menu.width > TRACK_MENU;
+  const compact = showName && menu.width < 90;
   const playing = playsSound(space);
   const label = space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`;
   const preview = tip !== null || target;
-  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? `${theme.agent}38` : undefined;
+  const fill = on ? theme.activeSpace : preview ? theme.fieldHover : working ? `${theme.agent}38` : undefined;
   return (
     <View
       accessibilityRole="tab"
@@ -218,8 +222,8 @@ function SpaceIcon({
         height: TRACK_ICON,
         flexShrink: 0,
         flexDirection: "row",
-        gap: 3,
-        paddingHorizontal: on ? 6 : 0,
+        gap: compact ? 2 : 3,
+        paddingHorizontal: compact ? 3 : on ? 6 : 0,
         borderRadius: TRACK_ICON / 2,
         alignItems: "center",
         justifyContent: "center",
@@ -251,7 +255,7 @@ function SpaceIcon({
 
 /** A Space's name and key over its icon, while the pointer or the keyboard is on it. */
 function Tip({ text, keyLabel, right }: { text: string; keyLabel: string | null; right: boolean }): React.ReactElement {
-  const theme = useTheme();
+  const theme = useContext(LauncherTheme);
   return (
     <View
       style={{
@@ -278,7 +282,7 @@ function Tip({ text, keyLabel, right }: { text: string; keyLabel: string | null;
           {text}
         </Text>
       </View>
-      {keyLabel ? <Keycaps label={keyLabel} /> : null}
+      {keyLabel ? <ThemeContext.Provider value={theme}><Keycaps label={keyLabel} /></ThemeContext.Provider> : null}
     </View>
   );
 }

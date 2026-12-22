@@ -80,12 +80,13 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
     host.onEvent((event) => {
       if (event.type === "glass") glass = event.drawing && event.untinted === true;
     });
-    let frost: (on: boolean) => void = () => {};
+    type Backdrop = "veil" | "regular" | undefined;
+    let setBackdrop: (material: Backdrop) => void = () => {};
     function Demo() {
-      const [on, setOn] = useState(true);
-      frost = setOn;
+      const [material, setMaterial] = useState<Backdrop>("veil");
+      setBackdrop = setMaterial;
       return (
-        <View material={on ? "regular" : undefined} materialTint={false} style={{ flex: 1, backgroundColor: "#ddeeff" }}>
+        <View material={material} materialTint={false} style={{ flex: 1, backgroundColor: "#ddeeff" }}>
           <Embed socket={engine.pageSocket} passKeys={["super+l"]} style={{ flex: 1 }} />
         </View>
       );
@@ -139,10 +140,15 @@ test.skipIf(process.platform !== "darwin" || !chrome || !binary)(
       await until("return from new tab", () => active()?.title === "size 720");
       if (process.env.TOASTI_TEST_GLASS) expect(glass).toBe(true);
       if (glass) {
-        frost(false);
+        setBackdrop(undefined);
         await until("solid", () => !glass);
-        frost(true);
+        setBackdrop("regular");
         await until("frost", () => glass);
+        setBackdrop("veil");
+        host.setSize(740, 520);
+        await until("page on veil", () => glass && active()?.title === "size 740");
+        host.setSize(720, 520);
+        await until("restore after veil", () => glass && active()?.title === "size 720");
       }
       if (native) {
         engine.onRequest((request) => {

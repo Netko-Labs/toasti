@@ -1,7 +1,7 @@
 /**
  * The sheet that makes or edits a Space (the owner's picks; the SpaceNew
- * board): its icon and name side by side, an icon grid with a search, the
- * ten colours (or a custom `#RRGGBB`), and whether it cleans up idle
+ * board): its icon and name side by side, an icon grid with a search, a
+ * theme or its colours one by one, and whether it cleans up idle
  * tabs. Until an icon is picked, the name suggests one (`guessSpaceIcon`).
  * Edited, it can be deleted (asked first: its tabs go to Cleaned up).
  * Every change is in the draft (`BrowserState.overlay`) until Save.
@@ -10,6 +10,7 @@ import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { spaceInk } from "../palette.ts";
 import { type Platform, spaceKeyLabel } from "../platform.ts";
+import { wornTheme } from "../state/space-appearance.ts";
 import { guessSpaceIcon } from "../state/space-icons.ts";
 import type { Action, BrowserState, CleanupAfter, SpaceDraft } from "../state/types.ts";
 import { HEIGHT, LIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
@@ -17,9 +18,14 @@ import { Icon } from "./icons.tsx";
 import { IconGrid } from "./IconGrid.tsx";
 import { SpaceColours } from "./SpaceColours.tsx";
 import { SheetButton, surfaceIsDark } from "./parts.tsx";
+import { Segments } from "./Segments.tsx";
+import { ThemePicker } from "./ThemePicker.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 
 type Dispatch = (action: Action) => void;
+
+const WIDTH = 356;
+const PAGES = ["Details", "Themes", "Colours"] as const;
 
 const CLEANUPS: readonly { value: CleanupAfter; label: string }[] = [
   { value: "off", label: "Never" },
@@ -43,8 +49,10 @@ export function SpaceSheet({
 }): React.ReactElement {
   const theme = useTheme();
   const fieldKeys = useFieldKeys();
-  const [page, setPage] = useState<"Details" | "Colours">("Details");
+  const [page, setPage] = useState<(typeof PAGES)[number]>("Details");
   const change = (part: Partial<SpaceDraft>): void => dispatch({ type: "draft", change: part });
+  const defaults = { accent: state.prefs.accent, glass: state.glass };
+  const worn = { accent: draft.accent ?? defaults.accent, glass: draft.glass ?? defaults.glass };
   const editing = draft.space === null ? undefined : state.spaces.find((space) => space.id === draft.space);
   // The last of your Spaces stays.
   const mine = state.spaces.filter((space) => !space.agent);
@@ -63,7 +71,7 @@ export function SpaceSheet({
         occlude
         focusTrap
         style={{
-          width: 356,
+          width: WIDTH,
           padding: SPACE.lg,
           gap: SPACE.md,
           borderRadius: RADIUS.sheet,
@@ -103,30 +111,21 @@ export function SpaceSheet({
             }}
           />
         </View>
-        <View style={{ flexDirection: "row", padding: 3, gap: 2, borderRadius: RADIUS.control, backgroundColor: theme.panelHover }}>
-          {(["Details", "Colours"] as const).map((label) => {
-            const on = label === page;
-            return (
-              <View
-                key={label}
-                accessibilityRole="radio"
-                accessibilityLabel={label}
-                accessibilityState={{ checked: on }}
-                onPress={() => setPage(label)}
-                style={{
-                  flex: 1, height: 28, borderRadius: RADIUS.chip, alignItems: "center", justifyContent: "center",
-                  backgroundColor: on ? (dark ? theme.active : "#FFFFFF") : undefined,
-                  shadow: on ? SHADOW.lift : undefined,
-                }}
-              >
-                <Text style={{ fontSize: TYPE.row, fontWeight: on ? "semibold" : "normal", color: on ? theme.ink : theme.mute }}>{label}</Text>
-              </View>
-            );
-          })}
-        </View>
+        <Segments label="Space settings" pages={PAGES} page={page} onPick={setPage} />
         <ScrollView key={page} style={{ height: Math.max(120, Math.min(318, height - 240)) }}>
-          {page === "Colours" ? (
-            <SpaceColours draft={draft} change={change} defaults={{ accent: state.prefs.accent, glass: state.glass }} />
+          {page === "Themes" ? (
+            <ThemePicker
+              glass={worn.glass}
+              accent={worn.accent}
+              dark={theme.dark}
+              width={WIDTH - 2 * SPACE.lg - 2}
+              columns={4}
+              preview={66}
+              onPick={(id) => change(wornTheme(worn.glass, id))}
+              onCustom={() => setPage("Colours")}
+            />
+          ) : page === "Colours" ? (
+            <SpaceColours draft={draft} change={change} defaults={defaults} />
           ) : (
             <View style={{ gap: SPACE.md }}>
               <IconGrid icon={icon} ink={ink} previewInk={previewInk} onPick={(icon) => change({ icon })} />

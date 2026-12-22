@@ -1,7 +1,7 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
 import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
-import { changeGlass } from "./space-appearance.ts";
+import { changeGlass, wearTheme } from "./space-appearance.ts";
 import { goUrl, isSearch, titleFor } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
@@ -530,6 +530,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return changeGlass(state, action.space, action.glass);
     case "resetGlass":
       return changeGlass(state, action.space);
+    case "wearTheme":
+      return settled(wearTheme(state, action.theme, action.space));
     case "customize": {
       if (!action.open) return { ...state, customize: false };
       const scoped = action.scope === "space" && !currentSpace(state).agent;

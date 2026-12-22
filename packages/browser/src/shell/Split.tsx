@@ -194,6 +194,7 @@ export function SplitGrip({
         alignItems: "center",
         justifyContent: "center",
         borderRadius: RADIUS.pill,
+        cursor: row ? "col-resize" : "row-resize",
       }}
     >
       <View style={{ width: row ? 4 : 36, height: row ? 36 : 4, borderRadius: 2, backgroundColor: theme.off }} />

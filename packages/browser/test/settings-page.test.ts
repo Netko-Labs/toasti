@@ -13,7 +13,7 @@ import { draftFor } from "../src/state/spaces.ts";
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { ENGINES, shuffledEngines } from "../src/state/search.ts";
 import { LICENCES, type SettingsContext, searchSettings, settingsSections, shortcutRows } from "../src/state/settings-page.ts";
-import { rowHeight } from "../src/shell/SidebarTabs.tsx";
+import { ROW_SIZES } from "../src/shell/tab-rows.ts";
 import { PALETTE } from "../src/palette.ts";
 import { LIGHT, themeFor } from "../src/theme.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -168,7 +168,9 @@ describe("Settings", () => {
     const rows = find("tabRows");
     if (rows?.kind !== "choice") throw new Error("tab rows is a choice");
     state = reduce(state, rows.pick("snug"));
-    expect(rowHeight(state.prefs.tabRows)).toBe(28);
+    expect(ROW_SIZES[state.prefs.tabRows].height).toBe(28);
+    state = reduce(state, rows.pick("large"));
+    expect(ROW_SIZES[state.prefs.tabRows].text).toBeGreaterThan(ROW_SIZES.roomy.text);
     const motion = find("motion");
     if (motion?.kind !== "choice") throw new Error("motion is a choice");
     state = reduce(state, motion.pick("reduced"));
@@ -298,7 +300,7 @@ describe("first run and the settings file", () => {
 
   test("prefs are kept, and what's wrong of them is the default", () => {
     const parsed = parseSettings(
-      '{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high","sidebarSide":"right"}',
+      '{"classic":true,"search":"ecosia","restore":false,"cleanup":"1w","contrast":"high","sidebarSide":"right","sidebarWidth":312}',
     );
     expect(prefsOf(parsed)).toEqual({
       classic: true,
@@ -307,6 +309,7 @@ describe("first run and the settings file", () => {
       cleanup: "1w",
       contrast: "high",
       sidebarSide: "right",
+      sidebarWidth: 312,
       accent: "pepper",
       tabRows: "roomy",
       motion: "full",
@@ -326,7 +329,7 @@ describe("first run and the settings file", () => {
     });
     expect(prefsOf(parseSettings('{"accent":"butter","tabRows":"tiny","motion":"none"}'))).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(
-      prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top"}')),
+      prefsOf(parseSettings('{"classic":"yes","search":"altavista","restore":1,"cleanup":"2d","contrast":true,"sidebarSide":"top","sidebarWidth":"300"}')),
     ).toEqual(prefsOf(DEFAULT_SETTINGS));
     expect(DEFAULT_SETTINGS.sidebarSide).toBe("left");
     const path = join(scratch(), "settings.json");

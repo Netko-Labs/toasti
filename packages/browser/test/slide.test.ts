@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { FLOAT_INSET, SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
+import { FLOAT_INSET, pinnedSidebarWidth, SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
 import { GUTTER, HIDE_MS, OFF, SHOW_MS, sidebarLayout } from "../src/shell/slide.ts";
 
 describe("sidebarLayout", () => {
+  test("a pinned Mac sidebar yields room to the page and holds its width until hidden", () => {
+    expect(pinnedSidebarWidth(0, true)).toBe(SIDEBAR_WIDTH);
+    expect(pinnedSidebarWidth(840, false)).toBe(SIDEBAR_WIDTH);
+    expect(pinnedSidebarWidth(1280, true)).toBe(SIDEBAR_WIDTH);
+    expect(pinnedSidebarWidth(1000, true)).toBe(230);
+    const narrow = pinnedSidebarWidth(840, true);
+    expect(narrow).toBe(196);
+    expect(pinnedSidebarWidth(480, true)).toBe(narrow);
+    expect(sidebarLayout("pinned", "pinned", true, narrow).pageStart).toBe(narrow);
+    expect(sidebarLayout("hidden", "pinned", true, narrow).pageStart).toBe(narrow);
+    expect(sidebarLayout("hidden", "hidden", false, narrow).pageStart).toBe(GUTTER);
+    expect(sidebarLayout("peek", "peek", true, narrow).pageStart).toBe(GUTTER);
+  });
+
   test("pinned: beside the page, which starts after it", () => {
     expect(sidebarLayout("pinned", "pinned", true)).toEqual({
       look: "pinned",

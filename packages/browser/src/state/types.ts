@@ -207,6 +207,8 @@ export interface Prefs {
   contrast: ContrastSetting;
   /** Which side of the window the sidebar is on (Settings › Appearance, the command bar). */
   sidebarSide: SidebarSide;
+  /** How wide the person dragged the sidebar, px; null is automatic (`state/sidebar-width.ts`). */
+  sidebarWidth: number | null;
   /** The accent: one of the palette's colours (`palette.ts`), neutral Pepper by default. */
   accent: string;
   /** The sidebar's tab rows: roomy (34 px) or snug (28 px). */
@@ -223,7 +225,7 @@ export interface Prefs {
 
 export type LibraryView = "grid" | "list";
 
-export type TabRows = "roomy" | "snug";
+export type TabRows = "snug" | "roomy" | "large";
 
 export type MotionSetting = "full" | "reduced";
 
@@ -240,6 +242,7 @@ export const DEFAULT_PREFS: Prefs = {
   cleanup: "off",
   contrast: "system",
   sidebarSide: "left",
+  sidebarWidth: null,
   accent: "pepper",
   tabRows: "roomy",
   motion: "full",
@@ -525,6 +528,8 @@ export type Action =
   /** Change some of the glass; a new tint takes its own default opacity. */
   | { type: "setGlass"; glass: Partial<GlassSettings>; space?: string }
   | { type: "resetGlass"; space?: string }
+  /** A theme by its id (`themes.ts`), or `auto`. */
+  | { type: "wearTheme"; theme: string; space?: string }
   /** Open or close the "Sidebar glass" panel. */
   | { type: "customize"; open: boolean; scope?: "space" }
   /** Into Zen mode or out of it. */

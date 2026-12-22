@@ -18,7 +18,7 @@ describe("the window's controls and the sidebar's first row", () => {
   }
 
   test("without controls the sidebar keeps its own padding and inset", () => {
-    expect(sidebarFrame(null, false)).toEqual({ top: 0, left: 0, padTop: 12, padX: 10 });
-    expect(sidebarFrame(null, true)).toEqual({ top: FLOAT_INSET, left: FLOAT_INSET, padTop: 12, padX: 10 });
+    expect(sidebarFrame(null, false)).toEqual({ top: 0, left: 0, padTop: 8, padX: 10 });
+    expect(sidebarFrame(null, true)).toEqual({ top: FLOAT_INSET, left: FLOAT_INSET, padTop: 8, padX: 10 });
   });
 });

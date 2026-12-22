@@ -21,14 +21,14 @@
  * on that strip's height; across it they are 12 px round, centred 20 px
  * apart from 20 px in, so the first starts 14 px in and the last ends
  * 66 px in (10 px before the strip's right). Without controls (a standard title bar) the sidebar
- * keeps its own padding.
+ * keeps its own padding. On the Mac the buttons stand as far from the side as from the top (`macLead`).
  */
 import type { Bounds } from "@mirinjs/metal";
 import type { SidebarSide } from "../state/types.ts";
 
 /** The row of page buttons, and the sidebar's own padding where no controls sit in it. */
 export const ROW = 28;
-const PAD_TOP = 12;
+const PAD_TOP = 8;
 const PAD_X = 10;
 /** The floating sidebar's inset from the window's edges. */
 export const FLOAT_INSET = 8;
@@ -94,6 +94,16 @@ export function lightsReserve(controls: Bounds | null, rowStart: number, placed:
   return Math.max(0, controls.x + controls.width - rowStart + LIGHTS_GAP);
 }
 
+/**
+ * The Mac's buttons, centred on the first row, stand as far from the sidebar's side as from its
+ * top (and from the address under them), so they follow the window's round corner.
+ */
+const macLead = (controls: Bounds): number => Math.round(PAD_TOP + (ROW - controls.height) / 2);
+
+/** The room the first row keeps for the Mac's buttons, from `rowStart` px into the sidebar. */
+export const macReserve = (controls: Bounds, rowStart: number, gap: number): number =>
+  macLead(controls) + controls.width + gap - rowStart;
+
 /** How wide the sidebar's layer is: the floating one has its inset on both sides. */
 export const layerWidth = (sidebarWidth: number, floating: boolean): number =>
   floating ? sidebarWidth + 2 * FLOAT_INSET : sidebarWidth;
@@ -115,9 +125,9 @@ export function lightsOrigin(
   if (windowWidth <= 0) return null;
   if (mac) {
     // AppKit reports the buttons themselves, without Dashi's surrounding strip.
-    const inset = floating ? FLOAT_INSET : 0;
-    const x = side === "left" ? inset + PAD_X : windowWidth - inset - PAD_X - controls.width;
-    return { x: Math.max(0, x), y: Math.round(inset + PAD_TOP + (ROW - controls.height) / 2) };
+    const lead = (floating ? FLOAT_INSET : 0) + macLead(controls);
+    const x = side === "left" ? lead : windowWidth - lead - controls.width;
+    return { x: Math.max(0, x), y: lead };
   }
   const layerX = side === "left" ? 0 : windowWidth - layerWidth(sidebarWidth, floating);
   const frame = sidebarFrame(controls, floating, true);

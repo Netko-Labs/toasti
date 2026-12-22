@@ -20,7 +20,7 @@
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
 import { Svg, Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
 import { showAddress } from "../state/address.ts";
@@ -28,21 +28,25 @@ import { cleanLink } from "../state/clean-link.ts";
 import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { keyedTab } from "../state/panes.ts";
 import { currentSpace } from "../state/reduce.ts";
+import { SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
 import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
 import type { Action, BrowserState, Pin, SidebarSide, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
+import { HoverCards, useHoverTarget } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
-import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
+import { lightsAtEnd, lightsReserve, macReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { useCopy } from "./clipboard.ts";
-import { Favicon, GlassTint, IconButton } from "./parts.tsx";
+import { GlassPaint } from "./GlassPaint.tsx";
+import { Favicon, IconButton } from "./parts.tsx";
 import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
+import { ROW_SIZES } from "./tab-rows.ts";
 
 export { FLOAT_INSET } from "./lights.ts";
-export const SIDEBAR_WIDTH = 250;
+export { pinnedSidebarWidth, SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
 
 type Dispatch = (action: Action) => void;
 
@@ -52,6 +56,8 @@ export function Sidebar({
   platform,
   look,
   floating = false,
+  width = SIDEBAR_WIDTH,
+  windowHeight = 0,
   download = null,
   geometry: shared,
 }: {
@@ -61,6 +67,9 @@ export function Sidebar({
   /** The sidebar's glass (`glassLook`): the floating sidebar wears it on its own pane. */
   look: GlassLook;
   floating?: boolean;
+  width?: number;
+  /** For the floating pane's gradient. */
+  windowHeight?: number;
   /** How far the downloads in progress are, 0 to 1, or null when none runs: the Library's ring. */
   download?: number | null;
   /** Where things were painted, shared with the page area so a tab can be dropped on it (`drag.ts`). */
@@ -78,22 +87,24 @@ export function Sidebar({
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
   const macButtons = platform === "mac" && chrome.movable === true;
   const frame = sidebarFrame(macButtons ? null : controls, floating, chrome.movable === true);
+  // The floating pane's border takes its room from the padding, or its rows sit 1 px off the lights.
+  const border = floating ? 1 : 0;
   const base: ViewStyle = {
-    width: SIDEBAR_WIDTH,
-    paddingTop: frame.padTop,
-    paddingBottom: SPACE.md,
-    paddingHorizontal: frame.padX,
+    width,
+    paddingTop: Math.max(0, frame.padTop - border),
+    paddingBottom: SPACE.md - border,
+    paddingHorizontal: frame.padX - border,
     gap: SPACE.sm,
   };
   // The rows' width inside the sidebar's padding.
-  const inner = SIDEBAR_WIDTH - 2 * frame.padX;
+  const inner = width - 2 * frame.padX;
   const float: ViewStyle = {
     position: "absolute",
     left: frame.left,
     top: frame.top,
     bottom: frame.left,
     borderRadius: RADIUS.frame,
-    borderWidth: 1,
+    borderWidth: border,
     borderColor: theme.popLine,
     backgroundColor: theme.toolbar,
     shadow: SHADOW.sheet,
@@ -116,12 +127,20 @@ export function Sidebar({
       materialTint={floating ? look.materialTint : undefined}
       style={floating ? { ...base, ...float } : { ...base, flex: 1 }}
     >
-      {floating ? <GlassTint color={look.tint} radius={RADIUS.frame - 1} /> : null}
+      {floating ? (
+        <GlassPaint
+          look={look}
+          box={{ width: width - 2, height: windowHeight - frame.top - frame.left - 2, sidebar: { x: 0, width: width - 2 } }}
+          radius={RADIUS.frame - 1}
+        />
+      ) : null}
       <TopRow
         tab={keyedTab(state)}
         macButtons={macButtons}
+        compact={width < 222}
         dispatch={dispatch}
         start={frame.left + frame.padX}
+        padX={frame.padX}
         pinned={!floating}
         side={state.prefs.sidebarSide}
       />
@@ -149,19 +168,27 @@ export function Sidebar({
   );
 }
 
+/** The first row's own inset on the lights' side. */
+const ROW_INSET = 2;
+
 function TopRow({
   macButtons,
+  compact,
   tab,
   dispatch,
   start,
+  padX,
   pinned,
   side,
 }: {
   tab: Tab | null;
   macButtons: boolean;
+  compact: boolean;
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
+  /** The sidebar's own padding. */
+  padX: number;
   pinned: boolean;
   side: SidebarSide;
 }): React.ReactElement {
@@ -169,30 +196,34 @@ function TopRow({
   const atEnd = lightsAtEnd(side, chrome.movable === true);
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = macButtons && controls ? controls.width + SPACE.sm : lightsReserve(controls, start, chrome.movable === true);
+  const reserve = macButtons && controls ? macReserve(controls, padX + ROW_INSET, compact ? SPACE.xs : SPACE.sm) : lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
+  // The narrowest sidebar has no room for four full buttons beside the lights.
+  const size = compact ? 26 : ROW;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: 2 } : { paddingLeft: 2 }) }}>
+    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: ROW_INSET } : { paddingLeft: ROW_INSET }) }}>
       {atEnd ? null : room}
-      <View style={{ flexDirection: "row", gap: SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
+      <View style={{ flexDirection: "row", gap: compact ? 0 : SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
+          size={size}
           icon={side === "right" ? "sidebarRight" : "sidebar"}
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
           on={!pinned}
           onPress={() => dispatch({ type: "toggleSidebar" })}
         />
-        <IconButton icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
+        <IconButton size={size} icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
         <IconButton
+          size={size}
           icon="forward"
           label="Forward"
           enabled={tab?.canGoForward ?? false}
           onPress={() => dispatch({ type: "forward" })}
         />
         {tab?.loading ? (
-          <IconButton icon="close" label="Stop" onPress={() => dispatch({ type: "stop" })} />
+          <IconButton size={size} icon="close" label="Stop" onPress={() => dispatch({ type: "stop" })} />
         ) : (
-          <IconButton icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
+          <IconButton size={size} icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
         )}
       </View>
       {atEnd ? room : null}
@@ -227,12 +258,18 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
     dispatch(open ? { type: "closeOverlay" } : { type: "openMenu", menu: "siteControls", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm });
   // The room for words: less the pill's insets, the first circle, copy link's, the badge and the gaps.
   const room = width - 2 * 5 - 26 - SPACE.xs - (copyable ? 26 + SPACE.xs : SPACE.sm) - (badge ? badge.length * 9 + 14 + SPACE.xs : 0);
-  const host = shown ? fitHost(shown.host, room) : "";
+  const { text } = ROW_SIZES[state.prefs.tabRows];
+  const letter = (ROW_ADVANCE * text) / TYPE.row;
+  const host = shown ? fitHost(shown.host, room, letter) : "";
+  const isCut = shown !== null && (host !== shown.host || (host.length + shown.rest.length) * letter > room);
+  const hover = useHoverTarget(useContext(HoverCards), "address", isCut && tab ? { title: "", url: tab.url } : null);
   return (
     <View
       onLayout={(bounds) => {
         at.current = bounds;
+        hover.onLayout(bounds);
       }}
+      onHoverChange={hover.onHoverChange}
       // Its menu opens under the pill, where the site controls do.
       onContextMenu={() => dispatch({ type: "openMenu", menu: "addressMenu", x: at.current.x, y: at.current.y + at.current.height + SPACE.sm })}
       style={{
@@ -282,21 +319,21 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
         )}
         {shown ? (
           <View style={{ flex: 1, flexDirection: "row", overflow: "hidden" }}>
-            <View style={{ flexShrink: host.length * ROW_ADVANCE <= room ? 0 : 1 }}>
-              <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.ink }}>
+            <View style={{ flexShrink: host.length * letter <= room ? 0 : 1 }}>
+              <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "medium", color: theme.ink }}>
                 {host}
               </Text>
             </View>
             {shown.rest !== "" && host === shown.host ? (
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ fontSize: TYPE.row, fontWeight: "medium", color: theme.mute }}>
+                <Text numberOfLines={1} style={{ fontSize: text, fontWeight: "medium", color: theme.mute }}>
                   {shown.rest}
                 </Text>
               </View>
             ) : null}
           </View>
         ) : (
-          <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Search or type an address</Text>
+          <Text style={{ fontSize: text, color: theme.mute }}>Search or type an address</Text>
         )}
       </View>
       {badge ? (
@@ -442,11 +479,13 @@ function Favorite({
   const theme = useTheme();
   const open = () => dispatch({ type: "openPin", pin: pin.id });
   const menu = (event: { x: number; y: number }) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y });
+  const hover = useHoverTarget(useContext(HoverCards), `pin:${pin.id}`, { title: pin.title, url: pin.url });
   const site = (
     <View
       accessibilityRole="button"
       accessibilityLabel={pin.title}
       accessibilityState={{ selected: active }}
+      {...hover}
       onPress={open}
       onContextMenu={menu}
       style={{

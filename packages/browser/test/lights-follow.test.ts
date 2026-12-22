@@ -11,10 +11,11 @@ import {
   lightsAtEnd,
   lightsOrigin,
   lightsReserve,
+  macReserve,
   ROW,
   sidebarFrame,
 } from "../src/shell/lights.ts";
-import { SIDEBAR_WIDTH } from "../src/shell/Sidebar.tsx";
+import { MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH } from "../src/state/sidebar-width.ts";
 import { lightsState } from "../src/shell/window-lights.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
@@ -28,16 +29,25 @@ const at = (side: "left" | "right", floating: boolean) =>
   lightsOrigin(DASHI, { side, floating, windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH });
 
 describe("the lights follow the sidebar's first row", () => {
-  test("AppKit reports just the button row, centred and inset on either side", () => {
+  test("AppKit reports just the button row: centred on the first row, as far from the side as from the top", () => {
     const buttons = { x: 9, y: 9, width: 60, height: 14 };
     const layout = { windowWidth: WIDTH, sidebarWidth: SIDEBAR_WIDTH, mac: true };
     for (const floating of [false, true]) {
       const inset = floating ? FLOAT_INSET : 0;
       const left = lightsOrigin(buttons, { ...layout, side: "left", floating });
       const right = lightsOrigin(buttons, { ...layout, side: "right", floating });
-      expect(left).toEqual({ x: 10 + inset, y: 19 + inset });
-      expect(right).toEqual({ x: WIDTH - 10 - inset - buttons.width, y: 19 + inset });
+      expect(left).toEqual({ x: 15 + inset, y: 15 + inset });
+      expect(right).toEqual({ x: WIDTH - 15 - inset - buttons.width, y: 15 + inset });
+      const { padTop } = sidebarFrame(null, floating);
+      expect((left?.y ?? 0) + buttons.height / 2).toBe(inset + padTop + ROW / 2);
     }
+  });
+
+  test("the first row keeps room for the Mac's buttons, and the narrowest sidebar still fits its own", () => {
+    const buttons = { x: 9, y: 9, width: 60, height: 14 };
+    const rowStart = 12;
+    expect(rowStart + macReserve(buttons, rowStart, 8)).toBe(15 + buttons.width + 8);
+    expect(rowStart + macReserve(buttons, rowStart, 4) + 4 * 26).toBeLessThanOrEqual(MIN_SIDEBAR_WIDTH - 10);
   });
 
   test("pinned on the left, they stay where they always were", () => {

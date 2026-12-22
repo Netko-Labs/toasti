@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { contrast, inkOnFill } from "../src/colour.ts";
 import { DEFAULT_GLASS, glassLook } from "../src/glass.ts";
+import { commandItems } from "../src/state/commands.ts";
 import { DEFAULT_SETTINGS, parseSettings, serializeSettings } from "../src/settings.ts";
 import { currentSpace, reduce } from "../src/state/reduce.ts";
 import { parseSavedSpaces, snapshot, withSaved } from "../src/state/saved.ts";
@@ -17,6 +18,22 @@ const reload = (state: BrowserState): BrowserState => {
 };
 
 describe("Space colours", () => {
+  test("the Mac material saves independently for each Space and inherits again on reset", () => {
+    const state = run(stubState(true),
+      { type: "setGlass", glass: { macStyle: "liquid" } },
+      { type: "switchSpace", space: "work" },
+      { type: "setGlass", glass: { macStyle: "frosted" }, space: "work" },
+      { type: "switchSpace", space: "home" },
+    );
+    const saved = reload(state);
+    expect(spaceAppearance(saved).glass.macStyle).toBe("liquid");
+    const work = reduce(saved, { type: "switchSpace", space: "work" });
+    expect(spaceAppearance(work).glass.macStyle).toBe("frosted");
+    const solid = reload(reduce(work, { type: "setGlass", glass: { on: false }, space: "work" }));
+    expect(spaceAppearance(solid).glass.on).toBe(false);
+    expect(spaceAppearance(reduce(solid, { type: "resetGlass", space: "work" })).glass).toEqual(state.glass);
+  });
+
   const glass = { ...DEFAULT_GLASS, tint: "#383563", opacity: 91 };
 
   test("preview never saves a draft, even for another Space", () => {
@@ -58,6 +75,36 @@ describe("Space colours", () => {
     expect(away.customize).toBe(false);
     expect(spaceAppearance(away).glass).toEqual(base.glass);
     expect(reduce(away, { type: "setGlass", space: "home", glass: { opacity: 44 } })).toEqual(away);
+  });
+
+  test("a theme sets a Space's sidebar and accent together, and leaves with both", () => {
+    const base = run(stubState(true), { type: "setGlass", glass: { macStyle: "frosted", opacity: 70 } });
+    const worn = reload(reduce(base, { type: "wearTheme", theme: "orchid", space: "home" }));
+    expect(spaceAppearance(worn)).toEqual({ accent: "jam", glass: { ...DEFAULT_GLASS, tint: "orchid", macStyle: "frosted", opacity: 70 } });
+    expect(spaceAppearance(reduce(worn, { type: "switchSpace", space: "work" }))).toEqual(spaceAppearance(base));
+    const off = reduce(worn, { type: "resetGlass", space: "home" });
+    expect(spaceAppearance(off)).toEqual(spaceAppearance(base));
+    // An accent picked since is the person's: it stays.
+    const picked = run(worn, { type: "editSpace", space: "home" }, { type: "draft", change: { accent: "sky" } }, { type: "saveSpace" }, { type: "resetGlass", space: "home" });
+    expect(spaceAppearance(picked)).toEqual({ accent: "sky", glass: base.glass });
+  });
+
+  test("a gradient of the person's own survives a relaunch; the next theme drops its direction and grain", () => {
+    const own = reload(reduce(stubState(true), { type: "setGlass", space: "home", glass: { tint: "#112233", blend: ["jam"], angle: 400, grain: 33.4 } }));
+    expect(spaceAppearance(own).glass).toEqual({ ...DEFAULT_GLASS, tint: "#112233", blend: ["jam"], angle: 40, grain: 33 });
+    expect(spaceAppearance(reduce(own, { type: "wearTheme", theme: "ink", space: "home" })).glass).toEqual({ ...DEFAULT_GLASS, tint: "ink" });
+  });
+
+  test("the default wears a theme too, and Reset goes back to black and white", () => {
+    const worn = reload(reduce(stubState(true), { type: "wearTheme", theme: "aurora" }));
+    expect([worn.glass.tint, worn.prefs.accent]).toEqual(["aurora", "peppermint"]);
+    const reset = reduce(worn, { type: "resetGlass" });
+    expect([reset.glass, reset.prefs.accent]).toEqual([DEFAULT_GLASS, "pepper"]);
+  });
+
+  test("the command bar puts a theme on this Space, never on an agent's", () => {
+    const state = run(stubState(true), { type: "openCommand", newTab: false }, { type: "query", text: "theme neon" });
+    expect(commandItems(state, "mac").find((item) => item.label === "Sidebar theme: Neon")?.action).toEqual({ type: "wearTheme", theme: "neon", space: state.space });
   });
 
   test("colours stay legible across light, dark and glass", () => {

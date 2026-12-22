@@ -9,7 +9,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@mirinjs/metal": "file:../../../mirin/packages/mirin-metal",
+    "@mirinjs/metal": "file:../../../mirin/packages/metal",
     "react": "^19.2.0"
   },
   "devDependencies": {
