@@ -72,6 +72,25 @@ test("a waiting release stays ready while a newer one is looked for", async () =
   expect(seen).toEqual([{ kind: "ready", release: 5 }]);
 });
 
+test("a newer release that finishes during an install doesn't offer a second one", async () => {
+  let swap = (): void => {};
+  let download = (): void => {};
+  const releases = [
+    candidate(4, { installAndRestart: () => new Promise((done) => { swap = () => done(false); }) }),
+    candidate(5, { stage: () => new Promise((done) => { download = () => done("/tmp/five"); }) }),
+  ];
+  const { updater } = fixture(async () => releases.shift() ?? null);
+  await updater.check();
+  const checking = updater.check();
+  await Bun.sleep(1);
+  const installing = updater.install();
+  download();
+  await checking;
+  expect(updater.status()).toEqual({ kind: "installing", release: 4 });
+  swap();
+  await installing;
+});
+
 test("nothing newer says when it was checked; a failure says which step failed", async () => {
   const quiet = fixture(async () => null);
   await quiet.updater.check();

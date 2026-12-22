@@ -72,7 +72,8 @@ export function createUpdater({ find, settle, quit, now = Date.now, log = consol
         set({ kind: "downloading", share });
       });
       ready = found;
-      set({ kind: "ready", release: found.release });
+      // The person may have restarted into the waiting one meanwhile.
+      if (status.kind !== "installing") set({ kind: "ready", release: found.release });
     } catch (error) {
       if (waiting) log(`toasti: update check failed: ${error instanceof Error ? error.message : error}`);
       else fail("check", error);
