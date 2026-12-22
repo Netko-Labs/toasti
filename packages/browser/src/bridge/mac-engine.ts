@@ -10,6 +10,7 @@ import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol
 import { NativePages } from "./mac-native.ts";
 import { MacPages } from "./mac-pages.ts";
 import { macSurface } from "./mac-surface.ts";
+import { MacTabs } from "./mac-tabs.ts";
 import type { Viewport } from "./mac-input.ts";
 
 function listeners<T>() {
@@ -41,6 +42,10 @@ export function startMacEngine(options: EngineOptions): Engine {
   let stopping = false;
   let ready = false;
   let queued: EngineCommand[] = [];
+  const book = new MacTabs((snapshot) => {
+    latest = snapshot;
+    tabs.emit(snapshot);
+  }, (command) => pages?.command(command), options.tabs?.map((tab) => ({ ...tab, front: tab.front && options.url === undefined })));
   const surface = macSurface(pageSocket, (next) => {
     size = next;
     pages?.resize(next);
@@ -68,25 +73,24 @@ export function startMacEngine(options: EngineOptions): Engine {
     }
     surface.producer(gpu ? child.pid : 0);
     const cdp = native ? undefined : connectPipe({ write, read });
-    const publish = (snapshot: EngineTab[]) => {
-      latest = snapshot;
-      tabs.emit(snapshot);
-    };
+    const first = book.begin() ?? options.url;
+    const report = (snapshot: EngineTab[]) => book.report(snapshot);
+    const ask = (request: ShellRequest | Dismiss) =>
+      requests.emit(request.type === "dialog" ? { ...request, tab: book.idOf(request.tab) } : request);
     const current = cdp
-      ? new MacPages(cdp, surface, publish, requests.emit, options.dark === true)
-      : new NativePages({ write, read }, surface, publish, requests.emit, options.dark === true, () => child.kill());
+      ? new MacPages(cdp, surface, report, ask, options.dark === true)
+      : new NativePages({ write, read }, surface, report, ask, options.dark === true, () => child.kill());
     const quit = () => {
       if (cdp) cdp.send("Browser.close").catch(() => {});
       else current.command({ type: "quit" });
     };
     pages = current;
     if (size) current.resize(size);
-    const previous = latest.find((tab) => tab.active)?.url;
-    current.start(previous ?? options.url).then(() => {
+    current.start(first).then(() => {
       if (stopping || pages !== current) return;
       ready = true;
       hello.emit();
-      for (const command of queued.splice(0)) current.command(command);
+      for (const command of queued.splice(0)) book.command(command);
     }).catch((error) => {
       if (!stopping) console.error("toasti: could not attach to Chromium", error);
       if (child.exitCode === null) child.kill();
@@ -138,7 +142,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       if (stopping || !pages) return;
       if (command.type === "quit") {
         running.quit();
-      } else if (ready || command.type === "answer") pages.command(command);
+      } else if (ready || command.type === "answer") book.command(command);
       else queued.push(command);
     },
     restart() {

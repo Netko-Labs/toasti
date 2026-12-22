@@ -11,7 +11,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { internalPage } from "./internal.ts";
+import type { ReopenedTab } from "../bridge/mac-tabs.ts";
 import type { EngineTab } from "../bridge/protocol.ts";
+import { parseFaviconUrl } from "../favicon-files.ts";
 import { tabId } from "./engine-tabs.ts";
 import { isSplitLayout, MAIN, renamePages, type SplitLayout } from "./split.ts";
 import type { BrowserState, Place, WaitingSplit } from "./types.ts";
@@ -19,6 +21,9 @@ import type { BrowserState, Place, WaitingSplit } from "./types.ts";
 /** A tab's address and where it was: its Space, and its pin, folder and when it was last seen when it had them. */
 export interface SavedTab extends Place {
   url: string;
+  /** How it looked, kept where Chromium doesn't restore its own tabs (macOS). */
+  title?: string;
+  icon?: string;
 }
 
 export interface SavedSession {
@@ -62,9 +67,11 @@ export function parseSession(text: string): SavedSession {
   return {
     version: 1,
     space: typeof space === "string" ? space : "",
-    tabs: kept.map(({ url, space: home, pinned, name, home: page, folder, seen }) => ({
+    tabs: kept.map(({ url, title, icon, space: home, pinned, name, home: page, folder, seen }) => ({
       url,
       space: home,
+      ...(typeof title === "string" && title.length > 0 ? { title: title.slice(0, 4096) } : {}),
+      ...(typeof icon === "string" && parseFaviconUrl(icon) ? { icon } : {}),
       ...(pinned === true ? { pinned: true } : {}),
       ...(pinned === true && typeof name === "string" && name.length > 0 ? { name } : {}),
       ...(pinned === true && typeof page === "string" && page.length > 0 ? { home: page } : {}),
@@ -103,8 +110,8 @@ export function writeSession(session: SavedSession, path: string): void {
   }
 }
 
-/** What to keep of the shell's state: every tab's address and Space. */
-export function snapshotSession(state: BrowserState): SavedSession {
+/** What to keep of the shell's state: every tab's address and Space, and its title and icon `withLooks`. */
+export function snapshotSession(state: BrowserState, withLooks = false): SavedSession {
   return {
     version: 1,
     space: state.space,
@@ -113,6 +120,8 @@ export function snapshotSession(state: BrowserState): SavedSession {
       space.tabs.filter((tab) => internalPage(tab.url) === null).map((tab) => ({
         url: tab.url,
         space: space.id,
+        ...(withLooks && tab.title ? { title: tab.title } : {}),
+        ...(withLooks && tab.favicon ? { icon: tab.favicon } : {}),
         ...(tab.pinned ? { pinned: true } : {}),
         ...(tab.pinned && tab.name ? { name: tab.name } : {}),
         ...(tab.pinned && tab.home ? { home: tab.home } : {}),
@@ -168,7 +177,7 @@ export function restoredHomes(saved: SavedSession, tabs: EngineTab[], spaces: re
 /** As `restoredHomes`, with each tab's pin, folder and when it was last seen. */
 export function restoredPlaces(saved: SavedSession, tabs: EngineTab[], spaces: readonly string[]): Record<string, Place> {
   const waiting = new Map<string, Place[]>();
-  for (const { url, ...place } of saved.tabs) {
+  for (const { url, title: _, icon: __, ...place } of saved.tabs) {
     if (!spaces.includes(place.space)) continue;
     const list = waiting.get(url) ?? [];
     list.push(place);
@@ -182,12 +191,26 @@ export function restoredPlaces(saved: SavedSession, tabs: EngineTab[], spaces: r
   return places;
 }
 
-/** Writes the session a moment after the last change, and never the same twice. */
-export function sessionSaver(write: (session: SavedSession) => void, delay = 400): {
+/** The saved tabs for a Chromium that doesn't restore its own (macOS); its front one is the shown Space's last seen. */
+export function reopenedTabs(saved: SavedSession): ReopenedTab[] {
+  const web = saved.tabs.filter((tab) => /^(https?|file):/i.test(tab.url));
+  const front = web
+    .filter((tab) => tab.space === saved.space)
+    .reduce<SavedTab | undefined>((best, tab) => (best && (best.seen ?? 0) >= (tab.seen ?? 0) ? best : tab), undefined);
+  return web.map((tab) => ({ url: tab.url, title: tab.title, icon: tab.icon, front: tab === front }));
+}
+
+/** The session without its tabs' looks, which a page may change every second. */
+const placesIn = (session: SavedSession): string =>
+  JSON.stringify({ ...session, tabs: session.tabs.map(({ title: _, icon: __, ...tab }) => tab) });
+
+/** Writes the session a moment after the last change (`looksDelay` when only looks changed), and never the same twice. */
+export function sessionSaver(write: (session: SavedSession) => void, delay = 400, looksDelay = 30_000): {
   save(session: SavedSession): void;
   flush(): void;
 } {
   let written = "";
+  let places = "";
   let pending: SavedSession | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const flush = (): void => {
@@ -199,13 +222,16 @@ export function sessionSaver(write: (session: SavedSession) => void, delay = 400
     pending = null;
     if (text === written) return;
     written = text;
+    places = placesIn(session);
     write(session);
   };
   return {
     save(session) {
       pending = session;
+      const isMoved = placesIn(session) !== places;
+      if (timer !== null && !isMoved) return;
       if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(flush, delay);
+      timer = setTimeout(flush, isMoved ? delay : looksDelay);
     },
     flush,
   };

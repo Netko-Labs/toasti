@@ -5,10 +5,12 @@ import { ENGINE_NEW_TAB } from "../src/state/internal.ts";
 import { currentSpace, reduce } from "../src/state/reduce.ts";
 import {
   parseSession,
+  reopenedTabs,
   restoredHomes,
   restoredPlaces,
   type SavedSession,
   sessionPath,
+  sessionSaver,
   snapshotSession,
 } from "../src/state/session.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -149,5 +151,59 @@ describe("starting in the saved Space", () => {
   test("sound comes from Chrome's tabs", () => {
     const state = reduce(stubState(true), { type: "engineTabs", tabs: [{ ...tab(1, yt, true), audible: true, muted: true }] });
     expect(currentSpace(state).tabs[0]).toMatchObject({ audible: true, muted: true });
+  });
+});
+
+describe("a Chromium that keeps no session (macOS)", () => {
+  const icon = "data:image/png;base64,iVBORw0KGgo=";
+
+  test("each tab's title and icon are kept too, and anything that isn't one is dropped", () => {
+    const tabs = [{ ...tab(1, "https://a.test/", true), title: "A", favicon: icon }];
+    const state = reduce(stubState(true), { type: "engineTabs", tabs });
+    expect(snapshotSession(state).tabs).toEqual([{ url: "https://a.test/", space: state.space }]);
+    const saved = snapshotSession(state, true);
+    expect(saved.tabs).toEqual([{ url: "https://a.test/", space: state.space, title: "A", icon }]);
+    expect(parseSession(JSON.stringify(saved))).toEqual(saved);
+    const broken = { ...saved, tabs: [{ url: "https://a.test/", space: "home", title: 4, icon: "https://a.test/i.png" }] };
+    expect(parseSession(JSON.stringify(broken)).tabs).toEqual([{ url: "https://a.test/", space: "home" }]);
+  });
+
+  test("web pages open again, the shown Space's last seen one first", () => {
+    const saved: SavedSession = {
+      version: 1,
+      space: "work",
+      tabs: [
+        { url: "https://a.test/", space: "home", seen: 9 },
+        { url: "https://b.test/", space: "work", seen: 2, title: "B", icon },
+        { url: "https://c.test/", space: "work", seen: 5 },
+        { url: "javascript:alert(1)", space: "work", seen: 8 },
+      ],
+    };
+    expect(reopenedTabs(saved).map(({ url, front }) => [url, front])).toEqual([
+      ["https://a.test/", false],
+      ["https://b.test/", false],
+      ["https://c.test/", true],
+    ]);
+    expect(reopenedTabs(saved)[1]).toMatchObject({ title: "B", icon });
+    // An empty Space was shown: nothing goes in front of it.
+    expect(reopenedTabs({ ...saved, space: "empty" }).some(({ front }) => front)).toBe(false);
+  });
+
+  test("a title that keeps changing is written now and then, and never holds back a new tab", async () => {
+    const written: SavedSession[] = [];
+    const saver = sessionSaver((session) => written.push(session), 5, 60_000);
+    const session = (title: string, ...urls: string[]): SavedSession =>
+      ({ version: 1, space: "home", tabs: urls.map((url) => ({ url, space: "home", title })) });
+    saver.save(session("1", "https://a.test/"));
+    await Bun.sleep(20);
+    saver.save(session("2", "https://a.test/"));
+    await Bun.sleep(20);
+    expect(written).toHaveLength(1);
+    saver.save(session("3", "https://a.test/", "https://b.test/"));
+    await Bun.sleep(20);
+    expect(written.at(-1)).toEqual(session("3", "https://a.test/", "https://b.test/"));
+    saver.save(session("4", "https://a.test/", "https://b.test/"));
+    saver.flush();
+    expect(written.at(-1)?.tabs[0]?.title).toBe("4");
   });
 });
