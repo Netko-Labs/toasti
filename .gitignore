@@ -14,3 +14,5 @@ target/
 /tools/*/target/
 /chromium/.gclient_previous_*
 /chromium/.gcs_entries
+# The Cloudflare CLI's account cache (scripts/release-mac)
+.cloudflare/
