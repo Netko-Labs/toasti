@@ -3,7 +3,7 @@ import { createUpdater, githubReleases, type Updater } from "@mirinjs/metal";
 import { APP_ID, MAX_BYTES, REPOSITORY, UPDATE_KEY } from "./channel.ts";
 import type { Health } from "./health.ts";
 
-/** `close` ends the window and Chromium but not this process. */
+/** `close` ends the window and Chromium but not this process. If the swap then fails, Metal starts this version again. */
 export function startUpdates(close: () => Promise<void>, health: Health): Updater {
   return createUpdater({
     appId: APP_ID,
