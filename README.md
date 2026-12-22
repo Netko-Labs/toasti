@@ -1,43 +1,77 @@
+<div align="center">
+
+<img src="packages/browser/assets/pages/tostada-sit.svg" alt="Tostada, the border collie made of toast" width="96" height="96">
+
 # Toasti
 
-Toasti is Dashi's flagship web browser, MIT
-licensed. We also plan to support macOS, Windows and other Linux desktops. It's our own
-Chromium build, based on ungoogled-chromium, presented into a window that
-[mirin](https://github.com/Netko-Labs/mirin) Metal draws. Everything except
-the page is native Metal UI. It reaches the OS through Dashi's own channels:
-agents, the vault, actions, files and notifications.
+**A Chromium browser with a native interface.**
 
-**Status** — Linux alpha and a local macOS preview.
+</div>
 
-- [Run Toasti on macOS](docs/mac-perf.md). The Metal shell embeds live
-  pages from the pinned Chromium Perf build. The sidebar uses AppKit
-  glass and respects Reduce Transparency.
-- [Landing page](site/index.html) and [brand guide](site/identity.html). Open either file directly in a browser. The interactive preview uses sample tabs and demonstrates a proposed design.
+Chromium renders the page. Everything around it, from the sidebar to the
+settings, is native UI drawn on the GPU by
+[Mirin Metal](https://github.com/Netko-Labs/mirin) and written in React on
+Bun. No web page draws the browser itself.
 
-- Plan with mockups: [`docs/plan.html`](docs/plan.html) (open it in a browser;
-  also published as an Artifact, linked in `CLAUDE.md`)
-- Decisions, decided and open: [`docs/decisions.md`](docs/decisions.md)
-- Research (references, engines, facts, build machines): [`docs/research.md`](docs/research.md)
-- Next steps: [`tasks/todo.md`](tasks/todo.md)
+- **Spaces.** Each has its own tabs, pins, folders and colours.
+- **Yours to colour.** Themes, accents and gradients, in light and dark.
+- **Open to your agents.** [An MCP server](docs/agents.md) lets them drive
+  tabs, with your consent. Linux only for now. No AI is built in.
+- **No GPL.** [MIT code](LICENSE) on our own
+  [small patches](chromium/patches) to Chromium.
 
-## Local Metal build
+**Alpha.** It runs on macOS with Apple silicon and on Linux with
+[Dashi](https://github.com/Netko-Labs/dashiOS), the desktop it's made for
+first. Windows and other Linux desktops are planned. There is no installer yet.
 
-Keep the [Mirin](https://github.com/Netko-Labs/mirin) checkout on `main` beside
-`toasti/`. From the Toasti root, run these commands after checkout and whenever
-Mirin changes.
+Toasti isn't "de-Googled" today. It's stock Chromium with our patches, and it
+can still contact Google's services the way Chromium does. Adding
+[ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium)'s
+patches is planned.
+
+## Try the interface
+
+This runs the real shell on sample tabs, without Chromium. You need
+[Bun](https://bun.sh), Rust and
+[Mirin's build dependencies](https://github.com/Netko-Labs/mirin/blob/main/docs/getting-started.md).
+The two checkouts have to sit side by side.
 
 ```sh
-cargo build --locked --release --manifest-path ../mirin/crates/mirin-metal/Cargo.toml --bin mirin-metal-host
+git clone https://github.com/Netko-Labs/mirin
+git clone https://github.com/Netko-Labs/toasti
+cargo build --locked --release --manifest-path mirin/crates/mirin-metal/Cargo.toml --bin mirin-metal-host
+cd toasti
 (cd packages/browser && bun install --frozen-lockfile)
-(cd tools/bare-browser && bun install --frozen-lockfile)
+bin/toasti --stub
 ```
 
-`bin/toasti --stub` runs the shell without Chromium. Local launches, the bare
-browser and `scripts/run-embed` use Mirin's release host by default.
-`scripts/package-mac-app` bundles that host with the macOS app.
-Set `MIRIN_METAL_HOST` to test a different binary.
+Run the `cargo` and `bun install` steps again whenever Mirin changes.
+`MIRIN_METAL_HOST` points Toasti at a different host binary.
+
+## Build the browser
+
+Real pages need our Chromium build: about 100 GB of disk and several hours
+the first time.
+
+- [macOS](docs/mac-perf.md)
+- Linux: `scripts/fetch-chromium`, then `scripts/build-chromium perf chrome`.
+  Notes are in [the research](docs/research.md#build-machines)
+
+## Repository guide
+
+| Folder | What it holds |
+| --- | --- |
+| [packages/browser](packages/browser) | The browser's interface, in React |
+| [chromium](chromium) | Our patches, the pinned version and the bridge between Chromium and the interface |
+| [tools](tools), [scripts](scripts) | Test programs, builds and releases |
+| [site](site) | The landing page and brand guide. Open `index.html` in a browser |
+| [docs](docs) | [Decisions](docs/decisions.md), [the bridge](docs/bridge.md), [settings](docs/settings.md), [updates](docs/updates.md) and [research](docs/research.md) |
+
+Check a change to the interface with `bun run typecheck` and `bun test`, both
+in `packages/browser`. [AGENTS.md](AGENTS.md) has the rules for the code.
 
 ## License
 
-MIT. See `LICENSE`. Chromium and ungoogled-chromium keep their own (BSD)
-licenses. Nothing GPL is taken or bundled (see `CLAUDE.md`, "Hard Constraints").
+[MIT](LICENSE). Chromium keeps its BSD license and third-party notices,
+Bricolage Grotesque [the OFL](packages/browser/assets/fonts/OFL.txt) and
+Phosphor Icons [MIT](packages/browser/src/shell/PHOSPHOR-LICENSE).
