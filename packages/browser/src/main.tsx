@@ -32,9 +32,11 @@ import { describeExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
+import { UpdaterContext } from "./shell/updates.ts";
 import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
+import { APP_ID, startUpdates } from "./updates/index.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const TITLE_FONT = resolve(assets, "fonts/BricolageGrotesque.ttf");
@@ -95,7 +97,7 @@ if (chromeAt !== -1 || (packaged && platform === "mac" && !args.includes("--stub
 
 const transport = spawnNativeHost(host, {
   title: "Toasti",
-  appId: "dev.netko.toasti",
+  appId: APP_ID,
   width: 1280,
   height: 820,
   // Keep the pinned sidebar, search field and setup actions usable at the smallest size.
@@ -112,8 +114,8 @@ const transport = spawnNativeHost(host, {
 // Tracing presses keys and clicks in the window as the person would (`shell/trace-actions.ts`).
 if (traceActionsPath(process.env) !== null) setTraceSim((command) => transport.simulate(command));
 let stopping = false;
-async function stop(code: number): Promise<void> {
-  if (stopping) return;
+const hostExit = new Promise<void>((done) => transport.onExit(() => done()));
+async function closeAll(): Promise<void> {
   stopping = true;
   try {
     saver.flush();
@@ -122,11 +124,23 @@ async function stop(code: number): Promise<void> {
     // Chrome quits as it would for the person, so it restores these tabs next time.
     await engine?.stop();
   } finally {
-    // Whatever failed above, the window closes and the process ends.
+    // Whatever failed above, the window closes.
     transport.close();
+  }
+}
+async function stop(code: number): Promise<void> {
+  if (stopping) return;
+  try {
+    await closeAll();
+  } finally {
     process.exit(code);
   }
 }
+// An update starts the new version in this process, so the old window has to be gone first.
+const updater = startUpdates(async () => {
+  await closeAll();
+  await Promise.race([hostExit, Bun.sleep(2000)]);
+});
 // The Metal host ending closes the window: the log says how it ended (a host that
 // stopped on an error said why on its stderr, just before, from mirin's logger).
 transport.onExit((exit) => {
@@ -155,6 +169,7 @@ const openPath = desktop
   : null;
 
 render(
+  <UpdaterContext.Provider value={updater ?? null}>
   <ClipboardContext.Provider value={copyText}>
   <OpenPathContext.Provider value={openPath}>
   <Shell
@@ -176,6 +191,7 @@ render(
     firstRun={firstRun}
   />
   </OpenPathContext.Provider>
-  </ClipboardContext.Provider>,
+  </ClipboardContext.Provider>
+  </UpdaterContext.Provider>,
   transport,
 );
