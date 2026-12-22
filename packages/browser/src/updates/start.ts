@@ -1,4 +1,5 @@
 /** The updater of a released copy; other builds have none. */
+import { resolve } from "node:path";
 import { checkForUpdate, removePreviousVersion } from "@mirinjs/metal";
 import { APP_ID, CHANNEL, installedRelease, MAX_BYTES, UPDATE_KEY } from "./channel.ts";
 import { createUpdater, type Updater } from "./updater.ts";
@@ -28,10 +29,10 @@ export function startUpdates(quit: () => Promise<void>): Updater | undefined {
     },
   });
   updater.subscribe(() => {
-    if (closed && updater.status().kind === "failed") {
-      process.execve?.(process.execPath, [process.execPath], process.env);
-      process.exit(1);
-    }
+    if (!closed || updater.status().kind !== "failed") return;
+    // A launch of its own: the swap may have failed on replacing this process.
+    Bun.spawn(["/usr/bin/open", "-n", resolve(process.execPath, "../../..")], { env: process.env }).unref();
+    process.exit(1);
   });
   updater.start();
   return updater;
