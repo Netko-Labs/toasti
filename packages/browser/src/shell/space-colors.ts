@@ -2,13 +2,7 @@ import { over } from "../colour.ts";
 import { inkFor, luminance } from "../glass.ts";
 import { BLUEBERRY, spaceInk } from "../palette.ts";
 import type { Space } from "../state/types.ts";
-import { DARK, DARK_HIGH_CONTRAST, LIGHT, type Theme } from "../theme.ts";
-
-/** A solid selection keeps the glyph legible over both the track and the moving backdrop. */
-export function spaceSelection(theme: Theme): string {
-  if (theme.active === DARK_HIGH_CONTRAST.active) return theme.active;
-  return luminance(theme.ink) > 0.5 ? DARK.active : LIGHT.active;
-}
+import { DARK_HIGH_CONTRAST, type Theme } from "../theme.ts";
 
 /** A custom tint can reverse the surface's lightness independently of the window. */
 export function spaceMarkColor(

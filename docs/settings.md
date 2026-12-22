@@ -422,9 +422,12 @@ The panel opens on the page that shows what the sidebar wears.
   keep it off. Reduce Transparency on macOS and unavailable glass also
   use the solid fallback.
 - The floating sidebar uses an opaque version of the tint because the
-  backdrop is behind the window. Menus, the command bar and dialogs
-  stay neutral in both themes. Solid is the colour or the gradient as
-  picked.
+  backdrop is behind the window. The current Space's pill in the switcher,
+  the Space menu, All Spaces, the names over the icons and the command bar
+  wear the shade at the sidebar's foot, steadied with black or white
+  (`shell/launcher.ts`); with Match light and dark they stay neutral. Other
+  menus and dialogs are neutral in both themes. Solid is the colour or the
+  gradient as picked.
 - **Opacity** while glass is active ranges from the colour's floor (35% at least)
   to 95%. The floor is the lowest opacity at which the sidebar's words keep
   their contrast on any backdrop (below); the slider starts there, and an

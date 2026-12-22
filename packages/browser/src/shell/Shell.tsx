@@ -62,6 +62,7 @@ import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } 
 import { Requests, frontRequest } from "./Requests.tsx";
 import { GlassPaint } from "./GlassPaint.tsx";
 import { GlassPanel } from "./GlassPanel.tsx";
+import { LauncherTheme, useLauncher } from "./launcher.ts";
 import { panelPlace } from "./panel-place.ts";
 import { cardPlace, HoverCard } from "./HoverCard.tsx";
 import { HoverCards, useHoverCard } from "./hover-card.ts";
@@ -255,10 +256,13 @@ export function Shell({
   const theme = useMemo(() => themeFor(dark, look, high, style), [dark, look, high, style]);
   const floatTheme = useMemo(() => themeFor(dark, floatLook, high, style), [dark, floatLook, high, style]);
   const plain = useMemo(() => themeFor(dark, undefined, high, style), [dark, high, style]);
-  // A Space colours its sidebar. Keep menus and dialogs neutral so its accent can stand on its own.
+  // Menus and dialogs stay neutral, so the accent can stand on its own; what the Space switcher opens doesn't (`launcher.ts`).
   const raised = useMemo<GlassLook>(() => ({
     solid: plain.panel, ink: inkFor(plain.panel), material: undefined, materialTint: undefined, tint: null,
   }), [plain.panel]);
+  const neutral = useMemo(() => ({ look: raised, theme: plain }), [raised, plain]);
+  const launcher = useLauncher({ glass: shownGlass, sidebar: floatLook, plain: neutral, dark, high, style });
+  const overlayWears = state.overlay?.kind === "spaceMenu" || state.overlay?.kind === "spaces" ? launcher : neutral;
   // Chrome follows, so pages' `prefers-color-scheme` match. Following the
   // desktop, it waits for the host to say which it is (Chrome started with
   // the desktop's scheme already, engine.ts).
@@ -766,7 +770,7 @@ export function Shell({
               />
             ) : null}
             {side.drawn && !filled ? (
-              <ThemeContext.Provider value={floating ? floatTheme : theme}>
+              <ThemeContext.Provider value={floating ? floatTheme : theme}><LauncherTheme.Provider value={launcher.theme}>
                 <WorkingSpaces.Provider value={workingSpaces}>
                   <HoverCards.Provider value={hover.point}>
                   <NowPlayingContext.Provider value={nowPlaying}>
@@ -784,7 +788,7 @@ export function Shell({
                   </NowPlayingContext.Provider>
                   </HoverCards.Provider>
                 </WorkingSpaces.Provider>
-              </ThemeContext.Provider>
+              </LauncherTheme.Provider></ThemeContext.Provider>
             ) : null}
           </View>
           {draggedWidth === null ? null : <DragShield />}
@@ -834,7 +838,9 @@ export function Shell({
                 onWindowKey={windowKey}
               />
             ) : null}
-            <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={raised} features={engine ? engine.features() : null} />
+            <ThemeContext.Provider value={overlayWears.theme}>
+              <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={overlayWears.look} features={engine ? engine.features() : null} />
+            </ThemeContext.Provider>
             {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}
             {shownRequests.length > 0 ? (
               <Requests
@@ -868,7 +874,9 @@ export function Shell({
               dispatch={dispatch}
             />
             <ImportLayer state={state} dispatch={dispatch} />
-            <CommandBar state={state} dispatch={dispatch} platform={platform} look={raised} />
+            <ThemeContext.Provider value={launcher.theme}>
+              <CommandBar state={state} dispatch={dispatch} platform={platform} look={launcher.look} />
+            </ThemeContext.Provider>
             <LeaveHint access={access} look={raised} />
           </ThemeContext.Provider>
           <ThemeContext.Provider value={plain}>

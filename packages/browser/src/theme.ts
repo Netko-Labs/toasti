@@ -63,6 +63,8 @@ export interface Theme {
   pageLine: string;
   /** The active tab and Space, on the sidebar. */
   active: string;
+  /** The current Space's pill in the switcher: the active row's fill, opaque over the shade at the sidebar's foot. */
+  activeSpace: string;
   /** Ink on the active row (black on high contrast's Sky). */
   activeInk: string;
   /** A field on a raised thing (the command bar's): none on glass. */
@@ -121,6 +123,7 @@ export const LIGHT: Theme = {
   pageHover: BACKDROP.light,
   pageLine: "#15151519",
   active: "#FFFFFF",
+  activeSpace: "#FFFFFF",
   activeInk: INK.dark.ink,
   inset: "#F3F3F3",
   ink: INK.dark.ink,
@@ -157,6 +160,7 @@ export const DARK: Theme = {
   pageHover: "#292929",
   pageLine: "#FFFFFF1A",
   active: "#353535",
+  activeSpace: "#353535",
   activeInk: INK.light.ink,
   inset: "#2C2C2C",
   ink: INK.light.ink,
@@ -185,6 +189,7 @@ export const DARK: Theme = {
  */
 export const DARK_HIGH_CONTRAST: Partial<Theme> = {
   active: SKY.dark,
+  activeSpace: SKY.dark,
   activeInk: "#000000",
   line: "#FFFFFF",
   popLine: "#FFFFFF",
@@ -203,13 +208,12 @@ export const SHADOW = {
  * takes rather than by the theme: light words get light fills, dark words
  * white pills.
  */
-const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
+const ON_INK: Record<"light" | "dark", Partial<Theme> & Pick<Theme, "field">> = {
   light: {
     field: "#FFFFFF14",
     fieldHover: "#FFFFFF1F",
     active: "#FFFFFF26",
     inset: "#00000000",
-    panelHover: DARK.panelHover,
     off: DARK.off,
     line: DARK.line,
     popLine: DARK.popLine,
@@ -223,7 +227,6 @@ const ON_INK: Record<"light" | "dark", Partial<Theme>> = {
     active: "#FFFFFFE6",
     activeInk: LIGHT.activeInk,
     inset: "#00000000",
-    panelHover: LIGHT.field,
     off: LIGHT.off,
     line: LIGHT.line,
     popLine: LIGHT.popLine,
@@ -258,9 +261,10 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
   const lightInk = look.ink.light;
   const ground = look.tint ? over(look.tint, lightInk ? "#FFFFFF" : "#000000") : look.solid;
   const ink = legible(lightInk ? accent.dark : accent.light, ground, lightInk, 4.5);
-  return {
+  const fills = ON_INK[lightInk ? "light" : "dark"];
+  const worn: Theme = {
     ...base,
-    ...ON_INK[lightInk ? "light" : "dark"],
+    ...fills,
     accent: accent.light,
     accentControl: lightInk ? ink : legible(accent.control, ground, false),
     accentInk: ink,
@@ -269,6 +273,7 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
     glassGround: look.tint ? ground : undefined,
     toolbar: look.solid,
     panel: look.solid,
+    panelHover: over(fills.field, look.solid),
     ink: look.ink.ink,
     ink2: look.ink.ink,
     mute: look.ink.mute,
@@ -280,6 +285,7 @@ export function themeFor(dark: boolean, look?: GlassLook, high = false, style: T
     // White lines and light grey words are only readable where the glass takes light ink.
     ...(lightInk ? contrast : pick(contrast, ["active", "activeInk"])),
   };
+  return { ...worn, activeSpace: over(worn.active, look.foot ?? look.solid) };
 }
 
 const pick = (theme: Partial<Theme>, keys: (keyof Theme)[]): Partial<Theme> =>

@@ -8,12 +8,13 @@ import { Text, View } from "@mirinjs/metal";
 import { useContext, useEffect, useRef, useState } from "react";
 import { type Platform, spaceKeyLabel } from "../platform.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
-import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { RADIUS, SHADOW, SPACE, ThemeContext, TYPE, useTheme } from "../theme.ts";
 import { WorkingSpaces } from "./Agents.tsx";
 import type { Geometry } from "./drag.ts";
 import { Icon } from "./icons.tsx";
+import { LauncherTheme } from "./launcher.ts";
 import { Keycaps, SpaceMark } from "./parts.tsx";
-import { spaceMarkColor, spaceSelection } from "./space-colors.ts";
+import { spaceMarkColor } from "./space-colors.ts";
 import { TRACK_ICON, TRACK_INSET, TRACK_MENU, TRACK_MORE, trackFit } from "./sidebar-fit.ts";
 
 type Dispatch = (action: Action) => void;
@@ -189,7 +190,7 @@ function SpaceIcon({
   const playing = playsSound(space);
   const label = space.agent ? `Agent Space ${space.name}${working ? ", working" : ""}` : `Space ${space.name}`;
   const preview = tip !== null || target;
-  const fill = on ? spaceSelection(theme) : preview ? theme.panelHover : working ? `${theme.agent}38` : undefined;
+  const fill = on ? theme.activeSpace : preview ? theme.fieldHover : working ? `${theme.agent}38` : undefined;
   return (
     <View
       accessibilityRole="tab"
@@ -254,7 +255,7 @@ function SpaceIcon({
 
 /** A Space's name and key over its icon, while the pointer or the keyboard is on it. */
 function Tip({ text, keyLabel, right }: { text: string; keyLabel: string | null; right: boolean }): React.ReactElement {
-  const theme = useTheme();
+  const theme = useContext(LauncherTheme);
   return (
     <View
       style={{
@@ -281,7 +282,7 @@ function Tip({ text, keyLabel, right }: { text: string; keyLabel: string | null;
           {text}
         </Text>
       </View>
-      {keyLabel ? <Keycaps label={keyLabel} /> : null}
+      {keyLabel ? <ThemeContext.Provider value={theme}><Keycaps label={keyLabel} /></ThemeContext.Provider> : null}
     </View>
   );
 }

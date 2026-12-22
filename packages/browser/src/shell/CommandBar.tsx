@@ -48,9 +48,9 @@ export function commandFit(win: Size, mac = false): { top: number; width: number
   return { top, width, results };
 }
 
-/** Tint the selection to match the accent on the panel, including custom glass. */
+/** The selection wears the accent on the plain panel, and the sidebar's active row on a Space's colour (`launcher.ts`). */
 export function selectedWash(look: GlassLook, theme: Theme): string {
-  return look.backing ? theme.active : `${theme.accentInk}${look.ink.light ? "26" : "1A"}`;
+  return look.backing ? theme.active : theme.accentWash;
 }
 
 /**
@@ -71,7 +71,7 @@ export function CommandBar({
   state: BrowserState;
   dispatch: (action: Action) => void;
   platform: Platform;
-  /** The neutral panel surface shared with the other menus. */
+  /** The panel in the Space's colour, or the plain one (`launcher.ts`). */
   look: GlassLook;
 }): React.ReactElement | null {
   const theme = useTheme();

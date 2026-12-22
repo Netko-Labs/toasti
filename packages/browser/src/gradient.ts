@@ -63,6 +63,9 @@ export function neighbour(hex: string): string {
 /** Between each two stops, how many steps are drawn and judged. */
 const STEPS = 6;
 
+/** About how many times taller than wide a sidebar is. */
+const SIDEBAR_SHAPE = 3;
+
 /** Every colour the gradient passes through, ends included: what its words are judged on, and what is drawn. */
 export function blendSamples(stops: readonly string[]): string[] {
   const [first, ...rest] = stops;
@@ -76,6 +79,15 @@ export function blendSamples(stops: readonly string[]): string[] {
       return steps;
     }),
   ];
+}
+
+/** The shade a gradient down a tall sidebar has at its foot, where the Space switcher sits. */
+export function footShade(stops: readonly string[], angle: number): string {
+  const samples = blendSamples(stops);
+  const turn = (angle * Math.PI) / 180;
+  const down = -Math.cos(turn) * SIDEBAR_SHAPE;
+  const at = 0.5 + down / (2 * (Math.abs(Math.sin(turn)) + Math.abs(down)));
+  return samples[Math.round(at * (samples.length - 1))] ?? "#000000";
 }
 
 /** Black or white keeps this on every adjusted stop: past 4.5, so some of the glass can still show. */

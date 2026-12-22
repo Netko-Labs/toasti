@@ -3,8 +3,9 @@
  * `shell/GlassPanel.tsx`): frosted or not, any colour, its opacity and how
  * much blur. Auto follows the neutral light and dark surfaces.
  *
- * The window and floating sidebar share the active Space's tint. Menus
- * and dialogs use neutral panels. Frosted, the compositor draws the
+ * The window and floating sidebar share the active Space's tint. What the
+ * Space switcher opens and the command bar take an opaque shade of it
+ * (`shell/launcher.ts`); other menus and dialogs are neutral. Frosted, the compositor draws the
  * level's glass and the shell lays the tint over it at its opacity: on a
  * Dashi that can (dashi-chrome-v1 version 5, mirin's `materialTint: false`,
  * `useWindowGlass().untinted`) the level's glass without its own tint, so
@@ -33,7 +34,7 @@ import type { Material } from "@mirinjs/metal";
 import { contrast, luminance, mix, withAlpha } from "./colour.ts";
 import { glassFloor, hardest, type Ink, inkFor, inkOver, needsBacking, type Surface } from "./glass-ink.ts";
 import { DEFAULT_ANGLE, type GlassSettings, isHex, MAX_OPACITY, MIN_OPACITY, pickedOpacity, stopTints, tintHex } from "./glass-settings.ts";
-import { blendSamples, readableStops } from "./gradient.ts";
+import { blendSamples, footShade, readableStops } from "./gradient.ts";
 import { themeOf } from "./themes.ts";
 
 export { contrast, luminance, mix, withAlpha };
@@ -108,6 +109,8 @@ export interface GlassLook {
   paint?: GlassPaint & { opacity: number };
   /** What the view paints where there is no glass. */
   solid: string;
+  /** The shade at the sidebar's foot, under the Space switcher (`solid` where not said). */
+  foot?: string;
   ink: Ink;
   /** The selected row takes a darker backing (`ACTIVE_BACKING`) instead of its white lift. */
   backing?: boolean;
@@ -158,6 +161,7 @@ export function glassLook(glass: GlassSettings, dark: boolean, host: HostGlass):
     materialTint: untinted ? (false as const) : undefined,
     tint: frosted ? withAlpha(ground, opacity / 100) : null,
     solid: ground,
+    foot: footShade(paint.stops, paint.angle),
     ...painted(paint, paint.stops, frosted ? opacity / 100 : 1),
     ink,
     ...(backing ? { backing } : {}),
@@ -185,6 +189,7 @@ export function floatingLook(glass: GlassSettings, dark: boolean, host: HostGlas
     materialTint: undefined,
     tint: null,
     solid: groundOf(samples, ink),
+    foot: footShade(mixed, paint.angle),
     ...painted(paint, mixed, 1),
     ink,
     ...(needsBacking(samples) ? { backing: true } : {}),
