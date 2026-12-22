@@ -77,7 +77,27 @@ A copy downloaded through a browser needs notarization first, which we don't
 do yet: Gatekeeper stops it. Updates aren't affected, since Toasti checks
 them itself and they carry no quarantine mark.
 
+## When an update goes wrong
+
 If an update fails before the swap, nothing changed and About offers to try
-again. The replaced version waits in `Toasti.app.previous` until the new one
-has run for 30 seconds. If the new one can't start at all, drag the old app
-back out of that folder.
+again.
+
+After the swap the replaced version waits in `Toasti.app.previous` until the
+new one has run for 30 seconds and its pages load. If the new one ends badly
+before that, the next start puts the old version back and runs it.
+
+| How the new version ends | Next start |
+| --- | --- |
+| Quit by the person, or by macOS at logout | The new version, still on trial |
+| Toasti or its window's host crashes, or it is force quit | The old version |
+| Chromium crashes and Toasti is quit without restarting it | The old version |
+
+Toasti then skips that release by itself and waits for a newer one. About
+says what happened and offers **Try again**, for a crash that wasn't the
+update's fault. `src/app.ts` does this before the shell loads, so a crash
+anywhere in the shell counts (`src/updates/health.ts` says when pages work).
+
+The profile isn't put back: what the new version's Chromium changed in it
+stays. A release that can't run any JavaScript can't undo itself either. Then
+drag the old app out of `Toasti.app.previous` by hand. Copies are safe this
+way from release 4 on, since it is the new release that undoes itself.

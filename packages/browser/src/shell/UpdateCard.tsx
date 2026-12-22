@@ -11,7 +11,7 @@ export interface UpdateWords {
   icon: IconName;
   title: string;
   detail: string;
-  press?: "check" | "install";
+  press?: "check" | "retry" | "install";
   label?: string;
 }
 
@@ -25,6 +25,8 @@ export function updateWords(status: UpdateStatus, now: number): UpdateWords {
       return { icon: "arrows-clockwise", title: "An update is ready", detail: "Your tabs come back after the restart", press: "install", label: "Restart" };
     case "installing":
       return { icon: "arrows-clockwise", title: "Installing the update", detail: "Toasti restarts by itself" };
+    case "undone":
+      return { icon: "warning-circle", title: "The last update didn't work", detail: "Toasti went back to the version before it", press: "retry", label: "Try again" };
     case "failed":
       return status.what === "check"
         ? { icon: "warning-circle", title: "Couldn't check for updates", detail: "Check your connection", press: "check", label: "Try again" }

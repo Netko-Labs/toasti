@@ -28,7 +28,7 @@ import { assets, packaged } from "./paths.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
 import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } from "./settings.ts";
-import { describeExit } from "./exits.ts";
+import { describeExit, isOrderlyExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
@@ -36,7 +36,7 @@ import { UpdaterContext } from "./shell/updates.ts";
 import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
 import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
-import { APP_ID, startUpdates } from "./updates/index.ts";
+import { APP_ID, startUpdates, watchHealth } from "./updates/index.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const TITLE_FONT = resolve(assets, "fonts/BricolageGrotesque.ttf");
@@ -133,18 +133,22 @@ async function stop(code: number): Promise<void> {
   try {
     await closeAll();
   } finally {
-    process.exit(code);
+    // An update that ends in a crash is undone at the next start, so its exit code says so.
+    process.exit(code === 0 && health.hasLostPages() ? 1 : code);
   }
 }
+const health = watchHealth(engine);
 // An update starts the new version in this process, so the old window has to be gone first.
 const updater = startUpdates(async () => {
   await closeAll();
   await Promise.race([hostExit, Bun.sleep(2000)]);
-});
+}, health);
 // The Metal host ending closes the window: the log says how it ended (a host that
 // stopped on an error said why on its stderr, just before, from mirin's logger).
 transport.onExit((exit) => {
-  if (!stopping) console.error(`toasti: the Metal host ended with ${describeExit(exit)}; the window is gone, so Toasti quits`);
+  if (stopping) return;
+  console.error(`toasti: the Metal host ended with ${describeExit(exit)}; the window is gone, so Toasti quits`);
+  if (!isOrderlyExit(exit)) void stop(1);
 });
 transport.onClose(() => void stop(0));
 // Chrome quitting cleanly (Ctrl+Shift+Q) closes the window; crashing, the
