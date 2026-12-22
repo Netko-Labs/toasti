@@ -21,8 +21,11 @@ stage=$(mktemp -d "$out/.toasti.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 cd "$stage"
 app="$stage/Toasti.app"
+# Only a released copy knows its version and looks for updates (scripts/release-mac).
+version=()
+[[ -z "${TOASTI_VERSION:-}" ]] || version=(--version "$TOASTI_VERSION")
 bun "$browser/node_modules/@mirinjs/metal/src/cli.ts" build "$browser/src/app.ts" \
-  --id dev.netko.toasti --name Toasti --host "$host" --out "$app"
+  --id dev.netko.toasti --name Toasti --host "$host" --out "$app" ${version[@]+"${version[@]}"}
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/Frameworks" "$resources/assets"
 ditto "$engine" "$app/Contents/Frameworks/Chromium.app"
@@ -39,12 +42,6 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns Toasti.iconset -o "$resources/Toasti.icns"
 plutil -insert CFBundleIconFile -string Toasti.icns "$app/Contents/Info.plist"
-# Only a released copy knows its number and looks for updates (scripts/release-mac).
-if [[ -n "${TOASTI_RELEASE:-}" ]]; then
-  [[ "$TOASTI_RELEASE" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "Expected a release number: $TOASTI_RELEASE" >&2; exit 1; }
-  printf '%s\n' "$TOASTI_RELEASE" > "$resources/RELEASE"
-  plutil -replace CFBundleVersion -string "$TOASTI_RELEASE" "$app/Contents/Info.plist"
-fi
 codesign --force --sign "$identity" --timestamp=none --identifier dev.netko.toasti.host "$app/Contents/MacOS/mirin-metal-host"
 codesign --force --sign "$identity" --timestamp=none "$app"
 toasti_verify_engine "$app/Contents/Frameworks/Chromium.app" "$identity"

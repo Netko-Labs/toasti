@@ -7,57 +7,74 @@ release. Other platforms have no channel yet.
 
 Toasti asks for updates 30 seconds after it starts and every four hours,
 downloads quietly, then shows **Restart to update** at the sidebar's foot.
-About says where it stands and has the same press, and so does the Toasti
-menu. Tabs come back after the restart, as after any quit
-(`docs/settings.md`, "The session").
+About names the version and has the same press, and so does the Toasti menu.
+Tabs come back after the restart, as after any quit (`docs/settings.md`,
+"The session").
 
-Only a copy built by `scripts/release-mac` does this. It carries its number
-in `Contents/Resources/RELEASE`. Every other build has no updater at all.
+Only a copy built by `scripts/release-mac` does this, because only that build
+is told its version. Every other build never checks.
 
 ## What travels
 
+Releases are [GitHub releases](https://github.com/Netko-Labs/toasti/releases)
+of this repository, tagged `v0.2.0` and so on.
+
 ```mermaid
 flowchart LR
-  A[Installed copy] -- latest.json --> B{Signed, and newer?}
+  A[Installed copy] -- latest-darwin-arm64.json --> B{Signed, and newer?}
   B -- no --> A
-  B -- yes --> C[N.json, every file by content]
-  C --> D[Download only what this copy lacks]
+  B -- yes --> C[The start of the .pack: a list of every file]
+  C --> D[Download only the parts this copy lacks]
   D --> E[Rebuild, check every file and Apple's signature]
   E -- Restart --> F[Swap the two apps, start the new one]
 ```
 
-| On the channel | What it is |
+| In a release | What it is |
 | --- | --- |
-| `latest.json` | The newest release, signed with our Ed25519 key |
-| `N.json` | Release N's files, links and hashes. `latest.json` signs its hash |
-| `objects/<sha256>` | One compressed file. Never changes, shared by releases |
+| `latest-darwin-arm64.json` | The version and the pack's address, signed with our Ed25519 key |
+| `Toasti-0.2.0-darwin-arm64.pack` | The whole app: a list of its files, then each file compressed. Only Toasti reads it |
 
 A first download is about 180 MB. A shell change is about 55 MB, because
-Chromium's files are already there. Metal does the checks and the swap
-(mirin's `docs/metal/desktop.md`, version 4). `src/updates/` decides when.
-
-The channel is `https://updates.toasti.dev/darwin-arm64`, the R2 bucket
-`toasti-updates` behind its own domain. It is public: anyone with an address
-can download a release. Nothing but releases belongs in it.
+Chromium's files are already there. Metal does all of it: the checks, the
+download and the swap (`createUpdater` in mirin's `docs/metal/desktop.md`).
+`src/updates/` only says where to look, which key to trust and when a copy
+works.
 
 ## Ship a release
 
-From this Mac, with both repositories on `main` and nothing uncommitted.
+1. Set the next version in `packages/browser/src/version.ts` and merge it.
+2. From this Mac, with both repositories on `main` and nothing uncommitted,
+   build it and try it. Quit any other Toasti first, since both use the same
+   profile.
 
-```sh
-scripts/release-mac build
-open chromium/out/release-N-abc1234/Toasti.app
-scripts/release-mac publish chromium/out/release-N-abc1234
-```
+   ```sh
+   scripts/release-mac build
+   open chromium/out/release-0.2.0-abc1234/Toasti.app
+   ```
 
-`build` takes the next number after the live one, packages and signs the app,
-and rebuilds it from its own packed files to prove the update installs.
-Quit any other Toasti before trying it, since both use the same profile.
-`publish` sends exactly that build: new objects first, the signed
-`latest.json` last, so no copy sees half a release.
+3. Publish exactly that build.
 
-To take a release back, check out the commit before it and ship that with
-`build --any-commit`. It gets a higher number, which is what copies follow.
+   ```sh
+   scripts/release-mac publish chromium/out/release-0.2.0-abc1234 --notes notes.md
+   ```
+
+`publish` packs and signs the app, uploads it to a draft and publishes the
+draft once it is whole. `--draft` stops before that last step. Without
+`--notes`, GitHub writes them from the pull requests.
+
+GitHub's "latest" skips releases marked as a pre-release, and so does Toasti.
+Publish an alpha as a normal release.
+
+To take a release back, revert the change, raise the version and ship that.
+Copies only move to a higher version. `build --any-commit` builds an unmerged
+commit to try, and `publish` refuses it.
+
+## The first channel
+
+Releases 1 to 5 came from `updates.toasti.dev` (the R2 bucket
+`toasti-updates`) and had plain numbers. Those copies know no other address.
+The channel's last release, 6, is 0.2.0, which looks at GitHub from then on.
+Keep the channel up, unchanged, while anyone may still run one of them.
 
 ## The keys
 
@@ -68,7 +85,7 @@ To take a release back, check out the commit before it and ship that with
   clipboard: `security find-generic-password -s "Toasti update signing key" -w | pbcopy`.
 - **Developer ID.** An update must be signed by the same Apple team as the
   installed copy (`scripts/mac-signing.sh`).
-- **Cloudflare.** Uploads use the `cf` sign-in on this Mac (`cf auth login`).
+- **GitHub.** Uploads use the `gh` sign-in on this Mac (`gh auth login`).
 
 ## Install the first copy
 

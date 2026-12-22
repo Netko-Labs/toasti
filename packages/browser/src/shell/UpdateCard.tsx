@@ -2,33 +2,32 @@
 import { Text, View } from "@mirinjs/metal";
 import { ago } from "../state/commands.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
-import type { UpdateStatus } from "../updates/updater.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { PageButton } from "./page-parts.tsx";
-import { useUpdates } from "./updates.ts";
+import { type LiveStatus, useUpdates } from "./updates.ts";
 
 export interface UpdateWords {
   icon: IconName;
   title: string;
   detail: string;
-  press?: "check" | "retry" | "install";
+  press?: "check" | "retry" | "restart";
   label?: string;
 }
 
-export function updateWords(status: UpdateStatus, now: number): UpdateWords {
+export function updateWords(status: LiveStatus, now: number): UpdateWords {
   switch (status.kind) {
     case "checking":
       return { icon: "arrows-clockwise", title: "Checking for updates", detail: "This takes a moment" };
     case "downloading":
-      return { icon: "download", title: "Downloading the update", detail: `${Math.round(status.share * 100)}%, keep browsing` };
+      return { icon: "download", title: `Downloading Toasti ${status.release}`, detail: `${Math.round(status.share * 100)}%, keep browsing` };
     case "ready":
-      return { icon: "arrows-clockwise", title: "An update is ready", detail: "Your tabs come back after the restart", press: "install", label: "Restart" };
+      return { icon: "arrows-clockwise", title: `Toasti ${status.release} is ready`, detail: "Your tabs come back after the restart", press: "restart", label: "Restart" };
     case "installing":
-      return { icon: "arrows-clockwise", title: "Installing the update", detail: "Toasti restarts by itself" };
+      return { icon: "arrows-clockwise", title: `Installing Toasti ${status.release}`, detail: "Toasti restarts by itself" };
     case "undone":
-      return { icon: "warning-circle", title: "The last update didn't work", detail: "Toasti went back to the version before it", press: "retry", label: "Try again" };
+      return { icon: "warning-circle", title: `Toasti ${status.release} didn't work`, detail: "You're back on the version before it", press: "retry", label: "Try again" };
     case "failed":
-      return status.what === "check"
+      return status.during === "check"
         ? { icon: "warning-circle", title: "Couldn't check for updates", detail: "Check your connection", press: "check", label: "Try again" }
         : { icon: "warning-circle", title: "Couldn't install the update", detail: "You're still on this version", press: "check", label: "Try again" };
     case "current":
@@ -63,7 +62,7 @@ export function UpdateCard(): React.ReactElement | null {
         <Text style={{ fontSize: TYPE.caption, fontWeight: "medium", color: theme.mute }}>{detail}</Text>
       </View>
       {press && label ? (
-        <PageButton label={label} kind={press === "install" ? "primary" : "plain"} height={32} onPress={updates[press]} />
+        <PageButton label={label} kind={press === "restart" ? "primary" : "plain"} height={32} onPress={updates[press]} />
       ) : null}
     </View>
   );

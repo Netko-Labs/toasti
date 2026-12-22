@@ -10,17 +10,13 @@ import { useState } from "react";
 import { LICENCES } from "../state/settings-page.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
-import { installedRelease } from "../updates/channel.ts";
 import { VERSION } from "../version.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { TOSTADA_SIT } from "./NewTabPage.tsx";
 import { UpdateCard } from "./UpdateCard.tsx";
 
-/** "Version 0.1.0-alpha (12) · Chromium 158.0.8127.107", the release number for a released copy. */
-export const versionLine = (chromium: string, release: number | null = null): string =>
-  `Version ${VERSION}${release === null ? "" : ` (${release})`} · Chromium ${chromium}`;
-
-const RELEASE = installedRelease();
+/** "Version 0.2.0 · Chromium 158.0.8127.107". */
+export const versionLine = (chromium: string): string => `Version ${VERSION} · Chromium ${chromium}`;
 
 export function AboutPage({
   state,
@@ -42,7 +38,7 @@ export function AboutPage({
             <Text style={{ fontSize: 56, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>Toasti</Text>
           </View>
           <View style={{ marginTop: 10 }}>
-            <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.mute }}>{versionLine(chromium, RELEASE)}</Text>
+            <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.mute }}>{versionLine(chromium)}</Text>
           </View>
           <View style={{ width: "100%", maxWidth: 520, gap: SPACE.md, marginTop: 28 }}>
             <UpdateCard />

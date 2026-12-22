@@ -50,7 +50,7 @@ export function macCommands(
   const update = updates
     ? [
         item("update", ready ? "Restart to Update" : "Check for Updates…", () => {
-          if (ready) return updates.install();
+          if (ready) return updates.restart();
           dispatch({ type: "openPage", page: "about" });
           updates.check();
         }, undefined, state.blocked || updates.status.kind === "installing"),
