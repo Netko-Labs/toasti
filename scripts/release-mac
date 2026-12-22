@@ -1,0 +1,101 @@
+#!/usr/bin/env bun
+/**
+ * Toasti's macOS releases, built and signed on this Mac (docs/updates.md).
+ *
+ *   scripts/release-mac key                   make the signing key, once ever
+ *   scripts/release-mac build [--any-commit]  build and sign the next release
+ *   scripts/release-mac publish <folder>      put that build on the channel
+ */
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { APP_ID, CHANNEL, UPDATE_KEY } from "../packages/browser/src/updates/channel.ts";
+import { createKey, readKey, type SigningKey } from "./release/key.ts";
+import { liveRelease, offered, sealPayload } from "./release/manifest.ts";
+import { publish } from "./release/upload.ts";
+
+const root = resolve(import.meta.dir, "..");
+const mirin = resolve(root, "../mirin");
+const browser = join(root, "packages/browser");
+/** Pinned, so a release doesn't change with this Mac's default (the engine needs 1.98 or later). */
+const RUST = "1.99.0";
+
+async function run(command: string[], cwd = root, env: Record<string, string> = {}): Promise<void> {
+  console.log(`→ ${command.slice(0, 4).join(" ")}`);
+  const child = Bun.spawn(command, { cwd, env: { ...process.env, ...env }, stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+  if ((await child.exited) !== 0) throw new Error(`${command[0]} failed`);
+}
+
+function git(cwd: string, ...command: string[]): string {
+  const { exitCode, stdout } = Bun.spawnSync(["git", ...command], { cwd });
+  if (exitCode !== 0) throw new Error(`git ${command[0]} failed in ${cwd}`);
+  return stdout.toString().trim();
+}
+
+/** What ships must be findable again: committed in both repositories, and merged. */
+function sources(anyCommit: boolean): { toasti: string; mirin: string } {
+  for (const repository of [root, mirin]) {
+    if (git(repository, "status", "--porcelain")) throw new Error(`Commit or stash the changes in ${repository} first`);
+    if (anyCommit) continue;
+    git(repository, "fetch", "--quiet", "origin", "main");
+    if (git(repository, "rev-parse", "HEAD^{tree}") !== git(repository, "rev-parse", "origin/main^{tree}"))
+      throw new Error(`${repository} is not origin/main (--any-commit releases it anyway)`);
+  }
+  return { toasti: git(root, "rev-parse", "HEAD"), mirin: git(mirin, "rev-parse", "HEAD") };
+}
+
+async function trustedKey(): Promise<SigningKey> {
+  const key = await readKey();
+  if (!key) throw new Error("No signing key on this Mac (scripts/release-mac key)");
+  if (key.publicKey !== UPDATE_KEY) throw new Error("The Keychain's key is not the one Toasti trusts (UPDATE_KEY)");
+  return key;
+}
+
+async function build(anyCommit: boolean): Promise<void> {
+  const key = await trustedKey();
+  const commits = sources(anyCommit);
+  const release = (await liveRelease(key.publicKey)) + 1;
+  const engine = dirname((await readFile(join(root, "chromium/out/current-mac-perf"), "utf8")).trim());
+  const out = join(root, "chromium/out", `release-${release}-${commits.toasti.slice(0, 7)}`);
+  await mkdir(out);
+  console.log(`Release ${release} from toasti ${commits.toasti.slice(0, 7)}, mirin ${commits.mirin.slice(0, 7)}`);
+  await writeFile(join(out, "sources.json"), JSON.stringify({ release, ...commits }));
+
+  const app = join(out, "Toasti.app");
+  await Promise.all([
+    run(["cargo", "build", "--locked", "--release", "--bin", "mirin-metal-host"], join(mirin, "crates/mirin-metal"), { RUSTUP_TOOLCHAIN: RUST }),
+    run(["bun", "install", "--frozen-lockfile", "--force", "--backend=copyfile"], browser),
+  ]);
+  await run([join(root, "scripts/package-mac-app"), app], root, { TOASTI_PERF_OUT: engine, TOASTI_RELEASE: String(release) });
+  const packed = join(out, "update");
+  const cli = join(browser, "node_modules/@mirinjs/metal/src/cli.ts");
+  const url = `${CHANNEL}/${release}.json`;
+  await run(["bun", cli, "pack-update", app, "--kind", "tree", "--id", APP_ID, "--release", String(release), "--url", url, "--out", packed]);
+  await writeFile(join(packed, "latest.json"), await sealPayload(await readFile(join(packed, "payload.json")), key.privateKey));
+  console.log(`${app}\nTry it, then: scripts/release-mac publish ${out}`);
+}
+
+async function send(folder: string): Promise<void> {
+  const { publicKey } = await trustedKey();
+  const { release } = JSON.parse(await readFile(join(folder, "sources.json"), "utf8")) as { release: number };
+  const live = await liveRelease(publicKey);
+  if (release <= live) throw new Error(`Release ${live} is already out; build again to get a higher number than ${release}`);
+  const { sent, bytes } = await publish(join(folder, "update"), release);
+  const seen = await offered(publicKey, release - 1);
+  if (seen?.release !== release) throw new Error("The channel does not offer the new release yet");
+  console.log(`Published release ${release}: ${sent} new objects, ${(bytes / 1e6).toFixed(1)} MB`);
+}
+
+const USAGE = "usage: scripts/release-mac key | build [--any-commit] | publish <folder>";
+try {
+  if (process.platform !== "darwin") throw new Error("Run this on a Mac");
+  const [verb, option, ...rest] = Bun.argv.slice(2);
+  if (rest.length > 0) throw new Error(USAGE);
+  if (verb === "key" && !option) {
+    console.log(`UPDATE_KEY = "${(await createKey()).publicKey}"\nBack the key up (docs/updates.md) before the first release.`);
+  } else if (verb === "build" && (!option || option === "--any-commit")) await build(option !== undefined);
+  else if (verb === "publish" && option) await send(resolve(option));
+  else throw new Error(USAGE);
+} catch (error) {
+  console.error(`release-mac: ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+}

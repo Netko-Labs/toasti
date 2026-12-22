@@ -38,6 +38,8 @@ without the owner's answer.
   with mockups, not Markdown.
 - `docs/decisions.md`: what is decided, what is open, and why. Add a row when
   something is decided.
+- `docs/updates.md`: how a released copy updates itself on macOS, and how to
+  ship a release from the owner's Mac (`scripts/release-mac`).
 - `docs/agents.md`: Toasti for agents: the MCP server (`toasti mcp`), its
   tools and DevTools access, scopes and consent, and how it's built.
 - `docs/research.md`: the reference browsers, the engine options, facts

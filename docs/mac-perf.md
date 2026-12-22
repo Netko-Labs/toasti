@@ -139,7 +139,8 @@ absolute path ending in `.app`.
 The script places a copy of the signed engine under `Contents/Frameworks`,
 includes the host, fonts, page artwork and licenses (including Phosphor Icons), then seals the bundle
 with the same identity as the engine. Pass a new output path ending in `.app` to keep
-a second build. This is a local preview without notarization.
+a second build. This is a local preview without notarization. Releases that
+update themselves come from `scripts/release-mac` (`docs/updates.md`).
 
 ## Page transport and glass
 

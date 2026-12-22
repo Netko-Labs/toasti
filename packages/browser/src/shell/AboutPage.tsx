@@ -1,21 +1,26 @@
 /**
  * About Toasti (`toasti:about`), one of Toasti's own pages, as the canvas's
  * About board: Tostada sitting (never with Classic), the name, the version
- * and Chromium's, and what Toasti ships under which licence (the licences
- * open in place). Only what is real: Toasti has no updater yet, so there is
- * no "up to date" card, and no release notes or bug tracker to link to.
+ * and Chromium's, the updates of a released copy, and what Toasti ships under
+ * which licence (the licences open in place). Only what is real: no release
+ * notes or bug tracker to link to yet.
  */
 import { Image, ScrollView, Text, View } from "@mirinjs/metal";
 import { useState } from "react";
 import { LICENCES } from "../state/settings-page.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
+import { installedRelease } from "../updates/channel.ts";
 import { VERSION } from "../version.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { TOSTADA_SIT } from "./NewTabPage.tsx";
+import { UpdateCard } from "./UpdateCard.tsx";
 
-/** "Version 0.1.0-alpha · Chromium 158.0.8127.107". */
-export const versionLine = (chromium: string): string => `Version ${VERSION} · Chromium ${chromium}`;
+/** "Version 0.1.0-alpha (12) · Chromium 158.0.8127.107", the release number for a released copy. */
+export const versionLine = (chromium: string, release: number | null = null): string =>
+  `Version ${VERSION}${release === null ? "" : ` (${release})`} · Chromium ${chromium}`;
+
+const RELEASE = installedRelease();
 
 export function AboutPage({
   state,
@@ -37,9 +42,10 @@ export function AboutPage({
             <Text style={{ fontSize: 56, fontFamily: "display", fontWeight: "bold", color: theme.ink }}>Toasti</Text>
           </View>
           <View style={{ marginTop: 10 }}>
-            <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.mute }}>{versionLine(chromium)}</Text>
+            <Text style={{ fontSize: TYPE.body, fontWeight: "medium", color: theme.mute }}>{versionLine(chromium, RELEASE)}</Text>
           </View>
           <View style={{ width: "100%", maxWidth: 520, gap: SPACE.md, marginTop: 28 }}>
+            <UpdateCard />
             <View style={{ borderRadius: RADIUS.card, borderWidth: 1, borderColor: theme.pageLine, backgroundColor: theme.card, overflow: "hidden" }}>
               <LinkRow icon="book" name="Licences" trail={licences ? "chevronDown" : "chevronRight"} first onPress={() => setLicences(!licences)} />
               {licences

@@ -43,6 +43,7 @@ import { Favicon, IconButton } from "./parts.tsx";
 import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
+import { UpdateRow } from "./UpdateRow.tsx";
 import { ROW_SIZES } from "./tab-rows.ts";
 
 export { FLOAT_INSET } from "./lights.ts";
@@ -158,6 +159,7 @@ export function Sidebar({
         <NewTab dispatch={dispatch} platform={platform} rows={state.prefs.tabRows} />
       </View>
       <SidebarNowPlaying dispatch={dispatch} tabsHeight={tabsHeight} />
+      <UpdateRow />
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.xs, height: 48 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <SpacesRow state={state} dispatch={dispatch} geometry={geometry} platform={platform} />

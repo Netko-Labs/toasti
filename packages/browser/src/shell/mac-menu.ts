@@ -1,9 +1,10 @@
 /** The macOS menu bar belongs to the same host as the window. Only send a
  * replacement when something AppKit displays or enables has changed. */
 import type { ApplicationMenu, ApplicationMenuItem, DesktopServices } from "@mirinjs/metal";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
+import { type UpdateModel, useUpdates } from "./updates.ts";
 
 export interface MacMenu {
   desktop: Pick<DesktopServices, "setApplicationMenu" | "onApplicationMenu" | "minimize" | "toggleZoom" | "focus">;
@@ -33,6 +34,7 @@ export function macCommands(
   { desktop, edit, quit }: MacMenu,
   state: ReturnType<typeof menuState>,
   dispatch: Dispatch,
+  updates: UpdateModel | null = null,
 ): { menus: ApplicationMenu[]; select: (id: string) => void } {
   const commands = new Map<string, Command>();
   const item = (id: string, label: string, run: Command, shortcut?: string, disabled = false): ApplicationMenuItem => {
@@ -44,11 +46,22 @@ export function macCommands(
   // The focused field or web page owns Edit shortcuts. Registering the same
   // shortcut here would intercept the forwarded key and invoke the menu again.
   const field = (id: string, label: string, key: string) => item(id, label, () => edit(key));
+  const ready = updates?.status.kind === "ready";
+  const update = updates
+    ? [
+        item("update", ready ? "Restart to Update" : "Check for Updates…", () => {
+          if (ready) return updates.install();
+          dispatch({ type: "openPage", page: "about" });
+          updates.check();
+        }, undefined, state.blocked || updates.status.kind === "installing"),
+      ]
+    : [];
   const menus: ApplicationMenu[] = [
     {
       label: "Toasti",
       items: [
         action("about", "About Toasti", { type: "openPage", page: "about" }),
+        ...update,
         separator,
         action("settings", "Settings…", { type: "openPage", page: "settings" }),
         separator,
@@ -133,11 +146,16 @@ export function macCommands(
 
 export function useMacMenu(menu: MacMenu | undefined, state: BrowserState, dispatch: Dispatch): void {
   const { blocked, tab, back, forward, loading, cycle, closed, pinned } = menuState(state);
+  const updates = useUpdates();
+  const latest = useRef(updates);
+  latest.current = updates;
+  const updating = updates?.status.kind;
+  const updateItem = updating === "ready" || updating === "installing" ? updating : updating && "check";
   useEffect(() => {
     if (!menu) return;
-    const { menus, select } = macCommands(menu, { blocked, tab, back, forward, loading, cycle, closed, pinned }, dispatch);
+    const { menus, select } = macCommands(menu, { blocked, tab, back, forward, loading, cycle, closed, pinned }, dispatch, latest.current);
     const off = menu.desktop.onApplicationMenu(select);
     void menu.desktop.setApplicationMenu(menus).catch((error: unknown) => console.error("toasti: menu unavailable", error));
     return off;
-  }, [menu, dispatch, blocked, tab, back, forward, loading, cycle, closed, pinned]);
+  }, [menu, dispatch, blocked, tab, back, forward, loading, cycle, closed, pinned, updateItem]);
 }
