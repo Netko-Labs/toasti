@@ -281,7 +281,8 @@ without the owner's answer.
 
 - Branch off `main` before committing; commit at logical checkpoints, in
   Conventional Commits (`feat(ozone): …`, `docs(plan): …`).
-- Push branches as you go to `origin` (`Netko-Labs/toasti`, private),
+- Push branches as you go to `origin` (`Netko-Labs/toasti`). It's public,
+  history included: no secrets, personal paths or private project names,
   and merge through PRs.
 - Never force-push, amend, rebase, squash, reset, or discard shared/user
   changes unless explicitly requested.
