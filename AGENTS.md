@@ -9,24 +9,13 @@ Dashi's default browser. It is Dashi first, not Dashi only: it also runs on
 macOS, Windows and other Linux desktops, so anything of Dashi's is found at
 run time and has a fallback.
 
-Keep `CLAUDE.md` and `AGENTS.md` equivalent. If one changes, update the other in
-the same change.
+`CLAUDE.md` only imports this file. Edit this one.
 
 ## Status
 
-M0 spike in progress (since 2026-12-07; checklist in `tasks/todo.md`). The
-Chromium scripts and dev args exist, the stand-in producer
-(`tools/embed-producer`) works, and the Metal side (dmabuf import, the
-`embed` node) is on mirin's `main` (PR #75).
-The Ozone platform (`chromium/ozone-dashi/`)
-runs content_shell in a Metal window (`scripts/run-embed`); see
-`docs/research.md`, "M0 first light". Decision 1 (the
-Ozone platform) is taken for the alpha; decisions 2 (Chrome's browser layer) and
-3 (the UI lives here) are decided, and so are 4 (Toasti, now in its own
-look: Toasti's palette, Phosphor icons, no tiles, no yellow, 2026-12-14)
-and 5–11 (agents) (`docs/decisions.md`). The alpha (M1 + M2 on Linux,
-`tasks/todo.md`) is being built; don't build past it on an open decision
-without the owner's answer.
+`tasks/todo.md` has the current milestone and what is left in it;
+`docs/decisions.md` has what is decided and what is open. Don't build past an
+open decision without the owner's answer.
 
 ## Source Of Truth
 
@@ -40,6 +29,7 @@ without the owner's answer.
   something is decided.
 - `docs/updates.md`: how a released copy updates itself on macOS, and how to
   ship a release from the owner's Mac (`scripts/release-mac`).
+- `docs/browser.md`: what the UI in `packages/browser/` draws, and which file does it.
 - `docs/agents.md`: Toasti for agents: the MCP server (`toasti mcp`), its
   tools and DevTools access, scopes and consent, and how it's built.
 - `docs/research.md`: the reference browsers, the engine options, facts
@@ -82,125 +72,14 @@ without the owner's answer.
   takes its commands, with Chrome's own tab strip and toolbar hidden
   (`chromium/patches/toasti/0002-…`) for now. `scripts/sync-chromium` copies it to
   `src/chrome/browser/dashi`, and `chromium/patches/toasti/0001-…` starts it.
-- `packages/browser/`: the Metal UI (React on `@mirinjs/metal`), Bun host and
-  Worker (decision 3: here). It starts as the M2 shell from the plan's
-  mockups on stub data. Window controls come from the platform
-  (`useWindowChrome`), never drawn by us. Run it with
+- `packages/browser/`: there. The Metal UI (React on `@mirinjs/metal`), Bun host and
+  Worker. `docs/browser.md` says what each part does and which file holds it:
+  search it before changing the UI, and update it with the change. Window
+  controls come from the platform (`useWindowChrome`), never drawn by us. Keep
+  yellow out of the palettes. Run it with
   `bun packages/browser/src/main.tsx [--dark | --light] [--chrome [url]]`
-  (`bun install` there first); light or dark follows the desktop unless
-  `--dark` or `--light` keeps one, and the command bar's "Theme: …"
-  switches it; the page's address is edited in the command bar (the
-  sidebar's address pill or ❖L opens it on the address, all selected;
-  what the sidebar cuts shows whole in a card beside it while the pointer
-  rests there, `shell/HoverCard.tsx`; the pill's copy-link button copies it without trackers, through the host's
-  clipboard, `shell/clipboard.ts`, `state/clean-link.ts`; a web page's
-  address opens the site controls from its sliders, and shows a zoom badge,
-  `shell/SiteControls.tsx`); the sidebar's colour and glass (a theme, any
-  colour or a gradient of up to three, its words kept readable on any
-  backdrop: `themes.ts`, `gradient.ts`, `glass.ts`,
-  `docs/research-glass.md`) are customized in one panel
-  (`shell/GlassPanel.tsx`) from the Space menu at the bottom, the command
-  bar or Settings. Settings sets the browser defaults. The
-  Library button at the sidebar's foot opens Bookmarks, History and
-  Downloads, ringed while a download runs; the theme, the glass and the sidebar's pinning,
-  side (left or right) and width (its edge drags: `shell/SidebarGrip.tsx`)
-  are kept in a settings file (`docs/settings.md`);
-  the window's controls follow the sidebar's first row where the platform
-  can place them (Dashi's dashi-chrome-v1 v6: `shell/lights.ts`,
-  `shell/window-lights.ts`; a peek stays out while the pointer is on them, `shell/peek-hold.ts`), and the sidebar moves to them where it can't; `--chrome` runs real pages in `chrome` through the
-  bridge (Linux). Toasti's own pages use white in Light and true black
-  in Dark. New profiles use neutral Pepper. A Space can override the
-  accent and sidebar glass independently (`state/space-appearance.ts`,
-  `shell/SpaceColours.tsx`). Space and folder icons share the searchable
-  grid in `shell/IconGrid.tsx`. Space icons use `SPACE_PALETTE`
-  (`palette.ts`). Keep yellow out of both palettes. Use bare Phosphor icons, regular at
-  rest and filled when selected (`shell/icons.tsx`, vendored by
-  `scripts/phosphor.ts`), and pills and circles for controls. Pages show their own
-  favicons (Chrome's, written to files `<Image>` draws: `favicon-files.ts`;
-  the stub's are the canvas's marks, `shell/marks.ts`), or the globe;
-  what plays in other tabs shows as a row at the sidebar's foot that opens
-  into a card, or a pill with the sidebar hidden, from Chrome's media
-  sessions (`shell/NowPlaying.tsx`, `docs/bridge.md`, "Now playing");
-  Spaces hold tabs, pinned tabs and folders, with an icon and a colour, and
-  are switched, made, edited and moved between from the Spaces track (one
-  pill of icons, `shell/SpacesRow.tsx`; it, what it opens and the command
-  bar wear the Space's colour, `shell/launcher.ts`; All Spaces and the New Space
-  sheet with its icon grid, `shell/SpaceOverlays.tsx`,
-  `shell/SpaceSheet.tsx`; icons in `state/space-icons.ts`), the
-  tab menu, the command bar and ⌃1–9, ⌃⇧N, ⌃⇧M (`state/spaces.ts`,
-  `docs/settings.md`, "Spaces");
-  Toasti's own pages (`toasti:newtab`, the new tab page that ❖T and the +
-  row open, with the command bar over it; `toasti:settings`, ❖,;
-  `toasti:history`, ❖Y; `toasti:downloads`, ❖J; `toasti:about`;
-  `toasti:library`, ❖⇧O, Chrome's bookmarks by folder, as cards or rows
-  (kept), reordered by drag inside a folder, where ❖D's
-  "Bookmarked" card sends you, with Chrome's reading list as its "Read
-  later" (also in the Library button's menu, a link's menu and the
-  command bar), `shell/LibraryPage.tsx`,
-  `shell/LibraryMenus.tsx`, `state/library-page.ts`;
-  `toasti:extensions`, Chrome's extensions as cards with their switch,
-  site access, pin (the pinned ones' buttons show in the site controls)
-  and developer mode's "Load unpacked…" and "Install from a file…", `shell/ExtensionsPage.tsx`,
-  `shell/ExtensionMenus.tsx`, `state/extensions-page.ts`) are
-  tabs the shell owns, drawn by Metal in the page's place and never sent
-  to Chrome (`state/internal.ts`, `shell/NewTabPage.tsx`,
-  `shell/SettingsPage.tsx`, `shell/HistoryPage.tsx`,
-  `shell/DownloadsPage.tsx`, `shell/AboutPage.tsx`, their shared parts `shell/page-parts.tsx`); with no settings file, first run asks for a
-  search engine (none pre-picked) and light or dark (`shell/Welcome.tsx`,
-  `docs/settings.md`); Spaces, pinned tabs, folders and Favorites come in
-  from Arc, the Chromium family, Firefox and Zen through "Bring your things
-  along" (`src/import/`, `state/import.ts`, `shell/ImportSheet.tsx`,
-  `docs/import.md`), and their bookmarks and history go into Chrome's own;
-  Chrome's bookmarks and extensions reach the shell whole after each change
-  (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
-  `docs/bridge.md`, "Bookmarks" and "Extensions"; the stub has its own,
-  `state/stub-bookmarks.ts`), and adding one (the
-  Web Store, a `.crx`) asks in the request dialog
-  (`dashi_extension_install.cc`); Settings › Sites (with Forget and each rule's chip), Languages
-  (order and spell check) and Downloads' "ask where to save" come from
-  Chrome too (`state/chrome-settings.ts`; `docs/bridge.md`, "Settings from
-  Chrome"; the stub's own, `state/stub-chrome-settings.ts`; the site
-  controls' "All site settings" opens Sites), and so do printers,
-  print previews as images and printing, with no sheet yet but a debug
-  hook (`state/print.ts`, `bridge/print.ts`; `docs/bridge.md`,
-  "Printing"); date, time and colour
-  fields open Toasti's own pickers, drawn under the field
-  (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`), and Chrome's file
-  dialogs (a file field, Save link as…, asking where to save) open the
-  shell's own chooser (`shell/FolderPicker.tsx`; `docs/bridge.md`,
-  "Files"); two to four pages show
-  side by side in split view, each Chrome's window in its own embed, laid out
-  by the shell (`state/split.ts`, `state/panes.ts`), drawn with the pane
-  with the keys ringed, its toolbar, handles and one sidebar row
-  (`shell/Split.tsx`), and a link opens in a Glance, a card over the
-  dimmed page with its buttons and keys (`shell/Glance.tsx`; `docs/bridge.md`,
-  "Split view and Glance");
-  the page's, a link's and an image's menus
-  (Chrome's own model's rows, in Toasti's words and icons where it has
-  them: spelling first, Undo, a video's checks, a frame's and a PDF's
-  rows, submenus, the keys that work, searching with the person's engine,
-  `state/menus.ts`; each placed
-  from the embed it came from and ended when that page goes, one popup at
-  a time with the shell's own, `state/popups.ts`; every popup, the shell's
-  too, placed by one function that flips, slides and scrolls to stay in
-  the window, `state/place.ts`, `shell/placed.tsx`; every menu and list,
-  the shell's too, takes the keys and the pointer through one controller,
-  its submenus beside their rows, `state/menu-keys.ts`,
-  `shell/menu-hands.tsx`; a row chooses on a release over it, the
-  right button held from the press that opened the menu, and a right
-  press outside a menu closes it and opens the next one there, page or
-  shell, in one press, through mirin's `pressOnRelease` and
-  `passRightPress`, `shell/presses.ts`) and the menus
-  of a tab, the sidebar's empty places and the address
-  (`shell/SpaceOverlays.tsx`) are right clicks; Zen mode shows only the
-  page, the address coming back as a pill at the window's top edge, and
-  Escape leaves it (`shell/Zen.tsx`); a sleeping tab's row is dimmed, with
-  a moon. Mac controls and body text use the system UI family, with
-  Bricolage Grotesque for display headings. Other platforms keep
-  Bricolage throughout. The font ships with its OFL in `assets/fonts/`
-  and is registered at startup (`main.tsx`). The native Mac menu bar
-  lives in `shell/mac-menu.ts`. Check the browser with `bun test` and
-  `bun run typecheck`.
+  (`bun install` there first; `--chrome` runs real pages, on Linux). Check it with
+  `bun test` and `bun run typecheck`.
 - `bin/toasti`: there. The launcher for the alpha, run from the repo:
   `bin/toasti [url] [--dark | --light] [-- chrome flags]` runs the shell
   on real pages (`CHROMIUM_OUT` defaults to `chromium/src/out/Perf` when
