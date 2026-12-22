@@ -35,7 +35,7 @@ import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { HoverCards, useHoverTarget } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
-import { lightsAtEnd, lightsReserve, ROW, sidebarFrame } from "./lights.ts";
+import { lightsAtEnd, lightsReserve, macReserve, ROW, sidebarFrame } from "./lights.ts";
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { useCopy } from "./clipboard.ts";
 import { GlassPaint } from "./GlassPaint.tsx";
@@ -87,11 +87,13 @@ export function Sidebar({
   // Where the platform places the lights, they come to the sidebar (`window-lights.ts`).
   const macButtons = platform === "mac" && chrome.movable === true;
   const frame = sidebarFrame(macButtons ? null : controls, floating, chrome.movable === true);
+  // The floating pane's border takes its room from the padding, or its rows sit 1 px off the lights.
+  const border = floating ? 1 : 0;
   const base: ViewStyle = {
     width,
-    paddingTop: frame.padTop,
-    paddingBottom: SPACE.md,
-    paddingHorizontal: frame.padX,
+    paddingTop: Math.max(0, frame.padTop - border),
+    paddingBottom: SPACE.md - border,
+    paddingHorizontal: frame.padX - border,
     gap: SPACE.sm,
   };
   // The rows' width inside the sidebar's padding.
@@ -102,7 +104,7 @@ export function Sidebar({
     top: frame.top,
     bottom: frame.left,
     borderRadius: RADIUS.frame,
-    borderWidth: 1,
+    borderWidth: border,
     borderColor: theme.popLine,
     backgroundColor: theme.toolbar,
     shadow: SHADOW.sheet,
@@ -138,6 +140,7 @@ export function Sidebar({
         compact={width < 222}
         dispatch={dispatch}
         start={frame.left + frame.padX}
+        padX={frame.padX}
         pinned={!floating}
         side={state.prefs.sidebarSide}
       />
@@ -165,12 +168,16 @@ export function Sidebar({
   );
 }
 
+/** The first row's own inset on the lights' side. */
+const ROW_INSET = 2;
+
 function TopRow({
   macButtons,
   compact,
   tab,
   dispatch,
   start,
+  padX,
   pinned,
   side,
 }: {
@@ -180,6 +187,8 @@ function TopRow({
   dispatch: Dispatch;
   /** Where the row starts in the window (the sidebar's left and its padding). */
   start: number;
+  /** The sidebar's own padding. */
+  padX: number;
   pinned: boolean;
   side: SidebarSide;
 }): React.ReactElement {
@@ -187,30 +196,34 @@ function TopRow({
   const atEnd = lightsAtEnd(side, chrome.movable === true);
   // Window pixels the controls take, less where the row starts (placed: at its start).
   const controls = chrome.titleBar === "unified" && chrome.controls ? chrome.controls : null;
-  const reserve = macButtons && controls ? controls.width + (compact ? SPACE.xs : SPACE.sm) : lightsReserve(controls, start, chrome.movable === true);
+  const reserve = macButtons && controls ? macReserve(controls, padX + ROW_INSET, compact ? SPACE.xs : SPACE.sm) : lightsReserve(controls, start, chrome.movable === true);
   // Mirrored with the lights at the end: the buttons at the row's start, the lights' room after them.
   const room = <View style={{ width: reserve }} />;
+  // The narrowest sidebar has no room for four full buttons beside the lights.
+  const size = compact ? 26 : ROW;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: 2 } : { paddingLeft: 2 }) }}>
+    <View style={{ flexDirection: "row", alignItems: "center", height: ROW, ...(atEnd ? { paddingRight: ROW_INSET } : { paddingLeft: ROW_INSET }) }}>
       {atEnd ? null : room}
       <View style={{ flexDirection: "row", gap: compact ? 0 : SPACE.xs, ...(atEnd ? { marginRight: "auto" } : { marginLeft: "auto" }) }}>
         <IconButton
+          size={size}
           icon={side === "right" ? "sidebarRight" : "sidebar"}
           label={pinned ? "Hide sidebar" : "Pin sidebar"}
           on={!pinned}
           onPress={() => dispatch({ type: "toggleSidebar" })}
         />
-        <IconButton icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
+        <IconButton size={size} icon="back" label="Back" enabled={tab?.canGoBack ?? false} onPress={() => dispatch({ type: "back" })} />
         <IconButton
+          size={size}
           icon="forward"
           label="Forward"
           enabled={tab?.canGoForward ?? false}
           onPress={() => dispatch({ type: "forward" })}
         />
         {tab?.loading ? (
-          <IconButton icon="close" label="Stop" onPress={() => dispatch({ type: "stop" })} />
+          <IconButton size={size} icon="close" label="Stop" onPress={() => dispatch({ type: "stop" })} />
         ) : (
-          <IconButton icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
+          <IconButton size={size} icon="reload" label="Reload" enabled={tab !== null} onPress={() => dispatch({ type: "reload" })} />
         )}
       </View>
       {atEnd ? room : null}
