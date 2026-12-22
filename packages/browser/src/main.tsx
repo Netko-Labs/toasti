@@ -34,7 +34,7 @@ import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
 import { Shell } from "./shell/Shell.tsx";
 import { UpdaterContext } from "./shell/updates.ts";
 import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
-import { loadSession, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
+import { loadSession, reopenedTabs, sessionPath, sessionSaver, writeSession } from "./state/session.ts";
 import type { ThemeSetting } from "./state/types.ts";
 import { APP_ID, startUpdates, watchHealth } from "./updates/index.ts";
 
@@ -80,6 +80,7 @@ if (chromeAt !== -1 || (packaged && platform === "mac" && !args.includes("--stub
       engine = startMacEngine({
         chrome: join(out, "Chromium.app/Contents/MacOS/Chromium"), url, dark,
         profile: process.env.TOASTI_CHROMIUM_PROFILE, extraFlags: chromeFlags,
+        tabs: settings.restore ? reopenedTabs(session) : [],
       });
     } else {
       // Settings › Startup: off, Chrome starts without the last session's tabs.

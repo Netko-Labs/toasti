@@ -13,6 +13,7 @@ import type { Socket, Subprocess } from "bun";
 import { chromeCommand } from "./chrome-command.ts";
 import { describeExit } from "../exits.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
+import type { ReopenedTab } from "./mac-tabs.ts";
 import {
   type Dismiss,
   type MenuUpdate,
@@ -86,6 +87,8 @@ export interface EngineOptions {
   /** Chrome's profile; its own folder, never the person's other browsers'. */
   profile?: string;
   url?: string;
+  /** The last run's tabs, for a Chromium that doesn't restore them itself (macOS). */
+  tabs?: readonly ReopenedTab[];
   /** Start dark (`--force-dark-mode`): pages prefer dark until the shell says otherwise. */
   dark?: boolean;
   extraFlags?: string[];

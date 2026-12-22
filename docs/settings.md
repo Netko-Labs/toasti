@@ -90,7 +90,7 @@ last change, whole, through a temporary file renamed over it
 - `restore`: continue where you left off (Chrome's session restore). Off,
   the shell forgets Chrome's last session (the profile's
   `Default/Sessions`) before Chrome starts, so it opens fresh
-  (`startup.ts`).
+  (`startup.ts`); on macOS it opens none of `session.json`'s tabs.
 - `cleanup`: how a new Space cleans up its tabs (`off`, `12h`, `1d`,
   `1w`) until its sheet says otherwise.
 - `contrast`: high contrast in Dark (`DARK_HIGH_CONTRAST` in `theme.ts`:
@@ -337,6 +337,14 @@ restored tabs to them, in order.
   ]
 }
 ```
+
+On macOS Chromium keeps no session, so the file is the session: each tab
+also has its `title` and `icon` (a `data:` URL), and `reopenedTabs` hands
+the web pages to the engine at the next start. Only the shown Space's last
+seen tab loads then. The others wait as they looked, and load when shown
+(`src/bridge/mac-tabs.ts`). A tab comes back at its address, without its
+history, scroll position or what was typed in it. A change of titles or
+icons alone is written at most every 30 seconds, and when Toasti quits.
 
 - `space`: the Space shown at the last save.
 - `tabs`: every tab, Space by Space, each Space's tabs in the sidebar's

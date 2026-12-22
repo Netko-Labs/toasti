@@ -8,7 +8,8 @@ release. Other platforms have no channel yet.
 Toasti asks for updates 30 seconds after it starts and every four hours,
 downloads quietly, then shows **Restart to update** at the sidebar's foot.
 About says where it stands and has the same press, and so does the Toasti
-menu. Restarting quits Chromium the normal way, so tabs come back.
+menu. Tabs come back after the restart, as after any quit
+(`docs/settings.md`, "The session").
 
 Only a copy built by `scripts/release-mac` does this. It carries its number
 in `Contents/Resources/RELEASE`. Every other build has no updater at all.

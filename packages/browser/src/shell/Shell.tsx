@@ -366,9 +366,9 @@ export function Shell({
   // Kept once Chrome's tabs are in, so a start doesn't save an empty session over the last one.
   useEffect(() => {
     if (!engine || !started.current) return;
-    saved.current = snapshotSession(state);
+    saved.current = snapshotSession(state, platform === "mac");
     onSession?.(saved.current);
-  }, [engine, onSession, state.spaces, state.space]);
+  }, [engine, onSession, platform, state.spaces, state.space]);
   useEffect(
     () =>
       engine?.onFindResult(({ tab, matches, active, final }) =>

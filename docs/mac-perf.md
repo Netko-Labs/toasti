@@ -180,10 +180,12 @@ use a private debugging pipe and trace `embed: IOSurface` or
 `embed: decoded`. The native path never automatically changes browser mode.
 
 The preview supports navigation, tab switching, page input, JS dialogs
-and the shell's light and dark themes. The Linux bridge also provides
-agents, Chrome's context menus, split panes, the downloads and history
-library, find, media controls, site permissions, file pickers and full
-session restore. Those integrations are still pending on macOS. Website challenges
+and the shell's light and dark themes. Tabs come back at the next start and
+after a Chromium crash, each at its address (`docs/settings.md`, "The
+session"). The Linux bridge also provides agents, Chrome's context menus,
+split panes, the downloads and history library, find, media controls, site
+permissions, file pickers and full session restore, with each tab's
+history. Those integrations are still pending on macOS. Website challenges
 and protected media depend on the service and browser configuration.
 
 The macOS window has a minimum content size of 480 × 370 points. The
