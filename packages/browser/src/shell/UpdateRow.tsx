@@ -1,6 +1,6 @@
 /** The sidebar's row for a downloaded update, over the Spaces. Nothing shows before it is ready. */
 import { Text, View } from "@mirinjs/metal";
-import { HEIGHT, RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
+import { HEIGHT, RADIUS, TYPE, useTheme } from "../theme.ts";
 import { Icon } from "./icons.tsx";
 import { useUpdates } from "./updates.ts";
 
@@ -18,7 +18,7 @@ export function UpdateRow(): React.ReactElement | null {
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: SPACE.sm,
+        gap: 10,
         height: HEIGHT.row,
         flexShrink: 0,
         paddingHorizontal: 10,
