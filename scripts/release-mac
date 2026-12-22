@@ -16,6 +16,8 @@ import { publish } from "./release/upload.ts";
 const root = resolve(import.meta.dir, "..");
 const mirin = resolve(root, "../mirin");
 const browser = join(root, "packages/browser");
+/** Pinned, so a release doesn't change with this Mac's default (the engine needs 1.98 or later). */
+const RUST = "1.99.0";
 
 async function run(command: string[], cwd = root, env: Record<string, string> = {}): Promise<void> {
   console.log(`→ ${command.slice(0, 4).join(" ")}`);
@@ -60,7 +62,7 @@ async function build(anyCommit: boolean): Promise<void> {
 
   const app = join(out, "Toasti.app");
   await Promise.all([
-    run(["cargo", "build", "--locked", "--release", "--bin", "mirin-metal-host"], join(mirin, "crates/mirin-metal")),
+    run(["cargo", "build", "--locked", "--release", "--bin", "mirin-metal-host"], join(mirin, "crates/mirin-metal"), { RUSTUP_TOOLCHAIN: RUST }),
     run(["bun", "install", "--frozen-lockfile", "--force", "--backend=copyfile"], browser),
   ]);
   await run([join(root, "scripts/package-mac-app"), app], root, { TOASTI_PERF_OUT: engine, TOASTI_RELEASE: String(release) });
