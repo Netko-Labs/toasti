@@ -14,7 +14,7 @@ export function UpdateRow(): React.ReactElement | null {
     <View
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={kind === "ready" ? updates.install : undefined}
+      onPress={kind === "ready" ? updates.restart : undefined}
       style={{
         flexDirection: "row",
         alignItems: "center",

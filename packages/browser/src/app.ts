@@ -3,8 +3,7 @@
  * shell loads, so a crash anywhere in the shell counts (docs/updates.md).
  */
 import { rollBackFailedUpdate } from "@mirinjs/metal";
-import { APP_ID, installedRelease } from "./updates/channel.ts";
+import { APP_ID } from "./updates/channel.ts";
 
-const release = installedRelease();
-if (release !== null) await rollBackFailedUpdate(APP_ID, release);
+await rollBackFailedUpdate(APP_ID);
 await import("./main.tsx");

@@ -174,7 +174,7 @@ const openPath = desktop
   : null;
 
 render(
-  <UpdaterContext.Provider value={updater ?? null}>
+  <UpdaterContext.Provider value={updater}>
   <ClipboardContext.Provider value={copyText}>
   <OpenPathContext.Provider value={openPath}>
   <Shell
