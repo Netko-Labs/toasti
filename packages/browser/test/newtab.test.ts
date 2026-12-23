@@ -12,6 +12,7 @@ import { activeTab, blankTab, currentSpace, reduce } from "../src/state/reduce.t
 import { snapshotSession } from "../src/state/session.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
+import { VERSION } from "../src/version.ts";
 
 const chromeTab = (id: number, url: string, active = false): EngineTab => ({
   id,
@@ -222,7 +223,7 @@ describe("the greeting and About", () => {
 
   test("About is Toasti's own page, from Settings and the command bar", () => {
     expect(internalPage("toasti:about")).toBe("about");
-    expect(versionLine("158.0.8127.107")).toBe("Version 0.2.0 · Chromium 158.0.8127.107");
+    expect(versionLine("158.0.8127.107")).toBe(`Version ${VERSION} · Chromium 158.0.8127.107`);
     let state = reduce(stubState(), { type: "openPage", page: "about" });
     expect(activeTab(state)).toMatchObject({ url: "toasti:about", title: "About Toasti" });
     state = reduce(reduce(stubState(), { type: "openCommand", newTab: false }), { type: "query", text: "about" });
