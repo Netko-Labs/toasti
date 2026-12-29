@@ -125,6 +125,7 @@ export class NativePages {
         this.publish(message.tabs);
         break;
       case "dialog":
+      case "file":
       case "dismiss": this.request(message); break;
       default: return false;
     }

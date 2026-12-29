@@ -865,6 +865,19 @@ typed (`.html` the first type that takes it, `.mhtml` one file); the type
 Chrome offered stays when it takes the extension too, or none does. For tests the FIFO's `{"answer": {"id", "paths"}}`
 answers it (`shell/trace-actions.ts`).
 
+On macOS the request is the same, sent by `chrome/browser/toasti/files_mac.cc`,
+and the answer comes from the system's own panel, which the Metal host opens
+(`bridge/mac-files.ts`). macOS lets Toasti read what is picked there without
+asking about Documents or Desktop. What differs:
+
+- The panel shows every file. `accept` is not applied yet, since the host's
+  panel takes no file types, and a page has to check what it gets anyway.
+- One panel is open at a time. A page asking for another gets a cancel.
+- After a folder, the shell asks whether the page may read all of it.
+  Chromium's own question needs a Chrome window, so the engine lists the
+  folder without it.
+- A panel stays open when its page goes away. What is picked then goes nowhere.
+
 ## Memory Saver
 
 Toasti sets Chromium's browser-wide Memory Saver default to enabled in

@@ -24,6 +24,7 @@ import { desktopPrefersDark } from "./bridge/appearance.ts";
 import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { startMacEngine } from "./bridge/mac-engine.ts";
+import { withFilePanels } from "./bridge/mac-files.ts";
 import { assets, packaged } from "./paths.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
@@ -112,6 +113,7 @@ const transport = spawnNativeHost(host, {
   font: platform === "mac" ? ".SystemUIFont" : "Bricolage Grotesque",
   displayFont: "Bricolage Grotesque",
 });
+if (platform === "mac" && engine && transport.desktop) engine = withFilePanels(engine, transport.desktop);
 // Tracing presses keys and clicks in the window as the person would (`shell/trace-actions.ts`).
 if (traceActionsPath(process.env) !== null) setTraceSim((command) => transport.simulate(command));
 let stopping = false;

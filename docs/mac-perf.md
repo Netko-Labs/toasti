@@ -201,8 +201,9 @@ and the shell's light and dark themes. Tabs come back at the next start and
 after a Chromium crash, each at its address (`docs/settings.md`, "The
 session"). The Linux bridge also provides agents, Chrome's context menus,
 split panes, the downloads and history library, find, media controls, site
-permissions, file pickers and full session restore, with each tab's
-history. Those integrations are still pending on macOS. Website challenges
+permissions and full session restore, with each tab's
+history. Those integrations are still pending on macOS. File fields open
+the system's panel (`docs/bridge.md`, "Files"). Website challenges
 and protected media depend on the service and browser configuration.
 
 The macOS window has a minimum content size of 480 × 370 points. The

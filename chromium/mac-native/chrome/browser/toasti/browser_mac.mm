@@ -1,4 +1,5 @@
 // Copyright 2026 Netko Labs. MIT license.
+// conventions: >300 lines — one embedder over one channel; split when next touched
 #include "chrome/browser/toasti/browser_mac.h"
 #import <AppKit/AppKit.h>
 #include <map>
@@ -12,8 +13,10 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/toasti/channel_mac.h"
 #include "chrome/browser/toasti/dialogs_mac.h"
+#include "chrome/browser/toasti/files_mac.h"
 #include "chrome/common/chrome_switches.h"
 #include "content/public/browser/favicon_status.h"
+#include "content/public/browser/file_select_listener.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
@@ -154,6 +157,7 @@ void Tab::DidFinishNavigation(content::NavigationHandle* nav) {
 
 class Browser final : public Channel,
                       public Dialogs,
+                      public Files,
                       public content::WebContentsDelegate,
                       public content::toasti::LayerClient {
  public:
@@ -181,6 +185,16 @@ class Browser final : public Channel,
 
   content::JavaScriptDialogManager* GetJavaScriptDialogManager(
       Contents*) override;
+
+  void RunFileChooser(content::RenderFrameHost* frame,
+                      scoped_refptr<content::FileSelectListener> listener,
+                      const blink::mojom::FileChooserParams& params) override {
+    Choose(frame, std::move(listener), params);
+  }
+
+  int NextRequest() override { return NextId(); }
+  int ActiveTab() override { return active_; }
+  void Request(base::DictValue message) override { Send(message); }
 
   void Notify(Contents* page, base::DictValue message) override;
 
@@ -252,6 +266,7 @@ class Browser final : public Channel,
     if (!Get(id))
       return;
     CancelDialogs(Get(id), true);
+    CancelFiles(id);
     tabs_.erase(id);
     if (active_ == id) {
       active_ = 0;
@@ -309,6 +324,7 @@ Browser::~Browser() {
 void Browser::ClosePages() {
   content::toasti::SetClient(nullptr);
   weak_.InvalidateWeakPtrs();
+  CancelFiles(0);
   tabs_.clear();
 }
 
@@ -405,8 +421,11 @@ void Browser::Command(const base::DictValue& data) {
   const auto& op = *data.FindString("type");
   if (op == "quit")
     return Shutdown();
-  if (op == "answer")
-    return Answer(data);
+  if (op == "answer") {
+    if (!AnswerFiles(data))
+      Answer(data);
+    return;
+  }
   if (op == "colorScheme") {
     const auto* scheme = data.FindString("scheme");
     ui::NativeTheme::SetPreferredColorSchemeOverride(

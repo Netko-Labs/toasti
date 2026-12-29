@@ -133,7 +133,8 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
 - Date, time and colour fields open Toasti's own pickers, drawn under the field
   (`shell/Pickers.tsx`, `shell/ColourPicker.tsx`).
 - Chrome's file dialogs (a file field, Save link as…, asking where to save) open the
-  shell's own chooser (`shell/FolderPicker.tsx`; `docs/bridge.md`, "Files").
+  shell's own chooser (`shell/FolderPicker.tsx`; `docs/bridge.md`, "Files"). On macOS a
+  file field opens the system's panel, and a folder is confirmed before the page reads it.
 
 ## Split view and Glance
 

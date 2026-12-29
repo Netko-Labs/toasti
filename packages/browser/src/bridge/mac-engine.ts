@@ -76,7 +76,7 @@ export function startMacEngine(options: EngineOptions): Engine {
     const first = book.begin() ?? options.url;
     const report = (snapshot: EngineTab[]) => book.report(snapshot);
     const ask = (request: ShellRequest | Dismiss) =>
-      requests.emit(request.type === "dialog" ? { ...request, tab: book.idOf(request.tab) } : request);
+      requests.emit(request.type === "dialog" || request.type === "file" ? { ...request, tab: book.idOf(request.tab) } : request);
     const current = cdp
       ? new MacPages(cdp, surface, report, ask, options.dark === true)
       : new NativePages({ write, read }, surface, report, ask, options.dark === true, () => child.kill());
