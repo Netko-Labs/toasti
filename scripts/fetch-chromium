@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fetches depot_tools and the pinned Chromium (chromium/VERSION) without
 # history into chromium/src, then runs its hooks (toolchains, sysroot).
-# Safe to run again: it picks up where it stopped.
+# Safe to run again: it picks up where it stopped, and moves an existing tree
+# to a new pin.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
@@ -33,6 +34,17 @@ solutions = [{
 }]
 target_os = ["$target_os"]
 GCLIENT
+
+# gclient leaves an existing src on its old version ("managed": False).
+tag="refs/tags/$CHROMIUM_VERSION"
+here=$(git -C src show HEAD:chrome/VERSION 2>/dev/null | cut -d= -f2 | paste -sd. - || true)
+if [[ -n "$here" && "$here" != "$CHROMIUM_VERSION" ]]; then
+  git -C src diff --quiet HEAD || {
+    echo "chromium/src has our patches or edits in it. Look at them with git -C chromium/src diff," >&2
+    echo "then take them out with git -C chromium/src restore . and run this again" >&2; exit 1; }
+  git -C src fetch --depth 1 origin "$tag:$tag"
+  git -C src checkout --quiet --detach "$tag"
+fi
 
 echo "== sync ${CHROMIUM_VERSION} (no history)"
 gclient sync --no-history --shallow --nohooks --jobs 16
