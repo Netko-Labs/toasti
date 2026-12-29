@@ -78,8 +78,15 @@ echo edited >>chromium/src/chrome/BUILD.gn
 if scripts/fetch-chromium 2>error; then exit 1; fi
 grep -Fq 'patches or edits' error
 grep -Fxq PATCH=1 chromium/src/chrome/VERSION
+if grep -Fq 'clean -f' error; then exit 1; fi
 git -C chromium/src restore .
+# A file one of our patches added outlives restore.
+touch chromium/src/{0009-no-ai-components,not-ours}
+if scripts/fetch-chromium 2>error; then exit 1; fi
+grep -Fxq '  git -C chromium/src clean -f -- 0009-no-ai-components' error
+git -C chromium/src clean -qf -- 0009-no-ai-components
 scripts/fetch-chromium
+[[ -f chromium/src/not-ours ]]
 [[ $(git -C chromium/src rev-parse HEAD) == $(git -C origin rev-parse HEAD) ]]
 grep -Fxq 'target_os = ["mac"]' chromium/.gclient
 scripts/build-chromium

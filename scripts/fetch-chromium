@@ -39,9 +39,20 @@ GCLIENT
 tag="refs/tags/$CHROMIUM_VERSION"
 here=$(git -C src show HEAD:chrome/VERSION 2>/dev/null | cut -d= -f2 | paste -sd. - || true)
 if [[ -n "$here" && "$here" != "$CHROMIUM_VERSION" ]]; then
-  git -C src diff --quiet HEAD || {
-    echo "chromium/src has our patches or edits in it. Look at them with git -C chromium/src diff," >&2
-    echo "then take them out with git -C chromium/src restore . and run this again" >&2; exit 1; }
+  # restore keeps the files our patches add, and a patch can't add a file that is there.
+  added=""
+  while read -r file; do
+    if [[ -n "$(git -C src ls-files --others -- "$file")" ]]; then added+=" $file"; fi
+  done < <(sed -n '/^--- \/dev\/null/{n;s/^+++ b\///p;}' patches/toasti/*.patch patches/mac/*.patch)
+  if [[ -n "$added" ]] || ! git -C src diff --quiet HEAD; then
+    {
+      echo "chromium/src has our patches or edits in it. Look at them with git -C chromium/src status,"
+      echo "then take them out and run this again:"
+      echo "  git -C chromium/src restore ."
+      [[ -z "$added" ]] || echo "  git -C chromium/src clean -f --$added"
+    } >&2
+    exit 1
+  fi
   git -C src fetch --depth 1 origin "$tag:$tag"
   git -C src checkout --quiet --detach "$tag"
 fi
