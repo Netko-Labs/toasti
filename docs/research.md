@@ -521,7 +521,7 @@ most). The clipboard and the primary selection (middle-click paste) both
 work this way; text, HTML, PNG and file lists (`text/uri-list`) are just
 MIME types. A copy marked confidential (a password's Copy) carries
 `x-kde-passwordManagerHint: secret`, which Dashi's and KDE's histories
-skip (`chromium/patches/toasti/0024-…`). With an older host, an X11 host,
+skip (Chromium does this itself since 159). With an older host, an X11 host,
 or a host that refuses an offer (no press yet), copies stay inside
 Chrome, as before.
 
