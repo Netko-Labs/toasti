@@ -92,13 +92,26 @@ test.skipIf(!hasEngine)("a passkey is made, chosen and called off in the shell's
     const touch = (enabled: boolean) => debug.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId, enabled });
 
     await call('make("ana")');
-    const asked = await until(() => sheet, "the sheet");
-    console.log(JSON.stringify(asked));
-    expect(asked).toMatchObject({ tab: tabs[0]?.id, cancel: "Cancel" });
+    expect(await until(() => sheet, "the sheet")).toMatchObject({ tab: tabs[0]?.id, cancel: "Cancel" });
     answer({});
     await title("made: NotAllowedError");
     expect(sheet).toBeUndefined();
+
+    // The key is touched as soon as it is asked for.
     await touch(true);
+    for (const name of ["ana", "ben"]) {
+      await call(`make("${name}")`);
+      await title(`made: ${name}`);
+    }
+    await call("use()");
+    const accounts = await until(() => (sheet?.choices.length === 2 ? sheet : undefined), "its accounts");
+    expect(accounts.choices.map(({ name }) => name).sort()).toEqual(["ana", "ben"]);
+    const ben = accounts.choices.find(({ name }) => name === "ben");
+    // An answer to a step that has passed does nothing.
+    answer({ step: accounts.step - 1, pick: ben?.index === 0 ? 1 : 0 });
+    answer({ step: accounts.step, pick: ben?.index });
+    await title("used: ben");
+    expect(sheet).toBeUndefined();
     debug.close();
   } finally {
     page.end();
