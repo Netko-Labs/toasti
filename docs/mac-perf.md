@@ -108,7 +108,9 @@ Use a separate profile to keep benchmark state away from regular browsing.
 The Mac build applies Toasti's standalone component updater patch
 (`0009`) and the patches under `chromium/patches/mac`. The build syncs the native bridge from
 `chromium/mac-native` and the legacy capture extension from `chromium/mac`.
-The standalone launcher leaves both off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
+The standalone launcher leaves both off. From `chromium/ui-bridge` it syncs
+everything and builds the bookmarks, the history and their messages
+(`0006`), which the native bridge shares with Linux. The rest of the Linux bridge, the Dashi Ozone platform, VA-API and patches that
 route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
 for local tests. The packaging scripts do not notarize it.
@@ -204,10 +206,12 @@ The preview supports navigation, tab switching, page input, JS dialogs
 and the shell's light and dark themes. Tabs come back at the next start and
 after a Chromium crash, each at its address (`docs/settings.md`, "The
 session"). The Linux bridge also provides agents, Chrome's context menus,
-split panes, the downloads and history library, find, media controls, site
-permissions and full session restore, with each tab's
-history. Those integrations are still pending on macOS, so an import leaves
-bookmarks and history behind (`docs/import.md`). File fields open
+split panes, downloads, the reading list, clearing browsing data in
+Settings, find, media controls, site permissions and full session restore,
+with each tab's history. Those integrations are still pending on macOS.
+Bookmarks and history work as on Linux: visits are recorded, the Library and
+History pages show, search and edit them, and an import brings them in
+(`docs/import.md`). File fields open
 the system's panel (`docs/bridge.md`, "Files"). Website challenges
 and protected media depend on the service and browser configuration.
 
