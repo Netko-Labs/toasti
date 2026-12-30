@@ -46,6 +46,8 @@ export function ExtensionRow({
       row.current && extensionSlot(x - row.current.x - INSET, y - row.current.y, isOpen ? buttons.length : fit.shown, fit),
     (id, before) => dispatch({ type: "setPrefs", prefs: { pinnedExtensions: pinMoved(pinned, id, before) } }),
   );
+  // Chrome sends its extensions just after the start: their place is kept, so nothing under them moves.
+  if (!state.extensions && pinned.length > 0) return <View style={{ height: EXTENSION.height }} />;
   if (buttons.length === 0) return null;
   const drawn = drag.order.flatMap((id) => {
     const extension = buttons.find((each) => each.id === id);

@@ -44,6 +44,7 @@ function draw(element: (dispatch: (action: Action) => void) => React.ReactElemen
     actions,
     settle,
     end: () => root.unmount(),
+    frame: () => frame,
     shown: () => buttons(JSON.parse(frame) as Node),
     node: (label: string) => buttons(JSON.parse(frame) as Node).find((each) => each.label === label)?.id ?? "",
     rowId: () => {
@@ -69,6 +70,19 @@ describe("the row", () => {
     await view.settle();
     expect(view.shown().map(({ label, expanded }) => [label, expanded ?? false])).toEqual([["Readable", false], ["Tab Counter", true]]);
     view.end();
+  });
+
+  test("keeps its place until Chrome sends its extensions, and takes none with none pinned", async () => {
+    const height = async (state: BrowserState) => {
+      const view = draw((dispatch) => <ExtensionRow state={state} dispatch={dispatch} width={230} geometry={newGeometry()} />);
+      await view.settle();
+      const drawn = view.frame();
+      view.end();
+      return drawn.includes(`"height":${EXTENSION.height}`);
+    };
+    const { extensions: _, ...early } = withPinned(READABLE);
+    expect(await height(early)).toBe(true);
+    expect(await height(withPinned())).toBe(false);
   });
 
   test("a press runs one; a right click opens its button's menu there", async () => {
