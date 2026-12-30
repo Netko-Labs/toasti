@@ -8,12 +8,14 @@
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/favicon/favicon_utils.h"
+#include "chrome/browser/history/history_tab_helper.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/toasti/channel_mac.h"
 #include "chrome/browser/toasti/dialogs_mac.h"
 #include "chrome/browser/toasti/files_mac.h"
+#include "chrome/browser/toasti/library_mac.h"
 #include "chrome/common/chrome_switches.h"
 #include "content/public/browser/favicon_status.h"
 #include "content/public/browser/file_select_listener.h"
@@ -118,6 +120,11 @@ Tab::Tab(std::unique_ptr<Contents> page,
       layout_(std::move(layout)) {
   // Toasti creates bare WebContents outside Chrome's normal tab helpers.
   favicon::CreateContentFaviconDriverForWebContents(owner_.get());
+  HistoryTabHelper::CreateForWebContents(owner_.get());
+  // It records nothing for contents outside a Browser's tab strip, and
+  // Toasti's tabs have no Browser.
+  HistoryTabHelper::FromWebContents(owner_.get())
+      ->SetForceEligibleTabForTesting(true);
 }
 
 Tab::~Tab() {
@@ -307,6 +314,7 @@ class Browser final : public Channel,
   bool pending_ = false;
   int next_ = 0;
   int active_ = 0;
+  std::unique_ptr<Library> library_;
   base::WeakPtrFactory<Browser> weak_{this};
 };
 
@@ -315,6 +323,7 @@ Browser::Browser(Profile* profile)
       keep_alive_(profile, ProfileKeepAliveOrigin::kAppWindow) {
   content::toasti::SetClient(this);
   StartReading();
+  library_ = std::make_unique<Library>(this, profile);
 }
 
 Browser::~Browser() {
@@ -426,6 +435,8 @@ void Browser::Command(const base::DictValue& data) {
       Answer(data);
     return;
   }
+  if (library_->Handle(data))
+    return;
   if (op == "colorScheme") {
     const auto* scheme = data.FindString("scheme");
     ui::NativeTheme::SetPreferredColorSchemeOverride(

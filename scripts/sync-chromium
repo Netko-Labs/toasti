@@ -10,6 +10,11 @@ src="$root/chromium/src"
 [[ -d "$src/.git" && -f "$src/chrome/BUILD.gn" ]] || {
   echo "no Chromium tree: run scripts/fetch-chromium first" >&2; exit 1; }
 series="$root/chromium/patches/toasti"
+# Linux builds the whole bridge. macOS builds its bookmarks, history and messages
+# (chromium/patches/mac/0006-library.patch).
+mkdir -p "$src/chrome/browser/dashi"
+# Preserve mtimes for unchanged files across branch switches.
+rsync -rlp --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
 case "$(uname -s)" in
   Darwin)
     # The Views hooks call symbols only built on Linux. Keep Chrome's native
@@ -21,9 +26,6 @@ case "$(uname -s)" in
     ;;
   Linux)
     "$root/scripts/sync-ozone"
-    mkdir -p "$src/chrome/browser/dashi"
-    # Preserve mtimes for unchanged files across branch switches.
-    rsync -rlp --checksum --delete "$root/chromium/ui-bridge/" "$src/chrome/browser/dashi/"
     patches=("$series"/*.patch)
     ;;
   *) echo "Chromium builds require macOS or Linux" >&2; exit 1 ;;

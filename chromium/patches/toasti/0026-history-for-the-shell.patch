@@ -1,0 +1,19 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,16 @@
+     ]
+   }
+ 
++  # Toasti: the profile's history for the shell
++  # (chromium/ui-bridge/dashi_history.cc), apart from the other patches.
++  if (is_linux) {
++    sources += [
++      "dashi/dashi_history.cc",
++      "dashi/dashi_history.h",
++      "dashi/dashi_link.h",
++    ]
++  }
++
+   # Toasti: context menus from Chrome's own model, shown by the shell
+   # (chromium/ui-bridge/dashi_context_menu.cc), apart from the other patches.
+   if (is_linux) {

@@ -1,4 +1,5 @@
 // Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
+// conventions: >300 lines — one bridge and all it observes; split when next touched
 
 #include "chrome/browser/dashi/dashi_bridge.h"
 
@@ -459,6 +460,10 @@ DashiBridge::~DashiBridge() {
 // static
 int32_t DashiBridge::TabId(content::WebContents* contents) {
   return sessions::SessionTabHelper::IdForTab(contents).id();
+}
+
+bool DashiBridge::connected() const {
+  return fd_.is_valid();
 }
 
 void DashiBridge::WriteMessage(base::DictValue message) {

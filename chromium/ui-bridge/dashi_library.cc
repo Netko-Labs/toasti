@@ -1,16 +1,15 @@
 // Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
+// conventions: >300 lines — downloads and clearing data; split when next touched
 
 #include "chrome/browser/dashi/dashi_library.h"
 
 #include <algorithm>
-#include <set>
 #include <utility>
 #include <vector>
 
 #include "base/containers/fixed_flat_map.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
-#include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "chrome/browser/dashi/dashi_bridge.h"
@@ -19,16 +18,11 @@
 #include "chrome/browser/download/download_commands.h"
 #include "chrome/browser/download/download_item_model.h"
 #include "chrome/browser/download/download_prefs.h"
-#include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "components/browsing_data/core/browsing_data_utils.h"
 #include "components/download/public/common/download_item.h"
-#include "components/history/core/browser/history_service.h"
-#include "components/history/core/browser/history_types.h"
-#include "components/history/core/browser/url_row.h"
-#include "components/keyed_service/core/service_access_type.h"
 #include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/download_manager.h"
 
@@ -60,10 +54,6 @@ double Ms(base::Time time) {
   return time.is_null() ? 0 : time.InMillisecondsFSinceUnixEpoch();
 }
 
-base::Time TimeOf(double ms) {
-  return ms <= 0 ? base::Time() : base::Time::FromMillisecondsSinceUnixEpoch(ms);
-}
-
 }  // namespace
 
 namespace {
@@ -91,7 +81,7 @@ class RemovalDone : public content::BrowsingDataRemover::Observer {
 }  // namespace
 
 Library::Library(DashiBridge* bridge, Profile* profile)
-    : bridge_(bridge), profile_(profile) {
+    : bridge_(bridge), profile_(profile), history_(bridge, profile) {
   manager_ = profile->GetDownloadManager();
   if (manager_) {
     notifier_ =
@@ -262,46 +252,6 @@ void Library::DoDownload(const std::string& guid, const std::string& action) {
   }
 }
 
-void Library::QueryHistory(const bridge::Command& command) {
-  history::HistoryService* history = HistoryServiceFactory::GetForProfile(
-      profile_, ServiceAccessType::EXPLICIT_ACCESS);
-  if (!history) {
-    return;
-  }
-  history::QueryOptions options;
-  options.max_count = command.max;
-  options.end_time = TimeOf(command.before);
-  // Typed text finds each page once; the history view lists each page
-  // once a day, as Chrome's own does.
-  options.duplicate_policy =
-      command.text.empty() ? history::QueryOptions::REMOVE_DUPLICATES_PER_DAY
-                           : history::QueryOptions::REMOVE_ALL_DUPLICATES;
-  history->QueryHistory(
-      command.text, options,
-      base::BindOnce(
-          [](base::WeakPtr<Library> self, int32_t request,
-             history::QueryResults results) {
-            if (!self || !self->bridge_->connected()) {
-              return;
-            }
-            base::ListValue entries;
-            for (const history::URLResult& result : results) {
-              entries.Append(base::DictValue()
-                                 .Set("url", result.url().spec())
-                                 .Set("title", base::UTF16ToUTF8(result.title()))
-                                 .Set("time", Ms(result.visit_time())));
-            }
-            self->bridge_->WriteMessage(
-                base::DictValue()
-                    .Set("type", "historyResults")
-                    .Set("request", request)
-                    .Set("entries", std::move(entries))
-                    .Set("end", results.reached_beginning()));
-          },
-          weak_factory_.GetWeakPtr(), command.request),
-      &history_tasks_);
-}
-
 void Library::ClearData(const bridge::Command& command) {
   // As Chrome's "Clear browsing data": its data types and time periods.
   uint64_t mask = 0;
@@ -367,65 +317,11 @@ void Library::Handle(const bridge::Command& command) {
       DoDownload(command.download, command.action);
       return;
     case bridge::CommandKind::kHistory:
-      QueryHistory(command);
-      return;
-    case bridge::CommandKind::kHistoryImport: {
-      // As Chrome's own importer writes it (ProfileWriter::AddHistoryPage):
-      // each page with its visit count, typed count and last visit, marked
-      // as imported so it is never synced as the person's browsing.
-      history::HistoryService* history = HistoryServiceFactory::GetForProfile(
-          profile_, ServiceAccessType::EXPLICIT_ACCESS);
-      if (!history || command.history.empty()) {
-        return;
-      }
-      history::URLRows rows;
-      rows.reserve(command.history.size());
-      for (const bridge::HistoryItem& item : command.history) {
-        history::URLRow row(item.url);
-        row.set_title(item.title);
-        row.set_visit_count(item.visits);
-        row.set_typed_count(item.typed);
-        row.set_last_visit(base::Time::FromMillisecondsSinceUnixEpoch(item.last));
-        rows.push_back(std::move(row));
-      }
-      const bool firefox = command.source == "firefox" || command.source == "zen";
-      history->AddPagesWithDetails(
-          rows, firefox ? history::SOURCE_FIREFOX_IMPORTED
-                        : history::SOURCE_OS_MIGRATION_IMPORTED);
-      if (bridge_->connected()) {
-        bridge_->WriteMessage(base::DictValue().Set("type", "historyChanged"));
-      }
-      return;
-    }
     case bridge::CommandKind::kHistoryDelete:
-    case bridge::CommandKind::kHistoryClear: {
-      history::HistoryService* history = HistoryServiceFactory::GetForProfile(
-          profile_, ServiceAccessType::EXPLICIT_ACCESS);
-      if (!history) {
-        return;
-      }
-      auto done = base::BindOnce(
-          [](base::WeakPtr<Library> self) {
-            if (self && self->bridge_->connected()) {
-              self->bridge_->WriteMessage(
-                  base::DictValue().Set("type", "historyChanged"));
-            }
-          },
-          weak_factory_.GetWeakPtr());
-      if (command.kind == bridge::CommandKind::kHistoryDelete) {
-        // Every visit to each page, as the history page's "Remove" does.
-        history->DeleteURLs(command.urls);
-        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-            FROM_HERE, std::move(done));
-      } else {
-        history->ExpireHistoryBetween(
-            // Null times leave that end open.
-            std::set<GURL>(), std::nullopt, TimeOf(command.from),
-            TimeOf(command.to),
-            /*user_initiated=*/true, std::move(done), &history_tasks_);
-      }
+    case bridge::CommandKind::kHistoryClear:
+    case bridge::CommandKind::kHistoryImport:
+      history_.Handle(command);
       return;
-    }
     default:
       return;
   }

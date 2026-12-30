@@ -131,23 +131,29 @@ resolution separately with each streaming service.
 - **Transport.** A Unix `SOCK_STREAM` socket. The shell listens on it, at
   `<run>/bridge.sock` next to the page's `<run>/page.sock`, and Chrome
   connects at startup.
-- **Framing.** One JSON object per line, UTF-8, and at most 16 MiB a line. On
-  macOS the pipe takes less than 1 MiB, and Chromium quits on a longer line, so
-  `NativePages` logs one and doesn't send it.
+- **Framing.** One JSON object per line, UTF-8, and at most 16 MiB a line.
+- **Framing on macOS.** The pipe takes less than 1 MiB a line, and either side
+  ends the connection over a longer one. With `pieces` in `hello.features`, a longer
+  message goes as several lines, either way: `+` and a part of its JSON, for each but
+  the last, then `-` and the rest. A piece never ends inside a character, and nothing
+  goes between two of them. A message is at most 64 MiB in all; a longer one is logged and
+  not sent (`pipeLines` in `bridge/mac-native.ts`, `Channel` in
+  `chromium/mac-native`).
 - **Unknown input.** A side skips a line it doesn't know and keeps going.
 
 ### Chrome to the shell
 
 | `type` | Fields | When |
 | --- | --- | --- |
-| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `extensions`, `devtools`, `readingList`, `files`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
+| `hello` | `version` (1), `features` (optional) | First, on connecting. `features` lists the commands beyond version 1's this Chrome takes (`clearData`, `downloadFolder`, `mute`, `media`, `zoom`, `site`, `sleep`, `duplicate`, `pickers`, `panes`, `bookmarks`, `historyImport`, `importResults`, `extensions`, `devtools`, `readingList`, `files`, and on macOS `pieces`); the shell only offers what they back (Settings shows Privacy only with `clearData`). A Chrome from before sends none. |
 | `tabs` | `tabs`: every normal window's tabs, in each window's order; `windows`: each window's `{id, role, socket, focused}` (see "Split view and Glance") | On connecting, and after any change (a window activated too), coalesced to one message per task. |
 | `findResult` | `tab`, `matches`, `active` (1-based, 0 for none), `final` | After each `find`, as Chrome counts (it counts in steps on a long page; `final` is the last). |
 | `menu`, `select`, `dialog`, `auth`, `permission` | `id`, `tab`, and each its own (see "Popups and dialogs") | When a page asks for a context menu, a `<select>`'s options, a JavaScript dialog, a login or a permission. |
 | `dismiss` | `id` | Chrome put request `id` away itself (the page went on, the tab closed); the shell stops showing it. |
 | `downloads` | `downloads`: the profile's downloads, newest first (at most 100) | On connecting, and when one starts, changes or goes, at most four times a second. |
 | `historyResults` | `request`, `entries`: `{url, title, time}`, `end` | The answer to `history`. |
-| `historyChanged` | | After `historyDelete` or `historyClear`: lists of history are stale. |
+| `historyChanged` | | After `historyDelete`, `historyClear` or `historyImport`: lists of history are stale. |
+| `historyImported` | `request`, `added` | The answer to a `historyImport` with a `request`: how many of its pages are in history now (see "History"). |
 | `downloadFolder` | `path`, `managed` | Where downloads are saved (`DownloadPrefs::DownloadPath`), and whether a policy sets it. On connecting, and whenever `download.default_directory` changes. |
 | `media` | `tab`, `state`, `title`, `artist`, `album`, `artwork`, `actions`, `video`, `pip` | A tab's media session (see "Now playing"), when it changes, coalesced per task and only when it says something new. |
 | `exclusiveAccess` | `kind`: `fullscreen`, `fullscreenPointerLock`, `pointerLock`, `keyboardLock`, `browserFullscreen` or `none`; `origin` (empty for the browser's fullscreen or an opaque origin) | What has the window to itself, in place of Chrome's "Press Esc to exit full screen" bubble (see "Fullscreen"). `none` when it ends. |
@@ -475,18 +481,35 @@ pages keep their last visit and counts, not every visit: the other
 browser's files are read once, and the page list is what Chrome's
 importer takes too. "History" in the import sheet turns it off.
 
+Chrome drops what it would forget anyway: a page last visited over 90 days
+ago. It also stops at a write that fails, and says nothing of either. So a
+`historyImport` with a `request` is answered by `historyImported`, whose
+`added` counts the pages found in history afterwards. A Chrome whose
+`hello` lists `importResults` answers so, and with `added` in
+`bookmarkAdded`; the import sheet then waits for both and says what stayed
+behind (`state/import-result.ts`). The macOS engine lists it. The code is
+shared (`dashi_history.cc`), but the Linux bridge doesn't list it yet.
+
+On macOS the shell sends an import's history in parts of at most 512 KiB,
+each after the answer to the one before, so tabs and input go between them
+(`bridge/mac-library.ts`). The sheet gets one sum. Quitting sends the parts
+that are left, and Chromium writes them before it goes. An answer to
+`history` holds at most 4 MiB of addresses and titles; `end` is false when
+that cut it short.
+
 ## Bookmarks
 
 Chrome's bookmark model is the store; the shell keeps no bookmarks of its
 own (`dashi_bookmarks.cc`, `state/bookmarks.ts`, `state/library.ts`).
 Chrome sends the whole tree after every change, whoever made it (the
 shell, an extension, sync), coalesced to one message a task and held while
-an import runs:
+an import runs. On macOS the tree goes over the pipe in `pieces` when it is
+long, and a newer tree replaces one that hasn't gone yet:
 
 | Message | Fields | |
 | --- | --- | --- |
 | `bookmarks` | `bar`, `other`, `mobile` | Chrome's three folders, each `{id, title, added, children}`; a bookmark is `{id, title, added, url}`. Ids are Chrome's, as strings; `added` is ms since the epoch. |
-| `bookmarkAdded` | `request`, `id` | The bookmark or folder a `bookmarkAdd` or `bookmarkImport` with `request` made. |
+| `bookmarkAdded` | `request`, `id`, `added` | The bookmark or folder a `bookmarkAdd` or `bookmarkImport` with `request` made, and how many bookmarks it brought. On macOS a refused one is answered too, with an empty `id` and `added` 0. |
 
 | Command | Fields | |
 | --- | --- | --- |

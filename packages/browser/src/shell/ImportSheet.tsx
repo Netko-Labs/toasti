@@ -20,6 +20,7 @@ import { keptBy } from "../import/kept.ts";
 import { readProfile } from "../import/profile.ts";
 import { browserName, type Imported } from "../import/types.ts";
 import { importCounts, type ImportPicks } from "../state/import.ts";
+import { importResult, plural } from "../state/import-result.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
@@ -31,7 +32,8 @@ import { SheetButton } from "./parts.tsx";
 const ARC_CLOSES = Date.UTC(2026, 11, 22);
 const WIDTH = 540;
 const number = new Intl.NumberFormat("en-US");
-const plural = (n: number, one: string, many = `${one}s`) => `${number.format(n)} ${n === 1 ? one : many}`;
+/** Imports asked of Chrome in this run: the last one's request. */
+let asked = 0;
 
 /** A browser to pick: one found here, or Arc from a copied folder (Linux). */
 interface Choice {
@@ -129,7 +131,7 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
           ? "Arc closes on 22 December. Pick the Arc folder you copied from your Mac or PC."
           : "Arc closes on 22 December. Toasti found it on this computer."
         : "Toasti found these on this computer. Pick one.";
-  const record = state.lastImport;
+  const result = done && state.lastImport ? importResult(state.lastImport) : null;
 
   return (
     <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" }}>
@@ -156,12 +158,16 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
         <View style={{ paddingTop: 22, paddingHorizontal: 28, paddingBottom: 24, gap: SPACE.lg }}>
           <View style={{ gap: SPACE.xs }}>
             <Text style={{ fontSize: 26, fontFamily: "display", fontWeight: "semibold", color: theme.ink }}>
-              {done ? "Your things are here" : "Bring your things along"}
+              {result?.title ?? "Bring your things along"}
             </Text>
             <Text style={{ fontSize: TYPE.body, color: theme.mute }}>{subtitle}</Text>
           </View>
-          {done && record ? (
-            <Text style={{ fontSize: TYPE.body, color: theme.ink }}>{doneLine(record.counts, record.from)}</Text>
+          {result ? (
+            <View style={{ gap: SPACE.xs }}>
+              {result.lines.map((line) => (
+                <Text key={line} style={{ fontSize: TYPE.body, color: theme.ink }}>{line}</Text>
+              ))}
+            </View>
           ) : (
             <>
               {choices.length > 0 ? (
@@ -246,7 +252,7 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
                   enabled={data !== null && anything}
                   onPress={() => {
                     if (!data) return;
-                    dispatch({ type: "importApply", data, picks });
+                    dispatch({ type: "importApply", data, picks, ...(features?.has("importResults") ? { request: ++asked } : {}) });
                     setDone(true);
                   }}
                 />
@@ -275,18 +281,6 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
 
 function leftLine(left: string): string {
   return `This version of Toasti can't bring ${left} yet.`;
-}
-
-function doneLine(counts: { spaces: number; tabs: number; folders: number; favorites: number }, from: string): string {
-  const parts = [
-    ...(counts.spaces > 0 ? [plural(counts.spaces, "Space")] : []),
-    ...(counts.tabs > 0 ? [plural(counts.tabs, "pinned tab")] : []),
-    ...(counts.folders > 0 ? [plural(counts.folders, "folder")] : []),
-    ...(counts.favorites > 0 ? [plural(counts.favorites, "Favorite")] : []),
-  ];
-  if (parts.length === 0) return `Everything from ${from} was here already.`;
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-  return `Brought ${list} from ${from}.`;
 }
 
 function BrowserChip({ browser, on, onPress }: { browser: Choice["browser"]; on: boolean; onPress: () => void }): React.ReactElement {

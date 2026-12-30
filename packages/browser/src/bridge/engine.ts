@@ -6,6 +6,7 @@
  * tabs and commands across. Linux for now; macOS and Windows present pages
  * their own way later (docs/decisions.md, 2026-12-08).
  */
+// conventions: >300 lines — one process and its sockets; split when next touched
 import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -219,6 +220,7 @@ export function startEngine(options: EngineOptions): Engine {
             message?.type === "bookmarks" ||
             message?.type === "readingList" ||
             message?.type === "bookmarkAdded" ||
+            message?.type === "historyImported" ||
             message?.type === "extensions" ||
             message?.type === "extensionLoaded" ||
             message?.type === "extensionNews" ||
