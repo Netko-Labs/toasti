@@ -410,6 +410,8 @@ export function Shell({
   const answer = useCallback(
     (a: Answer) => {
       engine?.send({ type: "answer", ...a });
+      // A passkey's sheet stays for the next step.
+      if (a.step !== undefined) return;
       opened.current.delete(a.id);
       requestsNow.current = requestsNow.current.filter((r) => r.id !== a.id);
       setRequests(requestsNow.current);
@@ -423,7 +425,7 @@ export function Shell({
     (a: Answer) => {
       const asked = requestsNow.current.find((r) => r.id === a.id);
       answer(a);
-      if (asked) setKeysBack((was) => ({ tab: tabId(asked.tab), n: (was?.n ?? 0) + 1 }));
+      if (asked && a.step === undefined) setKeysBack((was) => ({ tab: tabId(asked.tab), n: (was?.n ?? 0) + 1 }));
     },
     [answer],
   );
@@ -443,8 +445,11 @@ export function Shell({
     () =>
       engine?.onRequest((message) => {
         const next = arrive(requestsNow.current, message);
-        if (message.type === "dismiss") opened.current.delete(message.id);
-        else if (isPopup(message)) {
+        if (message.type === "dismiss") {
+          opened.current.delete(message.id);
+          const ended = requestsNow.current.find((r) => r.id === message.id && r.type === "passkey");
+          if (ended) popupClosed(ended.tab);
+        } else if (isPopup(message)) {
           const url = tabNow(message.tab)?.url;
           if (url !== undefined) opened.current.set(message.id, url);
           // One popup at a time, across the page and the shell: a page's menu puts away the shell's.
@@ -459,7 +464,7 @@ export function Shell({
           opened.current.delete(id);
         }
       }),
-    [engine, tabNow, dispatch],
+    [engine, tabNow, dispatch, popupClosed],
   );
   // A showing menu's rows that change (spelling suggestions arrive late): they replace its rows.
   useEffect(

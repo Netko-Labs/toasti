@@ -145,6 +145,7 @@ export class NativePages {
       case "dialog":
       case "file":
       case "extensionInstall":
+      case "passkey":
       case "dismiss": this.request(message); break;
       case "bookmarks":
       case "bookmarkAdded":

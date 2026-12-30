@@ -14,6 +14,7 @@
 #include "chrome/browser/toasti/extension_prompts_mac.h"
 #include "chrome/browser/toasti/extension_window_mac.h"
 #include "chrome/browser/toasti/files_mac.h"
+#include "chrome/browser/toasti/passkeys_mac.h"
 #include "content/public/browser/toasti_mac.h"
 #include "content/public/browser/web_contents_delegate.h"
 #include "ui/gfx/geometry/size.h"
@@ -32,6 +33,7 @@ class Pages final : public Channel,
                     public Dialogs,
                     public Files,
                     public ExtensionPrompts,
+                    public Passkeys,
                     public ExtensionWindow::Tabs,
                     public content::WebContentsDelegate,
                     public content::toasti::LayerClient {
@@ -46,7 +48,7 @@ class Pages final : public Channel,
   void ClosePages() override;
   void Command(const base::DictValue& data) override;
 
-  // Dialogs, Files and ExtensionPrompts:
+  // Dialogs, Files, ExtensionPrompts and Passkeys:
   int NextRequest() override;
   int ActiveTab() override;
   int TabOf(Contents* page) override;

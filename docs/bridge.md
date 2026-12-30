@@ -921,6 +921,45 @@ asking about Documents or Desktop. What differs:
   folder without it.
 - A panel stays open when its page goes away. What is picked then goes nowhere.
 
+## Passkeys
+
+Signing in with a passkey or a security key, and making one, is a dialog of
+Chrome's with many steps: the ways there are, a code for a phone, a key to
+touch, its PIN, the account. On macOS Toasti's tabs have no Chrome window to
+hold it, so a page that asked waited forever. There
+`AuthenticatorRequestDialogViewController::Create` gives the shell's instead
+(`passkeys_mac.cc`, patch `mac/0008`). It makes Chrome's own view of each step
+without showing it, reads what that says (`passkey_step_mac.cc`), and the
+shell draws it (`shell/PasskeySheet.tsx`). Chrome still runs the request and
+decides every step.
+
+| Message | Fields | |
+| --- | --- | --- |
+| `request {type: "passkey"}` | `id`, `tab`, `step`, `title`, `text`, `error`, `hint`, `notes`, `busy` (Chrome waits for the phone or the key), and what the step has: `accept` (`{label, enabled}`), `cancel` and `other` (labels; `other` goes to every way there is), `choices` (`{index, name, detail}`: ways or accounts), `account` (`{name, detail}`: the one it is about), `pin` (`{min, isNew}`), `phone` and `key` (`{title, text}`: what to do with each), `code` (`{size, cells}`: a QR code's squares, row after row, `1` dark) | The next step comes with the same `id`, in its place. `dismiss` when the request ends. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `answer` | `id`, `step`, and `accept: true` (with `pin` when the step asks for one), `pick` (a choice's `index`) or `other: true` | Goes on. One for a step that has passed does nothing. |
+| `answer` | `id` | Calls it off: the page hears `NotAllowedError`. |
+
+The code is a secret between the Mac and the phone, so it is sent as squares
+and never written down as an image.
+
+A phone is found over Bluetooth. Chrome leaves phones out unless the app that
+started it says why it wants Bluetooth (`NSBluetoothAlwaysUsageDescription`,
+`scripts/package-mac-app`), and macOS asks the person the first time. Chrome
+asks macOS which app that is, and macOS has none to name: the Metal host takes
+Toasti's place in the Dock from the Bun process that started both. So the patch
+finds the app by where that process runs from (`process_info_mac.mm`). Started
+from a terminal, the terminal is that app, so `bun dev` shows security keys
+only. Only a packaged Toasti shows whether this works: open one, ask for a
+passkey on any page, and its sheet has a code to scan.
+
+Not there: passkeys kept in this Mac's iCloud Keychain, which need Apple's
+`com.apple.developer.web-browser.public-key-credential` entitlement (an iPhone's
+work through the code), and passkeys kept in Toasti behind Touch ID, which need
+a keychain access group and its provisioning profile.
+
 ## Memory Saver
 
 Toasti sets Chromium's browser-wide Memory Saver default to enabled in
