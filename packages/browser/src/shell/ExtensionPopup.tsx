@@ -90,6 +90,8 @@ export function ExtensionPopupLayer({
       dispatch({ type: "runExtension", id: other });
     } else engine.send({ type: "popupClose" });
   };
+  // A line around it, or a black popup on a black page has no edge.
+  const card = { width: popup.width + 2, height: popup.height + 2 };
   return (
     <View style={fill}>
       <View
@@ -105,15 +107,16 @@ export function ExtensionPopupLayer({
         occlude
         style={{
           position: "absolute",
-          ...popupCorner(area, popup, side, buttons.get(popup.extension)?.y),
-          width: popup.width,
-          height: popup.height,
+          ...popupCorner(area, card, side, buttons.get(popup.extension)?.y),
+          ...card,
           borderRadius: RADIUS.menu,
+          borderWidth: 1,
+          borderColor: theme.popLine,
           backgroundColor: theme.panel,
           shadow: SHADOW.pop,
         }}
       >
-        <Embed ref={embed} socket={engine.popupSocket} {...(passKeys ? { passKeys } : {})} style={{ flex: 1, borderRadius: RADIUS.menu }} />
+        <Embed ref={embed} socket={engine.popupSocket} {...(passKeys ? { passKeys } : {})} style={{ flex: 1, borderRadius: RADIUS.menu - 1 }} />
       </View>
     </View>
   );

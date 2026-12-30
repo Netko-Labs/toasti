@@ -47,8 +47,8 @@ export function ExtensionRow({
     (id, before) => dispatch({ type: "setPrefs", prefs: { pinnedExtensions: pinMoved(pinned, id, before) } }),
   );
   // Chrome sends its extensions just after the start: their place is kept, so nothing under them moves.
-  if (!state.extensions && pinned.length > 0) return <View style={{ height: EXTENSION.height }} />;
-  if (buttons.length === 0) return null;
+  const isWaiting = !state.extensions && pinned.length > 0;
+  if (buttons.length === 0 && !isWaiting) return null;
   const drawn = drag.order.flatMap((id) => {
     const extension = buttons.find((each) => each.id === id);
     return extension ? [<ExtensionButton key={id} extension={extension} isLit={state.extensionPopup === id} drag={drag} geometry={geometry} dispatch={dispatch} />] : [];
@@ -56,10 +56,11 @@ export function ExtensionRow({
   return (
     <View
       accessibilityLabel="Extensions"
+      // From its first paint: the host says where a view is only as that changes.
       onLayout={(bounds) => {
         row.current = bounds;
       }}
-      style={{ flexDirection: "row", flexWrap: "wrap", gap: EXTENSION.gap, paddingHorizontal: INSET }}
+      style={{ minHeight: EXTENSION.height, flexDirection: "row", flexWrap: "wrap", gap: EXTENSION.gap, paddingHorizontal: INSET }}
     >
       {drawn.slice(0, fit.shown)}
       {hidden > 0 ? (

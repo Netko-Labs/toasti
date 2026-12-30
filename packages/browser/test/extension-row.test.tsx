@@ -85,16 +85,19 @@ describe("the row", () => {
   });
 
   test("keeps its place until Chrome sends its extensions, and takes none with none pinned", async () => {
-    const height = async (state: BrowserState) => {
-      const view = draw((dispatch) => <ExtensionRow state={state} dispatch={dispatch} width={230} geometry={newGeometry()} />);
+    const drawn = async (state: BrowserState) => {
+      const view = row(state);
       await view.settle();
-      const drawn = view.frame();
+      const frame = view.frame();
       view.end();
-      return drawn.includes(`"height":${EXTENSION.height}`);
+      return frame;
     };
     const { extensions: _, ...early } = withPinned(READABLE);
-    expect(await height(early)).toBe(true);
-    expect(await height(withPinned())).toBe(false);
+    const waiting = await drawn(early);
+    expect(waiting).toContain(`"minHeight":${EXTENSION.height}`);
+    // The host says where a view is only as that changes, so a drag needs it heard from the start.
+    expect(waiting).toContain('"onLayout":true');
+    expect(await drawn(withPinned())).not.toContain("Extensions");
   });
 
   test("a press runs one; a right click opens its button's menu there", async () => {
