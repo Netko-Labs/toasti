@@ -157,6 +157,13 @@ sign-in pages to it.
   `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
   Google account in the browser, which Toasti has none of).
 
+## Passkeys on the Mac
+
+A page that asks for a passkey or a security key gets one sheet over it, whose steps are
+Chrome's (`shell/PasskeySheet.tsx`; `docs/bridge.md`, "Passkeys"): the code a phone scans,
+a security key's touch and PIN, the account to use. Escape or Cancel ends it. Passkeys on this
+Mac itself (iCloud Keychain, Touch ID) aren't offered yet: both need Apple's leave.
+
 ## Split view and Glance
 
 `docs/bridge.md`, "Split view and Glance".

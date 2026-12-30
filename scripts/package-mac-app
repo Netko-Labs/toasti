@@ -45,6 +45,8 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns Toasti.iconset -o "$resources/Toasti.icns"
 plutil -insert CFBundleIconFile -string Toasti.icns "$app/Contents/Info.plist"
+# The engine leaves phones out of passkeys unless the app it runs in may ask for Bluetooth.
+plutil -insert NSBluetoothAlwaysUsageDescription -string "Toasti uses Bluetooth to sign in with a passkey on your phone." "$app/Contents/Info.plist"
 toasti_sign "$identity" "$app/Contents/MacOS/mirin-metal-host" --identifier dev.netko.toasti.host
 # No exemptions: code compiled ahead of time needs no JIT. Without --aot it would need allow-jit.
 toasti_sign "$identity" "$app"
