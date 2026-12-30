@@ -45,7 +45,7 @@ export interface Theme {
   glassGround?: string;
   /** Behind everything: the sidebar sits on it (glass's solid twin). */
   toolbar: string;
-  /** Fields and the Favorites shelf on the sidebar. */
+  /** Fields and the Favorites on the sidebar. */
   field: string;
   fieldHover: string;
   /** Raised things: the command bar, menus, sheets (glass's solid twin). */

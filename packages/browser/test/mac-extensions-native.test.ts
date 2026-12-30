@@ -152,6 +152,14 @@ test.skipIf(!hasEngine)("its popup opens over the page, asks for more, and its o
       await until(() => shown()?.title === "Crumbs options", "its options");
       expect(heard.popup).toBeNull();
       popup.end();
+      engine.send({ type: "close", tab: shown()?.id ?? 0 });
+      await until(() => shown()?.id === tab, "the page again");
+
+      // The shell opens them from its button's menu.
+      const optionsPage = heard.extensions?.find((each) => each.id === id)?.optionsPage;
+      expect(optionsPage).toBe(`chrome-extension://${id}/options.html`);
+      engine.send({ type: "go", url: optionsPage ?? "" });
+      await until(() => shown()?.title === "Crumbs options", "its options, from the shell");
 
       // It asks to be removed: no first, then yes.
       page.click(400, 300);

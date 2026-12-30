@@ -8,6 +8,7 @@
  * as they do the other menus (`SpaceOverlays`' scrim). "All site settings"
  * at their foot opens Settings › Sites, with a Chrome that lists sites.
  */
+// conventions: >300 lines — the site controls and their tiles; split when next touched
 import { Text, View } from "@mirinjs/metal";
 import { useEffect, useState } from "react";
 import type { SitePermission, SiteSetting } from "../bridge/protocol.ts";
@@ -31,7 +32,6 @@ import type { Action, BrowserState, Tab } from "../state/types.ts";
 import { RADIUS, SHADOW, SPACE, TYPE, type Theme, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { Icon, type IconName, isIconName } from "./icons.tsx";
-import { PinnedExtensions } from "./ExtensionMenus.tsx";
 import { Favicon, GlassTint } from "./parts.tsx";
 
 type Dispatch = (action: Action) => void;
@@ -58,10 +58,7 @@ export function SiteControls({
   platform,
   look,
   dispatch,
-  extensions = null,
 }: {
-  /** The pinned extensions' buttons (`ExtensionMenus.tsx`), under the quick actions. */
-  extensions?: React.ReactNode;
   tab: Tab;
   /** Chrome's answer for the tab, or null while it is asked. */
   view: SiteView | null;
@@ -107,7 +104,6 @@ export function SiteControls({
       <GlassTint color={look.tint} radius={RADIUS.sheet - 7} />
       <Heading tab={tab} site={site} view={view} />
       <QuickActions tab={tab} abilities={abilities} platform={platform} dispatch={dispatch} />
-      {extensions}
       {abilities.zoom ? <Zoom tab={tab} dispatch={dispatch} /> : null}
       {permissions.length > 0 ? <Permissions tab={tab} permissions={permissions} dispatch={dispatch} /> : null}
       {info && abilities.site && info.site !== "" ? (
@@ -547,7 +543,6 @@ export function SiteControlsLayer({
         platform={platform}
         look={look}
         dispatch={dispatch}
-        extensions={<PinnedExtensions state={state} dispatch={dispatch} />}
       />
     </View>
   );

@@ -131,6 +131,7 @@ export function stubState(
     cleaned: [],
     selected: [],
     overlay: null,
+    extensionPopup: null,
     drag: null,
     prefs: DEFAULT_PREFS,
     askEngine: null,

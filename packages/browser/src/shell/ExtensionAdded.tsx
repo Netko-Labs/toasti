@@ -28,7 +28,7 @@ export function ExtensionAdded({
   const extension = state.extensions?.extensions.find((each) => each.id === id);
   const canRun = extension?.enabled === true && extension.action !== undefined;
   const title = news.kind === "installed" ? `“${news.name}” is added` : "The extension wasn’t added";
-  const note = news.kind === "failed" ? news.message : canRun ? "Its button is in the site controls, beside the address." : "It works by itself on the pages it needs.";
+  const note = news.kind === "failed" ? news.message : canRun ? "Its button is under the address." : "It works by itself on the pages it needs.";
   return (
     <Menu look={look} at={cardCorner(state, size, CARD_WIDTH)} label={title} width={CARD_WIDTH}>
       <View style={{ padding: 10, gap: SPACE.md }}>

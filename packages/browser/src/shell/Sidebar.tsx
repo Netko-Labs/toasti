@@ -1,9 +1,9 @@
 /**
  * The sidebar, as the high-fidelity screens draw it (`tasks/hifi`, `Main`,
  * `WindowLight`, `WindowRight`, `Compact`): the window controls' place and
- * the page's buttons, the address as a pill (with copy-link), the
- * Favorites on one shelf, the tabs (`SidebarTabs.tsx`), New tab and
- * what plays. The footer holds the Space switcher and its menu
+ * the page's buttons, the address as a pill (with copy-link), the pinned
+ * extensions (`ExtensionRow.tsx`), the Favorites (`Favorites.tsx`), the
+ * tabs (`SidebarTabs.tsx`), New tab and what plays. The footer holds the Space switcher and its menu
  * (`SpacesRow.tsx`) beside the Library, ringed while a
  * download runs. Two fingers swiped sideways over it go to the next or
  * previous Space. The window controls are the platform's
@@ -19,6 +19,7 @@
  * its content starts where they do (`lights.ts`). The address is a button:
  * it opens the command bar on the tab's address (`CommandBar.tsx`).
  */
+// conventions: >300 lines — the sidebar, its first row, address and Library button; split when next touched
 import { Svg, Text, useWindowChrome, View, type ViewStyle } from "@mirinjs/metal";
 import { useContext, useMemo, useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
@@ -29,9 +30,10 @@ import { hasSiteControls, zoomBadge } from "../state/site.ts";
 import { keyedTab } from "../state/panes.ts";
 import { currentSpace } from "../state/reduce.ts";
 import { SIDEBAR_WIDTH } from "../state/sidebar-width.ts";
-import { favoritePlaying, favoriteTab } from "../state/spaces.ts";
-import type { Action, BrowserState, Pin, SidebarSide, Tab } from "../state/types.ts";
+import type { Action, BrowserState, SidebarSide, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
+import { ExtensionRow } from "./ExtensionRow.tsx";
+import { Favorites } from "./Favorites.tsx";
 import { type Geometry, NO_SWIPE, newGeometry, type Swipe, swiped } from "./drag.ts";
 import { HoverCards, useHoverTarget } from "./hover-card.ts";
 import { Icon } from "./icons.tsx";
@@ -39,8 +41,8 @@ import { lightsAtEnd, lightsReserve, macReserve, ROW, sidebarFrame } from "./lig
 import { SidebarNowPlaying } from "./NowPlaying.tsx";
 import { useCopy } from "./clipboard.ts";
 import { GlassPaint } from "./GlassPaint.tsx";
-import { Favicon, IconButton } from "./parts.tsx";
-import { favoriteShelf, fitHost, ROW_ADVANCE, SHELF_COLUMNS } from "./sidebar-fit.ts";
+import { IconButton } from "./parts.tsx";
+import { fitHost, ROW_ADVANCE } from "./sidebar-fit.ts";
 import { NewTab, SpaceTabs } from "./SidebarTabs.tsx";
 import { SpacesRow } from "./SpacesRow.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
@@ -146,7 +148,8 @@ export function Sidebar({
         side={state.prefs.sidebarSide}
       />
       <Address state={state} dispatch={dispatch} width={inner} />
-      {state.pins.length > 0 ? <Shelf state={state} dispatch={dispatch} /> : null}
+      <ExtensionRow state={state} dispatch={dispatch} width={inner} geometry={geometry} />
+      {state.pins.length > 0 ? <Favorites state={state} dispatch={dispatch} width={inner} /> : null}
       <View
         onLayout={(bounds) => {
           geometry.viewport = bounds;
@@ -370,158 +373,6 @@ function Address({ state, dispatch, width }: { state: BrowserState; dispatch: Di
           <Icon name={copied ? "check" : "link"} size={15} color={copied ? theme.accentInk : theme.mute} weight={copied ? "bold" : "regular"} />
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * The Favorites, on one shelf: rows of four, two rows at most; past that,
- * the last slot is a `+N` that opens the rest under the shelf, scrolling
- * past two rows (`favorites-overflow`). A Favorite whose site plays takes
- * two slots, its site and its speaker, so a miss on mute never opens it
- * (`hit-targets`).
- */
-function Shelf({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  const space = currentSpace(state);
-  const openTabs = new Map(state.pins.map((pin) => [pin.id, favoriteTab(space, pin)] as const));
-  const active = state.pins.find((pin) => openTabs.get(pin.id)?.id === space.active);
-  // Keep the hidden row's mute control available, even after the tab goes quiet.
-  const playing = new Map(
-    state.pins.map((pin) => {
-      const tab = openTabs.get(pin.id);
-      return [pin.id, tab?.audible || tab?.muted ? tab : favoritePlaying(state, pin)] as const;
-    }),
-  );
-  const { rows, overflow } = favoriteShelf(
-    state.pins,
-    new Set(state.pins.filter((pin) => playing.get(pin.id)).map((pin) => pin.id)),
-    active?.id,
-  );
-  const shownOpen = open && overflow.length > 0;
-  const tile = (pin: Pin) => (
-    <Favorite key={pin.id} pin={pin} active={pin === active} playing={playing.get(pin.id) ?? null} dispatch={dispatch} />
-  );
-  const more =
-    overflow.length > 0 ? (
-      <View
-        key="more"
-        accessibilityRole="button"
-        accessibilityLabel={shownOpen ? "Hide the other Favorites" : `${overflow.length} more Favorites`}
-        accessibilityState={{ expanded: shownOpen }}
-        onPress={() => setOpen(!shownOpen)}
-        style={{
-          flex: 1,
-          height: HEIGHT.row,
-          borderRadius: RADIUS.pill,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: shownOpen ? theme.fieldHover : undefined,
-          hoverBackgroundColor: theme.fieldHover,
-        }}
-      >
-        {shownOpen ? (
-          <Icon name="chevronDown" size={14} color={theme.ink} weight="bold" />
-        ) : (
-          <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>{`+${overflow.length}`}</Text>
-        )}
-      </View>
-    ) : null;
-  // Rows of four slots: a short row keeps its slots' widths; the `+N` takes the last row's next slot.
-  const laid = rows.map((row) => [...row.map(tile)]);
-  const last = laid[laid.length - 1];
-  if (more && last) last.push(more);
-  return (
-    <View style={{ gap: SPACE.sm }}>
-      <View style={{ padding: SPACE.xs, gap: 0, borderRadius: 20, backgroundColor: theme.field }}>
-        {laid.map((row, index) => {
-          const used = (rows[index] ?? []).reduce((sum, pin) => sum + (playing.get(pin.id) ? 2 : 1), 0) + (row.length > (rows[index] ?? []).length ? 1 : 0);
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the shelf's fixed rows
-            <View key={index} style={{ flexDirection: "row" }}>
-              {row}
-              {used < SHELF_COLUMNS ? <View style={{ flex: SHELF_COLUMNS - used }} /> : null}
-            </View>
-          );
-        })}
-      </View>
-      {shownOpen ? (
-        <View
-          accessibilityLabel="More Favorites"
-          style={{
-            display: "grid",
-            gridTemplateColumns: ["1fr", "1fr", "1fr", "1fr"],
-            padding: SPACE.xs,
-            borderRadius: 20,
-            backgroundColor: theme.field,
-            maxHeight: 2 * HEIGHT.row + 2 * SPACE.xs,
-            overflow: "scroll",
-          }}
-        >
-          {overflow.map(tile)}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** One Favorite on the shelf: its favicon opens it; playing, a speaker beside it mutes the tab that plays it. */
-function Favorite({
-  pin,
-  active,
-  playing,
-  dispatch,
-}: {
-  pin: Pin;
-  active: boolean;
-  playing: Tab | null;
-  dispatch: Dispatch;
-}): React.ReactElement {
-  const theme = useTheme();
-  const open = () => dispatch({ type: "openPin", pin: pin.id });
-  const menu = (event: { x: number; y: number }) => dispatch({ type: "openPinMenu", pin: pin.id, x: event.x, y: event.y });
-  const hover = useHoverTarget(useContext(HoverCards), `pin:${pin.id}`, { title: pin.title, url: pin.url });
-  const site = (
-    <View
-      accessibilityRole="button"
-      accessibilityLabel={pin.title}
-      accessibilityState={{ selected: active }}
-      {...hover}
-      onPress={open}
-      onContextMenu={menu}
-      style={{
-        flex: 1,
-        height: HEIGHT.row,
-        borderRadius: 16,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: active ? theme.active : undefined,
-        hoverBackgroundColor: active ? undefined : theme.fieldHover,
-      }}
-    >
-      <Favicon favicon={pin.favicon} size={20} />
-    </View>
-  );
-  if (!playing) return site;
-  return (
-    <View onContextMenu={menu} style={{ flex: 2, flexDirection: "row", alignItems: "center" }}>
-      {site}
-      <View
-        accessibilityRole="button"
-        accessibilityLabel={playing.muted ? `Unmute ${pin.title}` : `Mute ${pin.title}`}
-        onPress={() => dispatch({ type: "mute", tab: playing.id, muted: !playing.muted })}
-        style={{
-          flex: 1,
-          height: HEIGHT.row,
-          borderRadius: 16,
-          alignItems: "center",
-          justifyContent: "center",
-          hoverBackgroundColor: theme.fieldHover,
-        }}
-      >
-        <Icon name={playing.muted ? "muted" : "sound"} size={16} color={playing.muted ? theme.mute : theme.accentInk} weight={playing.muted ? "regular" : "fill"} />
-      </View>
     </View>
   );
 }

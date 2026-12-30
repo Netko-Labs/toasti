@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { squirclePath } from "../src/shell/Squircle.tsx";
 import {
   textWidth,
+  favoriteRows,
   favoriteShelf,
   fitHost,
+  SHELF_COLUMNS,
+  TILE_GAP,
+  tileWidth,
   TRACK_ICON,
   TRACK_INSET,
   TRACK_MENU,
@@ -51,6 +56,34 @@ describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
     expect(fit.rows.flat().map((pin) => pin.id)).toContain("p11");
     expect(fit.overflow.map((pin) => pin.id)).not.toContain("p11");
     expect(fit.rows.flat().length + fit.overflow.length).toBe(12);
+  });
+});
+
+describe("the Favorites' squircles", () => {
+  test("four fill the row exactly, in whole pixels, and a wide one is two and their gap", () => {
+    for (const width of [176, 230, 231, 233, 400]) {
+      const tiles = [0, 1, 2, 3].map((at) => tileWidth(width, at));
+      expect(tiles.reduce((sum, tile) => sum + tile, 0) + (SHELF_COLUMNS - 1) * TILE_GAP).toBe(width);
+      expect(tiles.every(Number.isInteger)).toBe(true);
+      expect(tileWidth(width, 1, 2)).toBe((tiles[1] as number) + (tiles[2] as number) + TILE_GAP);
+    }
+  });
+
+  test("the ones past two rows keep their slots, however many", () => {
+    const pins = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}` }));
+    expect(favoriteRows(pins, new Set(["p3"])).rows.map((row) => row.length)).toEqual([3, 3, 4, 1]);
+  });
+
+  test("the path stays in its box and eases into the sides; a small box takes a smaller corner", () => {
+    const points = (path: string) => [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
+    for (const [width, height, radius] of [[53, 44, 14], [112, 44, 14], [39, 44, 14], [20, 20, 40]] as const) {
+      const all = points(squirclePath(width, height, radius));
+      expect(all.every(([x, y]) => x >= 0 && x <= width && y >= 0 && y <= height)).toBe(true);
+      expect(Math.max(...all.map(([x]) => x))).toBe(width);
+      expect(Math.max(...all.map(([, y]) => y))).toBe(height);
+    }
+    // Each corner takes 1.53 radii of its side, where a plain arc takes one.
+    expect(points(squirclePath(100, 100, 20))[0]).toEqual([69.427, 0]);
   });
 });
 

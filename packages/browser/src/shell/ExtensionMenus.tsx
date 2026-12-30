@@ -1,12 +1,12 @@
 /**
- * An extension's menus on the Extensions page, over the window as the other menus are
- * (`SpaceOverlays`): where it may run (when clicked, on the sites it was granted, on all sites),
+ * An extension's menus, over the window as the other menus are (`SpaceOverlays`): its button's in
+ * the sidebar (its options, where it may run, unpin, the Extensions page), and the page's: where it may run (when clicked, on the sites it was granted, on all sites),
  * its ⋯ (details, reload an unpacked one, remove), its details (version, id, folder, and the
  * sites granted, each withdrawn with its ×), and the question before it is removed.
  */
 import { Text, View } from "@mirinjs/metal";
 import type { GlassLook } from "../glass.ts";
-import { accessChoices, pinnedButtons, siteOfPattern } from "../state/extensions-page.ts";
+import { accessChangeable, accessChoices, pinToggled, siteOfPattern } from "../state/extensions-page.ts";
 import type { Action, BrowserState, Overlay } from "../state/types.ts";
 import { HEIGHT, SPACE, TYPE, useTheme } from "../theme.ts";
 import { ExtensionIcon } from "./ExtensionsPage.tsx";
@@ -36,6 +36,26 @@ export function ExtensionMenus({
   const name = extension.name || extension.id;
   const card = (rows: number) => place(overlay.x, overlay.y, rows, size);
   switch (overlay.step) {
+    case "button": {
+      const { optionsPage } = extension;
+      const canChange = accessChangeable(extension);
+      return (
+        <Menu look={look} at={card(3 + (optionsPage ? 1 : 0) + (canChange ? 1 : 0))} label={`${name} menu`}>
+          {optionsPage ? <Item icon="settings" label="Options" onPress={() => dispatch({ type: "go", text: optionsPage, newTab: true })} /> : null}
+          {canChange ? <Item icon="globe" label="Site access…" onPress={() => dispatch({ type: "extensionMenuStep", step: "access" })} /> : null}
+          {optionsPage || canChange ? <Divider /> : null}
+          <Item
+            icon="pin"
+            label="Unpin"
+            onPress={() => {
+              dispatch({ type: "closeOverlay" });
+              dispatch({ type: "setPrefs", prefs: { pinnedExtensions: pinToggled(state.prefs.pinnedExtensions, extension.id) } });
+            }}
+          />
+          <Item icon="puzzle-piece" label="Manage extensions" onPress={() => dispatch({ type: "openPage", page: "extensions" })} />
+        </Menu>
+      );
+    }
     case "access": {
       const choices = accessChoices(extension);
       return (
@@ -155,52 +175,6 @@ function MenuButton({ label, danger = false, onPress }: { label: string; danger?
       style={{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: "center", backgroundColor: danger ? theme.dangerFill : theme.panelHover }}
     >
       <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: danger ? "#FFFFFF" : theme.ink }}>{label}</Text>
-    </View>
-  );
-}
-
-/**
- * The pinned extensions' buttons in the site controls (pinned on the Extensions page, kept in
- * `prefs.pinnedExtensions`): each runs on the shown page as its toolbar button would, its popup
- * in a Glance. Nothing when none is pinned, on, with a button.
- */
-export function PinnedExtensions({ state, dispatch }: { state: BrowserState; dispatch: Dispatch }): React.ReactElement | null {
-  const theme = useTheme();
-  const buttons = pinnedButtons(state.extensions?.extensions ?? [], state.prefs.pinnedExtensions);
-  if (buttons.length === 0) return null;
-  return (
-    <View style={{ gap: SPACE.xs }}>
-      <Text style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.mute }}>Extensions</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {buttons.map((extension) => (
-          <View
-            key={extension.id}
-            accessibilityRole="button"
-            accessibilityLabel={extension.action?.title || extension.name}
-            onPress={() => {
-              dispatch({ type: "closeOverlay" });
-              dispatch({ type: "runExtension", id: extension.id });
-            }}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              height: 32,
-              flexShrink: 1,
-              paddingLeft: 7,
-              paddingRight: SPACE.md,
-              borderRadius: 16,
-              backgroundColor: theme.panelHover,
-              hoverBackgroundColor: theme.fieldHover,
-            }}
-          >
-            <ExtensionIcon icon={extension.icon} size={18} />
-            <Text numberOfLines={1} style={{ fontSize: TYPE.caption, fontWeight: "semibold", color: theme.ink }}>
-              {extension.action?.title || extension.name}
-            </Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }

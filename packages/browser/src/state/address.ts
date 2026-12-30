@@ -1,7 +1,7 @@
 /** What the address field and the command bar make of typed text, and how an address is shown. */
 import { type EngineId, engineOf, searchedWords } from "./search.ts";
 
-const SCHEME = /^(https?|file|about|chrome|dashi|toasti|data|view-source):/i;
+const SCHEME = /^(https?|file|about|chrome|dashi|toasti|data|view-source|chrome-extension):/i;
 const HOST = /^(localhost|[\w-]+(\.[\w-]+)+|\d{1,3}(\.\d{1,3}){3})(:\d{1,5})?([/?#].*)?$/i;
 
 /** The engine `toUrl` searches with when it isn't told one (tests; the shell always says which). */

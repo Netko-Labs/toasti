@@ -17,13 +17,15 @@ export interface Geometry {
   spaces: Map<string, Box>;
   rows: Map<string, Box & { folder?: string }>;
   folders: Map<string, Box>;
+  /** The extensions' buttons: a popup opens level with its own. */
+  extensions: Map<string, Box>;
   viewport?: Box;
   /** The page area, where a dropped tab opens in split view. */
   page?: Box;
 }
 
 export function newGeometry(): Geometry {
-  return { spaces: new Map(), rows: new Map(), folders: new Map() };
+  return { spaces: new Map(), rows: new Map(), folders: new Map(), extensions: new Map() };
 }
 
 /** How far the pointer moves before a press on a tab becomes a drag. */
@@ -34,6 +36,12 @@ const SIDE_SLOP = 24;
 
 const inside = (box: Box, x: number, y: number, slop = 0): boolean =>
   x >= box.x - slop && x <= box.x + box.width + slop && y >= box.y - slop && y <= box.y + box.height + slop;
+
+/** The one of `boxes` a window point is on. */
+export function boxAt(boxes: ReadonlyMap<string, Box>, x: number, y: number): string | null {
+  for (const [id, box] of boxes) if (inside(box, x, y)) return id;
+  return null;
+}
 
 /**
  * Onto another Space's pill, a folder header, or before a place in the

@@ -72,6 +72,7 @@ export function stubExtensions(): ExtensionsState {
         siteAccess: "onAllSites",
         version: "3.2.1",
         action: { title: "Readable" },
+        optionsPage: "chrome-extension://bbbbccccddddeeeeffffgggghhhhiiii/options.html",
       }),
       extension("ccccddddeeeeffffgggghhhhiiiijjjj", "Price Notes", "Notes the price per gram on shop pages.", {
         siteAccess: "onSpecificSites",

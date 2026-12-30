@@ -578,7 +578,7 @@ loaded, removed, turned on or off, site access, developer mode):
 
 | Message | Fields | |
 | --- | --- | --- |
-| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, `newPermissions` (off until the person agrees to what an update asks), `fromWebStore`, and `action {title}` when it has a button. |
+| `extensions` | `developerMode`, `extensions` | Each extension the settings page would list: `id`, `name`, `description`, `version`, `icon` (the file of its 48 px icon, or the next larger), `enabled`, `unpacked`, `path`, `canDisable`, `canRemove` (policy may forbid), `siteAccess` (`none`, `onClick`, `onSpecificSites`, `onAllSites`), `sites` (match patterns granted), `siteAccessChangeable`, `newPermissions` (off until the person agrees to what an update asks), `fromWebStore`, `action {title}` when it has a button, and `optionsPage` (its `chrome-extension://` address) while it is on and has one. |
 | `extensionLoaded` | `path`, `id`, `error` | What "Load unpacked" of `path` made: the extension's `id`, or the `error` Chrome gave. |
 
 | Command | Fields | |
@@ -598,7 +598,7 @@ The shell keeps them as `state.extensions` (`engineExtensions`,
 The Extensions page (`toasti:extensions`, `shell/ExtensionsPage.tsx`,
 `shell/ExtensionMenus.tsx`) draws them as cards: the switch, the site
 access as a menu (when clicked, the sites granted, all sites), a pin
-that puts the extension's button in the site controls
+that puts the extension's button in the sidebar
 (`prefs.pinnedExtensions`, `docs/settings.md`), and ⋯ for its details
 (the sites granted, each withdrawn), reload (unpacked) and remove (asked
 first); developer mode, and "Load unpacked…" through Toasti's own
@@ -618,8 +618,9 @@ is the next step on Linux.
 **The popup on macOS.** The engine draws the popup as a layer of its own,
 as large as its page asks (25×25 to 800×600 points, and never larger than
 the page area), and the shell shows it on a second embed socket
-(`Engine.popupSocket`, `bridge/mac-popup.ts`) in the page area's corner
-beside the address (`shell/ExtensionPopup.tsx`):
+(`Engine.popupSocket`, `bridge/mac-popup.ts`) over the page area, level
+with its button in the sidebar, or in the area's corner when its button
+isn't shown (`shell/ExtensionPopup.tsx`):
 
 | Message | Fields | |
 | --- | --- | --- |
@@ -628,7 +629,7 @@ beside the address (`shell/ExtensionPopup.tsx`):
 
 | Command | Fields | |
 | --- | --- | --- |
-| `popupClose` | | A press outside it, or the shell opening something of its own. |
+| `popupClose` | | A press outside it (on another extension's button, `extensionAction` opens that one's instead), or the shell opening something of its own. |
 | `input` | `popup: true` | Input for the popup and not the page under it. |
 
 **Installing.** Chrome asks the person before an extension is added
@@ -665,7 +666,7 @@ extensions are never updated. The list also says `fromWebStore`.
 The shell keeps `extensionInstalled`, `extensionInstallFailed` and
 `extensionUpdated` as `state.extensions.news` (newest first, at most 20:
 `{kind: "installed" | "failed" | "updated", …}`). One the person added is
-pinned to the site controls, and a card says so, or why it wasn't added
+pinned to the sidebar, and a card says so, or why it wasn't added
 (`shell/ExtensionAdded.tsx`). The action
 `installExtensionFile {path}` sends `extensionInstallFile`: developer
 mode's "Install from a file…" on the Extensions page picks the `.crx` in
