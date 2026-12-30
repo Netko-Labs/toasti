@@ -33,6 +33,9 @@ class Dialogs : public content::JavaScriptDialogManager {
 
   void Answer(const base::DictValue& data);
 
+  // One count for every kind of request: an answer names only its id.
+  int NextId() { return ++next_; }
+
  private:
   void Ask(content::WebContents* page,
            const char* kind,

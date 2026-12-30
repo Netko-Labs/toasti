@@ -62,7 +62,7 @@ void Dialogs::Ask(content::WebContents* page,
     std::move(callback).Run(false, {});
     return;
   }
-  int id = ++next_;
+  int id = NextId();
   pending_.emplace(page, Pending{id, std::move(callback)});
   auto message = base::DictValue()
                      .Set("type", "dialog")

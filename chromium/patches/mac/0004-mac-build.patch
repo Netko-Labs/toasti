@@ -1,6 +1,6 @@
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1803,6 +1803,13 @@
+@@ -1803,6 +1803,15 @@
        "browser_process_platform_part_mac.mm",
        "chrome_browser_application_mac.mm",
        "chrome_browser_main_mac.mm",
@@ -10,6 +10,8 @@
 +      "toasti/channel_mac.h",
 +      "toasti/dialogs_mac.cc",
 +      "toasti/dialogs_mac.h",
++      "toasti/files_mac.cc",
++      "toasti/files_mac.h",
 +
        "file_select_helper_mac.mm",
        "fullscreen_mac.mm",
