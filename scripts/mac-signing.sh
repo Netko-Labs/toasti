@@ -23,8 +23,17 @@ toasti_verify_engine() {
     -R="identifier \"dev.netko.toasti.chromium\" and certificate leaf = H\"$identity\"" "$engine"
 }
 
+# Everything runs under Apple's hardened runtime and carries Apple's timestamp:
+# notarization refuses anything less. A codesign flag such as --entitlements may
+# follow the path.
+toasti_sign() {
+  local identity=$1 part=$2
+  shift 2
+  /usr/bin/codesign --force --sign "$identity" --options runtime --timestamp "$@" "$part"
+}
+
 toasti_stage_engine() {
-  local engine=$1 identity=$2 framework version part
+  local engine=$1 identity=$2 framework version part entitlements="$root/chromium/src/chrome/app"
   ditto "$root/chromium/src/out/Perf/Chromium.app" "$engine"
   /usr/bin/plutil -replace CFBundleIdentifier -string dev.netko.toasti.chromium "$engine/Contents/Info.plist"
   framework="$engine/Contents/Frameworks/Chromium Framework.framework"
@@ -33,11 +42,20 @@ toasti_stage_engine() {
     echo 'Rebuild the engine with scripts/build-chromium perf chrome before packaging.' >&2
     return 1
   fi
-  for part in "$version"/Libraries/*.dylib "$version"/Helpers/*.app \
-      "$version"/Helpers/{app_mode_loader,chrome_crashpad_handler,web_app_shortcut_copier} \
-      "$framework" "$engine"; do
-    /usr/bin/codesign --force --sign "$identity" --timestamp=none "$part"
+  for part in "$version"/Libraries/*.dylib \
+      "$version"/Helpers/{app_mode_loader,chrome_crashpad_handler,web_app_shortcut_copier}; do
+    toasti_sign "$identity" "$part" || return 1
   done
+  # The permissions Chrome gives each part (chrome/installer/mac/signing/parts.py).
+  for part in "$version"/Helpers/*.app; do
+    case "$part" in
+      *Renderer\).app) toasti_sign "$identity" "$part" --entitlements "$entitlements/helper-renderer-entitlements.plist" ;;
+      *GPU\).app) toasti_sign "$identity" "$part" --entitlements "$entitlements/helper-gpu-entitlements.plist" ;;
+      *) toasti_sign "$identity" "$part" ;;
+    esac || return 1
+  done
+  toasti_sign "$identity" "$framework" || return 1
+  toasti_sign "$identity" "$engine" --entitlements "$entitlements/app-entitlements.plist" || return 1
   toasti_verify_engine "$engine" "$identity"
 }
 

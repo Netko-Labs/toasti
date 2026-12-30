@@ -3,13 +3,15 @@
  * Toasti's macOS releases, built and signed on this Mac (docs/updates.md).
  *
  *   scripts/release-mac build [--any-commit]      build this version (src/version.ts)
+ *   scripts/release-mac notarize <folder>         have Apple check it, and make the .dmg
  *   scripts/release-mac publish <folder> [flags]  put that build on GitHub Releases
  *
  * `publish` hands its flags to `mirin-metal release`: --draft, --notes <file>.
  */
 import { createPrivateKey, createPublicKey } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { APP_ID, REPOSITORY, UPDATE_KEY } from "../packages/browser/src/updates/channel.ts";
 import { VERSION } from "../packages/browser/src/version.ts";
 
@@ -57,9 +59,16 @@ function signingKey(): string {
   return secret;
 }
 
+/** sources.json: what a build was made from. */
+interface Sources {
+  version: string;
+  toasti: string;
+  mirin: string;
+}
+
 async function build(anyCommit: boolean): Promise<void> {
   const toasti = commitOf(root, anyCommit);
-  const sources = { version: VERSION, toasti, mirin: commitOf(mirin, anyCommit) };
+  const sources: Sources = { version: VERSION, toasti, mirin: commitOf(mirin, anyCommit) };
   const engine = dirname((await readFile(join(root, "chromium/out/current-mac-perf"), "utf8")).trim());
   const out = join(root, "chromium/out", `release-${VERSION}-${toasti.slice(0, 7)}`);
   await mkdir(out);
@@ -70,22 +79,85 @@ async function build(anyCommit: boolean): Promise<void> {
   ]);
   const app = join(out, "Toasti.app");
   await run([join(root, "scripts/package-mac-app"), app], root, { TOASTI_PERF_OUT: engine, TOASTI_VERSION: VERSION });
-  console.log(`Try it, then: scripts/release-mac publish ${out}`);
+  console.log(`Try it, then: scripts/release-mac notarize ${out}`);
+}
+
+/** The Keychain item `xcrun notarytool store-credentials` made (docs/updates.md). */
+const NOTARY = "toasti-notary";
+
+const disk = (folder: string, version: string) => join(folder, `Toasti-${version}.dmg`);
+
+/** Apple keeps a log for a refusal: what it names is what to sign again. */
+async function submit(file: string): Promise<void> {
+  console.log(`→ Apple checks ${basename(file)} (usually a few minutes)`);
+  const tool = ["xcrun", "notarytool"];
+  const profile = ["--keychain-profile", NOTARY];
+  const { stdout, stderr } = Bun.spawnSync([...tool, "submit", file, ...profile, "--wait", "--output-format", "json"]);
+  const answer = stdout.toString().trim();
+  if (!answer) throw new Error(stderr.toString().trim() || "notarytool gave no answer");
+  const { id, status } = JSON.parse(answer) as { id?: string; status?: string };
+  if (status === "Accepted") return;
+  if (id) await run([...tool, "log", id, ...profile]);
+  throw new Error(`Apple refused ${basename(file)}: ${status ?? answer}`);
+}
+
+/** The app gets its own ticket before it goes on the disk image, so a copy dragged out of it opens offline too. */
+async function notarize(folder: string): Promise<void> {
+  const { version } = JSON.parse(await readFile(join(folder, "sources.json"), "utf8")) as Sources;
+  const app = join(folder, "Toasti.app");
+  const image = disk(folder, version);
+  if (existsSync(image)) throw new Error(`Already exists: ${image}`);
+  const stage = await mkdtemp(join(folder, ".notarize-"));
+  try {
+    const zip = join(stage, "Toasti.zip");
+    await run(["ditto", "-c", "-k", "--keepParent", app, zip]);
+    await submit(zip);
+    await run(["xcrun", "stapler", "staple", app]);
+    const contents = join(stage, "Toasti");
+    await mkdir(contents);
+    await run(["ditto", app, join(contents, "Toasti.app")]);
+    await symlink("/Applications", join(contents, "Applications"));
+    const draft = join(stage, basename(image));
+    await run(["hdiutil", "create", "-quiet", "-volname", "Toasti", "-srcfolder", contents, "-fs", "APFS", "-format", "ULMO", draft]);
+    await run(["bash", "-c", 'source "$1" && toasti_sign "$(toasti_signing_identity)" "$2"', "sign", join(root, "scripts/mac-signing.sh"), draft]);
+    await submit(draft);
+    await run(["xcrun", "stapler", "staple", draft]);
+    await run(["mv", "-n", draft, image]);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+  await requireNotarized(app, image);
+  console.log(`Next: scripts/release-mac publish ${folder}`);
+}
+
+/** What Gatekeeper asks of a copy that came through a browser. */
+async function requireNotarized(app: string, image: string): Promise<void> {
+  for (const file of [app, image]) await run(["xcrun", "stapler", "validate", "-q", file]);
+  await run(["spctl", "--assess", "--type", "execute", app]);
+  await run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", image]);
 }
 
 async function publish(folder: string, flags: string[]): Promise<void> {
-  const { toasti, mirin: engine } = JSON.parse(await readFile(join(folder, "sources.json"), "utf8")) as { toasti: string; mirin: string };
+  const { version, toasti, mirin: engine } = JSON.parse(await readFile(join(folder, "sources.json"), "utf8")) as Sources;
   requireMerged(root, toasti);
   requireMerged(mirin, engine);
+  const image = disk(folder, version);
+  await requireNotarized(join(folder, "Toasti.app"), image);
   const target = ["--id", APP_ID, "--github", REPOSITORY, "--commit", toasti];
-  await run(["bun", metal, "release", join(folder, "Toasti.app"), ...target, ...flags], process.cwd(), { MIRIN_UPDATE_KEY: signingKey() });
+  try {
+    await run(["bun", metal, "release", join(folder, "Toasti.app"), ...target, ...flags], process.cwd(), { MIRIN_UPDATE_KEY: signingKey() });
+  } finally {
+    // Also when the release is up and only GitHub's "latest" link is late, which counts as a failure above.
+    await run(["gh", "release", "upload", `v${version}`, image, "--repo", REPOSITORY]);
+  }
 }
 
-const USAGE = "usage: scripts/release-mac build [--any-commit] | publish <folder> [--draft] [--notes <file>]";
+const USAGE = "usage: scripts/release-mac build [--any-commit] | notarize <folder> | publish <folder> [--draft] [--notes <file>]";
 try {
   if (process.platform !== "darwin") throw new Error("Run this on a Mac");
   const [verb, option, ...rest] = Bun.argv.slice(2);
   if (verb === "build" && rest.length === 0 && (!option || option === "--any-commit")) await build(option !== undefined);
+  else if (verb === "notarize" && option && !option.startsWith("-") && rest.length === 0) await notarize(resolve(option));
   else if (verb === "publish" && option && !option.startsWith("-")) await publish(resolve(option), rest);
   else throw new Error(USAGE);
 } catch (error) {
