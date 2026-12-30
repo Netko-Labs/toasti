@@ -6,10 +6,8 @@
  * `ExtensionMenus.tsx`). A search over names and descriptions, and developer mode with
  * "Load unpacked…" (Toasti's own folder picker). Chrome owns them: every change is asked of
  * it, and the page shows what it sends back.
- *
- * No "Get extensions": installing from the Web Store has no prompt yet (docs/bridge.md,
- * "Installing"), so a button there would lead nowhere.
  */
+// conventions: >300 lines — one page, its cards and its parts; split when next touched
 import { Image, Text, View } from "@mirinjs/metal";
 import { useRef, useState } from "react";
 import type { ExtensionInfo, ExtensionsState } from "../state/extensions.ts";

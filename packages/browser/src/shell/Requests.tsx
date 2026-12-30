@@ -12,6 +12,7 @@
  * (Chrome's places are that page's coordinates, `state/popups.ts`), and its outside covers the
  * window, the sidebar included; the sheets are laid over the page area.
  */
+// conventions: >300 lines — one layer with its menus, lists and sheets; split when next touched
 import { type Bounds, Text, TextInput, View, type ViewHandle } from "@mirinjs/metal";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Answer, FileRequest, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
@@ -19,7 +20,6 @@ import { chooserStart } from "../state/folders.ts";
 import { FolderPicker } from "./FolderPicker.tsx";
 import type { Platform } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
-import { type ExtensionInstallRequest, installWords } from "../state/extensions.ts";
 import { type ChromeEntry, type MenuEntry, menuEntries, type SubEntry } from "../state/menus.ts";
 import { point, type Box as Anchor, type PlaceOptions, type Size } from "../state/place.ts";
 import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
@@ -29,11 +29,13 @@ import type { ReadingEntry } from "../state/reading-list.ts";
 import type { Action, Space, Tab } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
+import { ExtensionInstallSheet } from "./ExtensionSheet.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { useFieldKeys } from "./field-keys.ts";
 import { SpaceMark } from "./parts.tsx";
 import { Picker } from "./Pickers.tsx";
 import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
+import { Body, Button, Buttons, Sheet } from "./sheet-parts.tsx";
 
 const MENU_WIDTH = 248;
 const ROW = HEIGHT.menu;
@@ -674,76 +676,6 @@ function Select({ request, answer, bounds }: { request: Extract<ShellRequest, { 
   );
 }
 
-function Button({
-  label,
-  primary = false,
-  onPress,
-}: {
-  label: string;
-  primary?: boolean;
-  onPress: () => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={{
-        height: HEIGHT.small,
-        paddingHorizontal: SPACE.md,
-        borderRadius: RADIUS.control,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: primary ? theme.accent : theme.field,
-        hoverBackgroundColor: primary ? undefined : theme.fieldHover,
-      }}
-    >
-      <Text style={{ fontSize: TYPE.row, fontWeight: "semibold", color: primary ? "#FFFFFF" : theme.ink }}>{label}</Text>
-    </View>
-  );
-}
-
-/** A sheet over the page: the page dims behind it, and it waits for an answer. */
-function Sheet({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View occlude style={{ ...fill, alignItems: "center", paddingTop: 72, backgroundColor: theme.scrim, borderRadius: RADIUS.card }}>
-      <View
-        accessibilityRole="dialog"
-        accessibilityLabel={title}
-        style={{
-          width: 420,
-          padding: SPACE.xl,
-          gap: SPACE.md,
-          backgroundColor: theme.panel,
-          borderRadius: RADIUS.sheet,
-          borderWidth: 1,
-          borderColor: theme.popLine,
-          shadow: SHADOW.sheet,
-        }}
-      >
-        <Text style={{ fontSize: TYPE.body + 2, fontWeight: "semibold", color: theme.ink }}>{title}</Text>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-function Buttons({ children }: { children: React.ReactNode }): React.ReactElement {
-  return (
-    <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: SPACE.sm, marginTop: SPACE.sm }}>
-      {children}
-    </View>
-  );
-}
-
-function Body({ children }: { children: string }): React.ReactElement | null {
-  const theme = useTheme();
-  if (!children) return null;
-  return <Text style={{ fontSize: TYPE.body, color: theme.ink2 }}>{children}</Text>;
-}
-
 function Field({
   value,
   onChange,
@@ -921,38 +853,6 @@ function QuietChip({
       <Button label="Block" onPress={() => answer({ id: request.id, decision: "block" })} />
       <Button label="Allow" primary onPress={() => answer({ id: request.id, decision: "allow" })} />
     </View>
-  );
-}
-
-/**
- * Adding an extension (or turning one back on, or giving it more): a consent moment, so it says
- * what the extension may do and leaves the choice to the person; Escape or Cancel says no.
- */
-function ExtensionInstallSheet({
-  request,
-  answer,
-}: {
-  request: ExtensionInstallRequest;
-  answer: (a: Answer) => void;
-}): React.ReactElement {
-  const words = installWords(request);
-  return (
-    <Sheet title={words.title}>
-      {request.kind === "install" && !request.webStore ? <Body>It doesn’t come from the Chrome Web Store.</Body> : null}
-      <Body>{request.permissions.length === 0 ? "It asks for no special access." : "It will be able to:"}</Body>
-      {request.permissions.map((permission, index) => (
-        <View key={index} style={{ gap: SPACE.xs }}>
-          <Body>{permission.text}</Body>
-          {permission.details.map((line, at) => (
-            <Body key={at}>{`   ${line}`}</Body>
-          ))}
-        </View>
-      ))}
-      <Buttons>
-        <Button label="Cancel" onPress={() => answer({ id: request.id, accept: false })} />
-        <Button label={words.accept} primary onPress={() => answer({ id: request.id, accept: true })} />
-      </Buttons>
-    </Sheet>
   );
 }
 

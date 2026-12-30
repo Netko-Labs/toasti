@@ -13,8 +13,8 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
-#include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_link.h"
 #include "chrome/browser/extensions/extension_action_runner.h"
 #include "chrome/browser/extensions/extension_install_prompt.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
@@ -130,8 +130,8 @@ base::DictValue Describe(Profile* profile,
 
 }  // namespace
 
-Extensions::Extensions(DashiBridge* bridge, Profile* profile)
-    : bridge_(bridge), profile_(profile) {
+Extensions::Extensions(ShellLink* shell, Profile* profile)
+    : shell_(shell), profile_(profile) {
   registry_.Observe(extensions::ExtensionRegistry::Get(profile));
   permissions_.Observe(PermissionsManager::Get(profile));
   prefs_.Init(profile->GetPrefs());
@@ -160,7 +160,7 @@ void Extensions::OnExtensionWillBeInstalled(
     const Extension* extension,
     bool is_update,
     const std::string& old_name) {
-  if (!is_update || !bridge_->connected()) {
+  if (!is_update || !shell_->connected()) {
     return;
   }
   // An update, Chrome's own (every few hours, from where the extension came
@@ -170,7 +170,7 @@ void Extensions::OnExtensionWillBeInstalled(
           extension->id());
   LOG(INFO) << "Toasti bridge: extension " << extension->id() << " updated to "
             << extension->GetVersionForDisplay();
-  bridge_->WriteMessage(
+  shell_->WriteMessage(
       base::DictValue()
           .Set("type", "extensionUpdated")
           .Set("id", extension->id())
@@ -215,7 +215,7 @@ void Extensions::Schedule() {
 
 void Extensions::Send() {
   scheduled_ = false;
-  if (!bridge_->connected() || !registry_.IsObserving()) {
+  if (!shell_->connected() || !registry_.IsObserving()) {
     return;
   }
   extensions::ExtensionRegistry* registry =
@@ -232,7 +232,7 @@ void Extensions::Send() {
       }
     }
   }
-  bridge_->WriteMessage(
+  shell_->WriteMessage(
       base::DictValue()
           .Set("type", "extensions")
           .Set("developerMode", profile_->GetPrefs()->GetBoolean(
@@ -414,10 +414,10 @@ void Extensions::LoadUnpacked(const base::FilePath& folder) {
   installer->set_completion_callback(base::BindOnce(
       [](base::WeakPtr<Extensions> self, const Extension* extension,
          const base::FilePath& path, const std::u16string& error) {
-        if (!self || !self->bridge_->connected()) {
+        if (!self || !self->shell_->connected()) {
           return;
         }
-        self->bridge_->WriteMessage(
+        self->shell_->WriteMessage(
             base::DictValue()
                 .Set("type", "extensionLoaded")
                 .Set("path", path.AsUTF8Unsafe())

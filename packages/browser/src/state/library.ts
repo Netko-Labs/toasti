@@ -149,8 +149,14 @@ function reduceShown(state: BrowserState, action: LibraryAction): BrowserState {
       return { ...state, extensions: { ...now, loaded: { path: action.path, id: action.id, error: action.error } } };
     }
     case "extensionNews": {
+      const { news } = action;
       const now = state.extensions ?? { extensions: [], developerMode: false };
-      return { ...state, extensions: { ...now, news: [action.news, ...(now.news ?? [])].slice(0, NEWS_KEPT) } };
+      const next = { ...state, extensions: { ...now, news: [news, ...(now.news ?? [])].slice(0, NEWS_KEPT) } };
+      if (news.kind === "updated") return next;
+      const overlay = { kind: "extensionAdded" as const, news };
+      const pinned = state.prefs.pinnedExtensions;
+      if (news.kind === "failed" || pinned.includes(news.id)) return { ...next, overlay };
+      return { ...next, overlay, prefs: { ...state.prefs, pinnedExtensions: [...pinned, news.id] } };
     }
     case "bookmarkPage": {
       // The "Bookmarked" card says where it went, once Chrome says it is there (`shell/LibraryMenus.tsx`).

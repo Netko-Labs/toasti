@@ -57,6 +57,7 @@ import { FindBar } from "./FindBar.tsx";
 import { AboutPage } from "./AboutPage.tsx";
 import { DownloadsPage } from "./DownloadsPage.tsx";
 import { HistoryPage, useVisits } from "./HistoryPage.tsx";
+import { ExtensionPopupLayer } from "./ExtensionPopup.tsx";
 import { ExtensionsPage } from "./ExtensionsPage.tsx";
 import { LibraryPage } from "./LibraryPage.tsx";
 import { DownloadCard, downloadProgress, type Library, showAction, useLibrary } from "./Library.tsx";
@@ -426,6 +427,7 @@ export function Shell({
     },
     [answer],
   );
+  const popupClosed = useCallback((tab: number) => setKeysBack((was) => ({ tab: tabId(tab), n: (was?.n ?? 0) + 1 })), []);
   const menuKeys = useMemo(newMenuKeys, []);
   /** Puts away every page popup (a shell menu opened, the window lost the keyboard, a shortcut ran). */
   const endPopups = useCallback(
@@ -846,6 +848,14 @@ export function Shell({
             <ThemeContext.Provider value={overlayWears.theme}>
               <SpaceOverlays state={state} dispatch={dispatch} platform={platform} look={overlayWears.look} features={engine ? engine.features() : null} />
             </ThemeContext.Provider>
+            <ExtensionPopupLayer
+              engine={engine}
+              area={pageBox}
+              side={sidebarSide}
+              isCovered={state.overlay !== null || state.command !== null}
+              {...(pagePassKeys ? { passKeys: pagePassKeys } : {})}
+              onClosed={popupClosed}
+            />
             {/* What Chrome asks, over the whole window: a popup at its own page, its outside the sidebar too. */}
             {shownRequests.length > 0 ? (
               <Requests

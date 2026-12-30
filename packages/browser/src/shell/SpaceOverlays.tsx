@@ -10,6 +10,7 @@
  * the address (the Menus board). Metal surfaces, never HTML; Escape or a
  * press outside closes them (the shell's window keys).
  */
+// conventions: >300 lines — every menu over the sidebar and the frame they share; split when next touched
 import { type Bounds, Text, TextInput, View } from "@mirinjs/metal";
 import { useRef, useState } from "react";
 import type { GlassLook } from "../glass.ts";
@@ -28,6 +29,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import { useCopy } from "./clipboard.ts";
 import { Favicon, GlassTint, Keycaps, SheetButton, SpaceMark } from "./parts.tsx";
 import { useFieldKeys } from "./field-keys.ts";
+import { ExtensionAdded } from "./ExtensionAdded.tsx";
 import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { FolderIconSheet, FolderMark } from "./FolderIcon.tsx";
@@ -186,6 +188,8 @@ function Content({
       return <LibraryMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
     case "extensionMenu":
       return <ExtensionMenus overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
+    case "extensionAdded":
+      return <ExtensionAdded overlay={overlay} state={state} dispatch={dispatch} look={look} size={size} />;
     case "confirmDelete":
       return <ConfirmDelete space={state.spaces.find((s) => s.id === overlay.space)} dispatch={dispatch} look={look} />;
     default:
@@ -203,6 +207,14 @@ export interface Spot {
   rows: number;
   /** Beside its anchor (a submenu by its row), not under it. */
   options?: PlaceOptions;
+}
+
+/** How far a card about something just done keeps from the window's corner. */
+const CARD_INSET = 12;
+
+/** Such a card's place: the window's top corner away from the sidebar. */
+export function cardCorner(state: BrowserState, size: Size, width: number): { left: number; top: number } {
+  return { left: state.prefs.sidebarSide === "right" ? CARD_INSET : Math.max(CARD_INSET, size.width - width - CARD_INSET), top: CARD_INSET };
 }
 
 /** What a menu frame adds round its rows: its inside edge and border, both sides. */

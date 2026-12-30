@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { connectPipe } from "../agents/cdp.ts";
 import { chromeCommand } from "./chrome-command.ts";
 import { DISABLED_FEATURES, type Engine, type EngineOptions } from "./engine.ts";
+import type { ExtensionPopup } from "../state/extensions.ts";
 import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol.ts";
 import { MacLibrary } from "./mac-library.ts";
 import { NativePages } from "./mac-native.ts";
+import { MacPopup } from "./mac-popup.ts";
 import { MacPages } from "./mac-pages.ts";
 import { macSurface } from "./mac-surface.ts";
 import { MacTabs } from "./mac-tabs.ts";
@@ -33,10 +35,12 @@ export function startMacEngine(options: EngineOptions): Engine {
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const run = mkdtempSync("/tmp/toasti-");
   const pageSocket = join(run, "page.sock");
+  const popupSocket = join(run, "popup.sock");
   const tabs = listeners<EngineTab[]>();
   const hello = listeners<void>();
   const exit = listeners<number>();
   const requests = listeners<ShellRequest | Dismiss>();
+  const popups = listeners<ExtensionPopup | null>();
   let latest: EngineTab[] = [];
   let size: Viewport | null = null;
   let pages: MacPages | NativePages | undefined;
@@ -54,6 +58,10 @@ export function startMacEngine(options: EngineOptions): Engine {
     size = next;
     pages?.resize(next);
   }, (method, params) => pages?.input(method, params));
+  const popupSurface = macSurface(popupSocket, (next) => popup.embed(next), (method, params) => {
+    if (pages instanceof NativePages) pages.popupInput(method, params);
+  });
+  const popup = new MacPopup(popupSurface, (open) => popups.emit(open && { ...open, tab: book.idOf(open.tab) }));
 
   const transport = process.env.TOASTI_MAC_TRANSPORT;
   const native = transport !== "iosurface" && transport !== "jpeg";
@@ -81,10 +89,10 @@ export function startMacEngine(options: EngineOptions): Engine {
     const first = book.begin() ?? options.url;
     const report = (snapshot: EngineTab[]) => book.report(snapshot);
     const ask = (request: ShellRequest | Dismiss) =>
-      requests.emit(request.type === "dialog" || request.type === "file" ? { ...request, tab: book.idOf(request.tab) } : request);
+      requests.emit(request.type === "dismiss" ? request : { ...request, tab: book.idOf(request.tab) });
     const current = cdp
       ? new MacPages(cdp, surface, report, ask, options.dark === true)
-      : new NativePages({ write, read }, surface, report, ask, (message) => library.receive(message), options.dark === true, () => child.kill());
+      : new NativePages({ write, read }, surface, popup, report, ask, (message) => library.receive(message), options.dark === true, () => child.kill());
     const quit = () => {
       library.flush();
       if (cdp) cdp.send("Browser.close").catch(() => {});
@@ -119,6 +127,7 @@ export function startMacEngine(options: EngineOptions): Engine {
 
   function cleanup() {
     surface.close();
+    popupSurface.close();
     rmSync(run, { recursive: true, force: true });
   }
 
@@ -133,6 +142,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   const unsupported = () => () => {};
   return {
     pageSocket,
+    popupSocket,
     features: () => pages instanceof NativePages ? pages.features : new Set(),
     onHello(listener) {
       if (ready) listener();
@@ -143,6 +153,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       return tabs.add(listener);
     },
     onRequest: requests.add,
+    onPopup: popups.add,
     onMenuUpdate: unsupported,
     onSite: unsupported,
     onExit: exit.add,

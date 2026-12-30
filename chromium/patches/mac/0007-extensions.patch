@@ -1,0 +1,489 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1923,6 +1923,33 @@
+     }
+   }
+ 
++  # Toasti: extensions in a browser whose tabs have no Browser, their prompts
++  # and popups in the shell (chromium/mac-native/chrome/browser/toasti).
++  if (is_mac && enable_extensions) {
++    sources += [
++      "dashi/dashi_extension_prompt.cc",
++      "dashi/dashi_extension_prompt.h",
++      "dashi/dashi_extensions.cc",
++      "dashi/dashi_extensions.h",
++      "toasti/extension_events_mac.cc",
++      "toasti/extension_events_mac.h",
++      "toasti/extension_frame_mac.h",
++      "toasti/extension_frame_mac.mm",
++      "toasti/extension_popup_mac.cc",
++      "toasti/extension_popup_mac.h",
++      "toasti/extension_prompts_mac.cc",
++      "toasti/extension_prompts_mac.h",
++      "toasti/extension_window_api_mac.cc",
++      "toasti/extension_window_mac.cc",
++      "toasti/extension_window_mac.h",
++      "toasti/pages_commands_mac.cc",
++      "toasti/pages_mac.cc",
++      "toasti/pages_mac.h",
++      "toasti/tab_mac.cc",
++      "toasti/tab_mac.h",
++    ]
++  }
++
+   if (is_linux) {
+     sources += [
+       "chrome_browser_main_extra_parts_linux.cc",
+--- a/chrome/browser/extensions/api/identity/identity_get_auth_token_function.cc
++++ b/chrome/browser/extensions/api/identity/identity_get_auth_token_function.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/signin/chrome_device_id_helper.h"
+ #include "chrome/browser/signin/identity_manager_factory.h"
+ #include "chrome/browser/signin/signin_ui_util_extensions.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/extensions/api/identity.h"
+ #include "components/prefs/pref_service.h"
+@@ -489,6 +490,12 @@
+   // In kiosk mode, interactive sign-in is not supported.
+   SigninFailed();
+ #else
++  // Toasti: it has no Google account to sign in to (chrome/browser/toasti).
++  if (toasti::ExtensionWindow::Get()) {
++    SigninFailed();
++    return;
++  }
++
+   if (ExtensionsBrowserClient::Get()->IsShuttingDown()) {
+     // The login prompt cannot be displayed when the browser process is shutting
+     // down.
+--- a/chrome/browser/extensions/api/identity/web_auth_flow.cc
++++ b/chrome/browser/extensions/api/identity/web_auth_flow.cc
+@@ -26,6 +26,7 @@
+ #include "chrome/browser/infobars/infobar_features.h"
+ #include "chrome/browser/infobars/infobar_spec.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+ #include "chrome/grit/generated_resources.h"
+@@ -100,6 +101,10 @@
+ 
+ WebAuthFlow::~WebAuthFlow() {
+   CHECK(!delegate_, base::NotFatalUntil::M161);
++  // Toasti: its page is a tab (DisplayAuthPageInPopupWindow).
++  if (toasti::ExtensionWindow::Get() && web_contents() && !web_contents_) {
++    web_contents()->Close();
++  }
+   BrowserWindowInterface* popup_browser =
+       web_contents()
+           ? browser_window_util::GetBrowserForTabContents(*web_contents())
+@@ -288,6 +293,13 @@
+ #endif
+ 
+ bool WebAuthFlow::DisplayAuthPageInPopupWindow() {
++  // Toasti: a tab of the shell's (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    info_bar_parameters_.should_show = false;
++    shell_window->Adopt(std::move(web_contents_), /*background=*/false);
++    return true;
++  }
++
+   if (GetBrowserWindowCreationStatusForProfile(*profile_) !=
+       BrowserWindowInterface::CreationStatus::kOk) {
+     return false;
+--- a/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc
++++ b/chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.cc
+@@ -25,6 +25,7 @@
+ #include "chrome/browser/extensions/extension_tab_util.h"
+ #include "chrome/browser/extensions/updater/extension_updater.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+@@ -402,6 +403,15 @@
+     base::OnceCallback<void(bool)> callback) {
+   if (!extensions::OptionsPageInfo::HasOptionsPage(extension)) {
+     std::move(callback).Run(false);
++    return;
++  }
++
++  // Toasti: in a tab, also the ones Chrome shows inside chrome://extensions
++  // (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    std::move(callback).Run(shell_window->OpenOptionsPage(
++        extension, extensions::OptionsPageInfo::GetOptionsPage(extension),
++        /*open_in_tab=*/true));
+     return;
+   }
+ 
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -33,6 +33,7 @@
+ #include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom-forward.h"
+ #include "chrome/browser/resource_coordinator/utils.h"
+ #include "chrome/browser/tab_list/tab_list_interface.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/translate/chrome_translate_client.h"
+ #include "chrome/browser/translate/translate_service.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -589,6 +590,13 @@
+     }
+   }
+ 
++  // Toasti: below asks every Browser, and its tabs have none
++  // (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    return RespondNow(WithArguments(shell_window->Query(
++        query_info_, url_patterns, extension(), source_context_type())));
++  }
++
+   int window_id = extension_misc::kUnknownWindowId;
+   if (query_info_.window_id) {
+     window_id = *query_info_.window_id;
+@@ -924,6 +932,22 @@
+     }
+   }
+ 
++  // Toasti: a tab of the shell's (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    content::WebContents* page = shell_window->Open(
++        original_url_ ? validated_url_ : GURL(), !active_.value_or(true),
++        extension() ? std::optional(extension()->origin()) : std::nullopt);
++    if (!page) {
++      return RespondNow(Error(toasti::ExtensionWindow::kCannotOpen));
++    }
++    if (!has_callback()) {
++      return RespondNow(NoArguments());
++    }
++    return RespondNow(ArgumentList(tabs::Get::Results::Create(
++        CreateTabObjectHelper(page, extension(), source_context_type(),
++                              nullptr, -1))));
++  }
++
+   // Try to find a suitable browser.
+   // TODO(https://crbug.com/468223125): This is a wild set of tangle
+   // conditions, most of which are inconsistent.
+@@ -1430,6 +1454,26 @@
+     return RespondNow(Error(tabs_constants::kNotAllowedForDevToolsError));
+   }
+ 
++  // Toasti: what its tabs have of this (chrome/browser/toasti). There is
++  // nothing to pin, and no opener or strip to order them by.
++  if (auto* shell_window = toasti::ExtensionWindow::From(window)) {
++    const auto& update = params->update_properties;
++    if (update.muted &&
++        !SetTabAudioMuted(contents, *update.muted, TabMutedReason::kExtension,
++                          extension()->id())) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          kCannotUpdateMuteCaptured, base::NumberToString(tab_id))));
++    }
++    if (update.url && !UpdateURL(contents, *update.url, tab_id, &error)) {
++      return RespondNow(Error(std::move(error)));
++    }
++    if (update.active.value_or(update.selected.value_or(false)) ||
++        update.highlighted.value_or(false)) {
++      shell_window->Show(contents);
++    }
++    return RespondNow(GetResult(contents));
++  }
++
+   // GetTabById may return a null window for prerender tabs.
+   if (!window || !ExtensionTabUtil::BrowserSupportsTabs(
+                      window->GetBrowserWindowInterface())) {
+@@ -1718,6 +1762,14 @@
+   }
+ #endif
+ 
++  // Toasti: Chrome's own pages expect a Browser around them
++  // (chrome/browser/toasti).
++  if (toasti::ExtensionWindow::Get() &&
++      !toasti::ExtensionWindow::CanOpen(*url)) {
++    *error = toasti::ExtensionWindow::kCannotOpen;
++    return false;
++  }
++
+   if (IsDSERedirect(extension()->id(), *browser_context(), render_frame_host(),
+                     *web_contents, *url, user_gesture())) {
+     ukm::builders::Extensions_Tabs_UpdateDSE(
+@@ -2558,6 +2610,12 @@
+ TabsDetectLanguageFunction::ResponseAction
+ TabsDetectLanguageFunction::StartLanguageDetection(
+     content::WebContents* contents) {
++  // Toasti: its tabs aren't translated, so nothing detects their language
++  // (chrome/browser/toasti).
++  if (!ChromeTranslateClient::FromWebContents(contents)) {
++    return RespondNow(Error(kLanguageDetectionNotSupported));
++  }
++
+   AddRef();  // Balanced in RespondWithLanguage().
+ 
+   ChromeTranslateClient* chrome_translate_client =
+@@ -2650,6 +2708,20 @@
+                                                   error);
+   if (!window_controller) {
+     return nullptr;
++  }
++
++  // Toasti: the page it shows (chrome/browser/toasti).
++  if (toasti::ExtensionWindow::From(window_controller)) {
++    content::WebContents* page = window_controller->GetActiveTab();
++    if (!page) {
++      *error = "No active web contents to capture";
++      return nullptr;
++    }
++    return extension()->permissions_data()->CanCaptureVisiblePage(
++               page->GetLastCommittedURL(), ExtensionTabUtil::GetTabId(page),
++               error, extensions::CaptureRequirement::kActiveTabOrAllUrls)
++               ? page
++               : nullptr;
+   }
+ 
+   BrowserWindowInterface* browser =
+--- a/chrome/browser/extensions/api/tabs/windows_api.cc
++++ b/chrome/browser/extensions/api/tabs/windows_api.cc
+@@ -30,6 +30,7 @@
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/tab_list/tab_list_interface.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+@@ -454,6 +455,15 @@
+ 
+   ApiParameterExtractor<windows::GetLastFocused::Params> extractor(params);
+ 
++  // Toasti: the one there is (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    return RespondNow(WithArguments(shell_window->CreateWindowValueForExtension(
++        extension(),
++        extractor.populate_tabs() ? WindowController::kPopulateTabs
++                                  : WindowController::kDontPopulateTabs,
++        source_context_type())));
++  }
++
+   BrowserWindowInterface* last_focused_browser = nullptr;
+   ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+       [&](BrowserWindowInterface* browser) {
+@@ -584,6 +594,17 @@
+       return RespondNow(Error(std::move(error)));
+     }
+ 
++    // Toasti: that tab is in its one window already, which isn't a private one
++    // (chrome/browser/toasti).
++    if (auto* shell_window = toasti::ExtensionWindow::From(source_window)) {
++      if (window_profile->IsOffTheRecord()) {
++        return RespondNow(Error(ExtensionTabUtil::kBrowserWindowNotAllowed));
++      }
++      return RespondNow(WithArguments(shell_window->CreateWindow(
++          web_contents, urls_, !create_data_->focused.value_or(true),
++          extension(), source_context_type())));
++    }
++
+     // Validate the tab information. Return an error if it's not valid.
+     auto tab_validation = tabs_util::ValidateTabForMove(
+         source_window, window_profile, web_contents, is_locked_fullscreen);
+@@ -647,6 +668,18 @@
+     }
+   }
+ 
++  // Toasti: tabs in its one window, which isn't a private one
++  // (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    if (window_profile->IsOffTheRecord()) {
++      return RespondNow(Error(ExtensionTabUtil::kBrowserWindowNotAllowed));
++    }
++    return RespondNow(WithArguments(shell_window->CreateWindow(
++        /*moved=*/nullptr, urls_,
++        create_data_ && !create_data_->focused.value_or(true), extension(),
++        source_context_type())));
++  }
++
+   // Create a new BrowserWindow if possible.
+   if (GetBrowserWindowCreationStatusForProfile(*window_profile) !=
+       BrowserWindowInterface::CreationStatus::kOk) {
+@@ -1057,6 +1090,15 @@
+     return RespondNow(Error(std::move(error)));
+   }
+ 
++  // Toasti: its window is the person's to move and size
++  // (chrome/browser/toasti).
++  if (toasti::ExtensionWindow::From(window_controller)) {
++    return RespondNow(
++        WithArguments(window_controller->CreateWindowValueForExtension(
++            extension(), WindowController::kDontPopulateTabs,
++            source_context_type())));
++  }
++
+   BrowserWindowInterface* browser =
+       window_controller->GetBrowserWindowInterface();
+   if (!browser) {
+@@ -1254,6 +1296,13 @@
+     return RespondNow(Error(kMissingLockWindowFullscreenPrivatePermission));
+   }
+ #endif
++
++  // Toasti: only the tabs it opened as windows (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::From(window_controller)) {
++    return RespondNow(shell_window->CloseWindowsOf(extension())
++                          ? NoArguments()
++                          : Error(ExtensionTabUtil::kTabStripNotEditableError));
++  }
+ 
+   TabListInterface* tab_list =
+       TabListInterface::From(window_controller->GetBrowserWindowInterface());
+--- a/chrome/browser/extensions/chrome_extension_function_details.cc
++++ b/chrome/browser/extensions/chrome_extension_function_details.cc
+@@ -8,6 +8,7 @@
+ #include "chrome/browser/extensions/window_controller.h"
+ #include "chrome/browser/extensions/window_controller_list.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "content/public/browser/web_contents.h"
+@@ -49,6 +50,12 @@
+         return window_controller;
+       }
+     }
++  }
++
++  // Toasti: a popup or a worker is over the one window there is
++  // (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    return shell_window;
+   }
+ 
+   // Otherwise, try to default to a reasonable browser. If |include_incognito_|
+--- a/chrome/browser/extensions/extension_tab_util.cc
++++ b/chrome/browser/extensions/extension_tab_util.cc
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
+ #include "chrome/browser/tab_list/tab_list_interface.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
+@@ -463,6 +464,11 @@
+       CHECK(opener_contents);
+       tab_object.opener_tab_id = GetTabIdForExtensions(*opener_contents);
+     }
++  }
++
++  // Toasti: its tabs are in no tab strip (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get()) {
++    shell_window->Describe(contents, &tab_object);
+   }
+ 
+   ScrubTabForExtension(extension, contents, &tab_object, scrub_tab_behavior);
+--- a/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
++++ b/chrome/browser/ui/extensions/extension_install_ui_desktop.cc
+@@ -20,6 +20,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/themes/theme_service.h"
+ #include "chrome/browser/themes/theme_service_factory.h"
++#include "chrome/browser/toasti/extension_prompts_mac.h"
+ #include "chrome/browser/ui/browser_tabstrip.h"
+ #include "chrome/browser/ui/browser_window.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+@@ -120,6 +121,12 @@
+   if (IsUiDisabled() || skip_post_install_ui() || extension->is_theme()) {
+     return;
+   }
++  // Toasti: the shell says it was added. Below makes a Chrome window for it
++  // (chrome/browser/toasti).
++  if (toasti::ExtensionPrompts::IsRunning()) {
++    toasti::ExtensionPrompts::Installed(*extension);
++    return;
++  }
+ 
+   if (!profile()) {
+     // TODO(zelidrag): Figure out what exact conditions cause crash
+@@ -181,6 +188,11 @@
+     const extensions::CrxInstallError& error) {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+   if (IsUiDisabled() || skip_post_install_ui()) {
++    return;
++  }
++  // Toasti: the shell says what went wrong (chrome/browser/toasti).
++  if (toasti::ExtensionPrompts::IsRunning()) {
++    toasti::ExtensionPrompts::InstallFailed(error);
+     return;
+   }
+ 
+--- a/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc
++++ b/chrome/browser/ui/extensions/extension_uninstall_dialog_impl.cc
+@@ -8,6 +8,7 @@
+ #include "base/functional/callback.h"
+ #include "base/memory/raw_ptr.h"
+ #include "chrome/browser/extensions/extension_uninstall_dialog.h"
++#include "chrome/browser/toasti/extension_prompts_mac.h"
+ #include "chrome/browser/ui/extensions/extension_dialog_utils.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "extensions/browser/ui_util.h"
+@@ -163,6 +164,10 @@
+ extensions::ExtensionUninstallDialog::Create(Profile* profile,
+                                              gfx::NativeWindow parent,
+                                              Delegate* delegate) {
++  // Toasti: the shell asks the person (chrome/browser/toasti).
++  if (toasti::ExtensionPrompts::IsRunning()) {
++    return toasti::ExtensionPrompts::AskToRemove(profile, delegate);
++  }
+   return std::make_unique<ExtensionUninstallDialogImpl>(profile, parent,
+                                                         delegate);
+ }
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -30,6 +30,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/renderer_host/chrome_navigation_ui_data.h"
+ #include "chrome/browser/tab_contents/tab_util.h"
++#include "chrome/browser/toasti/extension_window_mac.h"
+ #include "chrome/browser/ui/browser_init_state.h"
+ #include "chrome/browser/ui/browser_ui_controller/browser_ui_controller.h"
+ #include "chrome/browser/ui/browser_window.h"
+@@ -1292,6 +1293,21 @@
+ }  // namespace internal
+ 
+ base::WeakPtr<content::NavigationHandle> Navigate(NavigateParams* params) {
++  // Toasti: with no Browser it's a tab of the shell's, not a window of
++  // Chrome's (chrome/browser/toasti).
++  if (auto* shell_window = toasti::ExtensionWindow::Get();
++      shell_window && !params->browser) {
++    const bool background =
++        params->disposition ==
++        ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
++    params->navigated_or_inserted_contents =
++        params->contents_to_insert
++            ? shell_window->Adopt(std::move(params->contents_to_insert),
++                                  background)
++            : shell_window->Open(params->url, background,
++                                 params->initiator_origin);
++    return nullptr;
++  }
+   AdditionalParams additional_params;
+   return internal::NavigateImpl(params, additional_params);
+ }
+--- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+@@ -24,6 +24,7 @@
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
+ #include "chrome/browser/ui/views/extensions/extension_permissions_view.h"
++#include "chrome/browser/toasti/extension_prompts_mac.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "components/constrained_window/constrained_window_views.h"
+@@ -762,5 +763,9 @@
+ // static
+ ExtensionInstallPrompt::ShowDialogCallback
+ ExtensionInstallPrompt::GetDefaultShowDialogCallback() {
++  // Toasti: the shell asks the person (chrome/browser/toasti).
++  if (toasti::ExtensionPrompts::IsRunning()) {
++    return base::BindRepeating(&toasti::ExtensionPrompts::AskToInstall);
++  }
+   return base::BindRepeating(&ShowExtensionInstallDialogImpl);
+ }

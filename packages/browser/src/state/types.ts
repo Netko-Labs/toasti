@@ -7,7 +7,7 @@ import type { ImportPicks, ImportRecord, ImportWaiting } from "./import.ts";
 import type { InternalPage } from "./internal.ts";
 import type { SplitLayout } from "./split.ts";
 import type { BookmarkTree } from "./bookmarks.ts";
-import type { ExtensionsState } from "./extensions.ts";
+import type { ExtensionNews, ExtensionsState } from "./extensions.ts";
 import type { LibraryAction } from "./library.ts";
 import type { PrintAction } from "./print.ts";
 import type { ReadingEntry } from "./reading-list.ts";
@@ -157,7 +157,9 @@ export type Overlay =
   /** A page's menu in the Library's Read later. */
   | { kind: "readingMenu"; url: string; x: number; y: number }
   /** An extension's menu on the Extensions page (`shell/ExtensionMenus.tsx`): its more, its site access, its details, or Remove's question. */
-  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" };
+  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" }
+  /** An extension the person added, or one that couldn't be (`shell/ExtensionAdded.tsx`). */
+  | { kind: "extensionAdded"; news: Exclude<ExtensionNews, { kind: "updated" }> };
 
 /** A tab being dragged: where it would land. */
 export interface DragState {

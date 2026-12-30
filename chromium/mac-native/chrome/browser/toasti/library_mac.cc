@@ -11,7 +11,10 @@
 namespace toasti {
 
 Library::Library(Channel* channel, Profile* profile)
-    : channel_(channel), bookmarks_(this, profile), history_(this, profile) {}
+    : channel_(channel),
+      bookmarks_(this, profile),
+      history_(this, profile),
+      extensions_(this, profile) {}
 
 Library::~Library() = default;
 
@@ -30,6 +33,12 @@ void Library::WriteMessage(base::DictValue message) {
 
 bool Library::Handle(const base::DictValue& message) {
   const std::string& type = *message.FindString("type");
+  if (type.starts_with("extension")) {
+    if (auto command = dashi::bridge::ParseCommand(message)) {
+      extensions_.Handle(*command, nullptr);
+    }
+    return true;
+  }
   const bool history = type.starts_with("history");
   if (!history && !type.starts_with("bookmark")) {
     return false;
@@ -52,5 +61,11 @@ bool Library::Handle(const base::DictValue& message) {
             .Set("added", 0));
   }
   return true;
+}
+
+std::optional<GURL> Library::ClickExtension(const base::DictValue& message,
+                                            content::WebContents* page) {
+  auto command = dashi::bridge::ParseCommand(message);
+  return command ? extensions_.Handle(*command, page) : std::nullopt;
 }
 }  // namespace toasti

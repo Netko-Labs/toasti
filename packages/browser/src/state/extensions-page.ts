@@ -4,6 +4,7 @@
  * and the pinned ones the site controls show. Pure; `shell/ExtensionsPage.tsx` draws these.
  */
 import { type ExtensionInfo, type SiteAccess, sortedExtensions } from "./extensions.ts";
+import { EDGE, type Box, type Size } from "./place.ts";
 
 /** A match pattern's site, as people read it ("https://bread.example/*" → "bread.example"). */
 export function siteOfPattern(pattern: string): string {
@@ -62,4 +63,13 @@ export function pinnedButtons(extensions: readonly ExtensionInfo[], pinned: read
 /** The pinned list with `id` pinned (at its end) or not. */
 export function pinToggled(pinned: readonly string[], id: string): string[] {
   return pinned.includes(id) ? pinned.filter((each) => each !== id) : [...pinned, id];
+}
+
+/** Where an extension's popup goes: the page area's top corner on the address's side, inside the area. */
+export function popupCorner(area: Box, popup: Size, side: "left" | "right"): { left: number; top: number } {
+  const inset = Math.max(0, Math.min(EDGE, (area.width - popup.width) / 2));
+  return {
+    left: side === "left" ? area.x + inset : area.x + area.width - popup.width - inset,
+    top: area.y + Math.max(0, Math.min(EDGE, (area.height - popup.height) / 2)),
+  };
 }
