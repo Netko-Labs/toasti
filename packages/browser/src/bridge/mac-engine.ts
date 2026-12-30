@@ -40,6 +40,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   let size: Viewport | null = null;
   let pages: MacPages | NativePages | undefined;
   let stopping = false;
+  let quitting = false;
   let ready = false;
   let queued: EngineCommand[] = [];
   const book = new MacTabs((snapshot) => {
@@ -95,11 +96,16 @@ export function startMacEngine(options: EngineOptions): Engine {
       if (!stopping) console.error("toasti: could not attach to Chromium", error);
       if (child.exitCode === null) child.kill();
     });
+    quitting = false;
     child.exited.then((code) => {
       current.dispose();
       ready = false;
       pages = undefined;
-      if (!stopping) exit.emit(code);
+      if (stopping) return;
+      // It has no window to quit from, so a clean exit nobody asked for is a failure too.
+      const isUnasked = code === 0 && !quitting;
+      if (isUnasked) console.error("toasti: Chromium quit without being asked");
+      exit.emit(isUnasked ? 1 : code);
     });
     return { child, quit };
   }
@@ -141,6 +147,7 @@ export function startMacEngine(options: EngineOptions): Engine {
     send(command) {
       if (stopping || !pages) return;
       if (command.type === "quit") {
+        quitting = true;
         running.quit();
       } else if (ready || command.type === "answer") book.command(command);
       else queued.push(command);
