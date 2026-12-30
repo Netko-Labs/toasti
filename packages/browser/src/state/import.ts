@@ -15,6 +15,7 @@ import type { EngineTab } from "../bridge/protocol.ts";
 import { colorFor, iconFor } from "../import/map.ts";
 import { browserName, type Imported, type ImportedTab } from "../import/types.ts";
 import { tabId } from "./engine-tabs.ts";
+import { type ImportLibrary, librarySent } from "./import-result.ts";
 import { guessSpaceIcon, isSpaceIcon } from "./space-icons.ts";
 import { freeColor, normalize } from "./spaces.ts";
 import type { BrowserState, Folder, Pin, Place, Space, SpaceIcon, Tab } from "./types.ts";
@@ -43,6 +44,8 @@ export interface ImportRecord {
   tabs: string[];
   /** The counts the sheet says once it is done. */
   counts: { spaces: number; tabs: number; folders: number; favorites: number };
+  /** And what went to Chrome's bookmarks and history, which undo leaves. */
+  library: ImportLibrary;
 }
 
 /** A tab Chrome is opening for the import, and where it goes once Chrome reports it. */
@@ -89,10 +92,11 @@ export function importCounts(data: Imported): { spaces: number; tabs: number; fo
   };
 }
 
-export function importInto(state: BrowserState, data: Imported, picks: ImportPicks): BrowserState {
+/** `request`: Chrome answers for the bookmarks and history with it (`importKept`). */
+export function importInto(state: BrowserState, data: Imported, picks: ImportPicks, request?: number): BrowserState {
   const from = browserName(data.browser);
   let nextId = state.nextId;
-  const record: ImportRecord = { from, spaces: [], pins: [], folders: [], tabs: [], counts: { spaces: 0, tabs: 0, folders: 0, favorites: 0 } };
+  const record: ImportRecord = { from, spaces: [], pins: [], folders: [], tabs: [], counts: { spaces: 0, tabs: 0, folders: 0, favorites: 0 }, library: librarySent(data, picks, request) };
   const waiting: ImportWaiting[] = [];
   const spaces = [...state.spaces];
   const agentsAt = () => {

@@ -1,4 +1,5 @@
 /** How the shell's state changes. Pure, so tests drive it without a window. */
+// conventions: >300 lines — one reducer; split when next touched
 import { isLibraryAction, type LibraryAction, reduceLibrary } from "./library.ts";
 import { dropEmptyAgentSpaces, placeAgentTab, takeOverAgentSpace } from "./agent-spaces.ts";
 import { changeGlass, wearTheme } from "./space-appearance.ts";
@@ -6,6 +7,7 @@ import { goUrl, isSearch, titleFor } from "./address.ts";
 import { applyEngineTabs, engineId } from "./engine-tabs.ts";
 import { isFindAction, reduceFind, settleFind } from "./find.ts";
 import { importHomes, importInto, sameUrl, undoImport } from "./import.ts";
+import { importKept } from "./import-result.ts";
 import { type InternalPage, internalId, internalPage, internalTitle, internalUrl } from "./internal.ts";
 import { isStubPaneAction, keyedTab, paneToFocus, refitSplits, splitOf, stubFocus, stubPanes, toLayoutPage } from "./panes.ts";
 import { resizeSplit, swapPages, wholePage } from "./split.ts";
@@ -226,7 +228,9 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "openImport":
       return { ...settled(state), overlay: { kind: "import" } };
     case "importApply":
-      return importInto(state, action.data, action.picks);
+      return importInto(state, action.data, action.picks, action.request);
+    case "importKept":
+      return importKept(state, action);
     case "undoImport":
       return settled(undoImport(state));
     case "historyHits":

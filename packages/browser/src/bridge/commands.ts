@@ -19,13 +19,14 @@ import { bookmarkItems } from "../state/bookmarks.ts";
 import type { ImportPicks } from "../state/import.ts";
 
 /** An import's bookmarks, in a folder "Imported from …" in other bookmarks, and its history. */
-export function importLibrary(data: Imported, picks: ImportPicks): EngineCommand[] {
+export function importLibrary(data: Imported, picks: ImportPicks, request?: number): EngineCommand[] {
   const commands: EngineCommand[] = [];
+  const asked = request === undefined ? {} : { request };
   if (picks.bookmarks !== false && data.bookmarks.length > 0) {
-    commands.push({ type: "bookmarkImport", title: `Imported from ${browserName(data.browser)}`, items: bookmarkItems(data.bookmarks) });
+    commands.push({ type: "bookmarkImport", title: `Imported from ${browserName(data.browser)}`, items: bookmarkItems(data.bookmarks), ...asked });
   }
   if (picks.history !== false && (data.historyPages?.length ?? 0) > 0) {
-    commands.push({ type: "historyImport", from: data.browser, entries: data.historyPages ?? [] });
+    commands.push({ type: "historyImport", from: data.browser, entries: data.historyPages ?? [], ...asked });
   }
   return commands;
 }
@@ -203,7 +204,7 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
       // Bookmarks and history go into Chrome's own, as its importer writes them.
       return [
         ...importOpens(state, reduce(state, action)).map((url) => ({ type: "go" as const, url, background: true, asleep: true })),
-        ...importLibrary(action.data, action.picks),
+        ...importLibrary(action.data, action.picks, action.request),
       ];
     case "undoImport":
       return [...importTabs(state).flatMap((tab) => on("close", tab)), ...showAfter(state, action)];

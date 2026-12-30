@@ -95,10 +95,14 @@ Arc folder copied from a Mac or a PC. Tostada peeks over it (Classic hides
 Tostada).
 
 It offers only what the engine can keep (`import/kept.ts`): Bookmarks with
-`bookmarks` in `hello.features`, History with `historyImport`. The macOS engine
-has neither yet, so the sheet leaves them out and says so. Chrome, Brave, Edge,
-Vivaldi and Helium give nothing else, so there is nothing to import from them
-on a Mac for now.
+`bookmarks` in `hello.features`, History with `historyImport`. Linux and macOS
+have both. An engine without one leaves it out of the sheet, which says so.
+
+What came in is said in numbers (`state/import-result.ts`): "Brought 812
+bookmarks and 43,210 pages of history from Helium." With `importResults` in
+`hello.features` (macOS) the sheet waits for Chromium's own count, "Bringing
+bookmarks and history from Helium…", and says what Chromium couldn't keep.
+Without it, what was sent counts as brought.
 
 It opens from the command bar ("Import from another browser"), Settings ›
 Spaces ("Import…"), and once after first run when another browser is here.
@@ -137,5 +141,6 @@ Chrome's own (`bridge/commands.ts`, `importLibrary`).
   `docs/bridge.md`, "Bookmarks").
 - **History** goes into Chrome's history, as Chrome's own importer writes
   it (`historyImport`, `docs/bridge.md`, "History"): each page with its
-  title, counts and last visit. The import's one undo leaves
-  bookmarks and history where they are.
+  title, counts and last visit. Chrome keeps 90 days of history, so pages
+  last visited before that stay behind, and the sheet says how many. The
+  import's one undo leaves bookmarks and history where they are.

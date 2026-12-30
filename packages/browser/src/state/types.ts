@@ -1,4 +1,5 @@
 /** The shell's state: Spaces of tabs, the pins, and what is open over the page. */
+// conventions: >300 lines — the state and every action on it; split when next touched
 import type { EngineTab, Security, SiteSetting, TabPane, ZoomHow } from "../bridge/protocol.ts";
 import type { GlassSettings } from "../glass.ts";
 import type { Imported } from "../import/types.ts";
@@ -407,7 +408,9 @@ export type Action =
   | { type: "closeOverlay" }
   /** The import sheet; `importApply` brings what was read in, `undoImport` takes it all back. */
   | { type: "openImport" }
-  | { type: "importApply"; data: Imported; picks: ImportPicks }
+  | { type: "importApply"; data: Imported; picks: ImportPicks; request?: number }
+  /** Chrome's answer to an import: how many of its bookmarks, or pages of history, it has now. */
+  | { type: "importKept"; request: number; what: "bookmarks" | "history"; kept: number }
   | { type: "undoImport" }
   /** History's answer for the command bar's `query`. */
   | { type: "historyHits"; query: string; hits: HistoryHit[] }

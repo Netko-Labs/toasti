@@ -13,7 +13,7 @@ class Profile;
 
 namespace dashi {
 
-class DashiBridge;
+class ShellLink;
 
 namespace bridge {
 struct Command;
@@ -27,14 +27,15 @@ struct Command;
 // imports done in it. Lives with the bridge, on the UI thread.
 class Bookmarks : public bookmarks::BaseBookmarkModelObserver {
  public:
-  Bookmarks(DashiBridge* bridge, Profile* profile);
+  Bookmarks(ShellLink* link, Profile* profile);
   Bookmarks(const Bookmarks&) = delete;
   Bookmarks& operator=(const Bookmarks&) = delete;
   ~Bookmarks() override;
 
   // kBookmarkAdd, kBookmarkEdit, kBookmarkMove, kBookmarkRemove and
-  // kBookmarkImport.
-  void Handle(const bridge::Command& command);
+  // kBookmarkImport. False when it did nothing: not loaded yet, or a node
+  // that is gone or may not change.
+  bool Handle(const bridge::Command& command);
 
   // bookmarks::BaseBookmarkModelObserver:
   void BookmarkModelChanged() override;
@@ -44,7 +45,7 @@ class Bookmarks : public bookmarks::BaseBookmarkModelObserver {
  private:
   void Send();
 
-  raw_ptr<DashiBridge> bridge_;
+  raw_ptr<ShellLink> link_;
   raw_ptr<bookmarks::BookmarkModel> model_;
   bool scheduled_ = false;
   base::ScopedObservation<bookmarks::BookmarkModel,

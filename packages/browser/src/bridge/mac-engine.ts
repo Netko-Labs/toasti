@@ -7,6 +7,7 @@ import { connectPipe } from "../agents/cdp.ts";
 import { chromeCommand } from "./chrome-command.ts";
 import { DISABLED_FEATURES, type Engine, type EngineOptions } from "./engine.ts";
 import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol.ts";
+import { MacLibrary } from "./mac-library.ts";
 import { NativePages } from "./mac-native.ts";
 import { MacPages } from "./mac-pages.ts";
 import { macSurface } from "./mac-surface.ts";
@@ -47,6 +48,8 @@ export function startMacEngine(options: EngineOptions): Engine {
     latest = snapshot;
     tabs.emit(snapshot);
   }, (command) => pages?.command(command), options.tabs?.map((tab) => ({ ...tab, front: tab.front && options.url === undefined })));
+  const library = new MacLibrary((command) => pages instanceof NativePages && pages.command(command));
+  const command = (next: EngineCommand) => { if (!library.take(next)) book.command(next); };
   const surface = macSurface(pageSocket, (next) => {
     size = next;
     pages?.resize(next);
@@ -72,6 +75,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       child.kill();
       throw new Error("Chromium did not inherit the page pipe");
     }
+    library.started();
     surface.producer(gpu ? child.pid : 0);
     const cdp = native ? undefined : connectPipe({ write, read });
     const first = book.begin() ?? options.url;
@@ -80,8 +84,9 @@ export function startMacEngine(options: EngineOptions): Engine {
       requests.emit(request.type === "dialog" || request.type === "file" ? { ...request, tab: book.idOf(request.tab) } : request);
     const current = cdp
       ? new MacPages(cdp, surface, report, ask, options.dark === true)
-      : new NativePages({ write, read }, surface, report, ask, options.dark === true, () => child.kill());
+      : new NativePages({ write, read }, surface, report, ask, (message) => library.receive(message), options.dark === true, () => child.kill());
     const quit = () => {
+      library.flush();
       if (cdp) cdp.send("Browser.close").catch(() => {});
       else current.command({ type: "quit" });
     };
@@ -91,7 +96,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       if (stopping || pages !== current) return;
       ready = true;
       hello.emit();
-      for (const command of queued.splice(0)) book.command(command);
+      for (const waiting of queued.splice(0)) command(waiting);
     }).catch((error) => {
       if (!stopping) console.error("toasti: could not attach to Chromium", error);
       if (child.exitCode === null) child.kill();
@@ -102,6 +107,8 @@ export function startMacEngine(options: EngineOptions): Engine {
       ready = false;
       pages = undefined;
       if (stopping) return;
+      for (const waiting of queued.splice(0)) library.take(waiting);
+      library.lost();
       // It has no window to quit from, so a clean exit nobody asked for is a failure too.
       const isUnasked = code === 0 && !quitting;
       if (isUnasked) console.error("toasti: Chromium quit without being asked");
@@ -142,15 +149,18 @@ export function startMacEngine(options: EngineOptions): Engine {
     onMedia: unsupported,
     onFindResult: unsupported,
     onExclusiveAccess: unsupported,
-    onLibrary: unsupported,
+    onLibrary: (listener) => library.listen(listener),
     onCdp: unsupported,
-    send(command) {
-      if (stopping || !pages) return;
-      if (command.type === "quit") {
+    send(next) {
+      if (stopping) return;
+      if (!pages) {
+        // Chromium is gone: an import is still answered.
+        library.take(next);
+      } else if (next.type === "quit") {
         quitting = true;
         running.quit();
-      } else if (ready || command.type === "answer") book.command(command);
-      else queued.push(command);
+      } else if (ready || next.type === "answer") command(next);
+      else queued.push(next);
     },
     restart() {
       if (stopping || pages) return;

@@ -16,6 +16,7 @@
 #include "base/scoped_multi_source_observation.h"
 #include "base/scoped_observation.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_link.h"
 #include "chrome/browser/dashi/dashi_panes.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_observer.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_source.h"
@@ -57,7 +58,8 @@ class DashiBridge : public TabStripModelObserver,
                     public BrowserTabStripTrackerDelegate,
                     public find_in_page::FindResultObserver,
                     public resource_coordinator::LifecycleUnitObserver,
-                    public BrowserCollectionObserver {
+                    public BrowserCollectionObserver,
+                    public ShellLink {
  public:
   // Connects to the shell at `socket`; does nothing more if it can't.
   explicit DashiBridge(const base::FilePath& socket);
@@ -81,9 +83,10 @@ class DashiBridge : public TabStripModelObserver,
   static int32_t TabId(content::WebContents* contents);
   // Split view and Glance, for the link menu (`ShellUi`).
   Panes& panes() { return panes_; }
-  bool connected() const { return fd_.is_valid(); }
-  // Sends `message` (its "type" set) to the shell.
-  void WriteMessage(base::DictValue message);
+
+  // ShellLink:
+  bool connected() const override;
+  void WriteMessage(base::DictValue message) override;
 
   // BrowserTabStripTrackerDelegate:
   bool ShouldTrackBrowser(BrowserWindowInterface* browser) override;

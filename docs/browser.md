@@ -113,14 +113,15 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
 - Spaces, pinned tabs, folders and Favorites come in from Arc, the Chromium family,
   Firefox and Zen through "Bring your things along" (`import/`, `state/import.ts`,
   `shell/ImportSheet.tsx`, `docs/import.md`). Their bookmarks and history go into
-  Chrome's own.
+  Chrome's own, and the sheet says how much of them came in (`state/import-result.ts`).
 
 ## What comes from Chrome
 
 - Bookmarks and extensions reach the shell whole after each change
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
   `docs/bridge.md`, "Bookmarks" and "Extensions"). The stub has its own,
-  `state/stub-bookmarks.ts`.
+  `state/stub-bookmarks.ts`. On macOS bookmarks and history come over the engine's
+  pipe (`bridge/mac-library.ts`); extensions aren't there yet.
 - Adding an extension (the Web Store, a `.crx`) asks in the request dialog
   (`chromium/ui-bridge/dashi_extension_install.cc`).
 - Settings › Sites (with Forget and each rule's chip), Languages (order and spell

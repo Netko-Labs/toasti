@@ -8,8 +8,8 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/task/cancelable_task_tracker.h"
 #include "base/time/time.h"
+#include "chrome/browser/dashi/dashi_history.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/download/content/public/all_download_item_notifier.h"
 
@@ -58,7 +58,6 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   // while bytes arrive.
   void ScheduleDownloads();
   void SendDownloads();
-  void QueryHistory(const bridge::Command& command);
   void ClearData(const bridge::Command& command);
   // Where downloads go, and whether a policy decides it: sent on
   // connecting and whenever it changes.
@@ -71,7 +70,7 @@ class Library : public download::AllDownloadItemNotifier::Observer {
   std::unique_ptr<download::AllDownloadItemNotifier> notifier_;
   bool downloads_scheduled_ = false;
   base::TimeTicks downloads_sent_;
-  base::CancelableTaskTracker history_tasks_;
+  History history_;
   PrefChangeRegistrar prefs_;
   base::WeakPtrFactory<Library> weak_factory_{this};
 };

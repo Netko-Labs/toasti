@@ -1,0 +1,24 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1888,6 +1888,21 @@
+     ]
+   }
+ 
++  # Toasti: bookmarks and history for the shell, the Linux bridge's own
++  # (chromium/ui-bridge) over the Mac pipe.
++  if (is_mac) {
++    deps += [ "//chrome/browser/dashi:bridge_messages" ]
++    sources += [
++      "dashi/dashi_bookmarks.cc",
++      "dashi/dashi_bookmarks.h",
++      "dashi/dashi_history.cc",
++      "dashi/dashi_history.h",
++      "dashi/dashi_link.h",
++      "toasti/library_mac.cc",
++      "toasti/library_mac.h",
++    ]
++  }
++
+   if (is_linux || is_chromeos) {
+     sources += [
+       "chrome_browser_main_linux.cc",

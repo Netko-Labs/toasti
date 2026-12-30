@@ -71,7 +71,9 @@ open decision without the owner's answer.
   and the Metal UI (`docs/bridge.md`): Chrome tells the shell its tabs and
   takes its commands, with Chrome's own tab strip and toolbar hidden
   (`chromium/patches/toasti/0002-…`) for now. `scripts/sync-chromium` copies it to
-  `src/chrome/browser/dashi`, and `chromium/patches/toasti/0001-…` starts it.
+  `src/chrome/browser/dashi`, and `chromium/patches/toasti/0001-…` starts it. The Mac
+  engine builds its bookmarks and history from the same files
+  (`chromium/patches/mac/0006-…`, `chromium/mac-native`).
 - `packages/browser/`: there. The Metal UI (React on `@mirinjs/metal`), Bun host and
   Worker. `docs/browser.md` says what each part does and which file holds it:
   search it before changing the UI, and update it with the change. Window
