@@ -27,6 +27,7 @@ const message = {
       sites: [],
       siteAccessChangeable: true,
       action: { title: "Crumbs" },
+      optionsPage: `chrome-extension://${ID}/options.html`,
       newPermissions: false,
       fromWebStore: false,
     },
@@ -63,6 +64,14 @@ describe("extensions", () => {
     expect(sortedExtensions([...list].reverse()).map((e) => e.name)).toEqual(["Crumbs", "Asleep"]);
     expect(sitePattern("https://bread.example/loaf?x=1")).toBe("https://bread.example/*");
     expect(sitePattern("toasti:settings")).toBeNull();
+  });
+
+  test("its options open as a tab, and only a page of its own counts", () => {
+    const optionsPage = `chrome-extension://${ID}/options.html`;
+    expect(withExtensions().extensions?.extensions.map((each) => each.optionsPage)).toEqual([optionsPage, undefined]);
+    expect(engineCommands(withExtensions(), { type: "go", text: optionsPage, newTab: true })).toEqual([{ type: "go", url: optionsPage }]);
+    const elsewhere = { ...message, extensions: [{ ...message.extensions[0], optionsPage: "https://bread.example/" }] };
+    expect(parseEngineLine(JSON.stringify(elsewhere))).not.toHaveProperty("extensions.0.optionsPage");
   });
 
   test("each change asks Chrome", () => {

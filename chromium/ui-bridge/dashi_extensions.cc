@@ -41,6 +41,7 @@
 #include "extensions/common/manifest.h"
 #include "extensions/common/manifest_handlers/description_info.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
+#include "extensions/common/manifest_handlers/options_page_info.h"
 #include "extensions/common/permissions/permission_set.h"
 
 namespace dashi {
@@ -123,6 +124,11 @@ base::DictValue Describe(Profile* profile,
             base::DictValue().Set(
                 "title", action->GetTitle(extensions::ExtensionAction::
                                               kDefaultTabId)));
+  }
+  // Its page is there only while it is on.
+  if (enabled && extensions::OptionsPageInfo::HasOptionsPage(&extension)) {
+    out.Set("optionsPage",
+            extensions::OptionsPageInfo::GetOptionsPage(&extension).spec());
   }
   AddSiteAccess(profile, extension, out);
   return out;

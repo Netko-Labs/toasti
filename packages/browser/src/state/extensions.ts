@@ -27,6 +27,8 @@ export interface ExtensionInfo {
   siteAccessChangeable: boolean;
   /** Its toolbar button, when it has one: what it says on hover. */
   action?: { title: string };
+  /** Its options (`chrome-extension://…`), while it is on and has some. */
+  optionsPage?: string;
   /** Off because Chrome updated it and the update asks for more: turning it on asks the person. */
   newPermissions: boolean;
   /** Installed from the Chrome Web Store (Chrome keeps it updated from there). */
@@ -147,6 +149,7 @@ function parseExtension(value: unknown): ExtensionInfo | null {
   if (!isRecord(value) || typeof value.id !== "string" || value.id === "") return null;
   const access = SITE_ACCESS.includes(value.siteAccess as SiteAccess) ? (value.siteAccess as SiteAccess) : "none";
   const action = isRecord(value.action) ? { title: str(value.action.title) } : undefined;
+  const optionsPage = str(value.optionsPage);
   return {
     id: value.id,
     name: str(value.name),
@@ -162,6 +165,7 @@ function parseExtension(value: unknown): ExtensionInfo | null {
     sites: Array.isArray(value.sites) ? value.sites.filter((site): site is string => typeof site === "string") : [],
     siteAccessChangeable: value.siteAccessChangeable === true,
     ...(action ? { action } : {}),
+    ...(optionsPage.startsWith(`chrome-extension://${value.id}/`) ? { optionsPage } : {}),
     newPermissions: value.newPermissions === true,
     fromWebStore: value.fromWebStore === true,
   };
