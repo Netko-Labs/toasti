@@ -75,6 +75,7 @@ export function startMacEngine(options: EngineOptions): Engine {
       child.kill();
       throw new Error("Chromium did not inherit the page pipe");
     }
+    library.started();
     surface.producer(gpu ? child.pid : 0);
     const cdp = native ? undefined : connectPipe({ write, read });
     const first = book.begin() ?? options.url;

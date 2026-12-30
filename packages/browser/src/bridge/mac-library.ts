@@ -41,6 +41,8 @@ export class MacLibrary {
   #tree?: LibraryMessage;
   /** Chromium has read its bookmarks. It refuses an import before that. */
   #isLoaded = false;
+  /** Chromium went and nobody has started it again. */
+  #isGone = false;
   #held: BookmarkImport[] = [];
   /** Bookmark imports Chromium hasn't answered. */
   #asked = new Set<number>();
@@ -60,7 +62,8 @@ export class MacLibrary {
   /** False for a command that isn't an import: it goes to Chromium as it is. */
   take(command: EngineCommand): boolean {
     if (command.type === "bookmarkImport") {
-      if (this.#isLoaded) this.#importBookmarks(command);
+      if (this.#isGone) this.#refuse(command.request);
+      else if (this.#isLoaded) this.#importBookmarks(command);
       else this.#held.push(command);
       return true;
     }
@@ -93,8 +96,14 @@ export class MacLibrary {
     }
   }
 
+  /** A Chromium is starting: an import may wait for it again. */
+  started(): void {
+    this.#isGone = false;
+  }
+
   /** Chromium went: what it hadn't answered counts as not kept. */
   lost(): void {
+    this.#isGone = true;
     this.#isLoaded = false;
     for (const command of this.#held.splice(0)) this.#refuse(command.request);
     for (const request of this.#asked) this.#refuse(request);
