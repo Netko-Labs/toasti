@@ -104,6 +104,21 @@ describe("bookmarks over the pipe", () => {
     expect(heard.at(-1)).toEqual({ type: "bookmarkAdded", request: 3, id: "", added: 0 });
   });
 
+  test("an import while Chromium is gone is answered at once, and waits again once it starts", async () => {
+    const { mac, sent, heard } = library();
+    mac.receive(TREE);
+    mac.lost();
+    heard.length = 0;
+    mac.take(command);
+    await Bun.sleep(0);
+    expect(heard).toEqual([{ type: "bookmarkAdded", request: 3, id: "", added: 0 }]);
+    mac.started();
+    mac.take({ ...command, request: 4 });
+    expect(sent).toEqual([]);
+    mac.receive(TREE);
+    expect(sent).toEqual([{ ...command, request: 4 }]);
+  });
+
   test("whoever listens late gets the tree, and other commands pass by", () => {
     const { mac } = library();
     mac.receive(TREE);
