@@ -947,9 +947,13 @@ and never written down as an image.
 
 A phone is found over Bluetooth. Chrome leaves phones out unless the app that
 started it says why it wants Bluetooth (`NSBluetoothAlwaysUsageDescription`,
-`scripts/package-mac-app`), and macOS asks the person the first time. Started
+`scripts/package-mac-app`), and macOS asks the person the first time. Chrome
+asks macOS which app that is, and macOS has none to name: the Metal host takes
+Toasti's place in the Dock from the Bun process that started both. So the patch
+finds the app by where that process runs from (`process_info_mac.mm`). Started
 from a terminal, the terminal is that app, so `bun dev` shows security keys
-only.
+only. Only a packaged Toasti shows whether this works: open one, ask for a
+passkey on any page, and its sheet has a code to scan.
 
 Not there: passkeys kept in this Mac's iCloud Keychain, which need Apple's
 `com.apple.developer.web-browser.public-key-credential` entitlement (an iPhone's

@@ -1,3 +1,43 @@
+--- a/base/process/process_info_mac.mm
++++ b/base/process/process_info_mac.mm
+@@ -9,7 +9,10 @@
+ 
+ #include <optional>
+ 
++#include "base/apple/foundation_util.h"
+ #include "base/check.h"
++#include "base/files/file_path.h"
++#include "base/process/process_handle.h"
+ 
+ extern "C" {
+ pid_t responsibility_get_pid_responsible_for_pid(pid_t);
+@@ -17,8 +20,7 @@
+ 
+ namespace {
+ 
+-bool AppContainsBluetoothUsageDescription(NSRunningApplication* app) {
+-  NSURL* bundle_url = app.bundleURL;
++bool AppContainsBluetoothUsageDescription(NSURL* bundle_url) {
+   if (!bundle_url) {
+     return false;
+   }
+@@ -58,9 +60,14 @@
+   NSRunningApplication* app = [NSRunningApplication
+       runningApplicationWithProcessIdentifier:responsible_pid.value()];
+   if (app) {
+-    return AppContainsBluetoothUsageDescription(app);
++    return AppContainsBluetoothUsageDescription(app.bundleURL);
+   }
+-  return false;
++  // Toasti: macOS gives an app's place to the process of its that has the
++  // window, so the one that started this is no app itself. It is in one.
++  const FilePath bundle = apple::GetInnermostAppBundlePath(
++      GetProcessExecutablePath(responsible_pid.value()));
++  return !bundle.empty() &&
++         AppContainsBluetoothUsageDescription(apple::FilePathToNSURL(bundle));
+ }
+ 
+ }  // namespace base
 --- a/chrome/browser/ui/views/webauthn/BUILD.gn
 +++ b/chrome/browser/ui/views/webauthn/BUILD.gn
 @@ -137,10 +137,15 @@
