@@ -25,7 +25,7 @@ app="$stage/Toasti.app"
 version=()
 [[ -z "${TOASTI_VERSION:-}" ]] || version=(--version "$TOASTI_VERSION")
 bun "$browser/node_modules/@mirinjs/metal/src/cli.ts" build "$browser/src/app.ts" \
-  --id dev.netko.toasti --name Toasti --host "$host" --out "$app" ${version[@]+"${version[@]}"}
+  --id dev.netko.toasti --name Toasti --host "$host" --out "$app" --aot ${version[@]+"${version[@]}"}
 resources="$app/Contents/Resources"
 mkdir -p "$app/Contents/Frameworks" "$resources/assets"
 ditto "$engine" "$app/Contents/Frameworks/Chromium.app"

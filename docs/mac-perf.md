@@ -159,6 +159,10 @@ with the same identity as the engine. Pass a new output path ending in `.app` to
 a second build. This is a local preview without notarization. Releases that
 update themselves come from `scripts/release-mac` (`docs/updates.md`).
 
+The shell is compiled ahead of time (`mirin-metal build --aot`), which needs
+Bun 1.5. A dependency that patches a JavaScript built-in throws there, so try
+the built app after adding one.
+
 ## Page transport and glass
 
 The default launch uses `--toasti-web-contents` with
