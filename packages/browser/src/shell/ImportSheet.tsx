@@ -31,6 +31,8 @@ import { SheetButton } from "./parts.tsx";
 /** Arc stops working then (its sunset FAQ). */
 const ARC_CLOSES = Date.UTC(2026, 11, 22);
 const WIDTH = 540;
+const CORNER = 24;
+const BANNER = 108;
 const number = new Intl.NumberFormat("en-US");
 /** Imports asked of Chrome in this run: the last one's request. */
 let asked = 0;
@@ -142,7 +144,7 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
         style={{
           marginTop: 84,
           width: WIDTH,
-          borderRadius: 24,
+          borderRadius: CORNER,
           backgroundColor: theme.panel,
           borderWidth: 1,
           borderColor: theme.popLine,
@@ -151,7 +153,14 @@ function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactEle
         }}
       >
         {state.prefs.classic ? null : (
-          <View style={{ height: 108, alignItems: "center", justifyContent: "flex-end", backgroundColor: theme.dark ? "#1B2A3D" : "#DCE8F4" }}>
+          <View style={{ height: BANNER, alignItems: "center", justifyContent: "flex-end", overflow: "hidden" }}>
+            {/* Metal clips to a rectangle: only this view's top corners stay inside it, on the sheet's own curve. */}
+            <View
+              style={{
+                position: "absolute", top: 0, left: 0, right: 0, height: BANNER + CORNER,
+                borderRadius: CORNER - 1, backgroundColor: theme.dark ? "#1B2A3D" : "#DCE8F4",
+              }}
+            />
             <Image source={TOSTADA_PEEK} style={{ width: 150, height: 90 }} />
           </View>
         )}
