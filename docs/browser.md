@@ -152,7 +152,8 @@ sign-in pages to it.
 - Its popup is a bubble in the page's corner beside the address (`extension_popup_mac.cc`,
   `shell/ExtensionPopup.tsx`; `docs/bridge.md`, "The popup on macOS").
 - `chrome.tabs` and `chrome.windows` see every open tab, in the order they were opened, in
-  one window. A window an extension opens is a tab, and so are its options and sign-in pages.
+  one window. A window an extension opens is a tab, and so are its options and sign-in pages;
+  a tab it moves to a window of its own is shown, and stays where it is.
 - Not there yet: keyboard shortcuts (`chrome.commands`), context menu items, side panels,
   `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
   Google account in the browser, which Toasti has none of).
