@@ -3,6 +3,7 @@
  * shell and Chrome's browser layer over a Unix stream socket the shell
  * listens on. Chrome's side is chromium/ui-bridge/dashi_bridge_messages.cc.
  */
+// conventions: >300 lines — every message and its parser, one table; split when next touched
 import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
 import { parseReadingList, type ReadingEntry } from "../state/reading-list.ts";
 import type { SiteEntry } from "../state/chrome-settings.ts";
@@ -281,8 +282,13 @@ export type LibraryMessage =
   | { type: "bookmarks"; tree: BookmarkTree }
   /** The whole reading list, after each change, newest first (`state/reading-list.ts`). */
   | { type: "readingList"; entries: ReadingEntry[] }
-  /** The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made. */
-  | { type: "bookmarkAdded"; request: number; id: string }
+  /**
+   * The bookmark or folder `bookmarkAdd` or `bookmarkImport` request `request` made, and how many
+   * bookmarks came with it (an older Chrome doesn't say). An empty `id`: Chromium kept nothing.
+   */
+  | { type: "bookmarkAdded"; request: number; id: string; added?: number }
+  /** `added` of the pages `historyImport` request `request` named are in history now. */
+  | { type: "historyImported"; request: number; added: number }
   /** Every extension, and developer mode, after each change (`state/extensions.ts`). */
   | { type: "extensions"; extensions: ExtensionInfo[]; developerMode: boolean }
   /** What "Load unpacked" of `path` made: the extension's `id`, or `error`. */
@@ -554,7 +560,7 @@ export type EngineCommand =
   /** An import's bookmarks, in a folder `title` in `parent` (other bookmarks when left out). */
   | { type: "bookmarkImport"; parent?: string; title?: string; items: BookmarkItem[]; request?: number }
   /** An import's history, as Chrome's own importer writes it; `hello` lists `historyImport`. */
-  | { type: "historyImport"; from: string; entries: HistoryPage[] }
+  | { type: "historyImport"; from: string; entries: HistoryPage[]; request?: number }
   /** Extensions (docs/bridge.md, "Extensions"); only to a Chrome whose `hello` lists `extensions`. */
   | { type: "extensionEnable"; id: string; enabled: boolean }
   | { type: "extensionRemove"; id: string }
@@ -949,7 +955,10 @@ function parseLibrary(value: Record<string, unknown>): LibraryMessage | null {
     return tree ? { type: "bookmarks", tree } : null;
   }
   if (value.type === "bookmarkAdded" && typeof value.request === "number" && typeof value.id === "string") {
-    return { type: "bookmarkAdded", request: value.request, id: value.id };
+    return { type: "bookmarkAdded", request: value.request, id: value.id, ...(typeof value.added === "number" ? { added: value.added } : {}) };
+  }
+  if (value.type === "historyImported" && typeof value.request === "number") {
+    return { type: "historyImported", request: value.request, added: Math.max(0, num(value.added)) };
   }
   if (value.type === "extensions") {
     const extensions = parseExtensions(value);

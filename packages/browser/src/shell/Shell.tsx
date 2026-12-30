@@ -7,6 +7,7 @@
  * macOS, Ctrl elsewhere). The theme, the glass and the sidebar's pinning are
  * kept between runs (`settings.ts`), through `onSettings`.
  */
+// conventions: >300 lines — the window and everything it wires together; split when next touched
 import {
   useHostProtocol,
   useWindowActive,
@@ -494,6 +495,10 @@ export function Shell({
         if (message.type === "readingList") return dispatch({ type: "engineReadingList", entries: message.entries });
         if (message.type === "extensions") return dispatch({ type: "engineExtensions", extensions: message.extensions, developerMode: message.developerMode });
         if (message.type === "extensionLoaded") return dispatch({ type: "extensionLoaded", path: message.path, id: message.id, error: message.error });
+        if (message.type === "bookmarkAdded" && message.added !== undefined) {
+          return dispatch({ type: "importKept", request: message.request, what: "bookmarks", kept: message.added });
+        }
+        if (message.type === "historyImported") return dispatch({ type: "importKept", request: message.request, what: "history", kept: message.added });
         if (message.type === "extensionNews") return dispatch({ type: "extensionNews", news: message.news });
         const action = message.type === "show" ? showAction(message.what, latest.current) : null;
         if (action) dispatch(action);
