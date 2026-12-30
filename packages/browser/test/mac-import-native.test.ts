@@ -1,6 +1,5 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { engineCommands } from "../src/bridge/commands.ts";
 import { startMacEngine } from "../src/bridge/mac-engine.ts";
@@ -12,6 +11,7 @@ import { importResult } from "../src/state/import-result.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { Action, BrowserState } from "../src/state/types.ts";
+import { madeUpHelium } from "./fixtures/helium.ts";
 import { hasEngine, until } from "./native-library.ts";
 
 const chrome = process.env.TOASTI_TEST_CHROMIUM;
@@ -53,26 +53,6 @@ test.skipIf(process.platform !== "darwin" || !native || !chrome)(
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30000);
-
-/** A Helium of the test's own: `count` pages visited in the last days, one long ago, and two bookmarks. */
-function madeUpHelium(home: string, count: number): void {
-  const profile = join(home, "Library/Application Support/net.imput.helium/Default");
-  mkdirSync(profile, { recursive: true });
-  const bread = { type: "folder", name: "Bread", children: [{ type: "url", name: "Rye", url: "https://rye.example/" }] };
-  writeFileSync(join(profile, "Bookmarks"), JSON.stringify({
-    roots: { bookmark_bar: { type: "folder", children: [bread, { type: "url", name: "Crème", url: "https://creme.example/" }] } },
-  }));
-  const db = new Database(join(profile, "History"));
-  db.run("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
-  const add = db.prepare("INSERT INTO urls (url, title, visit_count, typed_count, last_visit_time, hidden) VALUES (?, ?, 2, 0, ?, 0)");
-  // Chrome's clock: microseconds since 1601.
-  const time = (ms: number) => (ms + 11644473600000) * 1000;
-  db.transaction(() => {
-    for (let i = 0; i < count; i++) add.run(`https://pages.example/recipes/${i}`, `Página número ${i} de las recetas`, time(Date.now() - 60000 - i * 1000));
-    add.run("https://old.example/", "Old", time(Date.now() - 200 * 24 * 60 * 60 * 1000));
-  })();
-  db.close();
-}
 
 test.skipIf(!hasEngine)("a Helium import lands in Chromium, and the sheet says how much of it", async () => {
   if (!chrome) throw new Error("Set TOASTI_TEST_CHROMIUM");
