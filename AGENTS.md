@@ -87,6 +87,10 @@ open decision without the owner's answer.
   main checkout's from a worktree; the shell's and the Metal host's output
   go to `~/.local/state/toasti/toasti.log`, at most 32 MiB a run, never to
   `/tmp`), `bin/toasti --stub` on stub data,
+  both compiled ahead of time on Linux (`scripts/compile-shell`: kept in
+  `~/.cache/toasti/shell`, built again when a source changed, about a
+  second; `TOASTI_COMPILE=0` runs the sources, for React's development
+  build and breakpoints),
   `bin/toasti --version`, and `bin/toasti mcp` the MCP server for agents
   (Claude Code: `claude mcp add toasti -- <repo>/bin/toasti mcp`).
   `bin/toasti open | tabs | read | click | …` drive the running Toasti from

@@ -47,6 +47,8 @@ bin/toasti --stub
 
 Run the `cargo` and `bun install` steps again whenever Mirin changes.
 `MIRIN_METAL_HOST` points Toasti at a different host binary.
+On Linux `bin/toasti` compiles the shell ahead of time (Bun 1.5) and keeps the
+result until a source changes. `TOASTI_COMPILE=0` runs the sources instead.
 
 ## Build the browser
 
