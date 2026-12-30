@@ -121,9 +121,9 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
   (`state/bookmarks.ts`, `state/extensions.ts`, `state/library.ts`;
   `docs/bridge.md`, "Bookmarks" and "Extensions"). The stub has its own,
   `state/stub-bookmarks.ts`. On macOS bookmarks and history come over the engine's
-  pipe (`bridge/mac-library.ts`); extensions aren't there yet.
+  pipe (`bridge/mac-library.ts`), and so do extensions ("Extensions on the Mac").
 - Adding an extension (the Web Store, a `.crx`) asks in the request dialog
-  (`chromium/ui-bridge/dashi_extension_install.cc`).
+  (`shell/ExtensionSheet.tsx`, `chromium/ui-bridge/dashi_extension_prompt.cc`).
 - Settings › Sites (with Forget and each rule's chip), Languages (order and spell
   check) and Downloads' "ask where to save" (`state/chrome-settings.ts`;
   `docs/bridge.md`, "Settings from Chrome"). The stub's own is
@@ -136,6 +136,26 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
 - Chrome's file dialogs (a file field, Save link as…, asking where to save) open the
   shell's own chooser (`shell/FolderPicker.tsx`; `docs/bridge.md`, "Files"). On macOS a
   file field opens the system's panel, and a folder is confirmed before the page reads it.
+
+## Extensions on the Mac
+
+Toasti's tabs there belong to no Chrome window (`Browser`), which Chrome's extension code
+often insists on: its install question had no window to be a sheet on, and finishing an
+install opened a Chromium window. So the engine has one window of its own for extensions
+(`chromium/mac-native/chrome/browser/toasti/extension_window_mac.cc`), and
+`chromium/patches/mac/0007-extensions.patch` sends Chrome's questions, tabs, windows and
+sign-in pages to it.
+
+- The shell asks before one is added, asks for more or is removed
+  (`extension_prompts_mac.cc`, `shell/ExtensionSheet.tsx`). One added is pinned, and a
+  card says so (`shell/ExtensionAdded.tsx`).
+- Its popup is a bubble in the page's corner beside the address (`extension_popup_mac.cc`,
+  `shell/ExtensionPopup.tsx`; `docs/bridge.md`, "The popup on macOS").
+- `chrome.tabs` and `chrome.windows` see every open tab, in the order they were opened, in
+  one window. A window an extension opens is a tab, and so are its options and sign-in pages.
+- Not there yet: keyboard shortcuts (`chrome.commands`), context menu items, side panels,
+  `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
+  Google account in the browser, which Toasti has none of).
 
 ## Split view and Glance
 

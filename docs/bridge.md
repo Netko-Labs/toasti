@@ -589,7 +589,7 @@ loaded, removed, turned on or off, site access, developer mode):
 | `extensionSiteAccess` | `id`, and `access`, or `site` and `granted` | Where it runs: on a click, on the sites granted, or on all sites (`ScriptingPermissionsModifier`); or grants or withdraws one http(s) site. |
 | `extensionDeveloperMode` | `on` | Chrome's developer mode (the `extensions.ui.developer_mode` pref). |
 | `extensionLoadUnpacked` | `path` (absolute) | Loads a folder, in developer mode only, with no prompt. |
-| `extensionAction` | `id`, `tab` | Its button, clicked on `tab` (`ExtensionActionRunner`): it runs, with its site access granted for the page; a popup opens in a Glance on `tab`. |
+| `extensionAction` | `id`, `tab` | Its button, clicked on `tab` (`ExtensionActionRunner`): it runs, with its site access granted for the page; a popup opens in a Glance on `tab` (on macOS as a bubble, "The popup on macOS"). |
 
 The shell keeps them as `state.extensions` (`engineExtensions`,
 `extensionLoaded`), and its actions are `enableExtension`,
@@ -612,10 +612,24 @@ switch asks.
 bubble the shell never draws, so the bridge opens it in a Glance instead
 (the shell's card over the page, `glanceRect`): it has its own Chrome
 window like any page, closes with the Glance, and the page it acts on
-stays behind it. A bubble anchored to the extension's button, sized to
-the popup's own content, is the next step: the Glance's rectangle comes
-from the shell, so the shell can place it under the button once the
-button is drawn, and Chrome would report the popup's preferred size.
+stays behind it. A bubble sized to the popup's own content, as macOS has,
+is the next step on Linux.
+
+**The popup on macOS.** The engine draws the popup as a layer of its own,
+as large as its page asks (25×25 to 800×600 points, and never larger than
+the page area), and the shell shows it on a second embed socket
+(`Engine.popupSocket`, `bridge/mac-popup.ts`) in the page area's corner
+beside the address (`shell/ExtensionPopup.tsx`):
+
+| Message | Fields | |
+| --- | --- | --- |
+| `popup` | `tab`, `extension`, `context`, `width`, `height`, `scale` | It opened, or its page grew or shrank: its Core Animation context and its size in pixels (`scale` to a point). |
+| `popupClosed` | `tab` | It closed itself (`window.close()`, Escape, a crash, its extension turned off), or the shell or another tab closed it. |
+
+| Command | Fields | |
+| --- | --- | --- |
+| `popupClose` | | A press outside it, or the shell opening something of its own. |
+| `input` | `popup: true` | Input for the popup and not the page under it. |
 
 **Installing.** Chrome asks the person before an extension is added
 from the Chrome Web Store or a `.crx`, before an extension gets more
@@ -623,11 +637,13 @@ than it had (`chrome.permissions.request`), and before one an update
 turned off for asking more is turned back on. It asks in a Views dialog
 (`ExtensionInstallPrompt::GetDefaultShowDialogCallback`); under the shell
 that callback is the bridge's (`dashi_extension_install.cc`, patch
-`0018`), and the shell asks in its request dialog, as for a permission:
+`0018`; on macOS `extension_prompts_mac.cc`, patch `mac/0007`, with the
+same words from `dashi_extension_prompt.cc`), and the shell asks in its
+request dialog, as for a permission:
 
 | Message | Fields | |
 | --- | --- | --- |
-| `request {type: "extensionInstall"}` | `id`, `tab` (the Web Store's page, or the tab shown), `kind` (`install`, `reEnable`, `permissions`, `external`, `remote`, `repair`), `extension` (its id), `name`, `version`, `icon` (a `data:image/png` URL, Chrome's default when it has none), `webStore`, `permissions` (`{text, details}` in Chrome's words, empty when it asks for nothing special) | Answered with `answer {id, accept: true}` (added) or `accept: false`; dismissed (Escape, the shell going away, the tab closing) is a no. An administrator's or a parent's approval isn't asked: Chrome is told no. |
+| `request {type: "extensionInstall"}` | `id`, `tab` (the Web Store's page, or the tab shown), `kind` (`install`, `reEnable`, `permissions`, `external`, `remote`, `repair`; on macOS also `remove`, when an extension or the Web Store asks to uninstall one, with the asking extension's name in `by`), `extension` (its id), `name`, `version`, `icon` (a `data:image/png` URL, Chrome's default when it has none), `webStore`, `permissions` (`{text, details}` in Chrome's words, empty when it asks for nothing special) | Answered with `answer {id, accept: true}` (added) or `accept: false`; dismissed (Escape, the shell going away, the tab closing) is a no. An administrator's or a parent's approval isn't asked: Chrome is told no. |
 | `extensionInstalled` | `id`, `name` | In place of Chrome's "Added" bubble. |
 | `extensionInstallFailed` | `message` | In place of Chrome's error infobar ("Package is invalid: …", "Apps, extensions and user scripts cannot be added from this website"). |
 | `extensionUpdated` | `id`, `name`, `from`, `to` (versions) | Chrome updated an extension, or one was installed again over itself. |
@@ -648,7 +664,9 @@ extensions are never updated. The list also says `fromWebStore`.
 
 The shell keeps `extensionInstalled`, `extensionInstallFailed` and
 `extensionUpdated` as `state.extensions.news` (newest first, at most 20:
-`{kind: "installed" | "failed" | "updated", …}`), and its action
+`{kind: "installed" | "failed" | "updated", …}`). One the person added is
+pinned to the site controls, and a card says so, or why it wasn't added
+(`shell/ExtensionAdded.tsx`). The action
 `installExtensionFile {path}` sends `extensionInstallFile`: developer
 mode's "Install from a file…" on the Extensions page picks the `.crx` in
 the shell's chooser (see "Files") and sends it, and Chrome asks first.
