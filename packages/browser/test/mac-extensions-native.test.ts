@@ -91,6 +91,7 @@ test.skipIf(!hasEngine)("an extension sees Toasti's tabs as one window, and chan
         matched: 1,
         opened: 1,
         moved: true,
+        private: "Browser windows not allowed.",
       });
       expect(report.left).toEqual(["/start", "/tour"]);
       expect(new Set(report.events as string[])).toEqual(new Set(["created", "activated", "complete", "removed"]));
