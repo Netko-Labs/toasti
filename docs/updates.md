@@ -33,6 +33,7 @@ flowchart LR
 | --- | --- |
 | `latest-darwin-arm64.json` | The version and the pack's address, signed with our Ed25519 key |
 | `Toasti-0.2.0-darwin-arm64.pack` | The whole app: a list of its files, then each file compressed. Only Toasti reads it |
+| `Toasti-0.2.0.dmg` | The first copy, for a person to download. Updates never use it |
 
 A first download is about 180 MB. A shell change is about 55 MB, because
 Chromium's files are already there. Metal does all of it: the checks, the
@@ -62,7 +63,19 @@ works.
    open chromium/out/release-0.2.0-abc1234/Toasti.app
    ```
 
-4. Publish exactly that build.
+   Delete or zip the builds you're done with. While two copies of Toasti.app
+   exist, macOS may open the wrong one from the Dock.
+
+4. Have Apple check that build. This staples Apple's ticket to the app, then
+   makes `Toasti-0.2.0.dmg` beside it and has that checked too. Each check
+   usually takes a few minutes. After a refusal, Apple's log says which file to
+   fix.
+
+   ```sh
+   scripts/release-mac notarize chromium/out/release-0.2.0-abc1234
+   ```
+
+5. Publish exactly that build. `publish` refuses one Gatekeeper would stop.
 
    ```sh
    scripts/release-mac publish chromium/out/release-0.2.0-abc1234 --notes notes.md
@@ -95,15 +108,21 @@ Keep the channel up, unchanged, while anyone may still run one of them.
   clipboard: `security find-generic-password -s "Toasti update signing key" -w | pbcopy`.
 - **Developer ID.** An update must be signed by the same Apple team as the
   installed copy (`scripts/mac-signing.sh`).
+- **Notary sign-in.** `notarize` uses the Keychain item `toasti-notary`: an
+  app-specific password for the developer account's Apple ID, made at
+  account.apple.com. To replace it, run
+  `xcrun notarytool store-credentials toasti-notary --team-id <team>`. An error
+  about "a required agreement" means the Account Holder has a new one to accept
+  at developer.apple.com.
 - **GitHub.** Uploads use the `gh` sign-in on this Mac (`gh auth login`).
 
 ## Install the first copy
 
-Copy the released `Toasti.app` to `/Applications` or `~/Applications` with
-Finder or `ditto`. The app's folder has to belong to the person running it.
-A copy downloaded through a browser needs notarization first, which we don't
-do yet: Gatekeeper stops it. Updates aren't affected, since Toasti checks
-them itself and they carry no quarantine mark.
+Open the release's `.dmg` and drag Toasti to Applications. `~/Applications`
+works too. The app's folder has to belong to the person running it. Releases
+before 0.3.1 weren't notarized: Gatekeeper stops a copy of those that came
+through a browser. Updates never needed it, since Toasti checks them itself and
+they carry no quarantine mark.
 
 ## When an update goes wrong
 
