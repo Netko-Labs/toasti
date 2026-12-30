@@ -35,12 +35,15 @@ export function ExtensionPopupLayer({
   const theme = useTheme();
   const [popup, setPopup] = useState<ExtensionPopup | null>(null);
   const embed = useRef<EmbedHandle>(null);
+  const covered = useRef(isCovered);
+  covered.current = isCovered;
   useEffect(() => {
     let over: number | undefined;
     return engine?.onPopup?.((next) => {
       setPopup(next);
       if (next) over = next.tab;
-      else if (over !== undefined) onClosed(over);
+      // What covered it has the keys now.
+      else if (over !== undefined && !covered.current) onClosed(over);
     });
   }, [engine, onClosed]);
   const isOpen = popup !== null;

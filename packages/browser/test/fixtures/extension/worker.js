@@ -33,6 +33,8 @@ async function tour(origin) {
   report.opened = popup.tabs.length;
   await chrome.windows.remove(popup.id).catch((error) => (report.kept = error.message));
   report.left = (await chrome.tabs.query({})).map((tab) => new URL(tab.pendingUrl || tab.url).pathname);
+  const moved = await chrome.windows.create({ tabId: first.id });
+  report.moved = moved.tabs.length === 1 && moved.tabs[0].id === first.id && moved.tabs[0].active;
   report.events = events;
   return report;
 }

@@ -90,6 +90,7 @@ test.skipIf(!hasEngine)("an extension sees Toasti's tabs as one window, and chan
         shown: ["/second"],
         matched: 1,
         opened: 1,
+        moved: true,
       });
       expect(report.left).toEqual(["/start", "/tour"]);
       expect(new Set(report.events as string[])).toEqual(new Set(["created", "activated", "complete", "removed"]));
@@ -113,14 +114,14 @@ test.skipIf(!hasEngine)("its popup opens over the page, asks for more, and its o
       const tab = shown()?.id ?? 0;
       const click = async () => {
         engine.send({ type: "extensionAction", id, tab });
-        await until(() => heard.popup?.height === 180, "its popup");
+        await until(() => heard.popup?.height === 240, "its popup");
         const popup = await connectPage(engine.popupSocket ?? "");
         await popup.presented();
         return popup;
       };
 
       let popup = await click();
-      expect(heard.popup).toEqual({ extension: id, tab, width: 240, height: 180 });
+      expect(heard.popup).toEqual({ extension: id, tab, width: 240, height: 240 });
       popup.click(120, 30);
       const request = await question();
       expect(request).toMatchObject({ kind: "permissions", name: "Crumbs", tab, extension: id });
@@ -135,6 +136,15 @@ test.skipIf(!hasEngine)("its popup opens over the page, asks for more, and its o
       engine.send({ type: "popupClose" });
       await until(() => heard.popup === null, "the popup's end");
       popup.end();
+
+      // The tab takes the popup's place while the popup's own page is still asking for it.
+      popup = await click();
+      popup.click(120, 210);
+      await until(() => shown()?.title === "crumbs /linked", "the tab it opened");
+      expect(heard.popup).toBeNull();
+      popup.end();
+      engine.send({ type: "close", tab: shown()?.id ?? 0 });
+      await until(() => shown()?.id === tab, "the page again");
 
       popup = await click();
       popup.click(120, 90);

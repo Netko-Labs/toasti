@@ -83,8 +83,9 @@ class ExtensionWindow final : public extensions::WindowController {
   void Show(content::WebContents* page);
 
   // chrome.windows.create: Toasti has one window, so what would be a new one
-  // is a tab for each URL.
-  base::DictValue CreateWindow(const std::vector<GURL>& urls,
+  // is a tab for each URL. `moved` is the tab to have in it, if any.
+  base::DictValue CreateWindow(content::WebContents* moved,
+                               std::vector<GURL> urls,
                                bool background,
                                const extensions::Extension* extension,
                                extensions::mojom::ContextType context);

@@ -5,4 +5,8 @@ document.getElementById("ask").onclick = async () => {
   await fetch(`${new URL(tab.url).origin}/report`, { method: "POST", body: JSON.stringify({ granted }) });
 };
 document.getElementById("options").onclick = () => chrome.runtime.openOptionsPage();
+document.getElementById("link").onclick = async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  window.open(`${new URL(tab.url).origin}/linked`);
+};
 document.getElementById("close").onclick = () => window.close();

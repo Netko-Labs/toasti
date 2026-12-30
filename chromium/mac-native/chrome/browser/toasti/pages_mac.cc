@@ -37,6 +37,7 @@ void Pages::ClosePages() {
   content::toasti::SetClient(nullptr);
   weak_.InvalidateWeakPtrs();
   popup_.reset();
+  closing_.reset();
   CancelFiles(0);
   CancelExtensions(0);
   // Closing one asks what the others are.
@@ -279,7 +280,15 @@ void Pages::ClosePopup() {
   if (!popup_)
     return;
   CancelDialogs(popup_->page(), true);
-  popup_.reset();
+  // It can be what asked, from inside its page's callbacks: a link it opened
+  // as a tab.
+  closing_ = std::move(popup_);
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce([](base::WeakPtr<Pages> self) {
+                   if (self)
+                     self->closing_.reset();
+                 },
+                 weak_.GetWeakPtr()));
   Send(base::DictValue().Set("type", "popupClosed").Set("tab", active_));
 }
 }  // namespace toasti

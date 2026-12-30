@@ -115,6 +115,7 @@ class Pages final : public Channel,
   int active_ = 0;
   // Over the active tab, one at a time.
   std::unique_ptr<ExtensionPopup> popup_;
+  std::unique_ptr<ExtensionPopup> closing_;
   std::unique_ptr<Library> library_;
   base::WeakPtrFactory<Pages> weak_{this};
 };
