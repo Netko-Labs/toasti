@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pageScript } from "../src/agents/script.ts";
@@ -43,4 +43,24 @@ test.if(process.platform === "linux")("a compiled program finds the page script 
   });
   expect(built.success).toBe(true);
   expect(Bun.spawnSync([outfile], { cwd: "/" }).stdout.toString()).toBe(await pageScript());
+}, 60_000);
+
+test.if(process.platform === "linux")("an old build goes, unless it still runs", async () => {
+  const builds = join(compile(), "../../..");
+  const [used, unused] = ["used", "unused"].map((name) => join(builds, name)) as [string, string];
+  for (const old of [used, unused]) {
+    mkdirSync(join(old, "app"), { recursive: true });
+    copyFileSync(Bun.which("sleep") ?? "/usr/bin/sleep", join(old, "app/app"));
+    utimesSync(old, 1, 1);
+  }
+  const running = Bun.spawn([join(used, "app/app"), "60"], { argv0: "sleep" });
+  try {
+    utimesSync(host, 2, 2);
+    compile();
+    expect(existsSync(used)).toBe(true);
+    expect(existsSync(unused)).toBe(false);
+  } finally {
+    running.kill();
+    await running.exited;
+  }
 }, 60_000);

@@ -35,7 +35,10 @@ if [[ ! -x "$app" ]]; then
   cp "$repo/chromium/VERSION" "$stage/Resources/VERSION"
   # Another start may have built the same one meanwhile: its copy is as good.
   mv -T "$stage" "$mine/$key" 2>/dev/null || [[ -x "$app" ]]
-  # Older builds of this checkout go; one that still runs keeps its open files.
-  find "$mine" -mindepth 1 -maxdepth 1 -type d ! -name "$key" ! -name '.build.*' -mmin +60 -exec rm -rf {} +
+  # Older builds of this checkout go, but for one that runs: it still reads its Resources.
+  running=$(readlink /proc/[0-9]*/exe 2>/dev/null || true)
+  while IFS= read -r old; do
+    [[ "$running" == *"$old/"* ]] || rm -rf "$old"
+  done < <(find "$(readlink -f "$mine")" -mindepth 1 -maxdepth 1 -type d ! -name "$key" ! -name '.build.*' -mmin +60)
 fi
 echo "$app"
