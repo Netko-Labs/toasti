@@ -111,7 +111,7 @@ The Mac build applies Toasti's standalone component updater patch
 The standalone launcher leaves both off. The Linux bridge, Dashi Ozone platform, VA-API and patches that
 route Views into the Metal shell stay out of this target. The alpha's
 ungoogled-chromium patch series is still pending. The bundle is intended
-for local tests. The packaging scripts do not notarize it.
+for local tests. `scripts/release-mac notarize` has Apple check a release.
 
 ## Run the Metal shell with live pages
 
@@ -158,6 +158,13 @@ includes the host, fonts, page artwork and licenses (including Phosphor Icons), 
 with the same identity as the engine. Pass a new output path ending in `.app` to keep
 a second build. This is a local preview without notarization. Releases that
 update themselves come from `scripts/release-mac` (`docs/updates.md`).
+
+Every program runs under Apple's hardened runtime (`toasti_sign` in
+`scripts/mac-signing.sh`), so signing needs a network for Apple's timestamp.
+Chromium's page and GPU helpers may run a JIT, and its main program may ask for
+the camera, microphone and the rest, all as in Chrome. The shell and Metal's
+host have no exemptions. The shell can do without because it is compiled ahead
+of time: without `--aot` it would need `com.apple.security.cs.allow-jit`.
 
 The shell is compiled ahead of time (`mirin-metal build --aot`), which needs
 Bun 1.5. A dependency that patches a JavaScript built-in throws there, so try

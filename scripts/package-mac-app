@@ -45,8 +45,9 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns Toasti.iconset -o "$resources/Toasti.icns"
 plutil -insert CFBundleIconFile -string Toasti.icns "$app/Contents/Info.plist"
-codesign --force --sign "$identity" --timestamp=none --identifier dev.netko.toasti.host "$app/Contents/MacOS/mirin-metal-host"
-codesign --force --sign "$identity" --timestamp=none "$app"
+toasti_sign "$identity" "$app/Contents/MacOS/mirin-metal-host" --identifier dev.netko.toasti.host
+# No exemptions: code compiled ahead of time needs no JIT. Without --aot it would need allow-jit.
+toasti_sign "$identity" "$app"
 toasti_verify_engine "$app/Contents/Frameworks/Chromium.app" "$identity"
 codesign --verify --deep --strict "$app"
 mv "$app" "$target"
