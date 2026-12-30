@@ -1,8 +1,8 @@
 /**
  * What fits in the sidebar's rows (the design picks of 2026-12-11): the
- * address's host before its path (`address-host`), the Favorites on their
- * shelf (`favorites-overflow`, `hit-targets`) and the Spaces in the footer
- * (`spaces-row`). Metal measures no text for the shell, so words are sized
+ * address's host before its path (`address-host`), the pinned extensions,
+ * the Favorites (`favorites-overflow`, `hit-targets`) and the Spaces in the
+ * footer (`spaces-row`). Metal measures no text for the shell, so words are sized
  * by an average advance per letter, a little generous: the `Text` still
  * cuts what doesn't fit, so an estimate off by a letter costs a letter.
  */
@@ -46,53 +46,99 @@ export function fitHost(host: string, width: number, advance = ROW_ADVANCE): str
   return `${host.slice(0, start)}…${host.slice(host.length - end)}`;
 }
 
-/** The Favorites shelf: rows of four slots, two rows at most (docs/decisions.md, 2026-12-14). */
+/** The Favorites: rows of four slots, two rows at most (docs/decisions.md, 2026-12-30). */
 export const SHELF_COLUMNS = 4;
 export const SHELF_ROWS = 2;
 
+const favoriteUnits = (pin: { id: string }, playing: ReadonlySet<string>): number => (playing.has(pin.id) ? 2 : 1);
+
 /**
- * How the Favorites sit on their shelf: rows of four slots, two rows at
- * most. A playing Favorite takes two slots (its site and its speaker, two
- * targets: `hit-targets`); past what the shelf holds, the last slot is a
- * `+N` that opens the rest under it. The active Favorite stays on the shelf.
+ * Favorites in rows of four slots, as many as `room` slots hold. A playing one takes two (its site
+ * and its speaker, two targets: `hit-targets`).
+ */
+export function favoriteRows<T extends { id: string }>(
+  pins: readonly T[],
+  playing: ReadonlySet<string>,
+  room = Number.POSITIVE_INFINITY,
+): { rows: T[][]; placed: T[] } {
+  const rows: T[][] = [];
+  const placed: T[] = [];
+  let row: T[] = [];
+  let used = 0;
+  for (const pin of pins) {
+    const need = favoriteUnits(pin, playing);
+    if (used + need > SHELF_COLUMNS) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+    if (rows.length * SHELF_COLUMNS + used + need > room) continue;
+    row.push(pin);
+    placed.push(pin);
+    used += need;
+  }
+  if (row.length > 0) rows.push(row);
+  return { rows, placed };
+}
+
+/**
+ * How the Favorites sit under the address: two rows at most. Past what they
+ * hold, the last slot is a `+N` that opens the rest under them. The active
+ * Favorite is always one of those shown.
  */
 export function favoriteShelf<T extends { id: string }>(
   pins: readonly T[],
   playing: ReadonlySet<string>,
   active?: string,
 ): { rows: T[][]; overflow: T[] } {
-  const units = (pin: T): number => (playing.has(pin.id) ? 2 : 1);
   const slots = SHELF_COLUMNS * SHELF_ROWS;
-  const lay = (list: readonly T[], room: number): { rows: T[][]; placed: T[] } => {
-    const rows: T[][] = [];
-    const placed: T[] = [];
-    let row: T[] = [];
-    let used = 0;
-    for (const pin of list) {
-      const need = units(pin);
-      if (used + need > SHELF_COLUMNS) {
-        rows.push(row);
-        row = [];
-        used = 0;
-      }
-      if (rows.length * SHELF_COLUMNS + used + need > room) continue;
-      row.push(pin);
-      placed.push(pin);
-      used += need;
-    }
-    if (row.length > 0) rows.push(row);
-    return { rows, placed };
-  };
-  const all = lay(pins, slots);
+  const all = favoriteRows(pins, playing, slots);
   if (all.placed.length === pins.length) return { rows: all.rows, overflow: [] };
   // One slot for `+N`; the active one first, so it stays.
   const current = pins.find((pin) => pin.id === active);
   const order = current ? [current, ...pins.filter((pin) => pin !== current)] : [...pins];
-  const fit = lay(order, slots - 1);
-  const kept = new Set(fit.placed.map((pin) => pin.id));
+  const kept = new Set(favoriteRows(order, playing, slots - 1).placed.map((pin) => pin.id));
   const shown = pins.filter((pin) => kept.has(pin.id));
-  const rows = lay(shown, slots - 1).rows;
-  return { rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
+  return { rows: favoriteRows(shown, playing, slots - 1).rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
+}
+
+/** The gap between two Favorites, px. */
+export const TILE_GAP = 6;
+
+/** The width of `span` slots from slot `at` in a row `width` px wide, in whole pixels: four fill it exactly. */
+export function tileWidth(width: number, at: number, span = 1): number {
+  const edge = (slot: number): number => Math.round(((width + TILE_GAP) * slot) / SHELF_COLUMNS);
+  return edge(at + span) - edge(at) - TILE_GAP;
+}
+
+/** An extension's button in the row under the address, and the gap between two, px. */
+export const EXTENSION = { width: 30, height: 28, gap: 2 } as const;
+
+export interface ExtensionFit {
+  /** The buttons a line holds. */
+  line: number;
+  /** Those on the first line; past what it holds, a `+N` follows them and opens the rest under it. */
+  shown: number;
+}
+
+export function extensionFit(count: number, width: number): ExtensionFit {
+  const line = Math.max(2, Math.floor((width + EXTENSION.gap) / (EXTENSION.width + EXTENSION.gap)));
+  return { line, shown: count <= line ? count : line - 1 };
+}
+
+/** How far off the row a dragged button still has a place in it, px. */
+const ROW_SLOP = 24;
+
+/** The place among `count` buttons drawn that a point in the row (its own pixels) is on, or null off the row. */
+export function extensionSlot(x: number, y: number, count: number, { line, shown }: ExtensionFit): number | null {
+  const across = EXTENSION.width + EXTENSION.gap;
+  const down = EXTENSION.height + EXTENSION.gap;
+  const lines = 1 + Math.max(0, Math.ceil((count - shown) / line));
+  if (x < -ROW_SLOP || x > line * across + ROW_SLOP || y < -ROW_SLOP || y > lines * down + ROW_SLOP) return null;
+  const at = Math.min(lines - 1, Math.max(0, Math.floor(y / down)));
+  const column = Math.max(0, Math.floor(x / across));
+  const slot = at === 0 ? Math.min(column, shown - 1) : shown + (at - 1) * line + Math.min(column, line - 1);
+  return Math.min(slot, count - 1);
 }
 
 /** Each Space has a 28 px target. The selected one also opens its menu. */

@@ -110,12 +110,12 @@ const settled = (state: BrowserState): BrowserState => ({ ...state, command: nul
 /**
  * A floating sidebar goes back once nothing holds it out: the pointer is
  * off it and nothing opened from it is up (the command bar, the glass
- * panel). Typing in those is not the pointer leaving, so it stays while one
+ * panel, an extension's popup). Typing in those is not the pointer leaving, so it stays while one
  * types (mirin's hover hears only the pointer).
  */
 export function settlePeek(state: BrowserState): BrowserState {
   if (state.sidebar !== "peek" || state.sidebarHovered || state.command !== null || state.customize) return state;
-  if (state.overlay !== null || state.drag !== null) return state;
+  if (state.overlay !== null || state.drag !== null || state.extensionPopup !== null) return state;
   return { ...state, sidebar: "hidden" };
 }
 
@@ -522,6 +522,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       if (state.zen) return { ...state, command: null, zen: false };
       // From the command bar ("Hide sidebar"), the bar is put away as for every other action.
       return { ...state, command: null, sidebar: state.sidebar === "pinned" ? "hidden" : "pinned", sidebarHovered: false };
+    case "extensionPopup":
+      return state.extensionPopup === action.id ? state : { ...state, extensionPopup: action.id };
     case "peekSidebar":
       // Only a hidden sidebar floats out; leaving it puts it back unless something holds it (`settlePeek`).
       if (action.open) {

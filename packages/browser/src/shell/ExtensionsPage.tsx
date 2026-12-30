@@ -2,7 +2,7 @@
  * Extensions (`toasti:extensions`; the canvas's Extensions board): Chrome's extensions
  * (`state/extensions.ts`) as cards, two to a row: the extension's icon, name and what it does,
  * its switch; under them where it may run (a pill that opens the site-access menu), a pin that
- * puts its button in the site controls, and ⋯ (details, reload, remove:
+ * puts its button in the sidebar, and ⋯ (details, reload, remove:
  * `ExtensionMenus.tsx`). A search over names and descriptions, and developer mode with
  * "Load unpacked…" (Toasti's own folder picker). Chrome owns them: every change is asked of
  * it, and the page shows what it sends back.
@@ -214,7 +214,7 @@ function ExtensionCard({
         {extension.action ? (
           <SmallButton
             icon="pin"
-            label={pinned ? `Unpin ${name} from the site controls` : `Pin ${name} to the site controls`}
+            label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the sidebar`}
             on={pinned}
             onPress={onPin}
           />

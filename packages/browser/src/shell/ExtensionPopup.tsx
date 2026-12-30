@@ -1,7 +1,8 @@
 /**
- * An extension's popup on macOS (docs/browser.md, "Extensions on the Mac"): its page in a card at
- * the page area's corner beside the address, as large as the extension makes it. A press outside
- * closes it, and so does the shell opening something of its own; Escape is the popup's page's.
+ * An extension's popup on macOS (docs/browser.md, "Extensions on the Mac"): its page in a card
+ * beside its button in the sidebar, as large as the extension makes it. A press outside closes it
+ * (on another extension's button, it opens that one's instead), and so does the shell opening
+ * something of its own; Escape is the popup's page's.
  */
 import { Embed, type EmbedHandle, View } from "@mirinjs/metal";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,9 @@ import type { Engine } from "../bridge/engine.ts";
 import type { ExtensionPopup } from "../state/extensions.ts";
 import { popupCorner } from "../state/extensions-page.ts";
 import type { Box } from "../state/popups.ts";
+import type { Action } from "../state/types.ts";
 import { RADIUS, SHADOW, useTheme } from "../theme.ts";
+import { boxAt } from "./drag.ts";
 
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
@@ -17,18 +20,22 @@ export function ExtensionPopupLayer({
   engine,
   area,
   side,
+  buttons,
   isCovered,
   passKeys,
+  dispatch,
   onClosed,
 }: {
   engine: Engine | undefined;
-  /** The page area, in window pixels. */
+  /** The page area the sidebar leaves, in window pixels. */
   area: Box | null;
-  /** The sidebar's side: the address is there. */
   side: "left" | "right";
+  /** Where the sidebar drew the extensions' buttons (`Geometry`). */
+  buttons: ReadonlyMap<string, Box>;
   /** The shell shows something of its own over the window. */
   isCovered: boolean;
   passKeys?: readonly string[];
+  dispatch: (action: Action) => void;
   /** The page it was over gets the keys back. */
   onClosed: (tab: number) => void;
 }): React.ReactElement | null {
@@ -47,6 +54,10 @@ export function ExtensionPopupLayer({
     });
   }, [engine, onClosed]);
   const isOpen = popup !== null;
+  const extension = popup?.extension ?? null;
+  // Its button is lit, and a peeking sidebar stays out while it is open.
+  useEffect(() => dispatch({ type: "extensionPopup", id: extension }), [dispatch, extension]);
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!isOpen) return;
     embed.current?.focus();
@@ -58,14 +69,28 @@ export function ExtensionPopupLayer({
     if (isOpen && isCovered) engine?.send({ type: "popupClose" });
   }, [engine, isOpen, isCovered]);
   if (!popup || !area || !engine?.popupSocket) return null;
+  const pressOutside = (): void => {
+    const other = pressed.current && boxAt(buttons, pressed.current.x, pressed.current.y);
+    pressed.current = null;
+    if (other && other !== popup.extension) dispatch({ type: "runExtension", id: other });
+    else engine.send({ type: "popupClose" });
+  };
   return (
     <View style={fill}>
-      <View accessibilityLabel="Close the extension" occlude onPress={() => engine.send({ type: "popupClose" })} style={fill} />
+      <View
+        accessibilityLabel="Close the extension"
+        occlude
+        onPointer={(event) => {
+          if (event.phase === "down") pressed.current = { x: event.x, y: event.y };
+        }}
+        onPress={pressOutside}
+        style={fill}
+      />
       <View
         occlude
         style={{
           position: "absolute",
-          ...popupCorner(area, popup, side),
+          ...popupCorner(area, popup, side, buttons.get(popup.extension)?.y),
           width: popup.width,
           height: popup.height,
           borderRadius: RADIUS.menu,

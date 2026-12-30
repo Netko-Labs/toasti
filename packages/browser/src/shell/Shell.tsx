@@ -26,6 +26,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, type GlassLook, type GlassSettings, glassLook, inkFor, sharpBackdrop } from "../glass.ts";
 import { holdsShortcutKey, holdsSpaceKey, type Platform, supportsLiquidGlass } from "../platform.ts";
+import { areaBeside } from "../state/extensions-page.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { bookmarkable } from "../state/library.ts";
@@ -82,6 +83,7 @@ import { ZenLayer } from "./Zen.tsx";
 import { useSites } from "../bridge/site.ts";
 import { useChromeSettings, useStubChromeSettings } from "../bridge/chrome-settings.ts";
 import { debugPrintShown } from "../bridge/print.ts";
+import { layerWidth } from "./lights.ts";
 import { FLOAT_INSET, Sidebar } from "./Sidebar.tsx";
 import { DragShield, SidebarGrip } from "./SidebarGrip.tsx";
 import { fillsWindow, fullscreenStart, leaveOnSwitch } from "./exclusive.ts";
@@ -855,9 +857,11 @@ export function Shell({
             </ThemeContext.Provider>
             <ExtensionPopupLayer
               engine={engine}
-              area={pageBox}
+              area={pageBox && state.sidebar === "peek" ? areaBeside(pageBox, sidebarSide, layerWidth(sidebarWidth, true), windowWidth) : pageBox}
               side={sidebarSide}
+              buttons={geometry.extensions}
               isCovered={state.overlay !== null || state.command !== null}
+              dispatch={dispatch}
               {...(pagePassKeys ? { passKeys: pagePassKeys } : {})}
               onClosed={popupClosed}
             />

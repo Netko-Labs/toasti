@@ -65,9 +65,11 @@ export function HoverCard({ card, place }: { card: HoverTarget; place: Record<st
           {cutMiddle(card.title, MOST_TITLE)}
         </Text>
       ) : null}
-      <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: titled ? theme.ink2 : theme.ink }}>
-        {cutMiddle(host, MOST_REST)}
-      </Text>
+      {host === "" ? null : (
+        <Text style={{ fontSize: TYPE.row, fontWeight: "medium", color: titled ? theme.ink2 : theme.ink }}>
+          {cutMiddle(host, MOST_REST)}
+        </Text>
+      )}
       {rest === "" ? null : (
         <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>
           {cutMiddle(rest, MOST_REST)}

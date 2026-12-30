@@ -47,9 +47,9 @@ export type LibraryAction =
   /** A bookmark's or folder's menu on the Library page, at the pointer; then its Move to, or its new name. */
   | { type: "openBookmarkMenu"; id: string; x: number; y: number }
   | { type: "bookmarkMenuStep"; step: "move" | "rename" }
-  /** An extension's menu on the Extensions page, at its button: its more, or its site access; then a step. */
-  | { type: "openExtensionMenu"; id: string; x: number; y: number; step: "more" | "access" }
-  | { type: "extensionMenuStep"; step: "details" | "remove" };
+  /** An extension's menu: on the Extensions page its more or its site access, in the sidebar its button's; then a step. */
+  | { type: "openExtensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "button" }
+  | { type: "extensionMenuStep"; step: "access" | "details" | "remove" };
 
 const TYPES = new Set<string>([
   "engineBookmarks",

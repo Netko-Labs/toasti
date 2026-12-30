@@ -53,7 +53,7 @@ export interface Settings {
   tabRows: TabRows;
   /** The sidebar slides, or moves at once. */
   motion: MotionSetting;
-  /** The extensions pinned to the site controls. */
+  /** The extensions with a button in the sidebar. */
   pinnedExtensions: string[];
   /** Where new bookmarks go: a Chrome folder's id, or null for other bookmarks. */
   bookmarkFolder: string | null;

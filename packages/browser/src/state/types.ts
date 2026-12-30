@@ -156,8 +156,8 @@ export type Overlay =
   | { kind: "bookmarkMenu"; id: string; x: number; y: number; step: "menu" | "move" | "rename" }
   /** A page's menu in the Library's Read later. */
   | { kind: "readingMenu"; url: string; x: number; y: number }
-  /** An extension's menu on the Extensions page (`shell/ExtensionMenus.tsx`): its more, its site access, its details, or Remove's question. */
-  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "more" | "access" | "details" | "remove" }
+  /** An extension's menu (`shell/ExtensionMenus.tsx`): its button's in the sidebar, its more, its site access, its details, or Remove's question. */
+  | { kind: "extensionMenu"; id: string; x: number; y: number; step: "button" | "more" | "access" | "details" | "remove" }
   /** An extension the person added, or one that couldn't be (`shell/ExtensionAdded.tsx`). */
   | { kind: "extensionAdded"; news: Exclude<ExtensionNews, { kind: "updated" }> };
 
@@ -218,7 +218,7 @@ export interface Prefs {
   tabRows: TabRows;
   /** Motion: the sidebar slides where the host can, or moves at once (`reduced`). */
   motion: MotionSetting;
-  /** The extensions pinned to the site controls (Chrome's ids), in the order they were pinned. */
+  /** The extensions with a button in the sidebar (Chrome's ids), in their order there. */
   pinnedExtensions: string[];
   /** The folder ❖D puts new bookmarks in (Chrome's id); null, or a folder that has gone: other bookmarks. */
   bookmarkFolder: string | null;
@@ -315,6 +315,8 @@ export interface BrowserState {
   /** Tabs selected with ⇧ or ❖ click, in this Space. */
   selected: string[];
   overlay: Overlay | null;
+  /** The extension whose popup is open over the page (macOS). */
+  extensionPopup: string | null;
   drag: DragState | null;
   /** What Settings sets that the shell's state reads (`docs/settings.md`). */
   prefs: Prefs;
@@ -503,6 +505,7 @@ export type Action =
   /** ❖T, the + row: the new tab page, with the command bar over it until something is typed. */
   | { type: "newTab" }
   /** One of Toasti's own pages (`state/internal.ts`): shown if open in this Space, else opened. */
+  | { type: "extensionPopup"; id: string | null }
   | { type: "openPage"; page: InternalPage; /** Settings' section to show ("sites"). */ section?: string }
   /** Change some of Settings' preferences. */
   | { type: "setPrefs"; prefs: Partial<Prefs> }

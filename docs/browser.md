@@ -103,8 +103,18 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
   its "Read later" (also in the Library button's menu, a link's menu and the command
   bar).
 - **Extensions** are cards with their switch, site access, pin (the pinned ones'
-  buttons show in the site controls) and developer mode's "Load unpacked…" and
+  buttons show in the sidebar) and developer mode's "Load unpacked…" and
   "Install from a file…".
+
+## Under the address
+
+- **Pinned extensions** are a row of bare icons (`shell/ExtensionRow.tsx`). A press runs
+  one on the shown page, and its icon stays lit while its popup is open (macOS). A right
+  click opens its menu: its options, where it may run, unpin, and the Extensions page. A
+  drag moves it (`shell/order-drag.ts`). Past what a line holds, a `+N` opens the rest.
+  With none pinned there is no row.
+- **Favorites** are squircle tiles (`shell/Favorites.tsx`, `shell/Squircle.tsx`), four to
+  a row and two rows at most; the last tile is then a `+N` that opens the rest under them.
 
 ## First run and import
 
@@ -149,8 +159,9 @@ sign-in pages to it.
 - The shell asks before one is added, asks for more or is removed
   (`extension_prompts_mac.cc`, `shell/ExtensionSheet.tsx`). One added is pinned, and a
   card says so (`shell/ExtensionAdded.tsx`).
-- Its popup is a bubble in the page's corner beside the address (`extension_popup_mac.cc`,
-  `shell/ExtensionPopup.tsx`; `docs/bridge.md`, "The popup on macOS").
+- Its popup is a bubble beside its button in the sidebar (`extension_popup_mac.cc`,
+  `shell/ExtensionPopup.tsx`; `docs/bridge.md`, "The popup on macOS"). A sidebar that is
+  peeking out stays out while the popup is open.
 - `chrome.tabs` and `chrome.windows` see every open tab, in the order they were opened, in
   one window. A window an extension opens is a tab, and so are its options and sign-in pages;
   a tab it moves to a window of its own is shown, and stays where it is.

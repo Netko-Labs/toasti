@@ -1,7 +1,7 @@
 /**
  * The Extensions page (`toasti:extensions`, the canvas's Extensions board), read from Chrome's
  * extensions: what each card's site-access pill says, the choices its menu offers, the search,
- * and the pinned ones the site controls show. Pure; `shell/ExtensionsPage.tsx` draws these.
+ * and the pinned ones in the sidebar. Pure; `shell/ExtensionsPage.tsx` and `shell/ExtensionRow.tsx` draw these.
  */
 import { type ExtensionInfo, type SiteAccess, sortedExtensions } from "./extensions.ts";
 import { EDGE, type Box, type Size } from "./place.ts";
@@ -52,7 +52,7 @@ export function shownExtensions(extensions: readonly ExtensionInfo[], text: stri
   });
 }
 
-/** The pinned extensions the site controls show: still there, on, with a button, in the order pinned. */
+/** The pinned extensions the sidebar shows: still there, on, with a button, in the order pinned. */
 export function pinnedButtons(extensions: readonly ExtensionInfo[], pinned: readonly string[]): ExtensionInfo[] {
   return pinned.flatMap((id) => {
     const extension = extensions.find((each) => each.id === id);
@@ -65,11 +65,30 @@ export function pinToggled(pinned: readonly string[], id: string): string[] {
   return pinned.includes(id) ? pinned.filter((each) => each !== id) : [...pinned, id];
 }
 
-/** Where an extension's popup goes: the page area's top corner on the address's side, inside the area. */
-export function popupCorner(area: Box, popup: Size, side: "left" | "right"): { left: number; top: number } {
-  const inset = Math.max(0, Math.min(EDGE, (area.width - popup.width) / 2));
+/** The pinned list with `id` moved before `before`, or to its end. The pinned ones not shown keep their places. */
+export function pinMoved(pinned: readonly string[], id: string, before: string | null): string[] {
+  const rest = pinned.filter((each) => each !== id);
+  const at = before === null ? -1 : rest.indexOf(before);
+  return at < 0 ? [...rest, id] : [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+/** What a floating sidebar leaves of the page area: it covers `sidebar` px from the window's edge on its side. */
+export function areaBeside(area: Box, side: "left" | "right", sidebar: number, windowWidth: number): Box {
+  const start = side === "left" ? Math.max(area.x, sidebar) : area.x;
+  const end = Math.min(area.x + area.width, side === "right" ? windowWidth - sidebar : windowWidth);
+  return { ...area, x: start, width: Math.max(0, end - start) };
+}
+
+/**
+ * Where an extension's popup goes: the page area's edge on the sidebar's side, inside the area,
+ * its top at `level` (its button's), or in the area's corner when its button isn't shown.
+ */
+export function popupCorner(area: Box, popup: Size, side: "left" | "right", level?: number): { left: number; top: number } {
+  const across = Math.max(0, Math.min(EDGE, (area.width - popup.width) / 2));
+  const down = Math.max(0, Math.min(EDGE, (area.height - popup.height) / 2));
+  const lowest = Math.max(area.y + down, area.y + area.height - popup.height - down);
   return {
-    left: side === "left" ? area.x + inset : area.x + area.width - popup.width - inset,
-    top: area.y + Math.max(0, Math.min(EDGE, (area.height - popup.height) / 2)),
+    left: side === "left" ? area.x + across : area.x + area.width - popup.width - across,
+    top: Math.min(lowest, Math.max(area.y + down, level ?? 0)),
   };
 }

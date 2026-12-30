@@ -8,6 +8,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 
 export interface HoverTarget {
   title: string;
+  /** Empty for a button (an extension's), which is only named. */
   url: string;
   /** What else is worth saying: asleep, playing. */
   note?: string;
