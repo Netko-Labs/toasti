@@ -21,7 +21,7 @@ void Pages::Command(const base::DictValue& data) {
   if (op == "quit")
     return Shutdown();
   if (op == "answer") {
-    if (!AnswerFiles(data) && !AnswerExtensions(data))
+    if (!AnswerFiles(data) && !AnswerExtensions(data) && !AnswerPasskey(data))
       Answer(data);
     return;
   }

@@ -2,7 +2,7 @@
  * What Chrome asks the shell to show over a page, drawn in Metal
  * (docs/bridge.md, "Popups and dialogs"): a context menu at the pointer, a
  * `<select>`'s options under it, JavaScript dialogs, logins and permission
- * prompts and an extension's install (what it may do) as sheets over the page, and a
+ * prompts an extension's install (what it may do) and passkeys as sheets over the page, and a
  * notification request held quietly
  * as a chip, and the pickers of date, time and colour fields
  * (`Pickers.tsx`). Each is answered by its id (`answer`); a press outside a
@@ -13,7 +13,7 @@
  * window, the sidebar included; the sheets are laid over the page area.
  */
 // conventions: >300 lines — one layer with its menus, lists and sheets; split when next touched
-import { type Bounds, Text, TextInput, View, type ViewHandle } from "@mirinjs/metal";
+import { type Bounds, Text, View, type ViewHandle } from "@mirinjs/metal";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Answer, FileRequest, PermissionKind, SelectItem, ShellRequest } from "../bridge/protocol.ts";
 import { chooserStart } from "../state/folders.ts";
@@ -31,11 +31,11 @@ import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { ExtensionInstallSheet } from "./ExtensionSheet.tsx";
 import { Icon, type IconName } from "./icons.tsx";
-import { useFieldKeys } from "./field-keys.ts";
 import { SpaceMark } from "./parts.tsx";
+import { PasskeySheet } from "./PasskeySheet.tsx";
 import { Picker } from "./Pickers.tsx";
 import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
-import { Body, Button, Buttons, Sheet } from "./sheet-parts.tsx";
+import { Body, Button, Buttons, Field, Sheet } from "./sheet-parts.tsx";
 
 const MENU_WIDTH = 248;
 const ROW = HEIGHT.menu;
@@ -120,7 +120,7 @@ export function Requests({
       {front ? (
         // A trap, new for each request: as it appears it takes the keyboard from the page, so
         // Escape reaches the shell and not the page behind it (mirin's `focusTrap`).
-        <View key={`${front.type}:${front.id}`} focusTrap style={owner ? fill : sheets}>
+        <View key={`${front.type}:${front.id}:${front.type === "passkey" ? front.step : ""}`} focusTrap style={owner ? fill : sheets}>
           {front.type === "menu" && owner && bounds ? <Menu request={inWindow(front, owner)} answer={answer} context={menu} bounds={bounds} /> : null}
           {front.type === "select" && owner && bounds ? <Select request={inWindow(front, owner)} answer={answer} bounds={bounds} /> : null}
           {front.type === "picker" && owner ? <Picker request={inWindow(front, owner)} answer={answer} /> : null}
@@ -128,6 +128,7 @@ export function Requests({
           {front.type === "auth" ? <AuthSheet request={front} answer={answer} /> : null}
           {front.type === "permission" ? <PermissionSheet request={front} answer={answer} /> : null}
           {front.type === "extensionInstall" ? <ExtensionInstallSheet request={front} answer={answer} /> : null}
+          {front.type === "passkey" ? <PasskeySheet request={front} answer={answer} /> : null}
           {front.type === "file" ? <FileSheet request={front} answer={answer} home={home} /> : null}
         </View>
       ) : null}
@@ -673,48 +674,6 @@ function Select({ request, answer, bounds }: { request: Extract<ShellRequest, { 
         </Popup>
       </MenuFrame>
     </>
-  );
-}
-
-function Field({
-  value,
-  onChange,
-  onSubmit,
-  placeholder,
-  secure = false,
-  autoFocus = false,
-}: {
-  value: string;
-  onChange: (text: string) => void;
-  onSubmit: () => void;
-  placeholder?: string;
-  secure?: boolean;
-  autoFocus?: boolean;
-}): React.ReactElement {
-  const theme = useTheme();
-  const fieldKeys = useFieldKeys();
-  return (
-    <TextInput
-      value={value}
-      autoFocus={autoFocus}
-      secureTextEntry={secure}
-      placeholder={placeholder}
-      onChangeText={onChange}
-      onSubmitEditing={onSubmit}
-      onKeyPress={fieldKeys}
-      style={{
-        height: HEIGHT.row,
-        fontSize: TYPE.body,
-        color: theme.ink,
-        placeholderColor: theme.mute,
-        backgroundColor: theme.field,
-        paddingLeft: SPACE.md,
-        paddingRight: SPACE.md,
-        borderRadius: RADIUS.control,
-        borderColor: theme.line,
-        focusBorderColor: theme.focus,
-      }}
-    />
   );
 }
 

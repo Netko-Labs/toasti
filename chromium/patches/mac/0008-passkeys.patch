@@ -1,0 +1,51 @@
+--- a/chrome/browser/ui/views/webauthn/BUILD.gn
++++ b/chrome/browser/ui/views/webauthn/BUILD.gn
+@@ -137,10 +137,15 @@
+     sources += [
+       "authenticator_touch_id_view.cc",
+       "mac_authentication_view.mm",
++      "//chrome/browser/toasti/passkey_step_mac.cc",
++      "//chrome/browser/toasti/passkey_step_mac.h",
++      "//chrome/browser/toasti/passkeys_mac.cc",
++      "//chrome/browser/toasti/passkeys_mac.h",
+     ]
+ 
+     deps += [
+       "//components/device_event_log",
++      "//components/qr_code_generator",
+       "//device/fido/strings:strings_grit",
+     ]
+ 
+--- a/chrome/browser/ui/views/webauthn/authenticator_request_dialog_view_controller_views.cc
++++ b/chrome/browser/ui/views/webauthn/authenticator_request_dialog_view_controller_views.cc
+@@ -8,6 +8,7 @@
+ #include <utility>
+ 
+ #include "base/scoped_observation.h"
++#include "build/build_config.h"
+ #include "chrome/browser/ui/views/extensions/security_dialog_tracker.h"
+ #include "chrome/browser/ui/views/webauthn/authenticator_request_dialog_view.h"
+ #include "chrome/browser/ui/views/webauthn/authenticator_request_sheet_view.h"
+@@ -17,11 +18,22 @@
+ #include "components/web_modal/web_contents_modal_dialog_manager.h"
+ #include "ui/views/widget/widget.h"
+ 
++#if BUILDFLAG(IS_MAC)
++#include "chrome/browser/toasti/passkeys_mac.h"
++#endif
++
+ // static
+ std::unique_ptr<AuthenticatorRequestDialogViewController>
+ AuthenticatorRequestDialogViewController::Create(
+     content::WebContents* web_contents,
+     AuthenticatorRequestDialogModel* model) {
++#if BUILDFLAG(IS_MAC)
++  // Toasti's pages have no window to be modal to: its shell draws the dialog.
++  if (auto shell = toasti::Passkeys::Open(web_contents, model)) {
++    return shell;
++  }
++#endif
++
+   // The authenticator request dialog will only be shown for common user-facing
+   // WebContents, which have a |manager|. Most other sources without managers,
+   // like service workers and extension background pages, do not allow WebAuthn

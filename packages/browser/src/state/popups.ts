@@ -37,13 +37,17 @@ export interface OwnerTab {
 
 /**
  * A message from Chrome into the requests: a dismissal takes one away, a popup replaces every
- * older popup (`replaced`, to answer as dismissed: a newer press won), anything else waits its turn.
+ * older popup (`replaced`, to answer as dismissed: a newer press won), a passkey's next step takes the
+ * last one's place, and anything else waits its turn.
  */
 export function arrive(
   requests: readonly ShellRequest[],
   message: ShellRequest | { type: "dismiss"; id: number },
 ): { requests: ShellRequest[]; replaced: number[] } {
   if (message.type === "dismiss") return { requests: requests.filter((r) => r.id !== message.id), replaced: [] };
+  if (message.type === "passkey" && requests.some((r) => r.id === message.id)) {
+    return { requests: requests.map((r) => (r.id === message.id ? message : r)), replaced: [] };
+  }
   if (!isPopup(message)) return { requests: [...requests, message], replaced: [] };
   const replaced = requests.filter(isPopup).map((r) => r.id);
   return { requests: [...requests.filter((r) => !isPopup(r)), message], replaced };

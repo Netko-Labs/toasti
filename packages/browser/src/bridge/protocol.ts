@@ -6,6 +6,7 @@
 // conventions: >300 lines — every message and its parser, one table; split when next touched
 import { type BookmarkItem, type BookmarkTree, parseBookmarks } from "../state/bookmarks.ts";
 import { parseReadingList, type ReadingEntry } from "../state/reading-list.ts";
+import { type PasskeyRequest, parsePasskey } from "../state/passkeys.ts";
 import type { SiteEntry } from "../state/chrome-settings.ts";
 import { parseSites } from "../state/chrome-settings.ts";
 import {
@@ -384,6 +385,7 @@ export type ShellRequest =
   | { type: "auth"; id: number; tab: number; authority: string; explanation: string; proxy: boolean }
   | { type: "permission"; id: number; tab: number; origin: string; kinds: PermissionKind[]; quiet: boolean }
   | ExtensionInstallRequest
+  | PasskeyRequest
   | PickerRequest
   | FileRequest;
 
@@ -510,6 +512,14 @@ export interface Answer {
   value?: string;
   /** A file dialog's files, absolute (`FileRequest`). */
   paths?: string[];
+  /** The passkey step answered: its sheet stays until Chrome shows the next one, or ends it. */
+  step?: number;
+  /** A passkey step's choice, by its `index`. */
+  pick?: number;
+  /** Back to every way a passkey can be used. */
+  other?: true;
+  /** A security key's PIN. */
+  pin?: string;
 }
 
 /** What `clearData` clears, and from when (Settings › Privacy). */
@@ -742,6 +752,8 @@ function parseRequest(value: Record<string, unknown>): ShellRequest | null {
     }
     case "extensionInstall":
       return parseExtensionInstall(value, id, tab);
+    case "passkey":
+      return parsePasskey(value, id, tab);
     case "picker":
       if (!PICKER_KINDS.includes(value.kind as string)) return null;
       return {
