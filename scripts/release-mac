@@ -137,6 +137,12 @@ async function requireNotarized(app: string, image: string): Promise<void> {
   await run(["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", image]);
 }
 
+/** Whether this commit's release exists, a draft included. */
+function isReleased(version: string, commit: string): boolean {
+  const view = ["gh", "release", "view", `v${version}`, "--repo", REPOSITORY, "--json", "targetCommitish", "--jq", ".targetCommitish"];
+  return Bun.spawnSync(view).stdout.toString().trim() === commit;
+}
+
 async function publish(folder: string, flags: string[]): Promise<void> {
   const { version, toasti, mirin: engine } = JSON.parse(await readFile(join(folder, "sources.json"), "utf8")) as Sources;
   requireMerged(root, toasti);
@@ -144,12 +150,15 @@ async function publish(folder: string, flags: string[]): Promise<void> {
   const image = disk(folder, version);
   await requireNotarized(join(folder, "Toasti.app"), image);
   const target = ["--id", APP_ID, "--github", REPOSITORY, "--commit", toasti];
-  try {
-    await run(["bun", metal, "release", join(folder, "Toasti.app"), ...target, ...flags], process.cwd(), { MIRIN_UPDATE_KEY: signingKey() });
-  } finally {
-    // Also when the release is up and only GitHub's "latest" link is late, which counts as a failure above.
-    await run(["gh", "release", "upload", `v${version}`, image, "--repo", REPOSITORY]);
-  }
+  const key = { MIRIN_UPDATE_KEY: signingKey() };
+  const failure = await run(["bun", metal, "release", join(folder, "Toasti.app"), ...target, ...flags], process.cwd(), key).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  // It also fails when the release is up and only GitHub's "latest" link is late. The .dmg still belongs there.
+  if (failure && !isReleased(version, toasti)) throw failure;
+  await run(["gh", "release", "upload", `v${version}`, image, "--repo", REPOSITORY]);
+  if (failure) throw failure;
 }
 
 const USAGE = "usage: scripts/release-mac build [--any-commit] | notarize <folder> | publish <folder> [--draft] [--notes <file>]";
