@@ -41,8 +41,8 @@
      "choosers/color_chooser.mojom",
 +    "choosers/dashi_picker.mojom",
      "choosers/date_time_chooser.mojom",
-     "choosers/file_chooser.mojom",
      "choosers/popup_menu.mojom",
+     "clipboard/clipboard.mojom",
 --- /dev/null
 +++ b/third_party/blink/renderer/core/html/forms/dashi_picker.h
 @@ -0,0 +1,73 @@

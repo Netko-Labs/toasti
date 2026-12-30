@@ -38,6 +38,23 @@ The check verifies the executable's architecture, version and optimization
 flags, then runs JavaScript on a local page in a temporary profile.
 `scripts/test/chromium-build` exercises script selection offline with fixtures.
 
+### Move to a newer Chromium
+
+Chrome fixes security bugs about every week, and Toasti has none of them
+until this is done.
+
+1. Set `CHROMIUM_VERSION` in `chromium/VERSION` to a stable release, and
+   `UNGOOGLED_TAG` to its match. Linux builds from the same pin.
+2. Run `scripts/fetch-chromium`. On a tree that has our patches in it, it
+   stops and prints the commands that take them out, with the files they
+   added. Check that `git -C chromium/src status` shows only our work, run
+   those commands, then fetch again.
+3. Build as above. The build puts the patches back in and names the first
+   one that doesn't apply. Fix it in `chromium/patches`, not in
+   `chromium/src`.
+4. Run `scripts/check-mac-perf` and the native tests
+   ([Check the integration](#check-the-integration)), and build on Linux.
+
 ## Signing and Keychain
 
 The build uses the single valid signing identity listed by

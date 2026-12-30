@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fetches depot_tools and the pinned Chromium (chromium/VERSION) without
 # history into chromium/src, then runs its hooks (toolchains, sysroot).
-# Safe to run again: it picks up where it stopped.
+# Safe to run again: it picks up where it stopped, and moves an existing tree
+# to a new pin.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=/dev/null
@@ -33,6 +34,28 @@ solutions = [{
 }]
 target_os = ["$target_os"]
 GCLIENT
+
+# gclient leaves an existing src on its old version ("managed": False).
+tag="refs/tags/$CHROMIUM_VERSION"
+here=$(git -C src show HEAD:chrome/VERSION 2>/dev/null | cut -d= -f2 | paste -sd. - || true)
+if [[ -n "$here" && "$here" != "$CHROMIUM_VERSION" ]]; then
+  # restore keeps the files our patches add, and a patch can't add a file that is there.
+  added=""
+  while read -r file; do
+    if [[ -n "$(git -C src ls-files --others -- "$file")" ]]; then added+=" $file"; fi
+  done < <(sed -n '/^--- \/dev\/null/{n;s/^+++ b\///p;}' patches/toasti/*.patch patches/mac/*.patch)
+  if [[ -n "$added" ]] || ! git -C src diff --quiet HEAD; then
+    {
+      echo "chromium/src has our patches or edits in it. Look at them with git -C chromium/src status,"
+      echo "then take them out and run this again:"
+      echo "  git -C chromium/src restore ."
+      [[ -z "$added" ]] || echo "  git -C chromium/src clean -f --$added"
+    } >&2
+    exit 1
+  fi
+  git -C src fetch --depth 1 origin "$tag:$tag"
+  git -C src checkout --quiet --detach "$tag"
+fi
 
 echo "== sync ${CHROMIUM_VERSION} (no history)"
 gclient sync --no-history --shallow --nohooks --jobs 16
