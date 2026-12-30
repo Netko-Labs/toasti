@@ -14,6 +14,9 @@ import type { Action } from "../state/types.ts";
 import { RADIUS, SHADOW, useTheme } from "../theme.ts";
 import { boxAt } from "./drag.ts";
 
+/** How long another extension's popup may take to come once its button was pressed: some have none. */
+const SWAP_MS = 1000;
+
 const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 export function ExtensionPopupLayer({
@@ -41,6 +44,8 @@ export function ExtensionPopupLayer({
 }): React.ReactElement | null {
   const theme = useTheme();
   const [popup, setPopup] = useState<ExtensionPopup | null>(null);
+  // The extension pressed while another's popup was open: that one closes before its own comes.
+  const [coming, setComing] = useState<string | null>(null);
   const embed = useRef<EmbedHandle>(null);
   const covered = useRef(isCovered);
   covered.current = isCovered;
@@ -48,15 +53,23 @@ export function ExtensionPopupLayer({
     let over: number | undefined;
     return engine?.onPopup?.((next) => {
       setPopup(next);
+      if (next) setComing((was) => (was === next.extension ? null : was));
       if (next) over = next.tab;
       // What covered it has the keys now.
       else if (over !== undefined && !covered.current) onClosed(over);
     });
   }, [engine, onClosed]);
   const isOpen = popup !== null;
-  const extension = popup?.extension ?? null;
+  useEffect(() => {
+    if (coming === null) return;
+    const none = setTimeout(() => setComing(null), SWAP_MS);
+    return () => clearTimeout(none);
+  }, [coming]);
+  const extension = coming ?? popup?.extension ?? null;
   // Its button is lit, and a peeking sidebar stays out while it is open.
-  useEffect(() => dispatch({ type: "extensionPopup", id: extension }), [dispatch, extension]);
+  useEffect(() => {
+    dispatch({ type: "extensionPopup", id: extension });
+  }, [dispatch, extension]);
   const pressed = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!isOpen) return;
@@ -72,8 +85,10 @@ export function ExtensionPopupLayer({
   const pressOutside = (): void => {
     const other = pressed.current && boxAt(buttons, pressed.current.x, pressed.current.y);
     pressed.current = null;
-    if (other && other !== popup.extension) dispatch({ type: "runExtension", id: other });
-    else engine.send({ type: "popupClose" });
+    if (other && other !== popup.extension) {
+      setComing(other);
+      dispatch({ type: "runExtension", id: other });
+    } else engine.send({ type: "popupClose" });
   };
   return (
     <View style={fill}>

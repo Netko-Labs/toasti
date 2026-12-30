@@ -2,11 +2,14 @@
 import { describe, expect, test } from "bun:test";
 import { type NativeEvent, type NativeTransport, render } from "@mirinjs/metal";
 import { glassLook } from "../src/glass.ts";
+import type { Engine } from "../src/bridge/engine.ts";
 import { ExtensionMenus } from "../src/shell/ExtensionMenus.tsx";
+import { ExtensionPopupLayer } from "../src/shell/ExtensionPopup.tsx";
 import { ExtensionRow } from "../src/shell/ExtensionRow.tsx";
 import { newGeometry } from "../src/shell/drag.ts";
 import { movedTo } from "../src/shell/order-drag.ts";
 import { EXTENSION, extensionFit, extensionSlot } from "../src/shell/sidebar-fit.ts";
+import type { ExtensionPopup } from "../src/state/extensions.ts";
 import { pinMoved } from "../src/state/extensions-page.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
@@ -45,6 +48,15 @@ function draw(element: (dispatch: (action: Action) => void) => React.ReactElemen
     settle,
     end: () => root.unmount(),
     frame: () => frame,
+    /** The press-catcher around a popup. */
+    outside: () => {
+      let id = "";
+      JSON.parse(frame, (_, value) => {
+        if (value?.props?.access?.label === "Close the extension") id = value.props.id;
+        return value;
+      });
+      return id;
+    },
     shown: () => buttons(JSON.parse(frame) as Node),
     node: (label: string) => buttons(JSON.parse(frame) as Node).find((each) => each.label === label)?.id ?? "",
     rowId: () => {
@@ -164,6 +176,63 @@ test("an open popup keeps a peeking sidebar out until it closes", () => {
   state = reduce(state, { type: "peekSidebar", open: false });
   expect(state.sidebar).toBe("peek");
   expect(reduce(state, { type: "extensionPopup", id: null }).sidebar).toBe("hidden");
+});
+
+describe("pressing another extension while one's popup is open", () => {
+  async function swap() {
+    let publish: (popup: ExtensionPopup | null) => void = () => {};
+    const sent: string[] = [];
+    const engine = {
+      popupSocket: "/tmp/none",
+      onPopup: (heard: typeof publish) => { publish = heard; return () => {}; },
+      send: ({ type }: { type: string }) => sent.push(type),
+    } as unknown as Engine;
+    const buttons = new Map([[COUNTER, { x: 10, y: 80, width: 30, height: 28 }], [READABLE, { x: 42, y: 80, width: 30, height: 28 }]]);
+    const onClosed = () => {};
+    const area = { x: 250, y: 8, width: 700, height: 600 };
+    const view = draw((dispatch) => (
+      <ExtensionPopupLayer engine={engine} area={area} side="left" buttons={buttons} isCovered={false} dispatch={dispatch} onClosed={onClosed} />
+    ));
+    await view.settle();
+    const open = (extension: string) => publish({ extension, tab: 1, width: 240, height: 150 });
+    open(COUNTER);
+    await view.settle();
+    const press = async (x: number) => {
+      const nodeId = view.outside();
+      await view.send({ type: "pointer", nodeId, phase: "down", x, y: 90 });
+      await view.send({ type: "press", nodeId, modifiers: {} });
+    };
+    const lit = () => view.actions.flatMap((action) => (action.type === "extensionPopup" ? [action.id] : []));
+    return { view, open, close: () => publish(null), press, lit, sent };
+  }
+
+  test("opens its popup, and nothing says none is open in between", async () => {
+    const { view, open, close, press, lit, sent } = await swap();
+    await press(50);
+    expect(view.actions).toContainEqual({ type: "runExtension", id: READABLE });
+    close();
+    await view.settle();
+    open(READABLE);
+    await view.settle();
+    expect(lit()).toEqual([null, COUNTER, READABLE]);
+    await press(500);
+    expect(sent).toEqual(["popupClose"]);
+    close();
+    await view.settle();
+    expect(lit().at(-1)).toBeNull();
+    view.end();
+  });
+
+  test("lets go when it has no popup", async () => {
+    const { view, close, press, lit } = await swap();
+    await press(50);
+    close();
+    await view.settle();
+    expect(lit().at(-1)).toBe(READABLE);
+    await Bun.sleep(1050);
+    expect(lit().at(-1)).toBeNull();
+    view.end();
+  });
 });
 
 describe("places in the row", () => {
