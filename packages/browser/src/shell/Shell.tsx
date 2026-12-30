@@ -873,7 +873,7 @@ export function Shell({
               look={raised}
               dispatch={dispatch}
             />
-            <ImportLayer state={state} dispatch={dispatch} />
+            <ImportLayer state={state} dispatch={dispatch} features={engine ? engine.features() : null} />
             <ThemeContext.Provider value={launcher.theme}>
               <CommandBar state={state} dispatch={dispatch} platform={platform} look={launcher.look} />
             </ThemeContext.Provider>

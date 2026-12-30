@@ -14,6 +14,9 @@ const methods = new Map([
   ["Emulation.setFocusEmulationEnabled", "focus"],
 ]);
 
+/** Chromium's limit for one line, either way (`Channel::kLimit`). */
+const MAX_LINE = 1024 * 1024;
+
 interface Layer {
   type: "layer";
   tab: number;
@@ -87,9 +90,9 @@ export class NativePages {
       while ((end = pending.indexOf("\n")) >= 0) {
         const line = pending.slice(0, end);
         pending = pending.slice(end + 1);
-        if (end >= 1024 * 1024 || !this.#receive(line)) throw new Error("Invalid WebContents message");
+        if (end >= MAX_LINE || !this.#receive(line)) throw new Error("Invalid WebContents message");
       }
-      if (pending.length >= 1024 * 1024) throw new Error("Oversized WebContents message");
+      if (pending.length >= MAX_LINE) throw new Error("Oversized WebContents message");
     }
     this.#ready.reject(new Error("Chromium closed the WebContents pipe"));
   }
@@ -135,6 +138,11 @@ export class NativePages {
   #write(message: object) {
     if (this.#closed) return;
     const bytes = Buffer.from(JSON.stringify(message) + "\n");
+    // Chromium quits on a longer line (`Channel::Read`), and every tab with it.
+    if (bytes.length > MAX_LINE) {
+      console.error(`toasti: a message of ${bytes.length} bytes is too long for Chromium's pipe, so it wasn't sent`);
+      return;
+    }
     try {
       let offset = 0;
       while (offset < bytes.length) {

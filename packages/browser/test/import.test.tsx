@@ -14,6 +14,8 @@ import { colorFor, iconFor } from "../src/import/map.ts";
 import { readProfile } from "../src/import/profile.ts";
 import { appIcon } from "../src/import/app-icons.ts";
 import { readSafari } from "../src/import/safari.ts";
+import { importLibrary } from "../src/bridge/commands.ts";
+import { keptBy } from "../src/import/kept.ts";
 import { anyPicked, choicesFor, firstPick, ImportLayer, importLines } from "../src/shell/ImportSheet.tsx";
 import { freeName, importCounts, type ImportPicks } from "../src/state/import.ts";
 import { commandItems } from "../src/state/commands.ts";
@@ -456,6 +458,21 @@ describe("the sheet", () => {
     ]);
   });
 
+  test("offers only what the engine can keep, and says what stays behind", () => {
+    const helium = {
+      ...readArc(arcText), browser: "helium" as const, spaces: [], favorites: [],
+      bookmarks: [{ title: "a", url: "https://a.example/", path: [] }],
+      history: 1, historyPages: [{ url: "https://a.example/", title: "A", visits: 3, typed: 1, last: 1 }],
+    };
+    const mac = keptBy(new Set(["webContents", "mute"]), helium);
+    expect(importLines(mac.data)).toEqual([]);
+    expect(importLibrary(mac.data, { spaces: true, tabs: true, favorites: true })).toEqual([]);
+    expect(mac.left).toBe("bookmarks and history");
+    expect(keptBy(new Set(["bookmarks"]), helium).left).toBe("history");
+    expect(keptBy(new Set(["bookmarks", "historyImport"]), helium)).toEqual({ data: helium, left: null });
+    expect(keptBy(null, helium)).toEqual({ data: helium, left: null });
+  });
+
   test("bookmarks alone can be imported: a line is on until it is switched off", () => {
     const picks = { spaces: true, tabs: true, favorites: true };
     expect(anyPicked([{ id: "bookmarks" }, { id: "history" }], picks)).toBe(true);
@@ -512,7 +529,7 @@ describe("the sheet", () => {
     };
     try {
       const state = reduce(stubState(), { type: "openImport" });
-      const root = render(<ImportLayer state={state} dispatch={() => {}} />, transport);
+      const root = render(<ImportLayer state={state} dispatch={() => {}} features={null} />, transport);
       await Bun.sleep(120);
       root.unmount();
     } finally {

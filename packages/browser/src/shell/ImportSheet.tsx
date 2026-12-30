@@ -10,11 +10,13 @@
  * Tostada peeks over the sheet (not a money, security or consent moment),
  * unless Classic is on.
  */
+// conventions: >300 lines — one sheet and its own small parts; split when next touched
 import { Image, Text, View } from "@mirinjs/metal";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { appIcon } from "../import/app-icons.ts";
 import { arcFolder, type FoundBrowser, type FoundProfile, findBrowsers } from "../import/find.ts";
+import { keptBy } from "../import/kept.ts";
 import { readProfile } from "../import/profile.ts";
 import { browserName, type Imported } from "../import/types.ts";
 import { importCounts, type ImportPicks } from "../state/import.ts";
@@ -73,7 +75,14 @@ export function importLines(data: Imported): { id: keyof ImportPicks; icon: Icon
   return lines;
 }
 
-export function ImportLayer({ state, dispatch }: { state: BrowserState; dispatch: (action: Action) => void }): React.ReactElement | null {
+interface ImportProps {
+  state: BrowserState;
+  dispatch: (action: Action) => void;
+  /** What the engine can do; null without one. */
+  features: ReadonlySet<string> | null;
+}
+
+export function ImportLayer({ state, dispatch, features }: ImportProps): React.ReactElement | null {
   // Offered once, after first run, when another browser is here.
   const welcome = useRef(state.welcome);
   useEffect(() => {
@@ -81,17 +90,17 @@ export function ImportLayer({ state, dispatch }: { state: BrowserState; dispatch
     welcome.current = state.welcome;
   }, [state.welcome, dispatch]);
   if (state.overlay?.kind !== "import") return null;
-  return <ImportSheet state={state} dispatch={dispatch} />;
+  return <ImportSheet state={state} dispatch={dispatch} features={features} />;
 }
 
-function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (action: Action) => void }): React.ReactElement {
+function ImportSheet({ state, dispatch, features }: ImportProps): React.ReactElement {
   const theme = useTheme();
   const choices = useMemo(() => choicesFor(findBrowsers(), process.platform), []);
   const [pick, setPick] = useState<{ choice: number; profile: number }>(() => ({ choice: firstPick(choices), profile: 0 }));
   const [arcCopy, setArcCopy] = useState<FoundProfile | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [data, setData] = useState<Imported | null>(null);
+  const [read, setRead] = useState<Imported | null>(null);
   const [picks, setPicks] = useState<ImportPicks>({ spaces: true, tabs: true, favorites: true });
   const [done, setDone] = useState(false);
   const choice = choices[pick.choice];
@@ -99,13 +108,14 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
 
   // Read the picked profile a moment after it is picked, so "Reading…" shows first.
   useEffect(() => {
-    setData(null);
+    setRead(null);
     if (!profile) return;
-    const timer = setTimeout(() => setData(readProfile(profile)), 16);
+    const timer = setTimeout(() => setRead(readProfile(profile)), 16);
     return () => clearTimeout(timer);
   }, [profile]);
 
   const close = () => dispatch({ type: "closeOverlay" });
+  const { data, left } = read ? keptBy(features, read) : { data: null, left: null };
   const from = choice ? browserName(choice.browser) : "";
   const lines = data ? importLines(data) : [];
   const anything = anyPicked(lines, picks);
@@ -190,7 +200,7 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
               {profile && data === null ? <Text style={{ fontSize: TYPE.row, color: theme.mute }}>Reading…</Text> : null}
               {data ? (
                 lines.length === 0 ? (
-                  <Text style={{ fontSize: TYPE.row, color: theme.mute }}>{`Nothing here Toasti can keep yet.`}</Text>
+                  <Text style={{ fontSize: TYPE.row, color: theme.mute }}>{left ? leftLine(left) : "Nothing here Toasti can keep yet."}</Text>
                 ) : (
                   <View>
                     {lines.map((line) => (
@@ -203,6 +213,11 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
                         onChange={(on) => setPicks({ ...picks, [line.id]: on })}
                       />
                     ))}
+                    {left ? (
+                      <View style={{ paddingTop: SPACE.sm }}>
+                        <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{leftLine(left)}</Text>
+                      </View>
+                    ) : null}
                   </View>
                 )
               ) : null}
@@ -256,6 +271,10 @@ function ImportSheet({ state, dispatch }: { state: BrowserState; dispatch: (acti
       ) : null}
     </View>
   );
+}
+
+function leftLine(left: string): string {
+  return `This version of Toasti can't bring ${left} yet.`;
 }
 
 function doneLine(counts: { spaces: number; tabs: number; folders: number; favorites: number }, from: string): string {

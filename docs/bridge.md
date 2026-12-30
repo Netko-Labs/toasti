@@ -131,7 +131,9 @@ resolution separately with each streaming service.
 - **Transport.** A Unix `SOCK_STREAM` socket. The shell listens on it, at
   `<run>/bridge.sock` next to the page's `<run>/page.sock`, and Chrome
   connects at startup.
-- **Framing.** One JSON object per line, UTF-8, and at most 1 MiB a line.
+- **Framing.** One JSON object per line, UTF-8, and at most 16 MiB a line. On
+  macOS the pipe takes less than 1 MiB, and Chromium quits on a longer line, so
+  `NativePages` logs one and doesn't send it.
 - **Unknown input.** A side skips a line it doesn't know and keeps going.
 
 ### Chrome to the shell

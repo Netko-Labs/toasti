@@ -94,6 +94,12 @@ On Linux, Arc is a chip of its own that opens the folder chooser for the
 Arc folder copied from a Mac or a PC. Tostada peeks over it (Classic hides
 Tostada).
 
+It offers only what the engine can keep (`import/kept.ts`): Bookmarks with
+`bookmarks` in `hello.features`, History with `historyImport`. The macOS engine
+has neither yet, so the sheet leaves them out and says so. Chrome, Brave, Edge,
+Vivaldi and Helium give nothing else, so there is nothing to import from them
+on a Mac for now.
+
 It opens from the command bar ("Import from another browser"), Settings ›
 Spaces ("Import…"), and once after first run when another browser is here.
 The picked profile is read a moment after it is picked, on the shell's
