@@ -1,4 +1,5 @@
 // Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
+// conventions: >300 lines — a test for each message; split when next touched
 
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
@@ -524,7 +525,7 @@ TEST(DashiBridgeMessages, Bookmarks) {
 
 TEST(DashiBridgeMessages, HistoryImport) {
   std::optional<Command> import = ParseCommand(
-      R"({"type":"historyImport","from":"firefox","entries":[)"
+      R"({"type":"historyImport","from":"firefox","request":3,"entries":[)"
       R"({"url":"https://bread.example/","title":"Bread","visits":4,)"
       R"("typed":1,"last":1765400000000},)"
       R"({"url":"about:config","last":1765400000000},)"
@@ -532,6 +533,7 @@ TEST(DashiBridgeMessages, HistoryImport) {
   ASSERT_TRUE(import);
   EXPECT_EQ(import->kind, CommandKind::kHistoryImport);
   EXPECT_EQ(import->source, "firefox");
+  EXPECT_EQ(import->request, 3);
   ASSERT_EQ(import->history.size(), 1u);
   EXPECT_EQ(import->history[0].title, u"Bread");
   EXPECT_EQ(import->history[0].visits, 4);

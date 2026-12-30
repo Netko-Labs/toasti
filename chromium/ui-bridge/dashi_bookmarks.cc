@@ -16,8 +16,8 @@
 #include "base/time/time.h"
 #include "base/values.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
-#include "chrome/browser/dashi/dashi_bridge.h"
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
+#include "chrome/browser/dashi/dashi_link.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/bookmarks/browser/bookmark_node.h"
 #include "components/bookmarks/browser/bookmark_utils.h"
@@ -60,27 +60,31 @@ std::optional<base::Time> Added(double ms) {
   return base::Time::FromMillisecondsSinceUnixEpoch(ms);
 }
 
-void AddItems(BookmarkModel* model,
-              const BookmarkNode* parent,
-              const std::vector<bridge::BookmarkItem>& items) {
+// How many bookmarks (not folders) it added.
+int AddItems(BookmarkModel* model,
+             const BookmarkNode* parent,
+             const std::vector<bridge::BookmarkItem>& items) {
+  int added = 0;
   for (const bridge::BookmarkItem& item : items) {
     const size_t at = parent->children().size();
     if (!item.url.is_empty()) {
       const std::u16string title =
           item.title.empty() ? base::UTF8ToUTF16(item.url.spec()) : item.title;
       model->AddURL(parent, at, title, item.url, nullptr, Added(item.added));
+      ++added;
       continue;
     }
     const BookmarkNode* folder =
         model->AddFolder(parent, at, item.title, nullptr, Added(item.added));
-    AddItems(model, folder, item.children);
+    added += AddItems(model, folder, item.children);
   }
+  return added;
 }
 
 }  // namespace
 
-Bookmarks::Bookmarks(DashiBridge* bridge, Profile* profile)
-    : bridge_(bridge),
+Bookmarks::Bookmarks(ShellLink* link, Profile* profile)
+    : link_(link),
       model_(BookmarkModelFactory::GetForBrowserContext(profile)) {
   if (!model_) {
     return;
@@ -116,7 +120,7 @@ void Bookmarks::BookmarkModelBeingDeleted() {
 
 void Bookmarks::Send() {
   scheduled_ = false;
-  if (!model_ || !model_->loaded() || !bridge_->connected()) {
+  if (!model_ || !model_->loaded() || !link_->connected()) {
     return;
   }
   // During extensive changes (an import, sync) wait for their end, which
@@ -124,24 +128,26 @@ void Bookmarks::Send() {
   if (model_->IsDoingExtensiveChanges()) {
     return;
   }
-  bridge_->WriteMessage(
+  link_->WriteMessage(
       bridge::BookmarksMessage(ToShell(model_->bookmark_bar_node()),
                                ToShell(model_->other_node()),
                                ToShell(model_->mobile_node())));
 }
 
-void Bookmarks::Handle(const bridge::Command& command) {
+bool Bookmarks::Handle(const bridge::Command& command) {
   if (!model_ || !model_->loaded()) {
     LOG(WARNING) << "Toasti bridge: bookmarks aren't loaded yet";
-    return;
+    return false;
   }
-  const auto reply = [&](const BookmarkNode* node) {
+  const auto reply = [&](const BookmarkNode* node, int added) {
     if (command.request != 0 && node) {
-      bridge_->WriteMessage(base::DictValue()
-                                .Set("type", "bookmarkAdded")
-                                .Set("request", command.request)
-                                .Set("id", base::NumberToString(node->id())));
+      link_->WriteMessage(base::DictValue()
+                              .Set("type", "bookmarkAdded")
+                              .Set("request", command.request)
+                              .Set("id", base::NumberToString(node->id()))
+                              .Set("added", added));
     }
+    return node != nullptr;
   };
   const BookmarkNode* parent =
       command.parent ? bookmarks::GetBookmarkNodeByID(model_, command.parent)
@@ -154,22 +160,20 @@ void Bookmarks::Handle(const bridge::Command& command) {
   switch (command.kind) {
     case bridge::CommandKind::kBookmarkAdd: {
       if (!parent || !parent->is_folder()) {
-        return;
+        return false;
       }
       const size_t at = Place(parent, command.index);
       if (command.has_url) {
         const std::u16string title =
             command.title.empty() ? base::UTF8ToUTF16(command.url.spec())
                                   : command.title;
-        reply(model_->AddNewURL(parent, at, title, command.url));
-      } else {
-        reply(model_->AddFolder(parent, at, command.title));
+        return reply(model_->AddNewURL(parent, at, title, command.url), 1);
       }
-      return;
+      return reply(model_->AddFolder(parent, at, command.title), 0);
     }
     case bridge::CommandKind::kBookmarkEdit:
       if (!node || model_->is_permanent_node(node)) {
-        return;
+        return false;
       }
       if (command.has_title) {
         model_->SetTitle(node, command.title, kUser);
@@ -177,29 +181,29 @@ void Bookmarks::Handle(const bridge::Command& command) {
       if (command.has_url && node->is_url()) {
         model_->SetURL(node, command.url, kUser);
       }
-      return;
+      return true;
     case bridge::CommandKind::kBookmarkMove:
       // Never into itself or a folder inside it (HasAncestor is true for
       // the node itself too; said outright here).
       if (!node || !parent || model_->is_permanent_node(node) ||
           !parent->is_folder() || parent == node ||
           parent->HasAncestor(node)) {
-        return;
+        return false;
       }
       model_->Move(node, parent, Place(parent, command.index));
-      return;
+      return true;
     case bridge::CommandKind::kBookmarkRemove:
       if (!node || model_->is_permanent_node(node)) {
-        return;
+        return false;
       }
       model_->Remove(node, kUser, FROM_HERE);
-      return;
+      return true;
     case bridge::CommandKind::kBookmarkImport: {
       // Other bookmarks, unless a folder is named.
       const BookmarkNode* into =
           command.parent ? parent : model_->other_node();
       if (!into || !into->is_folder()) {
-        return;
+        return false;
       }
       // As Chrome's importer writes: one extensive change, which also
       // keeps the undo service out (it can't group while suspended).
@@ -208,13 +212,12 @@ void Bookmarks::Handle(const bridge::Command& command) {
         into = model_->AddFolder(into, Place(into, command.index),
                                  command.title);
       }
-      AddItems(model_, into, command.items);
+      const int added = AddItems(model_, into, command.items);
       model_->EndExtensiveChanges();
-      reply(into);
-      return;
+      return reply(into, added);
     }
     default:
-      return;
+      return false;
   }
 }
 

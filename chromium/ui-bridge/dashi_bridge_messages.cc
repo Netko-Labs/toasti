@@ -1,4 +1,5 @@
 // Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
+// conventions: >300 lines — every message and its parser, one table; split when next touched
 
 #include "chrome/browser/dashi/dashi_bridge_messages.h"
 
@@ -262,9 +263,11 @@ std::optional<Command> ParseCommand(std::string_view line) {
   }
   std::optional<base::DictValue> message =
       base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
-  if (!message) {
-    return std::nullopt;
-  }
+  return message ? ParseCommand(*message) : std::nullopt;
+}
+
+std::optional<Command> ParseCommand(const base::DictValue& root) {
+  const base::DictValue* message = &root;
   const std::string* type = message->FindString("type");
   if (!type) {
     return std::nullopt;
@@ -851,6 +854,7 @@ std::optional<Command> ParseCommand(std::string_view line) {
       return std::nullopt;
     }
     command.source = *from;
+    command.request = message->FindInt("request").value_or(0);
     for (const base::Value& value : *entries) {
       const base::DictValue* entry = value.GetIfDict();
       if (!entry) {

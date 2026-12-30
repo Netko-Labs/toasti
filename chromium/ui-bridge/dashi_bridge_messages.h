@@ -1,4 +1,5 @@
 // Copyright 2026 Netko Labs. MIT License (Toasti's LICENSE).
+// conventions: >300 lines — every message's fields, one table; split when next touched
 
 #ifndef CHROME_BROWSER_DASHI_DASHI_BRIDGE_MESSAGES_H_
 #define CHROME_BROWSER_DASHI_DASHI_BRIDGE_MESSAGES_H_
@@ -321,7 +322,8 @@ struct Command {
   // Bookmarks: the node and its new parent (BookmarkNode ids), where in it
   // (none: at the end), its title and whether one was given (kBookmarkEdit
   // changes only what it names; `url` is the bookmark's), and the request
-  // `bookmarkAdded` answers (0: none).
+  // `bookmarkAdded` answers (0: none), as `historyImported` does for
+  // kHistoryImport.
   int64_t bookmark = 0;
   int64_t parent = 0;
   std::optional<size_t> index;
@@ -353,6 +355,8 @@ inline constexpr size_t kMaxLanguages = 64;
 // the shell may not open (javascript:). An older Chrome takes a newer
 // command as unknown, and drops it.
 std::optional<Command> ParseCommand(std::string_view line);
+// The same, from a message already read.
+std::optional<Command> ParseCommand(const base::DictValue& root);
 
 }  // namespace dashi::bridge
 
