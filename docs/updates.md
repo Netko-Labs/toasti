@@ -43,7 +43,17 @@ works.
 ## Ship a release
 
 1. Set the next version in `packages/browser/src/version.ts` and merge it.
-2. From this Mac, with both repositories on `main` and nothing uncommitted,
+2. If Chromium, its patches or `chromium/mac-native` changed since the last
+   release, build and package the engine again. The release takes the packaged
+   engine, not the newest build, so skipping this ships the old one. The
+   packager won't overwrite, so give it a new folder.
+
+   ```sh
+   scripts/build-chromium perf chrome
+   TOASTI_PERF_OUT="$PWD/chromium/out/engine-0.3.0" scripts/package-mac-perf
+   ```
+
+3. From this Mac, with both repositories on `main` and nothing uncommitted,
    build it and try it. Quit any other Toasti first, since both use the same
    profile.
 
@@ -52,7 +62,7 @@ works.
    open chromium/out/release-0.2.0-abc1234/Toasti.app
    ```
 
-3. Publish exactly that build.
+4. Publish exactly that build.
 
    ```sh
    scripts/release-mac publish chromium/out/release-0.2.0-abc1234 --notes notes.md
