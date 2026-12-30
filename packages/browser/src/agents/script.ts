@@ -1,13 +1,16 @@
 /**
  * The page side (page/inject.ts) as one script to evaluate in Toasti's
- * isolated world: bundled once, on first use, and kept.
+ * isolated world: bundled once, on first use, and kept. A compiled Toasti has no
+ * sources to bundle: scripts/compile-shell put the script beside it.
  */
 import { join } from "node:path";
+import { packaged, resources } from "../paths.ts";
 
 let bundled: Promise<string> | null = null;
 
 export function pageScript(): Promise<string> {
   bundled ??= (async () => {
+    if (packaged) return await Bun.file(join(resources, "page.js")).text();
     const result = await Bun.build({
       entrypoints: [join(import.meta.dir, "page/inject.ts")],
       target: "browser",

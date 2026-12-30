@@ -13,7 +13,8 @@
 # (chromium/src/out/Perf) when there is one, else the development build
 # (out/Dev), in this checkout or in the main checkout when this is a git
 # worktree, which has no Chromium tree. MIRIN_METAL_HOST names the Metal host,
-# BUN the Bun to run.
+# BUN the Bun to run. On Linux the shell runs compiled (scripts/compile-shell);
+# TOASTI_COMPILE=0 runs it from the sources, with React's development build.
 set -euo pipefail
 
 bin=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
@@ -71,6 +72,20 @@ warn_if_old() {
   fi
 }
 
+# The shell's command line: compiled, or the sources where that can't be.
+shell_command() {
+  local app
+  if [[ $(uname -s) == Linux && "${TOASTI_COMPILE:-1}" != 0 ]]; then
+    if app=$(BUN="$bun" "$repo/scripts/compile-shell"); then
+      export BUN_JSC_numberOfGCMarkers=${BUN_JSC_numberOfGCMarkers:-1} BUN_GC_TIMER_DISABLE=${BUN_GC_TIMER_DISABLE:-1}
+      shell_cmd=("$app")
+      return
+    fi
+    echo "toasti: the shell didn't compile; running it from the sources" >&2
+  fi
+  shell_cmd=("$bun" "$browser/src/main.tsx")
+}
+
 case "${1:-}" in
   mcp)
     shift
@@ -91,7 +106,8 @@ case "${1:-}" in
     ;;
   --stub)
     shift
-    exec "$bun" "$browser/src/main.tsx" "$@"
+    shell_command
+    exec "${shell_cmd[@]}" "$@"
     ;;
 esac
 
@@ -161,7 +177,8 @@ capped() {
 # Not exec: the shell (Bun) is a child, so its end is logged, with its exit
 # code or the signal that ended it. A window that vanished says why: Chrome's
 # and the Metal host's ends are logged by the shell (main.tsx, engine.ts).
-CHROMIUM_OUT="$out" "$bun" "$browser/src/main.tsx" --chrome ${url[@]+"${url[@]}"} "$@" > >(capped) 2>&1 &
+shell_command
+CHROMIUM_OUT="$out" "${shell_cmd[@]}" --chrome ${url[@]+"${url[@]}"} "$@" > >(capped) 2>&1 &
 shell=$!
 # The person's Ctrl+C or a stop reaches the shell, which quits Chrome as a person would.
 trap 'kill -TERM "$shell" 2>/dev/null' TERM INT HUP

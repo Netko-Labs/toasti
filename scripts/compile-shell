@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# compile-shell: Toasti's shell compiled ahead of time for this machine, from the
+# checkout as it is now. Prints the program's path. Kept in the user's cache and
+# built again (about a second) when a source, the host or Bun changed. Linux;
+# scripts/package-mac-app makes the Mac's.
+set -euo pipefail
+repo=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+browser="$repo/packages/browser"
+bun=${BUN:-$(command -v bun || echo "$HOME/.bun/bin/bun")}
+metal=$(readlink -f "$browser/node_modules/@mirinjs/metal")
+host=$(readlink -f "${MIRIN_METAL_HOST:-$repo/../mirin/crates/mirin-metal/target/release/mirin-metal-host}")
+[[ -x "$host" ]] || { echo "compile-shell: no Metal host at $host" >&2; exit 1; }
+
+key=$({
+  "$bun" --revision
+  find "$browser/src" "$browser/package.json" "$browser/bun.lock" "$metal/src" "$host" "$repo/chromium/VERSION" \
+    "$repo/scripts/compile-shell" -type f -printf '%p %s %T@\n' | LC_ALL=C sort
+} | sha256sum | cut -c1-16)
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/toasti/shell"
+# One folder for each checkout, so two worktrees don't undo each other's.
+mine="$cache/$(printf %s "$repo" | sha256sum | cut -c1-12)"
+app="$mine/$key/app/app"
+if [[ ! -x "$app" ]]; then
+  mkdir -p "$mine"
+  stage=$(mktemp -d "$mine/.build.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  # From $stage: a bunfig.toml or .env where the person happens to be says nothing here.
+  (cd "$stage" && "$bun" "$metal/src/cli.ts" build "$browser/src/main.tsx" \
+    --id dev.netko.toasti --name Toasti --host "$host" --out "$stage/app" --aot >&2)
+  # Where paths.ts looks for them; page.js is agents/script.ts's.
+  mkdir "$stage/Resources"
+  (cd "$stage" && "$bun" build "$browser/src/agents/page/inject.ts" --target=browser --format=iife --minify \
+    --outfile "$stage/Resources/page.js" >&2)
+  ln -s "$browser/assets" "$stage/Resources/assets"
+  cp "$repo/chromium/VERSION" "$stage/Resources/VERSION"
+  # Another start may have built the same one meanwhile: its copy is as good.
+  mv -T "$stage" "$mine/$key" 2>/dev/null || [[ -x "$app" ]]
+  # Older builds of this checkout go; one that still runs keeps its open files.
+  find "$mine" -mindepth 1 -maxdepth 1 -type d ! -name "$key" ! -name '.build.*' -mmin +60 -exec rm -rf {} +
+fi
+echo "$app"
