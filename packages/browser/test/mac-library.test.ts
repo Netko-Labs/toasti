@@ -22,6 +22,18 @@ function library(refuses = false) {
   return { mac, sent, heard, imports, answer };
 }
 
+test("a listener that comes later hears the bookmarks and the extensions as they are now", () => {
+  const { mac } = library();
+  const extensions = (developerMode: boolean): LibraryMessage => ({ type: "extensions", extensions: [], developerMode });
+  mac.receive(extensions(false));
+  mac.receive(TREE);
+  mac.receive(extensions(true));
+  mac.receive({ type: "extensionNews", news: { kind: "failed", message: "No." } });
+  const late: LibraryMessage[] = [];
+  mac.listen((message) => late.push(message));
+  expect(late).toEqual([extensions(true), TREE]);
+});
+
 describe("an import's history in parts", () => {
   test("parts are measured in bytes, keep the order and lose nothing", () => {
     const pages = Array.from({ length: 5000 }, (_, i) => page(i, "履歴🍞".repeat(20)));

@@ -51,7 +51,9 @@ void Channel::StartReading() {
                                 .Append("pieces")
                                 .Append("bookmarks")
                                 .Append("historyImport")
-                                .Append("importResults")));
+                                .Append("importResults")
+                                .Append("extensions")
+                                .Append("extensionInstall")));
 }
 
 void Channel::Send(const base::DictValue& message) {

@@ -3,6 +3,8 @@
 import { closeSync, writeSync } from "node:fs";
 import { ENGINE_NEW_TAB } from "../state/internal.ts";
 import { parseEngineLine, type Dismiss, type EngineCommand, type EngineTab, type LibraryMessage, type ShellRequest } from "./protocol.ts";
+import { parseLayer, type Layer } from "./mac-layer.ts";
+import type { MacPopup } from "./mac-popup.ts";
 import type { MacSurface } from "./mac-surface.ts";
 import type { Viewport } from "./mac-input.ts";
 
@@ -35,32 +37,6 @@ export function pipeLines(json: string): string[] {
   return lines;
 }
 
-interface Layer {
-  type: "layer";
-  tab: number;
-  context: number;
-  width: number;
-  height: number;
-  scale: number;
-}
-
-export function parseLayer(line: string): Layer | { type: "clear"; tab: number } | null {
-  let message;
-  try {
-    message = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!message || !Number.isSafeInteger(message.tab) || message.tab < 0) return null;
-  if (message.type === "clear") return { type: "clear", tab: message.tab };
-  const { tab, context, width, height, scale } = message;
-  if (message.type !== "layer" || !tab || !Number.isInteger(context) || context < 1 || context > 0xffffffff ||
-      !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-      width > 16384 || height > 16384 || width * height > 64 * 1024 * 1024 ||
-      !Number.isFinite(scale) || scale < 0.5 || scale > 8) return null;
-  return { type: "layer", tab, context, width, height, scale };
-}
-
 export class NativePages {
   #ready = Promise.withResolvers<void>();
   #started = false;
@@ -77,6 +53,7 @@ export class NativePages {
   constructor(
     private readonly pipe: { read: number; write: number },
     private readonly surface: MacSurface,
+    private readonly popup: MacPopup,
     private readonly publish: (tabs: EngineTab[]) => void,
     private readonly request: (request: ShellRequest | Dismiss) => void,
     private readonly library: (message: LibraryMessage) => void,
@@ -149,6 +126,12 @@ export class NativePages {
           this.surface.layer(message);
         }
         break;
+      case "popup":
+        if (message.tab === this.#tab) this.popup.show(message);
+        break;
+      case "popupClosed":
+        this.popup.closed();
+        break;
       case "tabs":
         if (this.#favicons) {
           // Rebuild from live tabs only, so closing a tab releases its bytes.
@@ -161,12 +144,16 @@ export class NativePages {
         break;
       case "dialog":
       case "file":
+      case "extensionInstall":
       case "dismiss": this.request(message); break;
       case "bookmarks":
       case "bookmarkAdded":
       case "historyResults":
       case "historyChanged":
-      case "historyImported": this.library(message); break;
+      case "historyImported":
+      case "extensions":
+      case "extensionLoaded":
+      case "extensionNews": this.library(message); break;
       default: return false;
     }
     return true;
@@ -229,6 +216,14 @@ export class NativePages {
     this.#write({ type: "input", tab: this.#tab, event: { ...params, method } });
   }
 
+  /** Input on the open popup's embed. */
+  popupInput(name: string, params: Record<string, unknown>) {
+    const method = methods.get(name);
+    const tab = this.popup.tab();
+    if (!method || !tab) return;
+    this.#write({ type: "input", tab, popup: true, event: { ...params, method } });
+  }
+
   command(command: EngineCommand): boolean {
     return this.#write(command);
   }
@@ -238,6 +233,7 @@ export class NativePages {
     clearTimeout(this.#retry);
     this.#ready.reject(new Error("Chromium exited"));
     this.surface.clear();
+    this.popup.closed();
     closeSync(this.pipe.write);
   }
 }

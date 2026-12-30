@@ -1,5 +1,6 @@
 /**
- * Bookmarks and history over Chromium's pipe on macOS (docs/bridge.md, "Bookmarks", "History").
+ * Bookmarks, history and extensions over Chromium's pipe on macOS (docs/bridge.md, "Bookmarks",
+ * "History", "Extensions").
  * An import's history goes in parts, each answered before the next, so the tabs go on meanwhile.
  * The shell gets one answer for all of them, short when Chromium kept fewer or went away.
  */
@@ -38,7 +39,8 @@ interface Running {
 
 export class MacLibrary {
   #listeners = new Set<(message: LibraryMessage) => void>();
-  #tree?: LibraryMessage;
+  /** The bookmarks and the extensions, as Chromium sent them last: for a listener that comes later. */
+  #latest = new Map<"bookmarks" | "extensions", LibraryMessage>();
   /** Chromium has read its bookmarks. It refuses an import before that. */
   #isLoaded = false;
   /** Chromium went and nobody has started it again. */
@@ -55,7 +57,7 @@ export class MacLibrary {
 
   listen(listener: (message: LibraryMessage) => void): () => void {
     this.#listeners.add(listener);
-    if (this.#tree) listener(this.#tree);
+    for (const message of this.#latest.values()) listener(message);
     return () => { this.#listeners.delete(listener); };
   }
 
@@ -81,10 +83,8 @@ export class MacLibrary {
       return this.#next();
     }
     if (message.type === "bookmarkAdded") this.#asked.delete(message.request);
-    if (message.type === "bookmarks") {
-      this.#tree = message;
-      this.#isLoaded = true;
-    }
+    if (message.type === "bookmarks" || message.type === "extensions") this.#latest.set(message.type, message);
+    if (message.type === "bookmarks") this.#isLoaded = true;
     this.#emit(message);
     if (this.#isLoaded) for (const command of this.#held.splice(0)) this.#importBookmarks(command);
   }

@@ -569,8 +569,10 @@ export type EngineCommand =
   | { type: "extensionSiteAccess"; id: string; site: string; granted: boolean }
   | { type: "extensionDeveloperMode"; on: boolean }
   | { type: "extensionLoadUnpacked"; path: string }
-  /** A click on the extension's button on `tab`: a popup opens in a Glance. */
+  /** A click on the extension's button on `tab`: a popup opens in a Glance (on macOS in its own bubble, `onPopup`). */
   | { type: "extensionAction"; id: string; tab: number }
+  /** Closes the extension popup that is open (macOS). */
+  | { type: "popupClose" }
   /** Installs a `.crx` (absolute), asking the person first; developer mode only. Only to a Chrome whose `hello` lists `extensionInstall`. */
   | { type: "extensionInstallFile"; path: string }
   /** Settings from Chrome (docs/bridge.md, "Settings from Chrome"); each only to a Chrome whose `hello` lists `sites`, `languages` or `downloadAsk`. */

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { NativePages, parseLayer, pipeLines } from "../src/bridge/mac-native.ts";
+import { parseLayer } from "../src/bridge/mac-layer.ts";
+import { NativePages, pipeLines } from "../src/bridge/mac-native.ts";
+import { MacPopup } from "../src/bridge/mac-popup.ts";
 import type { LibraryMessage } from "../src/bridge/protocol.ts";
 
 const layer = { type: "layer" as const, tab: 7, context: 0xffffffff, width: 2044, height: 1608, scale: 2 };
@@ -37,7 +39,7 @@ test("a Chromium slow to read still gets a long message whole, and its long answ
   const surface = { producer() {}, clear() {}, layer() {}, visible: () => false, frame() {}, close() {} };
   const heard: LibraryMessage[] = [];
   let failures = 0;
-  const pages = new NativePages({ write, read }, surface as never, () => {}, () => {}, (message) => heard.push(message), false, () => { failures++; });
+  const pages = new NativePages({ write, read }, surface as never, new MacPopup(surface, () => {}), () => {}, () => {}, (message) => heard.push(message), false, () => { failures++; });
   await pages.start("about:blank");
   const entries = Array.from({ length: 30000 }, (_, i) => ({ url: `https://a.example/${i}`, title: `Títle ${i} ${"y".repeat(60)}`, visits: 1, typed: 0, last: i, time: i }));
   expect(pages.command({ type: "historyImport", from: "helium", entries })).toBe(true);

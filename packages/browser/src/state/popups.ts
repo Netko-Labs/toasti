@@ -78,15 +78,16 @@ export function stalePopups(
 }
 
 /**
- * What is drawn: the popups whose page shows, and the sheets of a page that shows (a file dialog
- * shows over whatever is shown: its tab may be none, a download asking where to save).
+ * What is drawn: the popups whose page shows, and the sheets of a page that shows. A file dialog
+ * and an extension's question show over whatever is shown: a download asks where to save with no
+ * tab, and the Extensions page, which covers its tab, adds extensions too.
  */
 export function shownRequests(
   requests: readonly ShellRequest[],
   owners: Owners,
   idOf: (engineTab: number) => string,
 ): ShellRequest[] {
-  return requests.filter((r) => r.type === "file" || owners.has(idOf(r.tab)));
+  return requests.filter((r) => r.type === "file" || r.type === "extensionInstall" || owners.has(idOf(r.tab)));
 }
 
 /** A popup in window pixels: Chrome's place is its page's, from the top left of the embed it came from. */

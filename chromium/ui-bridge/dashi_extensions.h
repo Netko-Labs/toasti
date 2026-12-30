@@ -26,7 +26,7 @@ class WebContents;
 
 namespace dashi {
 
-class DashiBridge;
+class ShellLink;
 
 namespace bridge {
 struct Command;
@@ -44,7 +44,7 @@ class Extensions : public extensions::ExtensionRegistryObserver,
                    public extensions::PermissionsManager::Observer,
                    public ExtensionEnableFlowDelegate {
  public:
-  Extensions(DashiBridge* bridge, Profile* profile);
+  Extensions(ShellLink* shell, Profile* profile);
   Extensions(const Extensions&) = delete;
   Extensions& operator=(const Extensions&) = delete;
   ~Extensions() override;
@@ -92,7 +92,7 @@ class Extensions : public extensions::ExtensionRegistryObserver,
   void InstallFile(const base::FilePath& crx);
   void Enable(const extensions::Extension& extension);
 
-  raw_ptr<DashiBridge> bridge_;
+  raw_ptr<ShellLink> shell_;
   raw_ptr<Profile> profile_;
   bool scheduled_ = false;
   // Turning on an extension whose update asked for more: it asks first.

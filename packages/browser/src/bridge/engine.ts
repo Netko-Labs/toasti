@@ -14,6 +14,7 @@ import type { Socket, Subprocess } from "bun";
 import { chromeCommand } from "./chrome-command.ts";
 import { describeExit } from "../exits.ts";
 import type { CdpPipe } from "../agents/cdp.ts";
+import type { ExtensionPopup } from "../state/extensions.ts";
 import type { ReopenedTab } from "./mac-tabs.ts";
 import {
   type Dismiss,
@@ -58,6 +59,10 @@ export interface Engine {
   onExclusiveAccess(listener: (access: ExclusiveAccess) => void): () => void;
   /** Calls `listener` with each `site` and `siteData` Chrome sends (after `site`, `sitePermission`, `clearSite`). */
   onSite(listener: (message: SiteInfo | SiteData) => void): () => void;
+  /** The socket of the open extension popup's embed, where the engine draws popups on their own (macOS). */
+  popupSocket?: string;
+  /** Calls `listener` with the extension popup that is open, as it opens, resizes and closes (null). */
+  onPopup?(listener: (popup: ExtensionPopup | null) => void): () => void;
   /** Calls `listener` with each downloads or history message; returns the way to stop. */
   onLibrary(listener: (message: LibraryMessage) => void): () => void;
   /**

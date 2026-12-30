@@ -5,6 +5,7 @@ import { installWords, NEWS_KEPT, sitePattern, sortedExtensions } from "../src/s
 import { activeTab, reduce } from "../src/state/reduce.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
+import { shownRequests } from "../src/state/popups.ts";
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 const message = {
@@ -125,6 +126,11 @@ describe("extensions", () => {
     expect(installWords(parsed)).toEqual({ title: "Add “Crumbs”?", accept: "Add extension" });
     expect(installWords({ ...parsed, kind: "reEnable" })).toEqual({ title: "Turn “Crumbs” back on?", accept: "Turn on" });
     expect(installWords({ ...parsed, kind: "permissions" }).title).toBe("“Crumbs” asks for more");
+    const removal = parseEngineLine(JSON.stringify({ ...parsed, kind: "remove", by: "Tidy", permissions: [] }));
+    if (removal?.type !== "extensionInstall") throw new Error("not a request");
+    expect([installWords(removal), removal.by]).toEqual([{ title: "Remove “Crumbs”?", accept: "Remove" }, "Tidy"]);
+    // Toasti's own pages cover their tab, and extensions are added from one of them.
+    expect(shownRequests([parsed], new Map(), String)).toEqual([parsed]);
     // A kind Toasti doesn't ask (an administrator's approval), or a file icon, isn't taken.
     expect(parseEngineLine(JSON.stringify({ type: "extensionInstall", id: 9, tab: 7, kind: "request", permissions: [] }))).toBeNull();
     const fileIcon = parseEngineLine(JSON.stringify({ type: "extensionInstall", id: 9, tab: 7, kind: "install", icon: "/etc/x.png", permissions: [] }));
@@ -151,6 +157,18 @@ describe("extensions", () => {
     expect(state.extensions?.news?.length).toBe(3);
     for (let i = 0; i < NEWS_KEPT + 5; i++) state = reduce(state, { type: "extensionNews", news: { kind: "failed", message: `${i}` } });
     expect(state.extensions?.news?.length).toBe(NEWS_KEPT);
+  });
+
+  test("one the person added says so, with its button pinned; Chrome's own update says nothing", () => {
+    let state = withExtensions();
+    state = reduce(state, { type: "extensionNews", news: { kind: "updated", id: ID, name: "Crumbs", from: "1.2", to: "1.3" } });
+    expect(state.overlay).toBeNull();
+    const added = { kind: "installed" as const, id: ID, name: "Crumbs" };
+    state = reduce(reduce(state, { type: "extensionNews", news: added }), { type: "extensionNews", news: added });
+    expect(state.overlay).toEqual({ kind: "extensionAdded", news: added });
+    expect(state.prefs.pinnedExtensions).toEqual([ID]);
+    const failed = { kind: "failed" as const, message: "Package is invalid." };
+    expect(reduce(state, { type: "extensionNews", news: failed }).overlay).toEqual({ kind: "extensionAdded", news: failed });
   });
 
   test("a .crx is installed by Chrome, which asks first", () => {

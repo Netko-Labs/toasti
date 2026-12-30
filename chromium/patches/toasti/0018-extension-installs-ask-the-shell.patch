@@ -1,6 +1,6 @@
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1888,6 +1888,15 @@
+@@ -1888,6 +1888,17 @@
      ]
    }
  
@@ -10,6 +10,8 @@
 +    sources += [
 +      "dashi/dashi_extension_install.cc",
 +      "dashi/dashi_extension_install.h",
++      "dashi/dashi_extension_prompt.cc",
++      "dashi/dashi_extension_prompt.h",
 +    ]
 +  }
 +

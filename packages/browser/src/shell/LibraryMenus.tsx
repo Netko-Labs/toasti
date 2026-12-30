@@ -5,6 +5,7 @@
  * pick another, or remove it. Chrome owns the bookmarks: each change is asked of it, and these
  * show what it sends back. A page's menu in Read later (Chrome's reading list) is here too.
  */
+// conventions: >300 lines — the menus of one page; split when next touched
 import { ScrollView, Text, TextInput, View } from "@mirinjs/metal";
 import { useState } from "react";
 import type { GlassLook } from "../glass.ts";
@@ -17,14 +18,12 @@ import { HEIGHT, RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { useFieldKeys } from "./field-keys.ts";
 import { Icon } from "./icons.tsx";
-import { Divider, Item, Menu, MENU_WIDTH, place, type Spot } from "./SpaceOverlays.tsx";
+import { cardCorner, Divider, Item, Menu, MENU_WIDTH, place, type Spot } from "./SpaceOverlays.tsx";
 
 type Dispatch = (action: Action) => void;
 type Size = { width: number; height: number };
 
-/** The "Bookmarked" card's width, and how far it keeps from the window's corner. */
 const CARD_WIDTH = 320;
-const CARD_INSET = 12;
 /** A Move to list longer than this scrolls. */
 const MOVE_ROWS = 10;
 
@@ -252,10 +251,9 @@ function Bookmarked({ url, state, dispatch, look, size }: { url: string; state: 
   const marks = bookmarksOf(tree, url);
   const bookmark = marks[0];
   const parent = bookmark ? placeOf(tree, bookmark.id)?.parent : undefined;
-  const left = state.prefs.sidebarSide === "right" ? CARD_INSET : Math.max(CARD_INSET, size.width - CARD_WIDTH - CARD_INSET);
   const folders = folderList(tree);
   return (
-    <Menu look={look} at={{ left, top: CARD_INSET }} label="Bookmarked" width={CARD_WIDTH}>
+    <Menu look={look} at={cardCorner(state, size, CARD_WIDTH)} label="Bookmarked" width={CARD_WIDTH}>
       <View style={{ padding: 10, gap: SPACE.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE.sm }}>
           <Icon name="bookmark" size={18} color={theme.accentInk} weight="fill" />

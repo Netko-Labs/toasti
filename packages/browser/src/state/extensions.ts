@@ -46,9 +46,9 @@ export type ExtensionNews =
 /** The most news kept. */
 export const NEWS_KEPT = 20;
 
-/** What Chrome asks the person before an extension runs with more (`extensionInstall`). */
-export type ExtensionPromptKind = "install" | "reEnable" | "permissions" | "external" | "remote" | "repair";
-const PROMPT_KINDS: readonly string[] = ["install", "reEnable", "permissions", "external", "remote", "repair"];
+/** What Chrome asks the person before an extension runs with more, or goes (`extensionInstall`). */
+export type ExtensionPromptKind = "install" | "reEnable" | "permissions" | "external" | "remote" | "repair" | "remove";
+const PROMPT_KINDS: readonly string[] = ["install", "reEnable", "permissions", "external", "remote", "repair", "remove"];
 
 /** One thing the extension may do, in Chrome's words, with its details ("Read your history"). */
 export interface ExtensionPermission {
@@ -75,6 +75,16 @@ export interface ExtensionInstallRequest {
   webStore: boolean;
   /** What it may do; empty when it asks for nothing special. */
   permissions: ExtensionPermission[];
+  /** With `remove`, the name of the extension that asked for it. */
+  by?: string;
+}
+
+/** An extension's popup, open over the page it was opened on (macOS), in points. */
+export interface ExtensionPopup {
+  extension: string;
+  tab: number;
+  width: number;
+  height: number;
 }
 
 /** Chrome's `extensionInstall` request, or null when it isn't one Toasti can show. */
@@ -95,6 +105,7 @@ export function parseExtensionInstall(value: Record<string, unknown>, id: number
     icon: str(value.icon).startsWith("data:image/png;base64,") ? str(value.icon) : "",
     webStore: value.webStore === true,
     permissions: permissions.filter((permission) => permission.text !== ""),
+    ...(str(value.by) ? { by: str(value.by) } : {}),
   };
 }
 
@@ -114,6 +125,8 @@ export function installWords(request: ExtensionInstallRequest): { title: string;
       return { title: `Add ${name} from your other device?`, accept: "Add extension" };
     case "repair":
       return { title: `Repair ${name}?`, accept: "Repair" };
+    case "remove":
+      return { title: `Remove ${name}?`, accept: "Remove" };
   }
 }
 
