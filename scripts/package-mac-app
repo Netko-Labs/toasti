@@ -31,6 +31,9 @@ mkdir -p "$app/Contents/Frameworks" "$resources/assets"
 ditto "$engine" "$app/Contents/Frameworks/Chromium.app"
 ditto "$browser/assets/pages" "$resources/assets/pages"
 ditto "$browser/assets/fonts" "$resources/assets/fonts"
+# The agents' page script: a compiled shell has no sources to bundle it from.
+bun build "$browser/src/agents/page/inject.ts" --target=browser --format=iife --minify --outfile "$resources/page.js"
+[[ -s "$resources/page.js" ]]
 cp "$root/chromium/VERSION" "$root/LICENSE" "$browser/src/shell/PHOSPHOR-LICENSE" "$resources/"
 cp "$root/chromium/src/LICENSE" "$resources/Chromium-LICENSE"
 
