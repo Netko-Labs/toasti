@@ -28,6 +28,9 @@ export function shortcutKey(platform: Platform): ShortcutKey {
   return platform === "dashi" || platform === "mac" ? "super" : "ctrl";
 }
 
+/** The Mac engine doesn't find, zoom, copy or put tabs to sleep yet. */
+export const hasPageTools = (platform: Platform): boolean => platform !== "mac";
+
 /** How a shortcut is written on this platform: "❖L", "⌘L", "Ctrl+L". */
 export function shortcutLabel(platform: Platform, key: string): string {
   const name = key.length === 1 ? key.toUpperCase() : key;

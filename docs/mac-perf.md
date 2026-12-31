@@ -179,7 +179,7 @@ The default launch uses `--toasti-web-contents` with
 The shell and browser exchange newline-delimited JSON on inherited file
 descriptors 3 and 4. The native bridge owns navigation, background tab
 visibility, focus, text and pointer input, dialogs and muting. There is no
-DevTools session or debugging port. The shell uses its existing private
+debugging port, and a DevTools session only while a page's developer tools are open. The shell uses its existing private
 Unix socket to receive viewport and input events from Mirin.
 
 Chromium's favicon driver handles icon discovery, downloads and caching
@@ -216,7 +216,9 @@ session"). The Linux bridge also provides agents, split panes, downloads,
 the reading list, clearing browsing data in Settings, find, media controls,
 site permissions and full session restore, with each tab's history. Those integrations are still pending on macOS.
 A right click on a page opens the shell's menu with Chrome's rows, minus
-Inspect, Find and Glance (`docs/bridge.md`, "Context menu rows").
+Find and Glance (`docs/bridge.md`, "Context menu rows"). The developer tools
+open in a tab beside their page (`docs/bridge.md`, "Developer tools"). The shell
+offers no find, zoom, duplicate or sleep there until the engine has them.
 Bookmarks and history work as on Linux: visits are recorded, the Library and
 History pages show, search and edit them, and an import brings them in
 (`docs/import.md`). File fields open

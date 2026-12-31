@@ -210,6 +210,8 @@ Each tab has these fields:
   when it sleeps (see "Memory Saver"). Sent again on each lifecycle change
   (`LifecycleUnitObserver`).
 
+- `inspects`: on macOS, the tab whose developer tools this one is; missing on any other.
+
 A shell takes `favicon`, `progress`, `crashed`, `target`, `audible`, `muted`, `zoom`, `security`
 and `sleep` as optional: a Chrome from before them sends none (no favicon, progress 0 while
 loading, else 1, no target, no speaker, 100%, no lock, awake).
@@ -279,6 +281,27 @@ docked, the page's width unchanged).
 The command bar has "Open developer tools" for a page Chrome shows, and the page's menu has
 Inspect, which inspects the element clicked (`DevToolsWindow::InspectElement` at the menu's
 place). Chrome's own keys (Ctrl+Shift+I, F12) work while the page has the keyboard.
+
+### On macOS
+
+There DevTools is a tab of its own, right after its page and in its folder:
+Chrome's DevTools window needs a `Browser`, and Toasti's Mac tabs have none.
+`toasti/devtools_mac.cc` hosts the same frontend through `DevToolsUIBindings`,
+and patch `0011` makes Chromium call Toasti's tabs pages, without which the
+tools join but show nothing. A tools tab carries `inspects`, its page's tab.
+
+- `devtools` opens a page's tools or shows the ones it has; for a tools tab it
+  closes them and goes back to the page. Inspect does the first, at the
+  element clicked. One tab of tools for each page.
+- `reload` on a tools tab reloads its page, and `go` opens a new tab.
+- They close with their page, never go to Cleaned up, and don't come back
+  after a restart or a crash.
+- ⌥⌘I, View > Open Developer Tools and the command bar all send `devtools`.
+  Mirin's menus take no Option, so the menu row can't show its keys.
+
+The page is hidden while its tools show, so its timers slow down and the
+highlight over an element can't be seen. To pick an element, start picking in
+the tools, show the page's tab and click: the tools come forward by themselves.
 
 ## Popups and dialogs
 
@@ -418,8 +441,8 @@ the shell has its own of). The fields, all optional on top of
 Chrome window (`Browser`), and some of Chrome's commands crash without one.
 So the list is the other way round: only commands known to run without it
 are sent (`IsOffered` in `dashi_context_menu.cc`), and Reload and Save page
-ask the tab itself. Not there: Inspect (DevTools is a window of Chrome's,
-which the engine never shows), Find, Glance and split. Save image, Save
+ask the tab itself. Inspect opens the tools in a tab ("Developer tools").
+Not there: Find, Glance and split. Save image, Save
 link as and Save page ask where with a `file` request. `keys` keep the same
 words (`Ctrl+Z`, which the shell writes ⌘Z), only on rows whose keys work
 in a page there. `WebContentsDelegate::HandleContextMenu` hands the click to

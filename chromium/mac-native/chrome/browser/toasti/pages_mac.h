@@ -55,6 +55,7 @@ class Pages final : public Channel,
   int ActiveTab() override;
   int TabOf(Contents* page) override;
   void Request(base::DictValue message) override;
+  void Inspect(content::RenderFrameHost& frame, gfx::Point at) override;
   void Notify(Contents* page, base::DictValue message) override;
 
   // ExtensionWindow::Tabs:
@@ -104,6 +105,7 @@ class Pages final : public Channel,
   void Input(const base::DictValue& data);
   void Go(const base::DictValue& data);
   void Navigate(const base::DictValue& data);
+  void ToggleDevTools(int id);
   void ClickExtension(const base::DictValue& data);
   void ClosePopup();
 

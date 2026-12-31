@@ -53,3 +53,23 @@ test("menu commands follow the active tab, navigation state and sidebar", () => 
     { type: "openPage", page: "settings", section: "shortcuts" },
   ]);
 });
+
+test("Toasti's new tab page has no developer tools, though Chromium holds a tab for it", () => {
+  const blank = (url: string) => {
+    const state = stubState(true);
+    return menuState({ ...state, spaces: state.spaces.map((space) => ({ ...space, active: "e1", tabs: [{ id: "e1", title: "", url }] })) }).devtools;
+  };
+  expect(blank("toasti:newtab")).toBeUndefined();
+  expect(blank("https://a.example/")).toBe("open");
+});
+
+test("the developer tools open and close from View, for a page of Chromium's only", () => {
+  const label = (menus: ReturnType<typeof fixture>["menus"]) =>
+    menus.find((menu) => menu.label === "View")?.items.find((item) => item.type === "command" && item.id === "devtools");
+  const page = fixture({ tab: "e1", devtools: "open" });
+  expect(label(page.menus)).toMatchObject({ label: "Open Developer Tools", disabled: false });
+  page.select("devtools");
+  expect(page.log).toEqual([{ type: "devtools", tab: "e1" }]);
+  expect(label(fixture({ tab: "e2", devtools: "close" }).menus)).toMatchObject({ label: "Close Developer Tools" });
+  expect(label(fixture({ tab: "toasti-1", devtools: undefined }).menus)).toMatchObject({ disabled: true });
+});

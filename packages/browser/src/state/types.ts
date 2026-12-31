@@ -40,6 +40,8 @@ export interface Tab {
   sleep?: "frozen" | "discarded";
   /** Shown beside the page (`pane`) or over it (`glance`) in an embed of its own (Chrome's tabs; `state/panes.ts`). */
   pane?: TabPane;
+  /** The developer tools for this tab (`Tab.id`), in a tab of their own (macOS). */
+  inspects?: string;
   canGoBack?: boolean;
   canGoForward?: boolean;
   /** Pinned in its Space: above Today, never cleaned up. */

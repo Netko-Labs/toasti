@@ -31,3 +31,14 @@ test("no debug entries without the trace", () => {
   const ids = commandItems(asking(stubState(false), "debug"), "dashi").map((item) => item.id);
   expect(ids.filter((id) => id.startsWith("debug"))).toEqual([]);
 });
+
+test("on the Mac only what its engine does is offered", () => {
+  const start = stubState(false);
+  const state = { ...start, engine: true, spaces: start.spaces.map((space) => ({ ...space, active: space.active && "e1", tabs: space.tabs.map((tab) => tab.id === space.active ? { ...tab, id: "e1" } : tab) })) };
+  const ids = (text: string, platform: "mac" | "linux") => commandItems(asking(state, text), platform).map((item) => item.id);
+  for (const text of ["zoom", "find on page", "duplicate", "to sleep"]) {
+    expect(ids(text, "mac").filter((id) => !id.startsWith("go"))).toEqual([]);
+  }
+  expect(ids("zoom", "linux")).toContain("zoomIn");
+  expect(ids("developer", "mac")).toContain("devtools");
+});

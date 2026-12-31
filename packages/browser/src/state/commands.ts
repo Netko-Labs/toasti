@@ -1,3 +1,4 @@
+// conventions: >300 lines — one list, ranked in one place; split when next touched
 /**
  * What the command bar offers for a query: where the text goes, the tabs
  * that match, and the browser's actions. The plan ranks Dashi's own results
@@ -5,7 +6,7 @@
  * at run time.
  */
 import { tintName } from "../glass.ts";
-import { ctrlShiftLabel, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
+import { ctrlShiftLabel, hasPageTools, type Platform, shiftShortcutLabel, shortcutLabel, spaceKeyLabel } from "../platform.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { THEMES as SIDEBAR_THEMES } from "../themes.ts";
 import { isSearch, toUrl } from "./address.ts";
@@ -41,6 +42,7 @@ export interface CommandItem {
 }
 
 const MOST = 8;
+const DEVTOOLS_LABEL = "⌥⌘I";
 
 const THEMES: { theme: ThemeSetting; label: string; icon: "monitor" | "sun" | "moon" }[] = [
   { theme: "system", label: "Theme: System", icon: "monitor" },
@@ -141,18 +143,31 @@ function soundItems(state: BrowserState, tab: Tab | null): CommandItem[] {
  */
 function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): CommandItem[] {
   if (!tab || internalPage(tab.url) !== null) return [];
+  const isMac = platform === "mac";
+  const devtools: CommandItem = {
+    id: "devtools",
+    group: "Actions",
+    label: tab.inspects ? "Close developer tools" : "Open developer tools",
+    detail: isMac ? DEVTOOLS_LABEL : "Beside the page",
+    icon: "terminal-window",
+    action: { type: "devtools", tab: tab.id },
+  };
+  if (tab.inspects) return [devtools];
   // The page's address and what is in it: any page Chrome shows.
   const web = /^https?:/.test(tab.url);
   const page: CommandItem[] = [
     ...(web
       ? [{ id: "cleanLink", group: "Actions" as const, label: "Copy clean link", detail: "Without trackers", icon: "link" as const, copy: cleanLink(tab.url), action: { type: "closeCommand" } as Action }]
       : []),
-    { id: "find", group: "Actions", label: "Find on page", detail: shortcutLabel(platform, "F"), icon: "search", action: { type: "openFind" } },
+    ...(hasPageTools(platform)
+      ? [{ id: "find", group: "Actions" as const, label: "Find on page", detail: shortcutLabel(platform, "F"), icon: "search" as const, action: { type: "openFind" } as Action }]
+      : []),
     ...(web || tab.url.startsWith("file:")
       ? [{ id: "source", group: "Actions" as const, label: "View page source", detail: "New tab", icon: "code" as const, action: { type: "go", text: `view-source:${tab.url}`, newTab: true } as Action }]
       : []),
   ];
   if (engineId(tab.id) === null) return page;
+  if (!hasPageTools(platform)) return [...page, devtools];
   const badge = zoomBadge(tab);
   const items: CommandItem[] = [
     { id: "zoomIn", group: "Actions", label: "Zoom in", detail: badge ?? shortcutLabel(platform, "+"), icon: "search", action: { type: "zoom", how: "in" } },
@@ -161,7 +176,7 @@ function pageItems(state: BrowserState, tab: Tab | null, platform: Platform): Co
       ? [{ id: "zoomReset", group: "Actions" as const, label: "Actual size", detail: badge, icon: "search" as const, action: { type: "zoom", how: "reset" } as Action }]
       : []),
     { id: "duplicate", group: "Actions", label: "Duplicate tab", icon: "copy", action: { type: "duplicateTab", tab: tab.id } },
-    { id: "devtools", group: "Actions", label: "Open developer tools", detail: "Beside the page", icon: "terminal-window", action: { type: "devtools", tab: tab.id } },
+    devtools,
   ];
   const sleepy = currentSpace(state).tabs.filter((t) => t.id !== tab.id && engineId(t.id) !== null && t.sleep !== "discarded" && !t.audible);
   items.unshift(...page);

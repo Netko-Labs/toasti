@@ -2,6 +2,8 @@
  * replacement when something AppKit displays or enables has changed. */
 import type { ApplicationMenu, ApplicationMenuItem, DesktopServices } from "@mirinjs/metal";
 import { useEffect, useRef } from "react";
+import { engineId } from "../state/engine-tabs.ts";
+import { internalPage } from "../state/internal.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { type UpdateModel, useUpdates } from "./updates.ts";
@@ -21,6 +23,7 @@ export function menuState(state: BrowserState) {
   return {
     blocked: Boolean(state.welcome || state.askEngine),
     tab: tab?.id,
+    devtools: tab && engineId(tab.id) !== null && internalPage(tab.url) === null ? (tab.inspects ? ("close" as const) : ("open" as const)) : undefined,
     back: Boolean(tab?.canGoBack),
     forward: Boolean(tab?.canGoForward),
     loading: Boolean(tab?.loading),
@@ -100,6 +103,11 @@ export function macCommands(
         action("reload", "Reload Page", { type: "reload" }, "Cmd+R", !state.tab),
         action("stop", "Stop Loading", { type: "stop" }, undefined, !state.loading),
         separator,
+        // Its shortcut is ⌥⌘I (`keyAction`): Mirin's menus know no Option.
+        item("devtools", state.devtools === "close" ? "Close Developer Tools" : "Open Developer Tools", () => {
+          if (state.tab) dispatch({ type: "devtools", tab: state.tab });
+        }, undefined, state.blocked || !state.devtools),
+        separator,
         action("sidebar", state.pinned ? "Hide Sidebar" : "Show Sidebar", { type: "toggleSidebar" }, "Cmd+S"),
         action("colour", "Sidebar Colour and Glass…", { type: "customize", open: true, scope: "space" }),
         // AppKit adds Enter/Exit Full Screen to View.
@@ -145,7 +153,7 @@ export function macCommands(
 }
 
 export function useMacMenu(menu: MacMenu | undefined, state: BrowserState, dispatch: Dispatch): void {
-  const { blocked, tab, back, forward, loading, cycle, closed, pinned } = menuState(state);
+  const { blocked, tab, devtools, back, forward, loading, cycle, closed, pinned } = menuState(state);
   const updates = useUpdates();
   const latest = useRef(updates);
   latest.current = updates;
@@ -153,9 +161,9 @@ export function useMacMenu(menu: MacMenu | undefined, state: BrowserState, dispa
   const updateItem = updating === "ready" || updating === "installing" ? updating : updating && "check";
   useEffect(() => {
     if (!menu) return;
-    const { menus, select } = macCommands(menu, { blocked, tab, back, forward, loading, cycle, closed, pinned }, dispatch, latest.current);
+    const { menus, select } = macCommands(menu, { blocked, tab, devtools, back, forward, loading, cycle, closed, pinned }, dispatch, latest.current);
     const off = menu.desktop.onApplicationMenu(select);
     void menu.desktop.setApplicationMenu(menus).catch((error: unknown) => console.error("toasti: menu unavailable", error));
     return off;
-  }, [menu, dispatch, blocked, tab, back, forward, loading, cycle, closed, pinned, updateItem]);
+  }, [menu, dispatch, blocked, tab, devtools, back, forward, loading, cycle, closed, pinned, updateItem]);
 }

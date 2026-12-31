@@ -50,6 +50,10 @@ export class MacTabs {
   /** A Chromium starts, the first or one after a crash: every tab waits again. Gives the address it opens first. */
   begin(): string | undefined {
     this.#spare = undefined;
+    // The developer tools went with it; their page comes back.
+    const inspected = this.#front?.tab.inspects;
+    this.#entries = this.#entries.filter(({ tab }) => tab.inspects === undefined);
+    if (inspected !== undefined) this.#front = this.#entries.find(({ tab }) => tab.id === inspected);
     for (const entry of this.#entries) {
       const { id, url, title, favicon, muted } = entry.tab;
       entry.page = undefined;
@@ -99,6 +103,8 @@ export class MacTabs {
         return this.#open(entry);
       case "reload":
         return this.#open(entry, true);
+      case "devtools":
+        return this.#open(entry, false, command);
     }
   }
 
@@ -122,8 +128,9 @@ export class MacTabs {
     entry.opening = muted ? [{ type: "mute", tab: id, muted }] : [];
   }
 
-  #open(entry: Entry, background?: boolean): void {
+  #open(entry: Entry, background?: boolean, then?: EngineCommand): void {
     this.#expect(entry);
+    if (then) entry.opening?.push(then);
     this.send({ type: "go", url: entry.tab.url, ...(background ? { background } : {}) });
   }
 
@@ -137,7 +144,7 @@ export class MacTabs {
 
   /** A page Chromium made: the waiting tab it was asked for (by address, else the oldest), or a new one. */
   #adopt(page: EngineTab): { entry: Entry; commands: EngineCommand[] } {
-    const asked = this.#entries.filter((entry) => entry.opening);
+    const asked = page.inspects === undefined ? this.#entries.filter((entry) => entry.opening) : [];
     let entry = asked.find(({ tab }) => tab.url === page.url) ?? asked[0];
     if (!entry) {
       entry = { tab: { ...page, id: ++this.#next } };
@@ -153,9 +160,11 @@ export class MacTabs {
   #dress(entry: Entry, page: EngineTab): EngineTab {
     if (page.url !== entry.look?.url) entry.look = undefined;
     const { look } = entry;
+    const { inspects, ...rest } = page;
     const isUntitled = page.loading || !page.title;
     return {
-      ...page,
+      ...rest,
+      ...(inspects !== undefined ? { inspects: this.idOf(inspects) } : {}),
       id: entry.tab.id,
       title: (isUntitled && look?.title) || page.title,
       favicon: page.favicon || look?.favicon || "",

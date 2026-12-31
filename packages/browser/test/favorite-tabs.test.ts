@@ -92,3 +92,12 @@ test("its speaker is its own tab's, and stays while muted", () => {
   state = report(state, other, page(2, "https://mail.example/call", { active: true, muted: true }));
   expect(favoritePlaying(state, MAIL)?.id).toBe("e2");
 });
+
+test("from a new tab, a press on the tile goes back to where it was", () => {
+  const deep = page(2, "https://mail.example/deep", { active: true });
+  // Chromium still shows the Favorite under Toasti's own page.
+  const state = reduce(report(opened(), news, deep), { type: "newTab" });
+  expect(activeTab(state)?.id).not.toBe("e2");
+  expect(engineCommands(state, { type: "openPin", pin: "mail" })).toEqual([{ type: "activate", tab: 2 }]);
+  expect(activeTab(report(reduce(state, { type: "openPin", pin: "mail" }), news, deep))?.id).toBe("e2");
+});

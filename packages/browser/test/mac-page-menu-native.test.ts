@@ -111,8 +111,8 @@ test.skipIf(!hasEngine)("each place offers its own rows, none that the Mac can't
   await withPage(async ({ web, menuAt, pick, shown }) => {
     // First: beside a selection macOS keeps it, and the menu is the selection's.
     const blank = await menuAt(AT.words, 700);
-    expect(ids(blank)).toEqual(["back", "forward", "reload", "savePage", "viewSource"]);
-    expect(blank.items.filter(isRow).map((row) => row.enabled)).toEqual([false, false, true, true, true]);
+    expect(ids(blank)).toEqual(["back", "forward", "reload", "savePage", "viewSource", "inspect"]);
+    expect(blank.items.filter(isRow).map((row) => row.enabled)).toEqual([false, false, true, true, true, true]);
     pick(blank);
 
     const link = await menuAt(AT.link);
@@ -141,7 +141,7 @@ test.skipIf(!hasEngine)("each place offers its own rows, none that the Mac can't
     pick(words);
 
     for (const menu of [link, image, field, frame, words, blank]) {
-      for (const id of ["inspect", "find", "openLinkInGlance", "openLinkInSplit"]) expect(ids(menu)).not.toContain(id);
+      for (const id of ["find", "openLinkInGlance", "openLinkInSplit"]) expect(ids(menu)).not.toContain(id);
     }
   });
 }, 60000);

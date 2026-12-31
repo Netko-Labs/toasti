@@ -25,7 +25,7 @@ import { engineCommands } from "../bridge/commands.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answer, ShellRequest } from "../bridge/protocol.ts";
 import { floatingLook, type GlassLook, type GlassSettings, glassLook, inkFor, sharpBackdrop } from "../glass.ts";
-import { holdsShortcutKey, holdsSpaceKey, type Platform, supportsLiquidGlass } from "../platform.ts";
+import { hasPageTools, holdsShortcutKey, holdsSpaceKey, type Platform, supportsLiquidGlass } from "../platform.ts";
 import { areaBeside } from "../state/extensions-page.ts";
 import { commandItems } from "../state/commands.ts";
 import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
@@ -153,6 +153,11 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
   if ((key.key === "right" || key.key === "left") && key.alt && !key.shift && holdsShortcutKey(platform, { ...key, alt: false })) {
     return { type: "focusPane", by: key.key === "right" ? 1 : -1 };
   }
+  // ⌥⌘I: the developer tools, or away again. Elsewhere Chrome has its own keys for them.
+  if (platform === "mac" && key.key === "i" && key.alt && !key.shift && holdsShortcutKey(platform, { ...key, alt: false })) {
+    const shown = activeTab(state);
+    return shown && internalPage(shown.url) === null ? { type: "devtools", tab: shown.id } : null;
+  }
   if (!holdsShortcutKey(platform, key)) return null;
   // ❖G and ❖⇧G: the next and previous match.
   if (key.key === "g") return state.find ? { type: "findStep", by: key.shift ? -1 : 1 } : null;
@@ -180,7 +185,7 @@ export function keyAction(state: BrowserState, platform: Platform, key: WindowKe
       return { type: "openPage", page: "settings" };
     case "f":
       // Toasti's own pages aren't Chrome's: there is nothing in them to find.
-      return tab && internalPage(tab.url) === null ? { type: "openFind" } : null;
+      return tab && hasPageTools(platform) && internalPage(tab.url) === null ? { type: "openFind" } : null;
     // ❖Y history, ❖J downloads: Toasti's own pages, shown if open in this Space.
     case "y":
       return { type: "openPage", page: "history" };

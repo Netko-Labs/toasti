@@ -1,3 +1,4 @@
+// conventions: >300 lines — every Settings section as data; split when next touched
 /**
  * Settings (`toasti:settings`, ❖,; the high-fidelity canvas's Settings and
  * SettingsLight boards): the sections the alpha backs with real behaviour,
@@ -21,7 +22,7 @@ import {
 import { formatBytes, kindLook, settingLabel } from "./site.ts";
 import { tintName } from "../glass.ts";
 import { PALETTE } from "../palette.ts";
-import { type Platform, ctrlShiftLabel, shiftShortcutLabel, shortcutLabel, spaceKeyLabel, supportsLiquidGlass } from "../platform.ts";
+import { type Platform, ctrlShiftLabel, hasPageTools, shiftShortcutLabel, shortcutLabel, spaceKeyLabel, supportsLiquidGlass } from "../platform.ts";
 import type { ClearSince, ClearWhat, SiteSetting } from "../bridge/protocol.ts";
 import type { IconName } from "../shell/icons.tsx";
 import { VERSION } from "../version.ts";
@@ -758,8 +759,12 @@ export function shortcutRows(platform: Platform): { title: string; keys: { name:
       title: "Window",
       keys: [
         { name: "Show or hide the sidebar", keys: key("S"), ...(ctrlKeys ? { note: "A page with the keyboard keeps Ctrl+S (save)" } : {}) },
-        { name: "Find in the page", keys: key("F") },
-        { name: "Next match, previous match", keys: `${key("G")}, ${shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+G" : "⇧G")}` },
+        ...(hasPageTools(platform)
+          ? [
+              { name: "Find in the page", keys: key("F") },
+              { name: "Next match, previous match", keys: `${key("G")}, ${shortcutLabel(platform, platform === "linux" || platform === "windows" ? "Shift+G" : "⇧G")}` },
+            ]
+          : [{ name: "Developer tools", keys: "⌥⌘I" }]),
         { name: "History", keys: key("Y"), ...(ctrlKeys ? { note: "A page with the keyboard keeps Ctrl+Y (redo)" } : {}) },
         { name: "Library (bookmarks)", keys: shiftShortcutLabel(platform, "O") },
         { name: "Downloads", keys: key("J") },
