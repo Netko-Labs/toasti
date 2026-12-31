@@ -40,6 +40,7 @@ void Pages::ClosePages() {
   closing_.reset();
   CancelFiles(0);
   CancelExtensions(0);
+  CancelMenu();
   // Closing one asks what the others are.
   std::exchange(tabs_, {}).clear();
   window_.reset();
@@ -164,6 +165,12 @@ content::JavaScriptDialogManager* Pages::GetJavaScriptDialogManager(Contents*) {
   return this;
 }
 
+bool Pages::HandleContextMenu(content::RenderFrameHost& frame,
+                              const content::ContextMenuParams& params) {
+  OpenMenu(frame, params);
+  return true;
+}
+
 void Pages::RunFileChooser(content::RenderFrameHost* frame,
                            scoped_refptr<content::FileSelectListener> listener,
                            const blink::mojom::FileChooserParams& params) {
@@ -230,6 +237,7 @@ void Pages::Activate(int id) {
   if (id == active_ || !Get(id))
     return;
   ClosePopup();
+  CancelMenu();
   if (auto* old = Get(active_))
     old->WasHidden();
   active_ = id;
@@ -252,6 +260,7 @@ void Pages::Close(int id) {
   CancelExtensions(id);
   if (active_ == id) {
     ClosePopup();
+    CancelMenu();
     active_ = 0;
   }
   tabs_.erase(id);

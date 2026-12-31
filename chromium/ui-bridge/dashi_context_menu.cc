@@ -13,9 +13,12 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/extensions/context_menu_matcher.h"
 #include "chrome/browser/ui/tab_contents/chrome_web_contents_menu_helper.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/context_menu_params.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -96,6 +99,74 @@ constexpr auto kLeftOut = base::MakeFixedFlatSet<int>({
     IDC_CONTENT_CONTEXT_AUTOFILL_FALLBACK_PASSWORDS_IMPORT_PASSWORDS,
 });
 
+#if BUILDFLAG(IS_MAC)
+// Toasti's tabs there have no Browser, and some of Chrome's commands crash
+// without one. Beside kIds, only those that don't ask for it.
+constexpr auto kWithoutBrowser = base::MakeFixedFlatSet<int>({
+    IDC_SPELLCHECK_ADD_TO_DICTIONARY,
+    IDC_CONTENT_CONTEXT_NO_SPELLING_SUGGESTIONS,
+    IDC_CONTENT_CONTEXT_SPELLING_SUGGESTION,
+    IDC_CONTENT_CONTEXT_GOTOURL,
+    IDC_CONTENT_CONTEXT_COPYLINKTEXT,
+    IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
+    IDC_CONTENT_CONTEXT_RESHARELINKTOTEXT,
+    IDC_CONTENT_CONTEXT_REMOVELINKTOTEXT,
+    IDC_CONTENT_CONTEXT_LOAD_IMAGE,
+    IDC_CONTENT_CONTEXT_OPEN_ORIGINAL_IMAGE_NEW_TAB,
+    IDC_CONTENT_CONTEXT_LOOP,
+    IDC_CONTENT_CONTEXT_CONTROLS,
+    IDC_CONTENT_CONTEXT_OPENAVNEWTAB,
+    IDC_CONTENT_CONTEXT_SAVEAVAS,
+    IDC_CONTENT_CONTEXT_COPYAVLOCATION,
+    IDC_CONTENT_CONTEXT_SAVEVIDEOFRAMEAS,
+    IDC_CONTENT_CONTEXT_COPYVIDEOFRAME,
+    IDC_CONTENT_CONTEXT_RELOADFRAME,
+    IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE,
+});
+
+// The keys Toasti sends on to a page there (`mac-input.ts`), and its own ⌘R.
+constexpr auto kMacKeys = base::MakeFixedFlatSet<int>({
+    IDC_CONTENT_CONTEXT_UNDO,
+    IDC_CONTENT_CONTEXT_REDO,
+    IDC_CONTENT_CONTEXT_CUT,
+    IDC_CONTENT_CONTEXT_COPY,
+    IDC_CONTENT_CONTEXT_PASTE,
+    IDC_CONTENT_CONTEXT_SELECTALL,
+    IDC_RELOAD,
+});
+#endif
+
+bool IsOffered(int command) {
+  if (kLeftOut.contains(command)) {
+    return false;
+  }
+#if BUILDFLAG(IS_MAC)
+  // DevTools is a window of Chrome's, and Toasti's engine shows none there.
+  if (command == IDC_CONTENT_CONTEXT_INSPECTELEMENT) {
+    return false;
+  }
+  return kIds.contains(command) || kWithoutBrowser.contains(command) ||
+         (command >= IDC_SPELLCHECK_SUGGESTION_0 &&
+          command < IDC_SPELLCHECK_LANGUAGES_FIRST) ||
+         extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(command);
+#else
+  return true;
+#endif
+}
+
+// A row's keys as docs/bridge.md writes them.
+std::string KeysText(const ui::Accelerator& accelerator) {
+#if BUILDFLAG(IS_MAC)
+  // Chromium's words are ⌘ and ⇧ there. The shell writes those itself, from
+  // the same Ctrl and Shift as everywhere.
+  return base::StrCat({"Ctrl+", accelerator.IsShiftDown() ? "Shift+" : "",
+                       std::string(1, static_cast<char>(
+                                          accelerator.key_code()))});
+#else
+  return base::UTF16ToUTF8(accelerator.GetShortcutText());
+#endif
+}
+
 constexpr std::string_view kChromePrefix = "chrome:";
 
 std::string IdOf(int command) {
@@ -169,7 +240,6 @@ base::ListValue ShellMenuModel::Rows() const {
 base::ListValue ShellMenuModel::RowsOf(const ui::MenuModel& model,
                                        int depth) const {
   base::ListValue rows;
-  const bool web_link = params().link_url.SchemeIsHTTPOrHTTPS();
   for (size_t i = 0; i < model.GetItemCount(); ++i) {
     if (!model.IsVisibleAt(i)) {
       continue;
@@ -180,7 +250,7 @@ base::ListValue ShellMenuModel::RowsOf(const ui::MenuModel& model,
       continue;
     }
     const int command = model.GetCommandIdAt(i);
-    if (type == ui::MenuModel::TYPE_TITLE || kLeftOut.contains(command)) {
+    if (type == ui::MenuModel::TYPE_TITLE || !IsOffered(command)) {
       continue;
     }
     const std::string id = IdOf(command);
@@ -200,7 +270,7 @@ base::ListValue ShellMenuModel::RowsOf(const ui::MenuModel& model,
     }
     ui::Accelerator accelerator;
     if (model.GetAcceleratorAt(i, &accelerator)) {
-      row.Set("keys", base::UTF16ToUTF8(accelerator.GetShortcutText()));
+      row.Set("keys", KeysText(accelerator));
     }
     if (type == ui::MenuModel::TYPE_SUBMENU) {
       // Four levels at most, as the shell reads them.
@@ -215,8 +285,10 @@ base::ListValue ShellMenuModel::RowsOf(const ui::MenuModel& model,
       row.Set("items", std::move(items));
     }
     rows.Append(std::move(row));
+#if !BUILDFLAG(IS_MAC)
     // Toasti's own ways to open a web link, after Chrome's.
-    if (command == IDC_CONTENT_CONTEXT_OPENLINKNEWTAB && web_link) {
+    if (command == IDC_CONTENT_CONTEXT_OPENLINKNEWTAB &&
+        params().link_url.SchemeIsHTTPOrHTTPS()) {
       rows.Append(Row("openLinkInGlance", u"Open Link in Glance", true));
       rows.Append(Row("openLinkInSplit", u"Open Link in Split View", true));
     }
@@ -224,6 +296,7 @@ base::ListValue ShellMenuModel::RowsOf(const ui::MenuModel& model,
     if (command == IDC_SAVE_PAGE) {
       rows.Append(Row("find", u"Find on Page…", true));
     }
+#endif
   }
   while (!rows.empty() && IsSeparator(rows.back())) {
     rows.erase(rows.end() - 1);
@@ -246,7 +319,7 @@ bool ShellMenuModel::Run(std::string_view id) {
       }
     }
   }
-  if (!command || kLeftOut.contains(*command)) {
+  if (!command || !IsOffered(*command)) {
     return false;
   }
   // Only a row the menu shows, as Chrome would let it run now.
@@ -271,6 +344,27 @@ void ShellMenuModel::Close() {
 void ShellMenuModel::Show() {
   OnMenuWillShow(&menu_model_);
 }
+
+#if BUILDFLAG(IS_MAC)
+bool ShellMenuModel::IsCommandIdEnabled(int command_id) const {
+  if (command_id == IDC_RELOAD) {
+    return true;
+  }
+  if (command_id == IDC_SAVE_PAGE) {
+    return source_web_contents_->IsSavable();
+  }
+  return RenderViewContextMenu::IsCommandIdEnabled(command_id);
+}
+
+void ShellMenuModel::ExecuteCommand(int command_id, int event_flags) {
+  if (command_id == IDC_RELOAD) {
+    source_web_contents_->GetController().Reload(content::ReloadType::NORMAL,
+                                                 /*check_for_repost=*/true);
+    return;
+  }
+  RenderViewContextMenu::ExecuteCommand(command_id, event_flags);
+}
+#endif
 
 bool ShellMenuModel::GetAcceleratorForCommandId(
     int command_id,
@@ -299,6 +393,11 @@ bool ShellMenuModel::GetAcceleratorForCommandId(
   if (keys == kKeys.end()) {
     return false;
   }
+#if BUILDFLAG(IS_MAC)
+  if (!kMacKeys.contains(command_id)) {
+    return false;
+  }
+#endif
   *accelerator = ui::Accelerator(keys->second.first, keys->second.second);
   return true;
 }

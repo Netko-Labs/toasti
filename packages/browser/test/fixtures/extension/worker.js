@@ -47,3 +47,8 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.tour) post(message.tour, tour(message.tour));
   if (message.native) post(message.native, chrome.runtime.sendNativeMessage("dev.netko.crumbs", { say: "hello" }));
 });
+
+chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.create({ id: "keep", title: "Keep this crumb", contexts: ["link"] }));
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  post(new URL(tab.url).origin, Promise.resolve({ item: info.menuItemId, link: info.linkUrl, tab: new URL(tab.url).pathname }));
+});

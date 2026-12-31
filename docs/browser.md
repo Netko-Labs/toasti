@@ -171,7 +171,8 @@ sign-in pages to it.
   Settings › Browser, and until it is connected its button opens its welcome page, not a popup.
   It looks for the app that started the engine, so Toasti's main process registers itself with
   macOS, out of the Dock (`src/mac-process.ts`).
-- Not there yet: keyboard shortcuts (`chrome.commands`), context menu items, side panels,
+- Their context menu items show in a page's menu and hear their clicks.
+- Not there yet: keyboard shortcuts (`chrome.commands`), side panels, a menu inside a popup,
   `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
   Google account in the browser, which Toasti has none of).
 

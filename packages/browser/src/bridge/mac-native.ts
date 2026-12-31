@@ -2,7 +2,7 @@
  * Animation tree cross this pipe. Video and animation stay in the GPU process. */
 import { closeSync, writeSync } from "node:fs";
 import { ENGINE_NEW_TAB } from "../state/internal.ts";
-import { parseEngineLine, type Dismiss, type EngineCommand, type EngineTab, type LibraryMessage, type ShellRequest } from "./protocol.ts";
+import { parseEngineLine, type Dismiss, type EngineCommand, type EngineTab, type LibraryMessage, type MenuUpdate, type ShellRequest } from "./protocol.ts";
 import { parseLayer, type Layer } from "./mac-layer.ts";
 import type { MacPopup } from "./mac-popup.ts";
 import type { MacSurface } from "./mac-surface.ts";
@@ -55,7 +55,7 @@ export class NativePages {
     private readonly surface: MacSurface,
     private readonly popup: MacPopup,
     private readonly publish: (tabs: EngineTab[]) => void,
-    private readonly request: (request: ShellRequest | Dismiss) => void,
+    private readonly request: (request: ShellRequest | Dismiss | MenuUpdate) => void,
     private readonly library: (message: LibraryMessage) => void,
     private readonly dark: boolean,
     private readonly fail: () => void,
@@ -142,6 +142,8 @@ export class NativePages {
         }
         this.publish(message.tabs);
         break;
+      case "menu":
+      case "menuUpdate":
       case "dialog":
       case "file":
       case "extensionInstall":
