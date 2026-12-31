@@ -61,8 +61,9 @@ export async function connectPage(socket: string): Promise<NativePage> {
     click: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y), pointer(2, x, y)])); },
     rightClick: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y, 3), pointer(2, x, y, 3)])); },
     move: (x, y) => { peer.write(pointer(0, x, y, 0)); },
+    // Chromium drops input until a page has first drawn, a moment after its layer is here.
     presented: () => Promise.race([
-      shown.promise,
+      shown.promise.then(() => Bun.sleep(300)),
       Bun.sleep(5000).then(() => { throw new Error("The page was never shown"); }),
     ]),
     end: () => { peer.end(); },
