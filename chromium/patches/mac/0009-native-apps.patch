@@ -1,0 +1,52 @@
+--- a/chrome/browser/extensions/api/messaging/launch_context_posix.cc
++++ b/chrome/browser/extensions/api/messaging/launch_context_posix.cc
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <utility>
+ 
++#include "base/base_paths.h"
+ #include "base/command_line.h"
+ #include "base/files/file_util.h"
+ #include "base/files/scoped_file.h"
+@@ -35,6 +36,29 @@
+   return base::FilePath();
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++// Toasti: a Mac app leaves its manifest in the folders of the browsers it
++// knows, and Chrome is the one they all know. The manifest names the
++// extensions the app answers, so this opens it to no other.
++base::FilePath FindChromesManifest(const std::string& host_name,
++                                   bool allow_user_level_hosts) {
++  const std::string name = host_name + ".json";
++  base::FilePath app_data;
++  if (allow_user_level_hosts &&
++      base::PathService::Get(base::DIR_APP_DATA, &app_data)) {
++    base::FilePath path =
++        app_data.Append("Google/Chrome/NativeMessagingHosts").Append(name);
++    if (base::PathExists(path)) {
++      return path;
++    }
++  }
++  base::FilePath path =
++      base::FilePath("/Library/Google/Chrome/NativeMessagingHosts")
++          .Append(name);
++  return base::PathExists(path) ? path : base::FilePath();
++}
++#endif
++
+ }  // namespace
+ 
+ // static
+@@ -48,6 +72,11 @@
+   if (result.empty()) {
+     result = FindManifestInDir(chrome::DIR_NATIVE_MESSAGING, host_name);
+   }
++#if BUILDFLAG(IS_MAC)
++  if (result.empty()) {
++    result = FindChromesManifest(host_name, allow_user_level_hosts);
++  }
++#endif
+ 
+   if (result.empty()) {
+     error_message = "Can't find native messaging host " + host_name;

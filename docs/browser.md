@@ -165,6 +165,10 @@ sign-in pages to it.
 - `chrome.tabs` and `chrome.windows` see every open tab, in the order they were opened, in
   one window. A window an extension opens is a tab, and so are its options and sign-in pages;
   a tab it moves to a window of its own is shown, and stays where it is.
+- An extension reaches its Mac app (1Password's, for one) through the file that app left for
+  Chrome, when Toasti has none of its own (`chromium/patches/mac/0009-native-apps.patch`). The
+  app may still ask who is calling: 1Password answers Toasti once it is added in 1Password ›
+  Settings › Browser, and until it is connected its button opens its welcome page, not a popup.
 - Not there yet: keyboard shortcuts (`chrome.commands`), context menu items, side panels,
   `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
   Google account in the browser, which Toasti has none of).
