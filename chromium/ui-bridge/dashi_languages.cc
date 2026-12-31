@@ -2,10 +2,13 @@
 
 #include "chrome/browser/dashi/dashi_languages.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/i18n/language_tag.h"
+#include "base/i18n/tag_converters.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/strings/utf_string_conversions.h"
@@ -91,11 +94,11 @@ void Languages::Send() {
   PrefService* prefs = profile_->GetPrefs();
   language::LanguagePrefs languages(prefs);
   std::vector<std::string> accept;
-  languages.GetAcceptLanguagesList(&accept);
   std::vector<std::string> forced;
-  for (const std::string& code : accept) {
-    if (languages.IsForcedLanguage(code)) {
-      forced.push_back(code);
+  for (const base::i18n::LanguageTag& tag : languages.GetAcceptLanguagesList()) {
+    accept.emplace_back(tag.tag_string());
+    if (languages.IsForcedLanguage(tag)) {
+      forced.emplace_back(tag.tag_string());
     }
   }
   std::vector<std::string> dictionaries;
@@ -127,10 +130,12 @@ void Languages::Handle(const bridge::Command& command) {
   PrefService* prefs = profile_->GetPrefs();
   if (command.kind == bridge::CommandKind::kLanguages) {
     // Only languages Chrome can ask for; a policy's own stay first anyway.
-    std::vector<std::string> selected;
+    std::vector<base::i18n::LanguageTag> selected;
     for (const std::string& code : command.languages) {
-      if (l10n_util::IsPossibleAcceptLanguage(code)) {
-        selected.push_back(code);
+      std::optional<base::i18n::LanguageTag> tag =
+          base::i18n::LanguageTagConverter::GetInstance().FromString(code);
+      if (tag && l10n_util::IsPossibleAcceptLanguage(code)) {
+        selected.push_back(*tag);
       }
     }
     if (selected.empty()) {
@@ -144,10 +149,12 @@ void Languages::Handle(const bridge::Command& command) {
                                       spellcheck::prefs::kSpellCheckDictionaries);
     dictionaries->EraseIf([&](const base::Value& value) {
       return !value.is_string() ||
-             std::ranges::none_of(selected, [&](const std::string& code) {
-               return spellcheck::GetCorrespondingSpellCheckLanguage(code) ==
-                      value.GetString();
-             });
+             std::ranges::none_of(
+                 selected, [&](const base::i18n::LanguageTag& tag) {
+                   return spellcheck::GetCorrespondingSpellCheckLanguage(
+                              std::string(tag.tag_string())) ==
+                          value.GetString();
+                 });
     });
     return;
   }
