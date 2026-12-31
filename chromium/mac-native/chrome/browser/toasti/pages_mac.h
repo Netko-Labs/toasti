@@ -14,6 +14,7 @@
 #include "chrome/browser/toasti/extension_prompts_mac.h"
 #include "chrome/browser/toasti/extension_window_mac.h"
 #include "chrome/browser/toasti/files_mac.h"
+#include "chrome/browser/toasti/page_menu_mac.h"
 #include "chrome/browser/toasti/passkeys_mac.h"
 #include "content/public/browser/toasti_mac.h"
 #include "content/public/browser/web_contents_delegate.h"
@@ -34,6 +35,7 @@ class Pages final : public Channel,
                     public Files,
                     public ExtensionPrompts,
                     public Passkeys,
+                    public PageMenus,
                     public ExtensionWindow::Tabs,
                     public content::WebContentsDelegate,
                     public content::toasti::LayerClient {
@@ -48,7 +50,7 @@ class Pages final : public Channel,
   void ClosePages() override;
   void Command(const base::DictValue& data) override;
 
-  // Dialogs, Files, ExtensionPrompts and Passkeys:
+  // Dialogs, Files, ExtensionPrompts, Passkeys and PageMenus:
   int NextRequest() override;
   int ActiveTab() override;
   int TabOf(Contents* page) override;
@@ -78,6 +80,8 @@ class Pages final : public Channel,
                            bool* blocked) override;
   content::JavaScriptDialogManager* GetJavaScriptDialogManager(
       Contents*) override;
+  bool HandleContextMenu(content::RenderFrameHost& frame,
+                         const content::ContextMenuParams& params) override;
   void RunFileChooser(content::RenderFrameHost* frame,
                       scoped_refptr<content::FileSelectListener> listener,
                       const blink::mojom::FileChooserParams& params) override;

@@ -8,6 +8,7 @@
 
 #include "base/functional/callback.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "chrome/browser/renderer_context_menu/render_view_context_menu.h"
 
 namespace content {
@@ -48,6 +49,13 @@ class ShellMenuModel : public RenderViewContextMenu {
 
   // RenderViewContextMenuBase: the menu is about to show.
   void Show() override;
+
+#if BUILDFLAG(IS_MAC)
+  // RenderViewContextMenu: Reload and Save Page ask for a Browser, which
+  // Toasti's tabs on the Mac don't have.
+  bool IsCommandIdEnabled(int command_id) const override;
+  void ExecuteCommand(int command_id, int event_flags) override;
+#endif
 
  private:
   // ui::SimpleMenuModel::Delegate:

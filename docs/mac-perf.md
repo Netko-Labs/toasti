@@ -212,10 +212,11 @@ use a private debugging pipe and trace `embed: IOSurface` or
 The preview supports navigation, tab switching, page input, JS dialogs
 and the shell's light and dark themes. Tabs come back at the next start and
 after a Chromium crash, each at its address (`docs/settings.md`, "The
-session"). The Linux bridge also provides agents, Chrome's context menus,
-split panes, downloads, the reading list, clearing browsing data in
-Settings, find, media controls, site permissions and full session restore,
-with each tab's history. Those integrations are still pending on macOS.
+session"). The Linux bridge also provides agents, split panes, downloads,
+the reading list, clearing browsing data in Settings, find, media controls,
+site permissions and full session restore, with each tab's history. Those integrations are still pending on macOS.
+A right click on a page opens the shell's menu with Chrome's rows, minus
+Inspect, Find and Glance (`docs/bridge.md`, "Context menu rows").
 Bookmarks and history work as on Linux: visits are recorded, the Library and
 History pages show, search and edit them, and an import brings them in
 (`docs/import.md`). File fields open

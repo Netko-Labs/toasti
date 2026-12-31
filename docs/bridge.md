@@ -414,6 +414,19 @@ the shell has its own of). The fields, all optional on top of
   and checks the field and that the answer fires its `onClicked`. The
   shell then shows the extension's icon by its rows from `extensions`.
 
+**On macOS** the same model fills the rows, but Toasti's tabs there have no
+Chrome window (`Browser`), and some of Chrome's commands crash without one.
+So the list is the other way round: only commands known to run without it
+are sent (`IsOffered` in `dashi_context_menu.cc`), and Reload and Save page
+ask the tab itself. Not there: Inspect (DevTools is a window of Chrome's,
+which the engine never shows), Find, Glance and split. Save image, Save
+link as and Save page ask where with a `file` request. `keys` keep the same
+words (`Ctrl+Z`, which the shell writes ⌘Z), only on rows whose keys work
+in a page there. `WebContentsDelegate::HandleContextMenu` hands the click to
+`page_menu_mac.cc`, which keeps one menu at a time and dismisses it when its
+document goes, another tab shows or the tab closes. An extension's popup has
+no menu. `test/mac-page-menu-native.test.ts` right-clicks each kind of place.
+
 `menuUpdate {id, items}` replaces a showing menu's rows when Chrome changes
 them (spelling suggestions arrive after the menu: "Checking spelling…"
 first); `engine.onMenuUpdate` hands it over. A shell that ignores it keeps

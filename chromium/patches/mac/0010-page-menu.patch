@@ -1,0 +1,20 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1985,6 +1985,17 @@
+     }
+   }
+ 
++  # Toasti: a page's context menu in the shell, from Chrome's own rows
++  # (chromium/ui-bridge, chromium/mac-native/chrome/browser/toasti).
++  if (is_mac && enable_extensions) {
++    sources += [
++      "dashi/dashi_context_menu.cc",
++      "dashi/dashi_context_menu.h",
++      "toasti/page_menu_mac.cc",
++      "toasti/page_menu_mac.h",
++    ]
++  }
++
+   if (enable_offline_pages) {
+     # Used to build test harness locally.The harness is used manually to
+     # produce multiple offline pages to evaluate quality of the snapshots.

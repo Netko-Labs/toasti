@@ -7,7 +7,7 @@ import { connectPipe } from "../agents/cdp.ts";
 import { chromeCommand } from "./chrome-command.ts";
 import { DISABLED_FEATURES, type Engine, type EngineOptions } from "./engine.ts";
 import type { ExtensionPopup } from "../state/extensions.ts";
-import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol.ts";
+import type { Dismiss, EngineCommand, EngineTab, MenuUpdate, ShellRequest } from "./protocol.ts";
 import { MacLibrary } from "./mac-library.ts";
 import { NativePages } from "./mac-native.ts";
 import { MacPopup } from "./mac-popup.ts";
@@ -40,6 +40,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   const hello = listeners<void>();
   const exit = listeners<number>();
   const requests = listeners<ShellRequest | Dismiss>();
+  const menuUpdates = listeners<MenuUpdate>();
   const popups = listeners<ExtensionPopup | null>();
   let latest: EngineTab[] = [];
   let size: Viewport | null = null;
@@ -69,7 +70,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   function launch() {
     const child = Bun.spawn(chromeCommand(options.chrome, native ? [
       "--no-startup-window", "--toasti-web-contents", "--enable-gpu", "--use-angle=metal",
-      "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + profile,
+      "--no-first-run", "--no-default-browser-check", "--save-page-as-mhtml", "--user-data-dir=" + profile,
       ...(options.extraFlags ?? []),
     ] : [
       "--headless", "--enable-gpu", "--use-angle=metal", "--force-device-scale-factor=2",
@@ -88,8 +89,10 @@ export function startMacEngine(options: EngineOptions): Engine {
     const cdp = native ? undefined : connectPipe({ write, read });
     const first = book.begin() ?? options.url;
     const report = (snapshot: EngineTab[]) => book.report(snapshot);
-    const ask = (request: ShellRequest | Dismiss) =>
-      requests.emit(request.type === "dismiss" ? request : { ...request, tab: book.idOf(request.tab) });
+    const ask = (request: ShellRequest | Dismiss | MenuUpdate) => {
+      if (request.type === "menuUpdate") menuUpdates.emit(request);
+      else requests.emit(request.type === "dismiss" ? request : { ...request, tab: book.idOf(request.tab) });
+    };
     const current = cdp
       ? new MacPages(cdp, surface, report, ask, options.dark === true)
       : new NativePages({ write, read }, surface, popup, report, ask, (message) => library.receive(message), options.dark === true, () => child.kill());
@@ -154,7 +157,7 @@ export function startMacEngine(options: EngineOptions): Engine {
     },
     onRequest: requests.add,
     onPopup: popups.add,
-    onMenuUpdate: unsupported,
+    onMenuUpdate: menuUpdates.add,
     onSite: unsupported,
     onExit: exit.add,
     onMedia: unsupported,
