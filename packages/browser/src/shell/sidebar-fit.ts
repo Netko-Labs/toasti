@@ -1,7 +1,7 @@
 /**
  * What fits in the sidebar's rows (the design picks of 2026-12-11): the
  * address's host before its path (`address-host`), the pinned extensions,
- * the Favorites (`favorites-overflow`, `hit-targets`) and the Spaces in the
+ * the Favorites (`favorites-overflow`) and the Spaces in the
  * footer (`spaces-row`). Metal measures no text for the shell, so words are sized
  * by an average advance per letter, a little generous: the `Text` still
  * cuts what doesn't fit, so an estimate off by a letter costs a letter.
@@ -50,35 +50,9 @@ export function fitHost(host: string, width: number, advance = ROW_ADVANCE): str
 export const SHELF_COLUMNS = 4;
 export const SHELF_ROWS = 2;
 
-const favoriteUnits = (pin: { id: string }, playing: ReadonlySet<string>): number => (playing.has(pin.id) ? 2 : 1);
-
-/**
- * Favorites in rows of four slots, as many as `room` slots hold. A playing one takes two (its site
- * and its speaker, two targets: `hit-targets`).
- */
-export function favoriteRows<T extends { id: string }>(
-  pins: readonly T[],
-  playing: ReadonlySet<string>,
-  room = Number.POSITIVE_INFINITY,
-): { rows: T[][]; placed: T[] } {
-  const rows: T[][] = [];
-  const placed: T[] = [];
-  let row: T[] = [];
-  let used = 0;
-  for (const pin of pins) {
-    const need = favoriteUnits(pin, playing);
-    if (used + need > SHELF_COLUMNS) {
-      rows.push(row);
-      row = [];
-      used = 0;
-    }
-    if (rows.length * SHELF_COLUMNS + used + need > room) continue;
-    row.push(pin);
-    placed.push(pin);
-    used += need;
-  }
-  if (row.length > 0) rows.push(row);
-  return { rows, placed };
+/** Favorites in rows of four. */
+export function favoriteRows<T>(pins: readonly T[]): T[][] {
+  return Array.from({ length: Math.ceil(pins.length / SHELF_COLUMNS) }, (_, row) => pins.slice(row * SHELF_COLUMNS, (row + 1) * SHELF_COLUMNS));
 }
 
 /**
@@ -86,29 +60,22 @@ export function favoriteRows<T extends { id: string }>(
  * hold, the last slot is a `+N` that opens the rest under them. The active
  * Favorite is always one of those shown.
  */
-export function favoriteShelf<T extends { id: string }>(
-  pins: readonly T[],
-  playing: ReadonlySet<string>,
-  active?: string,
-): { rows: T[][]; overflow: T[] } {
+export function favoriteShelf<T extends { id: string }>(pins: readonly T[], active?: string): { rows: T[][]; overflow: T[] } {
   const slots = SHELF_COLUMNS * SHELF_ROWS;
-  const all = favoriteRows(pins, playing, slots);
-  if (all.placed.length === pins.length) return { rows: all.rows, overflow: [] };
-  // One slot for `+N`; the active one first, so it stays.
+  if (pins.length <= slots) return { rows: favoriteRows(pins), overflow: [] };
+  const first = pins.slice(0, slots - 1);
   const current = pins.find((pin) => pin.id === active);
-  const order = current ? [current, ...pins.filter((pin) => pin !== current)] : [...pins];
-  const kept = new Set(favoriteRows(order, playing, slots - 1).placed.map((pin) => pin.id));
-  const shown = pins.filter((pin) => kept.has(pin.id));
-  return { rows: favoriteRows(shown, playing, slots - 1).rows, overflow: pins.filter((pin) => !kept.has(pin.id)) };
+  const shown = !current || first.includes(current) ? first : [...first.slice(0, -1), current];
+  return { rows: favoriteRows(shown), overflow: pins.filter((pin) => !shown.includes(pin)) };
 }
 
 /** The gap between two Favorites, px. */
 export const TILE_GAP = 6;
 
-/** The width of `span` slots from slot `at` in a row `width` px wide, in whole pixels: four fill it exactly. */
-export function tileWidth(width: number, at: number, span = 1): number {
+/** The width of slot `at` in a row `width` px wide, in whole pixels: four fill it exactly. */
+export function tileWidth(width: number, at: number): number {
   const edge = (slot: number): number => Math.round(((width + TILE_GAP) * slot) / SHELF_COLUMNS);
-  return edge(at + span) - edge(at) - TILE_GAP;
+  return edge(at + 1) - edge(at) - TILE_GAP;
 }
 
 /** An extension's button in the row under the address, and the gap between two, px. */

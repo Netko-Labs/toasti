@@ -226,11 +226,15 @@ The Favorites (the tiles under the address) are shared by every Space,
 and every Space shares one cookie jar (one Chrome profile). A Space shows
 in one window at a time (Toasti has one window).
 
-An open Favorite appears once in the sidebar, as its tile. Right-click the
-tile to manage or close the tab. Closing keeps the Favorite. Removing the
-Favorite puts the open tab back in its original section. Only the first
-tab at the exact saved address uses the tile in each Space. Other copies
-and different pages on that site keep their rows.
+A Favorite has one tab of its own in each Space (`Tab.favorite`,
+`state/favorites.ts`), shown as its tile and not as a row. The tab stays
+the Favorite's wherever it goes, across restarts too, and is never cleaned
+up. Once it has gone to another page, its menu (right click on the tile)
+has "Back to the Favorite's page" and "Use this page instead". Closing the
+tab keeps the Favorite, and the next press opens its page again. Removing
+the Favorite puts the open tab back in its original section. Moved to
+another Space, the tab is a plain one. Other tabs on the same site keep
+their rows.
 
 A pinned tab keeps the page it was pinned on as its own. Its menu (right
 click) renames it ("Rename…": an empty name gives it the page's title
@@ -241,9 +245,9 @@ shows its own. Right-click a folder for Rename, Change icon or Delete.
 **Plain folder** and Save to remove it. A tab's menu (or the
 selection's) has "Move to folder ›", listing the Space's folders but the one
 the tabs are in: they go in last, unpinned, and the folder opens
-(`moveToFolder`). A Favorite shows a
-speaker while a tab on its site plays, in any Space; a press on the
-speaker mutes or unmutes that tab.
+(`moveToFolder`). A Favorite's tile
+wears a small speaker on its corner while its own tab plays or is muted, in
+any Space; a press on it mutes or unmutes that tab.
 
 `spaces` in the settings file keeps them (`state/saved.ts`):
 

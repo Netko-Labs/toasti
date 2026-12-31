@@ -2,6 +2,7 @@
  * The prototype's data: the plan's mockups (docs/plan.html), until the
  * bridge to Chrome's browser layer gives real tabs (decision 2).
  */
+import { adoptFavorites } from "./favorites.ts";
 import { stubReadingList } from "./reading-list.ts";
 import { stubBookmarks, stubExtensions } from "./stub-bookmarks.ts";
 import type { TabMedia } from "../bridge/protocol.ts";
@@ -114,7 +115,7 @@ export function stubState(
   return {
     // With Chrome, no agents' Spaces yet (their wiring comes after the alpha).
     spaces: SPACES.filter((space) => !(engine && space.agent)).map((space) =>
-      engine ? { ...space, tabs: [], folders: [], active: null } : normalize({ ...space, tabs: space.tabs.map((t) => ({ ...t })) }),
+      engine ? { ...space, tabs: [], folders: [], active: null } : adoptFavorites(normalize({ ...space, tabs: space.tabs.map((t) => ({ ...t })) }), PINS),
     ),
     space: "home",
     // Favorites are yours to add with Chrome; the stub shows the canvas's.

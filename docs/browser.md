@@ -115,6 +115,7 @@ Tabs the shell owns, drawn by Metal in the page's place and never sent to Chrome
   With none pinned there is no row.
 - **Favorites** are squircle tiles (`shell/Favorites.tsx`, `shell/Squircle.tsx`), four to
   a row and two rows at most; the last tile is then a `+N` that opens the rest under them.
+  Each keeps a tab of its own wherever it goes (`state/favorites.ts`).
 
 ## First run and import
 

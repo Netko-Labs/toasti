@@ -22,7 +22,8 @@ import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithAction
 import { activeTab } from "../state/reduce.ts";
 import { EDGE, type Box, type PlaceOptions, point, type Size } from "../state/place.ts";
 import { hasSiteControls } from "../state/site.ts";
-import { awayFromHome, folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
+import { awayFromHome, favoriteOf } from "../state/favorites.ts";
+import { folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
 import type { Action, BrowserState, Overlay, Space } from "../state/types.ts";
 import { HEIGHT, RADIUS, SHADOW, SPACE, TYPE, useTheme } from "../theme.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -466,12 +467,13 @@ function TabMenu({
       </Menu>
     );
   }
-  const favorite = state.pins.find((pin) => pin.url === tab.url);
+  const own = favoriteOf(tab, state.pins);
+  const favorite = own ?? state.pins.find((pin) => pin.url === tab.url);
   const items: React.ReactElement[] = [];
-  if (!many && awayFromHome(tab)) {
+  if (!many && awayFromHome(tab, state.pins)) {
     items.push(
-      <Item key="home" icon="back" label="Back to the pinned page" onPress={() => dispatch({ type: "backToPinned", tab: tab.id })} />,
-      <Item key="here" icon="pin" label="Pin this page instead" onPress={() => dispatch({ type: "pinHere", tab: tab.id })} />,
+      <Item key="home" icon="back" label={own ? "Back to the Favorite's page" : "Back to the pinned page"} onPress={() => dispatch({ type: "backToPinned", tab: tab.id })} />,
+      <Item key="here" icon={own ? "star" : "pin"} label={own ? "Use this page instead" : "Pin this page instead"} onPress={() => dispatch({ type: "pinHere", tab: tab.id })} />,
     );
   }
   if (!many) {

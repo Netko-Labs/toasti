@@ -9,7 +9,8 @@ import { ENGINE_NEW_TAB, internalPage } from "../state/internal.ts";
 import { activeTab, blankTab, currentSpace, mutedByAll, nextInSpace, reduce } from "../state/reduce.ts";
 import { importOpens, importTabs } from "../state/import.ts";
 import { keyedTab } from "../state/panes.ts";
-import { awayFromHome, favoriteTab, idleTabs, ownerOf } from "../state/spaces.ts";
+import { awayFromHome, favoriteTarget, homeOf } from "../state/favorites.ts";
+import { idleTabs, ownerOf } from "../state/spaces.ts";
 import type { Action, BrowserState, Space } from "../state/types.ts";
 import type { EngineCommand } from "./protocol.ts";
 import { libraryCommands } from "./library-commands.ts";
@@ -110,15 +111,16 @@ function tabCommands(state: BrowserState, action: Action, shownId: number | null
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return [];
-      const open = favoriteTab(currentSpace(state), pin);
+      const open = favoriteTarget(currentSpace(state), pin);
       if (open) return on("activate", open.id);
       return engineBlank !== null ? [{ type: "go", url: pin.url, tab: engineBlank }] : [{ type: "go", url: pin.url }];
     }
     case "backToPinned": {
       const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
       const id = engineId(action.tab);
-      if (!tab || !awayFromHome(tab) || tab.home === undefined || id === null) return [];
-      return [...on("activate", tab.id), { type: "go", url: tab.home, tab: id }];
+      const home = tab && homeOf(tab, state.pins);
+      if (!tab || home === undefined || id === null || !awayFromHome(tab, state.pins)) return [];
+      return [...on("activate", tab.id), { type: "go", url: home, tab: id }];
     }
     case "switchSpace":
       return on("activate", state.spaces.find((space) => space.id === action.space)?.active);
