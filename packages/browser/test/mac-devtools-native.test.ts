@@ -1,6 +1,6 @@
 /** Chromium's developer tools as one of Toasti's tabs, in the real engine. */
 import { expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { startMacEngine } from "../src/bridge/mac-engine.ts";
 import type { EngineTab, MenuItem, MenuRow, ShellRequest } from "../src/bridge/protocol.ts";
@@ -11,9 +11,9 @@ type Menu = Extract<ShellRequest, { type: "menu" }>;
 
 const isRow = (item: MenuItem): item is MenuRow => "id" in item;
 
-async function withPage(run: (page: Awaited<ReturnType<typeof open>>) => Promise<void>) {
+async function withPage(run: (page: Awaited<ReturnType<typeof open>>) => Promise<void>, flags: string[] = []) {
   const dir = realpathSync(mkdtempSync("/tmp/toasti-tools-"));
-  const page = await open(dir);
+  const page = await open(dir, flags);
   try {
     await run(page);
   } finally {
@@ -22,7 +22,36 @@ async function withPage(run: (page: Awaited<ReturnType<typeof open>>) => Promise
   }
 }
 
-async function open(dir: string) {
+/** What the tools have selected, asked over a debugging port only this test opens. */
+async function selectedNode(dir: string): Promise<string | undefined> {
+  const [port, path] = readFileSync(join(dir, "profile/DevToolsActivePort"), "utf8").split("\n");
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+  await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+  let next = 0;
+  const ask = (method: string, params: object, sessionId?: string) => new Promise<Record<string, any>>((done) => { // any: CDP's answers, read by this test only
+    const id = ++next;
+    const hear = (event: MessageEvent) => {
+      const message = JSON.parse(String(event.data));
+      if (message.id !== id) return;
+      socket.removeEventListener("message", hear);
+      done(message.result ?? {});
+    };
+    socket.addEventListener("message", hear);
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+  try {
+    const { targetInfos = [] } = await ask("Target.getTargets", { filter: [{}] });
+    const tools = targetInfos.find((target: { url: string; type: string }) => target.url.startsWith("devtools:") && target.type === "page");
+    const { sessionId } = await ask("Target.attachToTarget", { targetId: tools?.targetId, flatten: true });
+    const expression = `Promise.all([import('./ui/legacy/legacy.js'), import('./core/sdk/sdk.js')])
+      .then(([UI, SDK]) => UI.Context.Context.instance().flavor(SDK.DOMModel.DOMNode)?.nodeName())`;
+    return (await ask("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)).result?.value;
+  } finally {
+    socket.close();
+  }
+}
+
+async function open(dir: string, flags: string[]) {
   const seen: string[] = [];
   const server = Bun.serve({
     port: 0,
@@ -34,7 +63,7 @@ async function open(dir: string) {
   });
   const origin = `http://localhost:${server.port}`;
   const engine = startMacEngine({
-    chrome: process.env.TOASTI_TEST_CHROMIUM ?? "", profile: join(dir, "profile"), url: `${origin}/one`, extraFlags: ["--use-mock-keychain"],
+    chrome: process.env.TOASTI_TEST_CHROMIUM ?? "", profile: join(dir, "profile"), url: `${origin}/one`, extraFlags: ["--use-mock-keychain", ...flags],
   });
   const menus: Menu[] = [];
   const exits: number[] = [];
@@ -48,7 +77,7 @@ async function open(dir: string) {
   await peer.presented();
   const one = shown()?.id ?? 0;
   return {
-    engine, peer, menus, exits, seen, origin, one, shown,
+    dir, engine, peer, menus, exits, seen, origin, one, shown,
     tabs: () => tabs,
     /** The tools for `tab`, shown and joined to it: they take its address for their title then. */
     tools: (tab: number, path: string) =>
@@ -88,14 +117,21 @@ test.skipIf(!hasEngine)("the command opens a page's tools, shows the ones it has
   });
 }, 60000);
 
-test.skipIf(!hasEngine)("Inspect opens them from the page's menu", async () => {
-  await withPage(async ({ engine, menus, one, peer, tools }) => {
+test.skipIf(!hasEngine)("Inspect opens them from the page's menu, at the element clicked", async () => {
+  await withPage(async ({ dir, engine, menus, one, peer, tools }) => {
     peer.rightClick(60, 40);
     const menu = await until(() => menus[0], "the menu");
     expect(menu.items.filter(isRow).at(-1)).toMatchObject({ id: "inspect", enabled: true });
     engine.send({ type: "answer", id: menu.id, choice: "inspect" });
     await tools(one, "/one");
-  });
+    // Without a click they select the body.
+    let node: string | undefined;
+    for (let tries = 0; tries < 20 && node !== "H1"; tries++) {
+      await Bun.sleep(250);
+      node = await selectedNode(dir);
+    }
+    expect(node).toBe("H1");
+  }, ["--remote-debugging-port=0", "--remote-allow-origins=*"]);
 }, 60000);
 
 test.skipIf(!hasEngine)("picking an element on the page brings the tools forward", async () => {

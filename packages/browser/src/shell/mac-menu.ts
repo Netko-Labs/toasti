@@ -3,6 +3,7 @@
 import type { ApplicationMenu, ApplicationMenuItem, DesktopServices } from "@mirinjs/metal";
 import { useEffect, useRef } from "react";
 import { engineId } from "../state/engine-tabs.ts";
+import { internalPage } from "../state/internal.ts";
 import { activeTab, currentSpace } from "../state/reduce.ts";
 import type { Action, BrowserState } from "../state/types.ts";
 import { type UpdateModel, useUpdates } from "./updates.ts";
@@ -22,7 +23,7 @@ export function menuState(state: BrowserState) {
   return {
     blocked: Boolean(state.welcome || state.askEngine),
     tab: tab?.id,
-    devtools: tab && engineId(tab.id) !== null ? (tab.inspects ? ("close" as const) : ("open" as const)) : undefined,
+    devtools: tab && engineId(tab.id) !== null && internalPage(tab.url) === null ? (tab.inspects ? ("close" as const) : ("open" as const)) : undefined,
     back: Boolean(tab?.canGoBack),
     forward: Boolean(tab?.canGoForward),
     loading: Boolean(tab?.loading),
