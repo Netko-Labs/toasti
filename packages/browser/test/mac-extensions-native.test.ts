@@ -4,7 +4,7 @@
  * in Toasti's tabs.
  */
 import { expect, test } from "bun:test";
-import { cpSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startMacEngine } from "../src/bridge/mac-engine.ts";
 import type { EngineTab } from "../src/bridge/protocol.ts";
@@ -29,8 +29,8 @@ function site() {
   return { reports, origin: `http://localhost:${server.port}`, stop: () => server.stop(true) };
 }
 
-function open(profile: string, url: string) {
-  const engine = startMacEngine({ chrome, profile, url, extraFlags: ["--use-mock-keychain"] });
+function open(profile: string, url: string, binary = chrome) {
+  const engine = startMacEngine({ chrome: binary, profile, url, extraFlags: ["--use-mock-keychain"] });
   const heard = {
     tabs: [] as EngineTab[],
     asked: [] as ExtensionInstallRequest[],
@@ -171,6 +171,43 @@ test.skipIf(!hasEngine)("its popup opens over the page, asks for more, and its o
       await until(() => heard.extensions?.length === 0, "the extension's end");
     } finally {
       page.end();
+      await engine.stop();
+    }
+  });
+}, 60000);
+
+test.skipIf(!hasEngine)("it reaches the Mac app that left its file for Chrome, and only if the file names it", async () => {
+  await inProfile(async (dir, origin, reports) => {
+    // Its home is the test's, so this Mac's own Chrome isn't read. (Bun.spawn doesn't pass on what a test sets in process.env.)
+    const atHome = join(dir, "chromium.sh");
+    writeFileSync(atHome, `#!/bin/sh\nCFFIXED_USER_HOME='${dir}' exec '${chrome}' "$@"\n`, { mode: 0o755 });
+    const { engine, heard } = open(join(dir, "profile"), `${origin}/start`, atHome);
+    try {
+      await until(() => heard.tabs.some((tab) => tab.title === "/start"), "the page");
+      engine.send({ type: "extensionDeveloperMode", on: true });
+      engine.send({ type: "extensionLoadUnpacked", path: join(dir, "crumbs") });
+      const { id } = await until(() => heard.loaded, "the extension");
+      const answer = async () => {
+        reports.length = 0;
+        engine.send({ type: "go", url: `${origin}/native` });
+        return until(() => reports[0], "the app's answer");
+      };
+      expect(await answer()).toEqual({ error: "Specified native messaging host not found." });
+
+      const app = join(dir, "app.sh");
+      writeFileSync(app, `#!/bin/sh\nprintf '\\021\\000\\000\\000{"heard":"hello"}'\n`, { mode: 0o755 });
+      const folder = join(dir, "Library/Application Support/Google/Chrome/NativeMessagingHosts");
+      mkdirSync(folder, { recursive: true });
+      const allow = (extension: string) =>
+        writeFileSync(
+          join(folder, "dev.netko.crumbs.json"),
+          JSON.stringify({ name: "dev.netko.crumbs", description: "Crumbs", path: app, type: "stdio", allowed_origins: [`chrome-extension://${extension}/`] }),
+        );
+      allow("a".repeat(32));
+      expect(await answer()).toEqual({ error: "Access to the specified native messaging host is forbidden." });
+      allow(id);
+      expect(await answer()).toEqual({ heard: "hello" });
+    } finally {
       await engine.stop();
     }
   });

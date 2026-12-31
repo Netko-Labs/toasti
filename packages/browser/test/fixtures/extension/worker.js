@@ -40,8 +40,10 @@ async function tour(origin) {
   return report;
 }
 
-chrome.runtime.onMessage.addListener(({ tour: origin }) => {
-  tour(origin)
-    .catch((error) => ({ error: error.message }))
-    .then((report) => fetch(`${origin}/report`, { method: "POST", body: JSON.stringify(report) }));
+const post = (origin, report) =>
+  report.catch((error) => ({ error: error.message })).then((body) => fetch(`${origin}/report`, { method: "POST", body: JSON.stringify(body) }));
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.tour) post(message.tour, tour(message.tour));
+  if (message.native) post(message.native, chrome.runtime.sendNativeMessage("dev.netko.crumbs", { say: "hello" }));
 });
