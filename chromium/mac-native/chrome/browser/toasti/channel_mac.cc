@@ -47,6 +47,7 @@ void Channel::StartReading() {
            .Set("features", base::ListValue()
                                 .Append("webContents")
                                 .Append("mute")
+                                .Append("devtools")
                                 .Append("faviconDeltas")
                                 .Append("pieces")
                                 .Append("bookmarks")

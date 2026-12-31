@@ -25,6 +25,7 @@ export interface NativePage {
   write(bytes: Buffer): void;
   click(x: number, y: number): void;
   rightClick(x: number, y: number): void;
+  move(x: number, y: number): void;
   /** Input stays gated until Mirin acknowledges the active remote layer. */
   presented(): Promise<void>;
   end(): void;
@@ -59,6 +60,7 @@ export async function connectPage(socket: string): Promise<NativePage> {
     write: (bytes) => { peer.write(bytes); },
     click: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y), pointer(2, x, y)])); },
     rightClick: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y, 3), pointer(2, x, y, 3)])); },
+    move: (x, y) => { peer.write(pointer(0, x, y, 0)); },
     presented: () => Promise.race([
       shown.promise,
       Bun.sleep(5000).then(() => { throw new Error("The page was never shown"); }),

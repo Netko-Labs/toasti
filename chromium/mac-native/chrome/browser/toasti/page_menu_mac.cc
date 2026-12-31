@@ -39,6 +39,7 @@ class PageMenus::Menu final : public content::WebContentsObserver {
       : content::WebContentsObserver(
             content::WebContents::FromRenderFrameHost(&frame)),
         id_(id),
+        at_(params.x, params.y),
         owner_(owner),
         document_(frame.GetWeakDocumentPtr()),
         model_(frame,
@@ -56,7 +57,13 @@ class PageMenus::Menu final : public content::WebContentsObserver {
 
   // Only on the document it was asked from.
   void Run(const std::string& choice) {
-    if (FrameOf(document_))
+    auto* frame = FrameOf(document_);
+    if (!frame)
+      return;
+    // Chrome's own row opens a window of Chrome's.
+    if (choice == "inspect")
+      owner_->Inspect(*frame, at_);
+    else
       model_.Run(choice);
   }
 
@@ -96,6 +103,7 @@ class PageMenus::Menu final : public content::WebContentsObserver {
   void PrimaryPageChanged(content::Page&) override { Check(); }
 
   const int id_;
+  const gfx::Point at_;
   raw_ptr<PageMenus> owner_;
   content::WeakDocumentPtr document_;
   bool is_changed_ = false;

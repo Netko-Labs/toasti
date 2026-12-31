@@ -1,0 +1,45 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -2011,6 +2011,15 @@
+     }
+   }
+ 
++  # Toasti: Chrome's developer tools as one of its tabs
++  # (chromium/mac-native/chrome/browser/toasti).
++  if (is_mac && enable_extensions) {
++    sources += [
++      "toasti/devtools_mac.cc",
++      "toasti/devtools_mac.h",
++    ]
++  }
++
+   if (is_chromeos) {
+     sources += [
+       "file_system_access/cloud_identifier/cloud_identifier_util_ash.cc",
+--- a/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
++++ b/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
+@@ -89,6 +89,10 @@
+ #include "chromeos/constants/chromeos_features.h"
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++#include "chrome/browser/toasti/devtools_mac.h"
++#endif
++
+ #if BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION)
+ #include "chrome/browser/enterprise/connectors/reporting/cdp_actor_session_tracker.h"
+ #endif
+@@ -345,6 +349,13 @@
+     return DevToolsAgentHost::kTypePage;
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  // Toasti: its tabs have no Browser.
++  if (toasti::DevTools::IsTab(web_contents)) {
++    return DevToolsAgentHost::kTypePage;
++  }
++#endif
++
+   std::string extension_name;
+   std::string extension_type;
+   if (GetExtensionInfo(web_contents, &extension_name, &extension_type)) {

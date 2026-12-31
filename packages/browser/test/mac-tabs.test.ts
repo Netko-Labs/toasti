@@ -19,10 +19,10 @@ function chromium(kept?: readonly ReopenedTab[]) {
   const show = (id: number) => { pages = pages.map((page) => ({ ...page, active: page.id === id })); };
   const book = new MacTabs((snapshot) => { tabs = snapshot; }, take, kept);
   const report = () => book.report(pages);
-  function open(url: string, background = false) {
+  function open(url: string, background = false, inspects?: number) {
     pages.push({
       id: ++next, url, window: 1, active: false, title: "", favicon: "", loading: true, progress: 0, back: false,
-      forward: false, crashed: "", target: "", audible: false, muted: false,
+      forward: false, crashed: "", target: "", audible: false, muted: false, ...(inspects ? { inspects } : {}),
     });
     if (!background || pages.length === 1) show(next);
   }
@@ -98,6 +98,20 @@ describe("the last run's tabs on macOS", () => {
     run.report();
     expect(run.pages()).toEqual(["https://b.test/", "https://c.test/"]);
     expect(run.tabs()[2]).toMatchObject({ id: c, active: true, muted: true });
+  });
+
+  test("the developer tools name their tab, and go with Chromium while their page comes back", () => {
+    const run = chromium(KEPT);
+    run.start();
+    const c = run.id("https://c.test/");
+    run.ask({ type: "devtools", tab: c });
+    expect(run.heard.slice(-2)).toMatchObject([{ type: "go", url: "https://c.test/" }, { type: "devtools", tab: 2 }]);
+    run.open("devtools://devtools/tools.html", false, 2);
+    run.report();
+    expect(run.tabs().at(-1)).toMatchObject({ inspects: c, active: true });
+    run.start();
+    expect(run.urls()).toEqual(KEPT.map(({ url }) => url));
+    expect(run.active()).toBe("https://c.test/");
   });
 
   test("a page a site opens is a new tab at the end", () => {

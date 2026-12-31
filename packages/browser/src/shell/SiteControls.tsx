@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import type { SitePermission, SiteSetting } from "../bridge/protocol.ts";
 import type { GlassLook } from "../glass.ts";
 import type { Platform } from "../platform.ts";
-import { shortcutLabel } from "../platform.ts";
+import { hasPageTools, shortcutLabel } from "../platform.ts";
 import { cleanLink } from "../state/clean-link.ts";
 import { showAddress } from "../state/address.ts";
 import {
@@ -173,10 +173,12 @@ function QuickActions({
           setTimeout(() => setCopied(false), 1500);
         }}
       />
-      <Tile icon="search" label="Find" hint={`Find on page (${shortcutLabel(platform, "F")})`} onPress={() => {
-          dispatch({ type: "closeOverlay" });
-          dispatch({ type: "openFind" });
-        }} />
+      {hasPageTools(platform) ? (
+        <Tile icon="search" label="Find" hint={`Find on page (${shortcutLabel(platform, "F")})`} onPress={() => {
+            dispatch({ type: "closeOverlay" });
+            dispatch({ type: "openFind" });
+          }} />
+      ) : null}
       {abilities.duplicate ? (
         <Tile icon="copy" label="Duplicate" hint="Open a copy of this tab" onPress={() => dispatch({ type: "duplicateTab", tab: tab.id })} />
       ) : null}

@@ -141,11 +141,10 @@ bool IsOffered(int command) {
     return false;
   }
 #if BUILDFLAG(IS_MAC)
-  // DevTools is a window of Chrome's, and Toasti's engine shows none there.
-  if (command == IDC_CONTENT_CONTEXT_INSPECTELEMENT) {
-    return false;
-  }
   return kIds.contains(command) || kWithoutBrowser.contains(command) ||
+         // The developer tools' own rows.
+         (command >= IDC_CONTENT_CONTEXT_CUSTOM_FIRST &&
+          command < IDC_CONTENT_CONTEXT_CUSTOM_FIRST + 1000) ||
          (command >= IDC_SPELLCHECK_SUGGESTION_0 &&
           command < IDC_SPELLCHECK_LANGUAGES_FIRST) ||
          extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(command);

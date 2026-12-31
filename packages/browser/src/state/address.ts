@@ -50,6 +50,7 @@ export interface ShownAddress {
 
 /** An address as the sidebar shows it: the host, then the path, no scheme. */
 export function showAddress(url: string): ShownAddress {
+  if (url.startsWith("devtools:")) return { secure: false, host: "Developer tools", rest: "" };
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "http:" || parsed.protocol === "https:") {

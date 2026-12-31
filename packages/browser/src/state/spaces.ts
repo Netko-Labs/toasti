@@ -303,7 +303,7 @@ function cleanedFrom(tab: Tab, space: string, at: number): CleanedTab {
 /** Whether a closed tab is worth reopening: not a blank page or one of Toasti's own. */
 function reopenable(url: string): boolean {
   const trimmed = url.trim();
-  return trimmed !== "" && trimmed !== "about:blank" && internalPage(trimmed) === null && !isEngineNewTab(trimmed);
+  return trimmed !== "" && trimmed !== "about:blank" && !trimmed.startsWith("devtools:") && internalPage(trimmed) === null && !isEngineNewTab(trimmed);
 }
 
 /**
@@ -335,7 +335,7 @@ export function sweep(state: BrowserState, now: number): BrowserState {
   const idle = idleTabs(state, now);
   if (idle.length === 0) return state;
   const gone = new Set(idle.map(({ tab }) => tab.id));
-  const cleaned = [...idle.map(({ space, tab }) => cleanedFrom(tab, space.id, now)), ...state.cleaned];
+  const cleaned = [...idle.filter(({ tab }) => reopenable(tab.url)).map(({ space, tab }) => cleanedFrom(tab, space.id, now)), ...state.cleaned];
   return {
     ...state,
     spaces: state.spaces.map((space) => without(space, gone)),
@@ -349,7 +349,7 @@ export function deleteSpace(state: BrowserState, id: string, now: number): Brows
   const space = state.spaces.find((s) => s.id === id);
   if (!space || (!space.agent && state.spaces.filter((s) => !s.agent).length <= 1)) return state;
   const spaces = state.spaces.filter((s) => s.id !== id);
-  const cleaned = [...space.tabs.map((tab) => cleanedFrom(tab, id, now)), ...state.cleaned].slice(0, CLEANED_KEPT);
+  const cleaned = [...space.tabs.filter((tab) => reopenable(tab.url)).map((tab) => cleanedFrom(tab, id, now)), ...state.cleaned].slice(0, CLEANED_KEPT);
   const current = state.space === id ? (rowOrder({ ...state, spaces })[0]?.id ?? state.space) : state.space;
   return { ...state, spaces, cleaned, space: current, overlay: null, selected: [] };
 }

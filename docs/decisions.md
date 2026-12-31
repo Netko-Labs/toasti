@@ -74,6 +74,7 @@ record, with dates and reasons.
 | 2026-12-30 | Favorites are squircle tiles, two rows at most | The owner: "make the favourites tabs squirgles in max two 2 rows". It replaces the one shelf of 2026-12-14. Its objection was to coloured tiles, so these wear the sidebar's own neutral fills and only the icon has colour. |
 | 2026-12-30 | On the Mac, extensions find native apps in Chrome's folders too | 1Password didn't connect: Mac apps leave the file that names them only in the folders of browsers they know. Toasti looks in its own first, then Chrome's. Copying the files would leave old ones behind. Linux keeps to Toasti's own folders, where Dashi's extension would otherwise drive its pages (`chromium/ui-bridge/toasti_paths.h`). |
 | 2026-12-30 | A Favorite owns its tab, and its speaker is a corner badge | The owner: "i cannot navigate without moving to another tab, these favourite should work like pinned tabs". A tile used to be whichever tab was on its exact address, so one click in the site turned it into a row. The speaker replaces the two-slot tile (`hit-targets`), which grew when sound started and moved its neighbours, and which spoke for any tab on the site. The badge is a smaller target; the tile's menu mutes too. |
+| 2026-12-30 | On the Mac the developer tools are a tab, not a pane or a window | Split view isn't on the Mac yet, and Toasti has one window there. A tab works today with everything tabs have. The cost is that the page is hidden while its tools show; beside the page is for when split view comes. |
 
 ## Open
 

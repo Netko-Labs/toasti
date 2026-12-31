@@ -4,6 +4,7 @@
 
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/toasti/devtools_mac.h"
 #include "chrome/browser/toasti/extension_popup_mac.h"
 #include "chrome/browser/toasti/library_mac.h"
 #include "chrome/browser/toasti/pages_mac.h"
@@ -91,6 +92,9 @@ void Pages::Go(const base::DictValue& data) {
   auto* page = data.contains("tab")
                    ? Get(data.FindInt("tab").value_or(0))
                    : Create(data.FindBool("background").value_or(false));
+  // The developer tools stay: the address opens beside them.
+  if (page && DevTools::InspectedBy(page))
+    page = Create(/*background=*/false);
   if (page)
     page->GetController().LoadURL(target, content::Referrer(),
                                   ui::PAGE_TRANSITION_TYPED, {});
@@ -103,6 +107,8 @@ void Pages::Navigate(const base::DictValue& data) {
   if (!page)
     return;
   auto& nav = page->GetController();
+  // From the developer tools, the page they are for, as in Chrome.
+  auto* inspected = DevTools::InspectedBy(page);
   if (op == "close" && tabs_.size() == 1) {
     nav.LoadURL(GURL("about:blank#toasti-newtab"), content::Referrer(),
                 ui::PAGE_TRANSITION_TYPED, {});
@@ -115,11 +121,22 @@ void Pages::Navigate(const base::DictValue& data) {
   else if (op == "forward" && nav.CanGoForward())
     nav.GoForward();
   else if (op == "reload")
-    nav.Reload(content::ReloadType::NORMAL, true);
+    (inspected ? inspected->GetController() : nav)
+        .Reload(content::ReloadType::NORMAL, true);
   else if (op == "stop")
     page->Stop();
   else if (op == "mute")
     page->SetAudioMuted(data.FindBool("muted").value_or(false));
+  else if (op == "devtools")
+    ToggleDevTools(id);
+}
+
+void Pages::ToggleDevTools(int id) {
+  auto* page = Get(id);
+  if (DevTools::InspectedBy(page))
+    Close(id);
+  else
+    DevTools::Open(this, page, /*is_at_elements=*/false);
 }
 
 void Pages::ClickExtension(const base::DictValue& data) {

@@ -6,9 +6,11 @@
 #include "base/task/single_thread_task_runner.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/toasti/devtools_mac.h"
 #include "chrome/browser/toasti/extension_popup_mac.h"
 #include "chrome/browser/toasti/library_mac.h"
 #include "chrome/browser/toasti/tab_mac.h"
+#include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/file_select_listener.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
@@ -64,6 +66,13 @@ int Pages::TabOf(Contents* page) {
 
 void Pages::Request(base::DictValue message) {
   Send(message);
+}
+
+void Pages::Inspect(content::RenderFrameHost& frame, gfx::Point at) {
+  auto* page = Contents::FromRenderFrameHost(&frame);
+  content::DevToolsAgentHost::GetOrCreateForTab(page)->InspectElement(
+      &frame, at.x(), at.y());
+  DevTools::Open(this, page, /*is_at_elements=*/true);
 }
 
 void Pages::Notify(Contents* page, base::DictValue message) {
@@ -263,9 +272,11 @@ void Pages::Close(int id) {
     CancelMenu();
     active_ = 0;
   }
+  // Closing the developer tools goes back to their page.
+  const int inspected = TabOf(DevTools::InspectedBy(Get(id)));
   tabs_.erase(id);
   if (!active_)
-    Activate(tabs_.rbegin()->first);
+    Activate(Get(inspected) ? inspected : tabs_.rbegin()->first);
   Changed();
 }
 
@@ -280,8 +291,12 @@ void Pages::Changed() {
 void Pages::Publish() {
   pending_ = false;
   base::ListValue list;
-  for (auto& [id, tab] : tabs_)
-    list.Append(tab->State(id, id == active_));
+  for (auto& [id, tab] : tabs_) {
+    auto state = tab->State(id, id == active_);
+    if (auto* inspected = DevTools::InspectedBy(tab->web_contents()))
+      state.Set("inspects", TabOf(inspected));
+    list.Append(std::move(state));
+  }
   Send(base::DictValue().Set("type", "tabs").Set("tabs", std::move(list)));
 }
 

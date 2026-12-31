@@ -51,6 +51,7 @@ export function fromEngine(tab: EngineTab): Tab {
     ...(tab.security ? { security: tab.security } : {}),
     ...(tab.sleep ? { sleep: tab.sleep } : {}),
     ...(tab.pane ? { pane: tab.pane } : {}),
+    ...(tab.inspects !== undefined ? { inspects: tabId(tab.inspects) } : {}),
     canGoBack: tab.back,
     canGoForward: tab.forward,
   };
@@ -124,8 +125,9 @@ export function applyEngineTabs(
       : shownId !== asked && tabs.some((tab) => tabId(tab.id) === asked) && shownSpace !== state.space);
   const moved =
     !holding && !startHolding && !(start && exists(state.space)) && shownId !== null && (!ownShown || shownId !== state.engineShown);
-  // A copy of a tab (`duplicateTab`) goes beside its original, in its folder.
+  // A copy of a tab (`duplicateTab`) goes beside its original, in its folder; so do its developer tools.
   const { beside, duplicating } = copiesOf(state.duplicating ?? [], tabs, known);
+  for (const { id, inspects } of tabs) if (inspects !== undefined) beside.set(tabId(id), tabId(inspects));
   const current = moved
     ? (known.get(shownId)?.space ?? placeOf(shownId)?.space ?? known.get(beside.get(shownId) ?? "")?.space ?? state.space)
     : state.space;

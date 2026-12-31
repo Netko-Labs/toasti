@@ -7,6 +7,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/values.h"
 #include "content/public/browser/weak_document_ptr.h"
+#include "ui/gfx/geometry/point.h"
 
 namespace content {
 struct ContextMenuParams;
@@ -34,6 +35,8 @@ class PageMenus {
   virtual int NextRequest() = 0;
   virtual int TabOf(content::WebContents* page) = 0;
   virtual void Request(base::DictValue message) = 0;
+  // Opens the developer tools at the element there.
+  virtual void Inspect(content::RenderFrameHost& frame, gfx::Point at) = 0;
 
  private:
   class Menu;

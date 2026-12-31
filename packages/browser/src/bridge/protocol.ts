@@ -64,6 +64,8 @@ export interface EngineTab {
   sleep?: Exclude<Sleep, "">;
   /** Shown in a window of its own beside the main one (`pane`) or over it (`glance`); missing in the main window. */
   pane?: TabPane;
+  /** The developer tools, in a tab of their own (macOS): the tab they are for. */
+  inspects?: number;
 }
 
 /** A window the shell shows in an embed of its own (docs/bridge.md, "Split view and Glance"). */
@@ -667,6 +669,7 @@ function parseTab(value: unknown, favicons?: ReadonlyMap<number, string>): Engin
     ...(zoom !== undefined ? { zoom } : {}),
     ...(security !== undefined ? { security } : {}),
     ...(sleep !== undefined ? { sleep } : {}),
+    ...(typeof value.inspects === "number" ? { inspects: value.inspects } : {}),
   };
 }
 
