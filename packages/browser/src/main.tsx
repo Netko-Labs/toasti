@@ -25,6 +25,7 @@ import { type Agents, startAgents } from "./agents/index.ts";
 import { defaultProfile, type Engine, startEngine } from "./bridge/engine.ts";
 import { startMacEngine } from "./bridge/mac-engine.ts";
 import { withFilePanels } from "./bridge/mac-files.ts";
+import { registerMainProcess } from "./mac-process.ts";
 import { assets, packaged } from "./paths.ts";
 import { detectPlatform } from "./platform.ts";
 import { prepareStartup } from "./startup.ts";
@@ -97,6 +98,7 @@ if (chromeAt !== -1 || (packaged && platform === "mac" && !args.includes("--stub
   }
 }
 
+if (packaged && !registerMainProcess() && platform === "mac") console.error("toasti: macOS didn't register the main process");
 const transport = spawnNativeHost(host, {
   title: "Toasti",
   appId: APP_ID,

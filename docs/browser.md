@@ -169,6 +169,8 @@ sign-in pages to it.
   Chrome, when Toasti has none of its own (`chromium/patches/mac/0009-native-apps.patch`). The
   app may still ask who is calling: 1Password answers Toasti once it is added in 1Password ›
   Settings › Browser, and until it is connected its button opens its welcome page, not a popup.
+  It looks for the app that started the engine, so Toasti's main process registers itself with
+  macOS, out of the Dock (`src/mac-process.ts`).
 - Not there yet: keyboard shortcuts (`chrome.commands`), context menu items, side panels,
   `action.openPopup()`, badges, private windows, and `identity.getAuthToken` (it needs a
   Google account in the browser, which Toasti has none of).
