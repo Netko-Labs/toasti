@@ -4,7 +4,7 @@ import { glassLook } from "../src/glass.ts";
 import { Sidebar } from "../src/shell/Sidebar.tsx";
 import { favoriteShelf } from "../src/shell/sidebar-fit.ts";
 import { activeTab, currentSpace, reduce } from "../src/state/reduce.ts";
-import { sidebarTabs } from "../src/state/spaces.ts";
+import { sidebarTabs } from "../src/state/favorites.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { BrowserState } from "../src/state/types.ts";
 
@@ -63,15 +63,16 @@ test("only the tab the tile opens disappears, even in folders and range selectio
   expect(rows(folder)).toContain("knife");
   const space = currentSpace(folder);
   const tab = space.tabs.find((t) => t.id === "kombu")!;
-  const copy = { ...tab, id: "copy" };
-  const other = { ...tab, id: "other", url: tab.url + "/other" };
+  const { favorite: _, ...plain } = tab;
+  const copy = { ...plain, id: "copy" };
+  const other = { ...plain, id: "other", url: tab.url + "/other" };
   expect(sidebarTabs({ ...space, tabs: [tab, copy, other] }, state.pins)).toEqual([copy, other]);
 });
 
-test("the active Favorite stays visible even with overflow and multiple speakers", () => {
-  const pins = Array.from({ length: 7 }, (_, i) => ({ id: String(i) }));
-  const fit = favoriteShelf(pins, new Set(pins.map((pin) => pin.id)), "6");
-  expect(fit.rows.flat()).toContain(pins[6]!);
-  expect(fit.overflow).not.toContain(pins[6]!);
-  expect(fit.rows.flat().length + fit.overflow.length).toBe(7);
+test("the active Favorite stays visible even with overflow", () => {
+  const pins = Array.from({ length: 12 }, (_, i) => ({ id: String(i) }));
+  const fit = favoriteShelf(pins, "11");
+  expect(fit.rows.flat()).toContain(pins[11]!);
+  expect(fit.overflow).not.toContain(pins[11]!);
+  expect(fit.rows.flat().length + fit.overflow.length).toBe(12);
 });

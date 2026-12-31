@@ -4,7 +4,8 @@ import type { EngineTab } from "../src/bridge/protocol.ts";
 import { commandItems } from "../src/state/commands.ts";
 import { reduce } from "../src/state/reduce.ts";
 import { parseSession, snapshotSession } from "../src/state/session.ts";
-import { awayFromHome, CLEANUP_MS, favoritePlaying, idleTabs, tabLabel } from "../src/state/spaces.ts";
+import { awayFromHome, favoritePlaying } from "../src/state/favorites.ts";
+import { CLEANUP_MS, idleTabs, tabLabel } from "../src/state/spaces.ts";
 import { stubState } from "../src/state/stub.ts";
 import type { Action, BrowserState, Tab } from "../src/state/types.ts";
 
@@ -81,13 +82,13 @@ describe("the pinned page", () => {
     state = run(state, { type: "go", text: "https://intranet.example/teams", newTab: false });
     const away = find(state, "intranet") as Tab;
     expect(away.url).toBe("https://intranet.example/teams");
-    expect(awayFromHome(away)).toBe(true);
+    expect(awayFromHome(away, [])).toBe(true);
     const back = run(state, { type: "backToPinned", tab: "intranet" });
     expect(find(back, "intranet")?.url).toBe("https://intranet.example/people");
-    expect(awayFromHome(find(back, "intranet") as Tab)).toBe(false);
+    expect(awayFromHome(find(back, "intranet") as Tab, [])).toBe(false);
     const here = run(state, { type: "pinHere", tab: "intranet" });
     expect(find(here, "intranet")?.home).toBe("https://intranet.example/teams");
-    expect(awayFromHome(find(here, "intranet") as Tab)).toBe(false);
+    expect(awayFromHome(find(here, "intranet") as Tab, [])).toBe(false);
   });
 
   test("with Chrome, going back loads the pinned page in that tab", () => {
@@ -121,8 +122,10 @@ describe("sound", () => {
     expect(idleTabs(state, later + 1).map(({ tab }) => tab.id)).not.toContain("e2");
   });
 
-  test("a Favorite shows a speaker while its site plays in any Space", () => {
-    const state = stubState();
+  test("a Favorite shows a speaker while its own tab plays, in any Space", () => {
+    const stub = stubState();
+    const bound = stub.spaces.map((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === "ume" ? { ...t, favorite: "ume" } : t)) }));
+    const state = { ...stub, spaces: bound, space: "work" };
     const pin = state.pins.find((p) => p.id === "ume");
     expect(pin).toBeDefined();
     expect(favoritePlaying(state, pin!)?.id).toBe("ume");

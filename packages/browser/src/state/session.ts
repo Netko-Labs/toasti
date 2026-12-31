@@ -67,7 +67,7 @@ export function parseSession(text: string): SavedSession {
   return {
     version: 1,
     space: typeof space === "string" ? space : "",
-    tabs: kept.map(({ url, title, icon, space: home, pinned, name, home: page, folder, seen }) => ({
+    tabs: kept.map(({ url, title, icon, space: home, pinned, name, home: page, favorite, folder, seen }) => ({
       url,
       space: home,
       ...(typeof title === "string" && title.length > 0 ? { title: title.slice(0, 4096) } : {}),
@@ -75,6 +75,7 @@ export function parseSession(text: string): SavedSession {
       ...(pinned === true ? { pinned: true } : {}),
       ...(pinned === true && typeof name === "string" && name.length > 0 ? { name } : {}),
       ...(pinned === true && typeof page === "string" && page.length > 0 ? { home: page } : {}),
+      ...(typeof favorite === "string" && favorite.length > 0 ? { favorite } : {}),
       ...(typeof folder === "string" && folder.length > 0 ? { folder } : {}),
       ...(typeof seen === "number" && Number.isFinite(seen) ? { seen } : {}),
     })),
@@ -125,6 +126,7 @@ export function snapshotSession(state: BrowserState, withLooks = false): SavedSe
         ...(tab.pinned ? { pinned: true } : {}),
         ...(tab.pinned && tab.name ? { name: tab.name } : {}),
         ...(tab.pinned && tab.home ? { home: tab.home } : {}),
+        ...(tab.favorite ? { favorite: tab.favorite } : {}),
         ...(tab.folder ? { folder: tab.folder } : {}),
         ...(tab.lastActive !== undefined ? { seen: tab.lastActive } : {}),
       })),

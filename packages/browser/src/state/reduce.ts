@@ -15,7 +15,6 @@ import {
   deleteFolder,
   deleteSpace,
   draftFor,
-  favoriteTab,
   dropTab,
   leaveFolder,
   moveTabs,
@@ -24,8 +23,6 @@ import {
   normalize,
   ownerOf,
   pinTab,
-  awayFromHome,
-  pinHere,
   renameFolder,
   renameTab,
   tabLabel,
@@ -38,6 +35,7 @@ import {
   sweep,
   toggleFolder,
 } from "./spaces.ts";
+import { awayFromHome, bindFavorite, favoriteOf, favoriteTab, favoriteTarget, homeOf, pinHere, unfavorite } from "./favorites.ts";
 import type { Action, BrowserState, FindAction, Space, Stamped, Tab } from "./types.ts";
 
 export function currentSpace(state: BrowserState): Space {
@@ -208,8 +206,8 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
       return settled(pinHere(state, action.tab));
     case "backToPinned": {
       const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
-      if (!tab || !awayFromHome(tab) || tab.home === undefined) return settled(state);
-      const home = tab.home;
+      const home = tab && homeOf(tab, state.pins);
+      if (!tab || home === undefined || !awayFromHome(tab, state.pins)) return settled(state);
       const shown = reduce(settled(state), { type: "activate", tab: tab.id });
       // Chrome loads it and reports the tab back; the stub goes at once.
       if (state.engine && engineId(tab.id) !== null) return shown;
@@ -303,12 +301,14 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     }
     case "favorite": {
       const tab = ownerOf(state, action.tab)?.tabs.find((t) => t.id === action.tab);
-      if (!tab || state.pins.some((pin) => pin.url === tab.url)) return settled(state);
+      if (!tab || favoriteOf(tab, state.pins)) return settled(state);
+      const same = state.pins.find((pin) => pin.url === tab.url);
+      if (same) return settled(bindFavorite(state, tab.id, same));
       const pin = { id: `p${state.nextId}`, title: tab.title, url: tab.url, ...(tab.favicon ? { favicon: tab.favicon } : {}) };
-      return settled({ ...state, pins: [...state.pins, pin], nextId: state.nextId + 1 });
+      return settled(bindFavorite({ ...state, pins: [...state.pins, pin], nextId: state.nextId + 1 }, tab.id, pin));
     }
     case "unfavorite":
-      return settled({ ...state, pins: state.pins.filter((pin) => pin.id !== action.pin) });
+      return settled(unfavorite(state, action.pin));
     // Shown at once; Chrome reports the tab's sound back (`audible`, `muted`).
     case "mute":
       return settled(mapTabs(state, (tab) => (tab.id === action.tab ? { ...tab, muted: action.muted } : tab)));
@@ -425,23 +425,26 @@ function step(state: BrowserState, action: Exclude<Stamped, FindAction | Library
     case "openPin": {
       const pin = state.pins.find((p) => p.id === action.pin);
       if (!pin) return state;
-      const open = favoriteTab(currentSpace(state), pin);
-      if (open) return reduce(state, { type: "activate", tab: open.id });
+      const open = favoriteTarget(currentSpace(state), pin);
+      if (open) return reduce(bindFavorite(state, open.id, pin), { type: "activate", tab: open.id });
       // Opened from the new tab page, the site takes its place (in Chrome's new tab page, it loads there).
       const blank = blankTab(state);
-      if (state.engine) return settled(blank && engineId(blank.id) === null ? dropTabFrom(state, blank.id) : state);
+      if (state.engine) {
+        if (blank && engineId(blank.id) !== null) return settled(bindFavorite(state, blank.id, pin));
+        return settled({ ...(blank ? dropTabFrom(state, blank.id) : state), favoriteOpening: pin.id });
+      }
       if (blank) {
         return settled(
           updateSpace(state, state.space, (space) => ({
             ...space,
             tabs: space.tabs.map((t) =>
-              t.id === blank.id ? { ...t, url: pin.url, title: pin.title, ...(pin.favicon ? { favicon: pin.favicon } : {}) } : t,
+              t.id === blank.id ? { ...t, url: pin.url, title: pin.title, favorite: pin.id, ...(pin.favicon ? { favicon: pin.favicon } : {}) } : t,
             ),
           })),
         );
       }
       const [next, tab] = newTab(state, pin.url, pin.title);
-      const pinned = pin.favicon ? { ...tab, favicon: pin.favicon } : tab;
+      const pinned = { ...tab, favorite: pin.id, ...(pin.favicon ? { favicon: pin.favicon } : {}) };
       return settled(
         updateSpace(next, next.space, (space) => ({ ...space, tabs: [...space.tabs, pinned], active: pinned.id })),
       );

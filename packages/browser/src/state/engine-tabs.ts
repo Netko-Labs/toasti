@@ -7,6 +7,7 @@
 import type { EngineTab } from "../bridge/protocol.ts";
 import { showAddress } from "./address.ts";
 import { internalTitle, internalUrl, isEngineNewTab } from "./internal.ts";
+import { adoptFavorites, bindFavorite } from "./favorites.ts";
 import { normalize } from "./spaces.ts";
 import type { BrowserState, Place, Space, Tab } from "./types.ts";
 
@@ -138,9 +139,12 @@ export function applyEngineTabs(
     const was = known.get(fresh.id);
     if (was) {
       const { pinned, name, home, folder } = was.tab;
+      // Closed as Chrome's last tab, it stays as a new tab page: no longer the Favorite's.
+      const isEmptied = fresh.url === internalUrl("newtab") && was.tab.url !== fresh.url;
+      const favorite = isEmptied ? undefined : was.tab.favorite;
       // A tab that just stopped playing counts as seen then: cleaning up waits from there.
       const lastActive = was.tab.audible && !fresh.audible && at !== undefined ? at : was.tab.lastActive;
-      placed.set(fresh.id, { space: was.space, tab: { ...fresh, pinned, name, home, folder, lastActive } });
+      placed.set(fresh.id, { space: was.space, tab: { ...fresh, pinned, name, home, favorite, folder, lastActive } });
       continue;
     }
     const original = known.get(beside.get(fresh.id) ?? "");
@@ -154,6 +158,7 @@ export function applyEngineTabs(
       ...(place?.pinned ? { pinned: true } : {}),
       ...(place?.pinned && place.name ? { name: place.name } : {}),
       ...(place?.pinned ? { home: place.home || fresh.url } : {}),
+      ...(place?.favorite ? { favorite: place.favorite } : {}),
       ...(place?.folder ? { folder: place.folder } : {}),
       ...(place?.seen !== undefined ? { lastActive: place.seen } : at !== undefined ? { lastActive: at } : {}),
     };
@@ -179,7 +184,8 @@ export function applyEngineTabs(
       active = space.id === current && mine.some((tab) => tab.id === shownId) ? shownId : lastSeen(mine);
     }
     if (!mine.some((tab) => tab.id === active)) active = mine[0]?.id ?? null;
-    return normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
+    const merged = normalize({ ...space, tabs: mine.map((tab) => clean(tab)), active });
+    return start ? adoptFavorites(merged, state.pins) : merged;
   });
   // A Favorite may have been saved before Chromium finished fetching
   // the icon. Keep its latest exact-match image even when the tab closes.
@@ -192,7 +198,7 @@ export function applyEngineTabs(
   }
   const selected = state.selected.filter((id) => placed.has(id));
   const engineStart = start ? startAsk(spaces.find((space) => space.id === current), shownId) : startHolding ? asked : null;
-  return {
+  const next: BrowserState = {
     ...state,
     spaces,
     space: current,
@@ -203,6 +209,16 @@ export function applyEngineTabs(
     engineStart,
     duplicating: duplicating.length > 0 ? duplicating : undefined,
   };
+  const isNew = (tab: EngineTab): boolean => !known.has(tabId(tab.id)) && !beside.has(tabId(tab.id)) && !placeOf(tabId(tab.id));
+  return settleOpening(next, tabs.filter(isNew));
+}
+
+/** The tab a press on a Favorite opened becomes its own. The site may have sent it to another address already. */
+function settleOpening(state: BrowserState, fresh: EngineTab[]): BrowserState {
+  const pin = state.pins.find((each) => each.id === state.favoriteOpening);
+  if (!pin) return state;
+  const opened = fresh.find((tab) => tab.url === pin.url) ?? fresh.find((tab) => tab.active);
+  return opened ? { ...bindFavorite(state, tabId(opened.id), pin), favoriteOpening: undefined } : state;
 }
 
 /**

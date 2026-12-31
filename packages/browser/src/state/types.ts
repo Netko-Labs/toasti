@@ -48,6 +48,8 @@ export interface Tab {
   name?: string;
   /** A pinned tab's page: where "Back to the pinned page" goes. */
   home?: string;
+  /** The Favorite (`Pin.id`) whose own tab it is in its Space, wherever it goes (`state/favorites.ts`). */
+  favorite?: string;
   /** The folder it is in (its Space's), if any. */
   folder?: string;
   /** When it was last shown (ms since the epoch), for cleaning up idle tabs. */
@@ -359,6 +361,8 @@ export interface BrowserState {
   libraryAt?: { section: string; n: number };
   /** Tabs whose copies Chrome is making (`duplicateTab`): each copy goes beside its original. */
   duplicating?: string[];
+  /** The Favorite opened last, until Chrome reports its tab. */
+  favoriteOpening?: string;
   /** Chrome's bookmarks, once it sends them (`state/library.ts`). */
   bookmarks?: BookmarkTree;
   /** Chrome's extensions and developer mode, once it sends them. */
@@ -382,6 +386,8 @@ export interface Place {
   /** A pinned tab's name and page (`Tab.name`, `Tab.home`). */
   name?: string;
   home?: string;
+  /** The Favorite whose own tab it is (`Tab.favorite`). */
+  favorite?: string;
   folder?: string;
   /** When it was last shown, so cleaning up counts across runs. */
   seen?: number;

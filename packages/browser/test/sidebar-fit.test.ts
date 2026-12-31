@@ -31,28 +31,20 @@ describe("the address (address-host)", () => {
   });
 });
 
-describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
+describe("the Favorites shelf (favorites-overflow)", () => {
   const pins = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}` }));
   const ids = (rows: { id: string }[][]) => rows.map((row) => row.map((pin) => pin.id));
 
   test("rows of four, two at most; past eight, seven and +N", () => {
-    expect(ids(favoriteShelf(pins(4), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"]]);
-    expect(ids(favoriteShelf(pins(6), new Set()).rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5"]]);
-    const ten = favoriteShelf(pins(10), new Set());
+    expect(ids(favoriteShelf(pins(4)).rows)).toEqual([["p0", "p1", "p2", "p3"]]);
+    expect(ids(favoriteShelf(pins(6)).rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5"]]);
+    const ten = favoriteShelf(pins(10));
     expect(ids(ten.rows)).toEqual([["p0", "p1", "p2", "p3"], ["p4", "p5", "p6"]]);
     expect(ten.overflow.map((pin) => pin.id)).toEqual(["p7", "p8", "p9"]);
   });
 
-  test("a playing Favorite takes two slots, its site and its speaker", () => {
-    expect(ids(favoriteShelf(pins(4), new Set(["p1"])).rows)).toEqual([["p0", "p1", "p2"], ["p3"]]);
-    // Four playing: two a row, two rows.
-    const all = favoriteShelf(pins(4), new Set(["p0", "p1", "p2", "p3"]));
-    expect(ids(all.rows)).toEqual([["p0", "p1"], ["p2", "p3"]]);
-    expect(all.overflow).toEqual([]);
-  });
-
   test("the active Favorite stays on the shelf", () => {
-    const fit = favoriteShelf(pins(12), new Set(), "p11");
+    const fit = favoriteShelf(pins(12), "p11");
     expect(fit.rows.flat().map((pin) => pin.id)).toContain("p11");
     expect(fit.overflow.map((pin) => pin.id)).not.toContain("p11");
     expect(fit.rows.flat().length + fit.overflow.length).toBe(12);
@@ -60,18 +52,17 @@ describe("the Favorites shelf (favorites-overflow, hit-targets)", () => {
 });
 
 describe("the Favorites' squircles", () => {
-  test("four fill the row exactly, in whole pixels, and a wide one is two and their gap", () => {
+  test("four fill the row exactly, in whole pixels", () => {
     for (const width of [176, 230, 231, 233, 400]) {
       const tiles = [0, 1, 2, 3].map((at) => tileWidth(width, at));
       expect(tiles.reduce((sum, tile) => sum + tile, 0) + (SHELF_COLUMNS - 1) * TILE_GAP).toBe(width);
       expect(tiles.every(Number.isInteger)).toBe(true);
-      expect(tileWidth(width, 1, 2)).toBe((tiles[1] as number) + (tiles[2] as number) + TILE_GAP);
     }
   });
 
   test("the ones past two rows keep their slots, however many", () => {
     const pins = Array.from({ length: 11 }, (_, i) => ({ id: `p${i}` }));
-    expect(favoriteRows(pins, new Set(["p3"])).rows.map((row) => row.length)).toEqual([3, 3, 4, 1]);
+    expect(favoriteRows(pins).map((row) => row.length)).toEqual([4, 4, 3]);
   });
 
   test("the path stays in its box and eases into the sides; a small box takes a smaller corner", () => {
