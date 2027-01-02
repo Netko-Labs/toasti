@@ -20,7 +20,7 @@ import { engineId } from "../state/engine-tabs.ts";
 import { otherTabs, tabsBelow } from "../state/menus.ts";
 import { MAX_PANES, panesOf, splitCandidates, splitTheseActions, splitWithActions, splitWithChoices } from "../state/panes.ts";
 import { activeTab } from "../state/reduce.ts";
-import { EDGE, type Box, type PlaceOptions, point, type Size } from "../state/place.ts";
+import { EDGE } from "../state/place.ts";
 import { hasSiteControls } from "../state/site.ts";
 import { awayFromHome, favoriteOf } from "../state/favorites.ts";
 import { folderTargets, ownerOf, rowOrder, tabLabel } from "../state/spaces.ts";
@@ -35,15 +35,11 @@ import { ExtensionMenus } from "./ExtensionMenus.tsx";
 import { LibraryMenus } from "./LibraryMenus.tsx";
 import { FolderIconSheet, FolderMark } from "./FolderIcon.tsx";
 import { SpaceSheet } from "./SpaceSheet.tsx";
-import { MenuFrame, useFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
+import { MenuFrame, useMenuFrame, useMenuRow } from "./menu-hands.tsx";
+import { beside, CloseMenuContext, Divider, Item, Menu, MENU_WIDTH, place } from "./menu-parts.tsx";
 import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "./presses.ts";
-import { PlacedContent, usePlaced } from "./placed.tsx";
 
 type Dispatch = (action: Action) => void;
-
-export const MENU_WIDTH = 240;
-/** A menu's inside edge (the Menus board). */
-const MENU_PAD = 6;
 
 export function SpaceOverlays({
   state,
@@ -63,6 +59,7 @@ export function SpaceOverlays({
   const overlay = state.overlay;
   if (!overlay) return null;
   return (
+    <CloseMenuContext.Provider value={() => dispatch({ type: "closeOverlay" })}>
     <View
       onLayout={(bounds) => setSize((was) => (was.width === bounds.width && was.height === bounds.height ? was : bounds))}
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
@@ -70,6 +67,7 @@ export function SpaceOverlays({
       <Scrim dim={overlay.kind === "sheet" ? "faint" : overlay.kind === "folderIcon" || overlay.kind === "confirmDelete" ? "full" : null} dispatch={dispatch} />
       <Content overlay={overlay} state={state} dispatch={dispatch} platform={platform} look={look} size={size} features={features} />
     </View>
+    </CloseMenuContext.Provider>
   );
 }
 
@@ -200,187 +198,6 @@ function Content({
 
 const currentName = (state: BrowserState): string => state.spaces.find((space) => space.id === state.space)?.name ?? "Space";
 
-/** A menu at a point in a window of `bounds`: placed when it is drawn and measured (`state/place.ts`). */
-export interface Spot {
-  anchor: Box;
-  bounds: Size;
-  /** About how many rows it has, for its first place before it is measured. */
-  rows: number;
-  /** Beside its anchor (a submenu by its row), not under it. */
-  options?: PlaceOptions;
-}
-
-/** How far a card about something just done keeps from the window's corner. */
-const CARD_INSET = 12;
-
-/** Such a card's place: the window's top corner away from the sidebar. */
-export function cardCorner(state: BrowserState, size: Size, width: number): { left: number; top: number } {
-  return { left: state.prefs.sidebarSide === "right" ? CARD_INSET : Math.max(CARD_INSET, size.width - width - CARD_INSET), top: CARD_INSET };
-}
-
-/** What a menu frame adds round its rows: its inside edge and border, both sides. */
-const MENU_CHROME = 2 * MENU_PAD + 2;
-
-/** Where a menu of about `rows` opens at the pointer: it flips, slides and scrolls to stay inside the window. */
-export function place(x: number, y: number, rows: number, size: Size): Spot {
-  return { anchor: point(x, y), bounds: size, rows };
-}
-
-/** Where a submenu of about `rows` opens beside its row (drawn at `row`): its first row by it, on the side with room. */
-export function beside(row: Bounds, rows: number, size: Size): Spot {
-  const edge = MENU_PAD + 1;
-  return { anchor: { x: row.x - edge, y: row.y - edge, width: row.width + 2 * edge, height: row.height }, bounds: size, rows, options: { side: "beside", gap: 2 } };
-}
-
-/**
- * A menu's card with its rows (`Item`), which the keys and the pointer share (`menu-hands.tsx`):
- * Escape is the window's (it closes the overlay), unless it is a submenu (`back`).
- */
-export function Menu({
-  look,
-  at,
-  label,
-  width = MENU_WIDTH,
-  back,
-  first = false,
-  closeSub,
-  after,
-  children,
-}: {
-  look: GlassLook;
-  /** A point to open at (`place`), beside a row (`beside`), or a fixed place (a card pinned to the window). */
-  at: Spot | { left?: number; top?: number; bottom?: number };
-  label: string;
-  width?: number;
-  /** It is a submenu: ← and Escape close it, back to the menu it came from. */
-  back?: () => void;
-  /** It opens with its first row highlighted (the keys opened it). */
-  first?: boolean;
-  /** Close its submenu (`after`) when the keys or the pointer move off its row. */
-  closeSub?: () => void;
-  /** Its submenu, drawn after it. */
-  after?: React.ReactNode;
-  children: React.ReactNode;
-}): React.ReactElement {
-  const theme = useTheme();
-  const parent = useFrame();
-  const frame = useMenuFrame({ ...(back ? { back } : {}), ...(closeSub ? { closeSub } : {}), first });
-  const spot = "anchor" in at ? at : null;
-  const placed = usePlaced(
-    spot?.anchor ?? point(0, 0),
-    { width, height: (spot?.rows ?? 0) * HEIGHT.menu + MENU_CHROME },
-    spot?.bounds ?? { width: Number.MAX_SAFE_INTEGER, height: Number.MAX_SAFE_INTEGER },
-    MENU_CHROME,
-    spot?.options,
-  );
-  const position = spot ? { left: placed.at.left, top: placed.at.top } : at;
-  return (
-    <MenuFrame value={frame}>
-      <View
-        accessibilityRole="menu"
-        accessibilityLabel={label}
-        // A submenu with the pointer in it stays open.
-        {...(back && parent ? { onHoverChange: (hovered: boolean) => (hovered ? parent.stay() : undefined) } : {})}
-        occlude
-        material={look.material}
-        materialTint={look.materialTint}
-        style={{
-          position: "absolute",
-          ...position,
-          width: spot ? placed.at.width : width,
-          padding: MENU_PAD,
-          borderRadius: RADIUS.menu,
-          borderWidth: 1,
-          borderColor: theme.popLine,
-          backgroundColor: look.solid,
-          shadow: SHADOW.pop,
-        }}
-      >
-        <GlassTint color={look.tint} radius={RADIUS.menu - 1} />
-        {spot ? (
-          <PlacedContent inner={placed.inner} onContent={placed.onContent}>
-            {children}
-          </PlacedContent>
-        ) : (
-          children
-        )}
-      </View>
-      {after}
-    </MenuFrame>
-  );
-}
-
-export function Item({
-  icon,
-  label,
-  detail,
-  lead,
-  danger = false,
-  checked,
-  onPress,
-  open,
-  expanded = false,
-  onBox,
-}: {
-  /** It opens a submenu beside it instead (`keys`: the keys opened it); a chevron shows. */
-  open?: (keys: boolean) => void;
-  /** Its submenu is open. */
-  expanded?: boolean;
-  /** Where it was drawn, in window pixels (its submenu opens beside it). */
-  onBox?: (bounds: Bounds) => void;
-  icon?: IconName;
-  label: string;
-  detail?: string;
-  /** A setting's item: a check while it is on. */
-  checked?: boolean;
-  /** Drawn in the icon's place (a Space's tile). */
-  lead?: React.ReactNode;
-  danger?: boolean;
-  onPress?: () => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  const ink = danger ? theme.danger : theme.ink;
-  const hands = useMenuRow({ label, enabled: true, ...(onPress ? { choose: onPress } : {}), ...(open ? { open } : {}), expanded });
-  return (
-    <View
-      accessibilityRole={checked === undefined ? "menuitem" : "menuitemcheckbox"}
-      accessibilityLabel={label}
-      accessibilityState={{ ...(checked === undefined ? {} : { checked }), ...(open ? { expanded } : {}) }}
-      onPress={onPress ?? (open ? () => open(false) : undefined)}
-      {...CHOOSE_ON_RELEASE}
-      onHoverChange={hands.onHoverChange}
-      onLayout={(bounds) => {
-        hands.onLayout(bounds);
-        onBox?.(bounds);
-      }}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        height: HEIGHT.menu,
-        paddingHorizontal: 10,
-        borderRadius: RADIUS.item,
-        backgroundColor: hands.active || expanded ? theme.panelHover : undefined,
-      }}
-    >
-      {lead ?? (icon ? <Icon name={icon} size={16} color={danger ? theme.danger : theme.mute} /> : <View style={{ width: 16 }} />)}
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontSize: TYPE.row, color: ink }}>
-          {label}
-        </Text>
-      </View>
-      {checked ? <Icon name="check" size={14} color={theme.accentInk} weight="bold" /> : null}
-      {detail ? <Text style={{ fontSize: TYPE.caption, color: theme.mute }}>{detail}</Text> : null}
-      {open ? <Icon name="chevronRight" size={14} color={theme.mute} /> : null}
-    </View>
-  );
-}
-
-export function Divider(): React.ReactElement {
-  const theme = useTheme();
-  return <View accessibilityRole="separator" style={{ height: 1, marginTop: 5, marginBottom: 5, marginLeft: 8, marginRight: 8, backgroundColor: theme.line }} />;
-}
-
 function TabMenu({
   overlay,
   state,
@@ -426,47 +243,44 @@ function TabMenu({
     const row = rowsAt.current.get(key);
     return row ? beside(row, rows, size) : place(overlay.x, overlay.y, rows, size);
   };
-  let sub: React.ReactElement | null = null;
-  if (overlay.moving) {
-    sub = (
-      <Menu look={look} at={subAt("move", others.length + 1)} label="Move to" back={back} first={keysOpened}>
-        {others.map((space) => (
-          <Item
-            key={space.id}
-            label={space.name}
-            lead={<SpaceMark space={space} size={18} />}
-            onPress={() => dispatch({ type: "moveTabs", tabs, space: space.id })}
-          />
-        ))}
-        <Item icon="plus" label="New Space with these…" onPress={() => dispatch({ type: "newSpace", tabs })} />
-      </Menu>
-    );
-  } else if (overlay.folders) {
-    sub = (
-      <Menu look={look} at={subAt("toFolder", Math.max(1, folders.length))} label="Move to folder" back={back} first={keysOpened}>
-        {folders.map((folder) => (
-          <Item key={folder.id} lead={<FolderMark icon={folder.icon} size={18} />} label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
-        ))}
-      </Menu>
-    );
-  } else if (overlay.splitting) {
-    const choices = owner.id === state.space ? splitWithChoices(owner, tab, shownTab, state.engine) : [];
-    sub = (
-      <Menu look={look} at={subAt("splitWith", Math.max(1, choices.length))} label="Split with" back={back} first={keysOpened}>
-        {choices.map((other) => (
-          <Item
-            key={other.id}
-            label={tabLabel(other)}
-            detail={other.id === shownTab?.id ? "Shown now" : undefined}
-            lead={<Favicon favicon={other.favicon} size={16} />}
-            onPress={() => {
-              for (const action of splitWithActions(tab.id, other.id, shownTab?.id ?? null)) dispatch(action);
-            }}
-          />
-        ))}
-      </Menu>
-    );
-  }
+  const choices = !many && owner.id === state.space ? splitWithChoices(owner, tab, shownTab, state.engine) : [];
+  const spaceItems = [
+    ...others.map((space) => (
+      <Item
+        key={space.id}
+        label={space.name}
+        lead={<SpaceMark space={space} size={18} />}
+        onPress={() => dispatch({ type: "moveTabs", tabs, space: space.id })}
+      />
+    )),
+    <Item key="new" icon="plus" label="New Space with these…" onPress={() => dispatch({ type: "newSpace", tabs })} />,
+  ];
+  const folderItems = folders.map((folder) => (
+    <Item key={folder.id} lead={<FolderMark icon={folder.icon} size={18} />} label={folder.name} onPress={() => dispatch({ type: "moveToFolder", tabs, folder: folder.id })} />
+  ));
+  const splitItems = choices.map((other) => (
+    <Item
+      key={other.id}
+      label={tabLabel(other)}
+      detail={other.id === shownTab?.id ? "Shown now" : undefined}
+      lead={<Favicon favicon={other.favicon} size={16} />}
+      onPress={() => {
+        for (const action of splitWithActions(tab.id, other.id, shownTab?.id ?? null)) dispatch(action);
+      }}
+    />
+  ));
+  const listed = (key: string, label: string, list: React.ReactElement[]) => (
+    <Menu look={look} at={subAt(key, Math.max(1, list.length))} label={label} back={back} first={keysOpened}>
+      {list}
+    </Menu>
+  );
+  const sub = overlay.moving
+    ? listed("move", "Move to", spaceItems)
+    : overlay.folders
+      ? listed("toFolder", "Move to folder", folderItems)
+      : overlay.splitting
+        ? listed("splitWith", "Split with", splitItems)
+        : null;
   const own = favoriteOf(tab, state.pins);
   const favorite = own ?? state.pins.find((pin) => pin.url === tab.url);
   const items: React.ReactElement[] = [];
@@ -504,7 +318,7 @@ function TabMenu({
     );
   }
   if (folders.length > 0) {
-    items.push(<Item key="toFolder" icon="folder" label="Move to folder" expanded={overlay.folders === true} {...opener("toFolder", { type: "tabMenuFolder" })} />);
+    items.push(<Item key="toFolder" icon="folder" label="Move to folder" sub={folderItems} expanded={overlay.folders === true} {...opener("toFolder", { type: "tabMenuFolder" })} />);
   }
   items.push(
     <Item
@@ -512,6 +326,7 @@ function TabMenu({
       icon="move"
       label={many ? `Move ${tabs.length} tabs to` : "Move to"}
       detail={ctrlShiftLabel(platform, "M")}
+      sub={spaceItems}
       expanded={overlay.moving}
       {...opener("move", { type: "tabMenuMove" })}
     />,
@@ -567,8 +382,8 @@ function TabMenu({
     } else if (!shown && panes.length > 0 && panes.length < MAX_PANES - 1 && splitCandidates(owner, shownTab, state.engine).some((t) => t.id === tab.id)) {
       page.push(<Item key="split" icon="split" label="Open in split" onPress={() => dispatch({ type: "splitWith", tab: tab.id })} />);
     }
-    if (!many && splitWithChoices(owner, tab, shownTab, state.engine).length > 0) {
-      page.push(<Item key="splitWith" icon="split" label="Split with" expanded={overlay.splitting === true} {...opener("splitWith", { type: "tabMenuSplit" })} />);
+    if (choices.length > 0) {
+      page.push(<Item key="splitWith" icon="split" label="Split with" sub={splitItems} expanded={overlay.splitting === true} {...opener("splitWith", { type: "tabMenuSplit" })} />);
     }
     if (!many && shown && panes.length > 0) {
       page.push(<Item key="unsplit" icon="split" label="Unsplit" onPress={() => dispatch({ type: "unsplit", tabs: panes.map((t) => t.id) })} />);

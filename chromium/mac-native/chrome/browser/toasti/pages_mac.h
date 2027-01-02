@@ -18,6 +18,7 @@
 #include "chrome/browser/toasti/passkeys_mac.h"
 #include "content/public/browser/toasti_mac.h"
 #include "content/public/browser/web_contents_delegate.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/size.h"
 
 class Profile;
@@ -102,6 +103,7 @@ class Pages final : public Channel,
   void Publish();
 
   void Configure(const base::DictValue& data);
+  void Place(const base::DictValue& data);
   void Input(const base::DictValue& data);
   void Go(const base::DictValue& data);
   void Navigate(const base::DictValue& data);
@@ -113,6 +115,7 @@ class Pages final : public Channel,
   ScopedProfileKeepAlive keep_alive_;
   std::unique_ptr<ExtensionWindow> window_;
   std::map<int, std::unique_ptr<Tab>> tabs_;
+  gfx::Point origin_;
   gfx::Size size_{800, 600};
   float scale_ = 1;
   uint32_t context_ = 0;

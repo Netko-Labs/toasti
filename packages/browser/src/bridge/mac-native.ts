@@ -6,7 +6,7 @@ import { parseEngineLine, type Dismiss, type EngineCommand, type EngineTab, type
 import { parseLayer, type Layer } from "./mac-layer.ts";
 import type { MacPopup } from "./mac-popup.ts";
 import type { MacSurface } from "./mac-surface.ts";
-import type { Viewport } from "./mac-input.ts";
+import { PLACE, type Viewport } from "./mac-input.ts";
 
 const methods = new Map([
   ["Input.dispatchMouseEvent", "pointer"],
@@ -48,6 +48,7 @@ export class NativePages {
   #waiting = 0;
   #retry?: ReturnType<typeof setTimeout>;
   #size: Viewport | null = null;
+  #place?: Record<string, unknown>;
   features = new Set<string>();
 
   constructor(
@@ -72,6 +73,7 @@ export class NativePages {
       await this.#ready.promise;
       this.#started = true;
       this.command({ type: "colorScheme", scheme: this.dark ? "dark" : "light" });
+      if (this.#place) this.input(PLACE, this.#place);
       if (this.#size) this.resize(this.#size);
       this.command({ type: "go", url: url ?? ENGINE_NEW_TAB });
     } finally {
@@ -214,6 +216,11 @@ export class NativePages {
   }
 
   input(name: string, params: Record<string, unknown>) {
+    if (name === PLACE) {
+      this.#place = params;
+      if (this.#started) this.#write({ type: "place", ...params });
+      return;
+    }
     const method = methods.get(name);
     if (!method || !this.#tab || (method !== "focus" && !this.surface.visible())) return;
     this.#write({ type: "input", tab: this.#tab, event: { ...params, method } });
@@ -221,6 +228,10 @@ export class NativePages {
 
   /** Input on the open popup's embed. */
   popupInput(name: string, params: Record<string, unknown>) {
+    if (name === PLACE) {
+      this.#write({ type: "place", popup: true, ...params });
+      return;
+    }
     const method = methods.get(name);
     const tab = this.popup.tab();
     if (!method || !tab) return;

@@ -5,7 +5,7 @@ import type { Action, BrowserState, Overlay } from "../state/types.ts";
 import { SPACE, TYPE, useTheme } from "../theme.ts";
 import { ExtensionIcon } from "./ExtensionsPage.tsx";
 import { Button, Buttons } from "./sheet-parts.tsx";
-import { cardCorner, Menu } from "./SpaceOverlays.tsx";
+import { cardCorner, Menu } from "./menu-parts.tsx";
 
 const CARD_WIDTH = 320;
 

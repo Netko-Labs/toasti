@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SelectItem } from "../src/bridge/protocol.ts";
-import { listHeight, menuHeight } from "../src/shell/Requests.tsx";
+import { listHeight, menuHeight } from "../src/shell/popup-parts.tsx";
 import { menuEntries } from "../src/state/menus.ts";
 import { EDGE, placePopup, point } from "../src/state/place.ts";
 

@@ -14,7 +14,7 @@ import { MacPopup } from "./mac-popup.ts";
 import { MacPages } from "./mac-pages.ts";
 import { macSurface } from "./mac-surface.ts";
 import { MacTabs } from "./mac-tabs.ts";
-import type { Viewport } from "./mac-input.ts";
+import { PLACE, type Viewport } from "./mac-input.ts";
 
 function listeners<T>() {
   const callbacks = new Set<(event: T) => void>();
@@ -44,6 +44,7 @@ export function startMacEngine(options: EngineOptions): Engine {
   const popups = listeners<ExtensionPopup | null>();
   let latest: EngineTab[] = [];
   let size: Viewport | null = null;
+  let place: Record<string, unknown> | undefined;
   let pages: MacPages | NativePages | undefined;
   let stopping = false;
   let quitting = false;
@@ -58,7 +59,10 @@ export function startMacEngine(options: EngineOptions): Engine {
   const surface = macSurface(pageSocket, (next) => {
     size = next;
     pages?.resize(next);
-  }, (method, params) => pages?.input(method, params));
+  }, (method, params) => {
+    if (method === PLACE) place = params;
+    pages?.input(method, params);
+  });
   const popupSurface = macSurface(popupSocket, (next) => popup.embed(next), (method, params) => {
     if (pages instanceof NativePages) pages.popupInput(method, params);
   });
@@ -103,6 +107,7 @@ export function startMacEngine(options: EngineOptions): Engine {
     };
     pages = current;
     if (size) current.resize(size);
+    if (place) current.input(PLACE, place);
     current.start(first).then(() => {
       if (stopping || pages !== current) return;
       ready = true;

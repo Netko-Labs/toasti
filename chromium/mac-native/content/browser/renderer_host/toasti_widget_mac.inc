@@ -49,20 +49,21 @@ void SetClient(LayerClient* next) {
 }
 
 void Layout(RenderWidgetHostView* widget,
-            gfx::Size size,
+            gfx::Rect bounds,
             float scale,
             bool focused) {
   // A detached Cocoa view has no NSWindow from which to get these events.
-  // The Metal window supplies its size, device scale and keyboard focus.
+  // The Metal window supplies its place, device scale and keyboard focus.
   auto* view = static_cast<RenderWidgetHostViewMac*>(widget);
   auto* screen = display::Screen::Get();
-  auto infos =
-      screen->GetScreenInfosNearestDisplay(screen->GetPrimaryDisplay().id());
+  auto infos = screen->GetScreenInfosNearestDisplay(
+      screen->GetDisplayMatching(bounds).id());
   infos.mutable_current().device_scale_factor = scale;
   view->OnScreenInfosChanged(infos);
-  view->SetSize(size);
-  view->OnBoundsInWindowChanged(gfx::Rect(size), true);
-  view->OnWindowFrameInScreenChanged(gfx::Rect(size));
+  view->OnBoundsInWindowChanged(gfx::Rect(bounds.size()), true);
+  view->OnWindowFrameInScreenChanged(bounds);
+  // It reads the place the two above set.
+  view->SetSize(bounds.size());
   Focus(view, focused);
 }
 
@@ -96,10 +97,11 @@ void Input(WebContents* page, const base::DictValue& data) {
     auto y = data.FindDouble("y");
     if (!x || !y || !std::isfinite(*x) || !std::isfinite(*y))
       return;
+    const auto origin = view->GetViewBounds().origin();
     if (kind == "mouseWheel") {
       blink::WebMouseWheelEvent wheel(Type::kMouseWheel, mods, now);
       wheel.SetPositionInWidget(*x, *y);
-      wheel.SetPositionInScreen(*x, *y);
+      wheel.SetPositionInScreen(origin.x() + *x, origin.y() + *y);
       auto dx = data.FindDouble("deltaX");
       auto dy = data.FindDouble("deltaY");
       if (!dx || !dy || !std::isfinite(*dx) || !std::isfinite(*dy))
@@ -137,7 +139,7 @@ void Input(WebContents* page, const base::DictValue& data) {
                                           : Type::kMouseMove;
     blink::WebMouseEvent event(type, mods, now);
     event.SetPositionInWidget(*x, *y);
-    event.SetPositionInScreen(*x, *y);
+    event.SetPositionInScreen(origin.x() + *x, origin.y() + *y);
     auto button = ReadString(data, "button");
     using Button = blink::WebMouseEvent::Button;
     event.button = button == "left"     ? Button::kLeft

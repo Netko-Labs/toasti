@@ -3,7 +3,7 @@ import { type NativeTransport, render } from "@mirinjs/metal";
 import type { ReactElement } from "react";
 import type { ShellRequest } from "../src/bridge/protocol.ts";
 import { GlanceLayer } from "../src/shell/Glance.tsx";
-import { Outside } from "../src/shell/Requests.tsx";
+import { Outside } from "../src/shell/popup-parts.tsx";
 import { arrive, inWindow, isMenuOverlay, type Owners, shownRequests, stalePopups } from "../src/state/popups.ts";
 import type { Tab } from "../src/state/types.ts";
 

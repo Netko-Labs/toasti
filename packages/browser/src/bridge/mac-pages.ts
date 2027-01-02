@@ -3,7 +3,7 @@
 import type { CdpClient, CdpEvent } from "../agents/cdp.ts";
 import { ENGINE_NEW_TAB } from "../state/internal.ts";
 import type { Dismiss, EngineCommand, EngineTab, ShellRequest } from "./protocol.ts";
-import type { Viewport } from "./mac-input.ts";
+import { PLACE, type Viewport } from "./mac-input.ts";
 import { MacStream } from "./mac-stream.ts";
 import type { MacSurface } from "./mac-surface.ts";
 
@@ -127,7 +127,7 @@ export class MacPages {
 
   input(method: string, params: Record<string, unknown>) {
     const page = this.#active;
-    if (!page || page.dialog) return;
+    if (!page || page.dialog || method === PLACE) return;
     if (method === "Emulation.setFocusEmulationEnabled" || this.surface.visible()) {
       this.cdp.send(method, params, page.session).catch(this.#report);
     }

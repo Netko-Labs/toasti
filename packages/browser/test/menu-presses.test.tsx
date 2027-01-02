@@ -17,7 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { type NativeTransport, render, View } from "@mirinjs/metal";
 import type { MenuItem, ShellRequest } from "../src/bridge/protocol.ts";
 import { CHOOSE_ON_RELEASE, PASS_RIGHT_PRESS } from "../src/shell/presses.ts";
-import { Item } from "../src/shell/SpaceOverlays.tsx";
+import { Item } from "../src/shell/menu-parts.tsx";
 import type { Space } from "../src/state/types.ts";
 import { type Node, shown } from "./fixtures/shown-requests.ts";
 

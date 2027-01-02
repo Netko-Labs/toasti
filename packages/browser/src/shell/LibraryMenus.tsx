@@ -18,7 +18,7 @@ import { HEIGHT, RADIUS, SPACE, TYPE, useTheme } from "../theme.ts";
 import { useCopy } from "./clipboard.ts";
 import { useFieldKeys } from "./field-keys.ts";
 import { Icon } from "./icons.tsx";
-import { cardCorner, Divider, Item, Menu, MENU_WIDTH, place, type Spot } from "./SpaceOverlays.tsx";
+import { cardCorner, Divider, Item, Menu, MENU_WIDTH, place, type Spot } from "./menu-parts.tsx";
 
 type Dispatch = (action: Action) => void;
 type Size = { width: number; height: number };
@@ -65,8 +65,21 @@ function BookmarkMenu({
   if (!tree || !node) return null;
   const name = node.title || node.url || "Folder";
   if (overlay.step === "rename") return <RenameBookmark id={node.id} title={node.title} url={node.url} at={place(overlay.x, overlay.y, node.url ? 3 : 2, size)} look={look} dispatch={dispatch} />;
+  const targets = moveTargets(tree, node.id);
+  const folders = targets.map((folder) => (
+    <Item
+      key={folder.id}
+      label={folder.title}
+      depth={folder.depth}
+      lead={
+        <View style={{ paddingLeft: folder.depth * 12 }}>
+          <Icon name="folder" size={16} color={theme.mute} />
+        </View>
+      }
+      onPress={() => dispatch({ type: "moveBookmark", id: node.id, parent: folder.id })}
+    />
+  ));
   if (overlay.step === "move") {
-    const targets = moveTargets(tree, node.id);
     const rows = Math.min(targets.length, MOVE_ROWS);
     return (
       <Menu look={look} at={place(overlay.x, overlay.y, rows + 1, size)} label={`Move “${name}” to`}>
@@ -75,20 +88,7 @@ function BookmarkMenu({
             Move to
           </Text>
         </View>
-        <ScrollView style={{ height: rows * HEIGHT.menu }}>
-          {targets.map((folder) => (
-            <Item
-              key={folder.id}
-              label={folder.title}
-              lead={
-                <View style={{ paddingLeft: folder.depth * 12 }}>
-                  <Icon name="folder" size={16} color={useTheme().mute} />
-                </View>
-              }
-              onPress={() => dispatch({ type: "moveBookmark", id: node.id, parent: folder.id })}
-            />
-          ))}
-        </ScrollView>
+        <ScrollView style={{ height: rows * HEIGHT.menu }}>{folders}</ScrollView>
       </Menu>
     );
   }
@@ -112,7 +112,7 @@ function BookmarkMenu({
     <Menu look={look} at={place(overlay.x, overlay.y, items.length + 4, size)} label={`${name} menu`}>
       {items}
       <Item icon="edit" label="Rename…" onPress={() => dispatch({ type: "bookmarkMenuStep", step: "rename" })} />
-      {permanent ? null : <Item icon="move" label="Move to…" onPress={() => dispatch({ type: "bookmarkMenuStep", step: "move" })} />}
+      {permanent ? null : <Item icon="move" label="Move to…" sub={folders} onPress={() => dispatch({ type: "bookmarkMenuStep", step: "move" })} />}
       {permanent ? null : (
         <>
           <Divider />

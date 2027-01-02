@@ -26,6 +26,10 @@ export interface NativePage {
   click(x: number, y: number): void;
   rightClick(x: number, y: number): void;
   move(x: number, y: number): void;
+  /** Gives it the keyboard: a page without it opens no calendar. */
+  focus(): void;
+  /** Where the page's corner is on the desktop, as the window moves. */
+  place(x: number, y: number): void;
   /** Input stays gated until Mirin acknowledges the active remote layer. */
   presented(): Promise<void>;
   end(): void;
@@ -61,6 +65,8 @@ export async function connectPage(socket: string): Promise<NativePage> {
     click: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y), pointer(2, x, y)])); },
     rightClick: (x, y) => { peer.write(Buffer.concat([pointer(1, x, y, 3), pointer(2, x, y, 3)])); },
     move: (x, y) => { peer.write(pointer(0, x, y, 0)); },
+    focus: () => { peer.write(frame(20, 8, (body) => { body.writeUInt32LE(1); })); },
+    place: (x, y) => { peer.write(frame(28, 12, (body) => { body.writeFloatLE(x); body.writeFloatLE(y, 4); })); },
     // Chromium drops input until a page has first drawn, a moment after its layer is here.
     presented: () => Promise.race([
       shown.promise.then(() => Bun.sleep(300)),

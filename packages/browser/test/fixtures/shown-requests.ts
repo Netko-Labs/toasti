@@ -6,7 +6,8 @@ import { type NativeTransport, render, type WindowKeyInfo } from "@mirinjs/metal
 import { createElement } from "react";
 import type { ShellRequest } from "../../src/bridge/protocol.ts";
 import { MenuKeysContext, newMenuKeys } from "../../src/shell/menu-hands.tsx";
-import { type MenuContext, Requests } from "../../src/shell/Requests.tsx";
+import type { MenuContext } from "../../src/shell/PageMenu.tsx";
+import { Requests } from "../../src/shell/Requests.tsx";
 import type { Space } from "../../src/state/types.ts";
 
 export type Node = { props?: Record<string, unknown>; children?: Node[] };

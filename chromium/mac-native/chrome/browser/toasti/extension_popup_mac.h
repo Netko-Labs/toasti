@@ -14,6 +14,7 @@
 #include "extensions/browser/extension_registry.h"
 #include "extensions/browser/extension_registry_observer.h"
 #include "extensions/common/extension_id.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace toasti {
@@ -40,6 +41,8 @@ class ExtensionPopup final
   const extensions::ExtensionId& extension() const { return extension_; }
   // At most `limit`, and never more than Chrome gives one.
   void Layout(gfx::Size limit, float scale);
+  // Where its top left is on the desktop.
+  void Place(gfx::Point origin);
   // Whether the shell has to be told of this layer: not the last one.
   bool IsNewLayer(uint32_t context, gfx::Size pixels);
 
@@ -87,6 +90,7 @@ class ExtensionPopup final
   raw_ptr<content::WebContentsDelegate> browser_;
   base::RepeatingClosure close_;
   std::unique_ptr<content::WebContents> page_;
+  gfx::Point origin_;
   gfx::Size limit_;
   gfx::Size size_;
   float scale_ = 1;

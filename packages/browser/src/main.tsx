@@ -33,6 +33,7 @@ import { isFirstRun, loadSettings, settingsPath, settingsSaver, writeSettings } 
 import { describeExit, isOrderlyExit } from "./exits.ts";
 import { type FatalEvents, quitOnFatal } from "./fatal.ts";
 import { ClipboardContext, OpenPathContext } from "./shell/clipboard.ts";
+import { NativeMenuContext } from "./shell/native-menu.tsx";
 import { Shell } from "./shell/Shell.tsx";
 import { UpdaterContext } from "./shell/updates.ts";
 import { setTraceSim, traceActionsPath } from "./shell/trace-actions.ts";
@@ -181,6 +182,7 @@ render(
   <UpdaterContext.Provider value={updater}>
   <ClipboardContext.Provider value={copyText}>
   <OpenPathContext.Provider value={openPath}>
+  <NativeMenuContext.Provider value={platform === "mac" && desktop ? desktop.popupMenu : null}>
   <Shell
     platform={platform}
     engine={engine}
@@ -199,6 +201,7 @@ render(
     } : undefined}
     firstRun={firstRun}
   />
+  </NativeMenuContext.Provider>
   </OpenPathContext.Provider>
   </ClipboardContext.Provider>
   </UpdaterContext.Provider>,
