@@ -137,7 +137,15 @@ export function PageMenu(props: PageMenuProps): React.ReactElement {
   const open = useNativeMenus();
   const [isDrawn, setDrawn] = useState(false);
   const model = usePageMenu(props);
-  if (!open || isDrawn) return <DrawnPageMenu {...props} model={model} />;
+  if (!open) return <DrawnPageMenu {...props} model={model} />;
+  // `Requests` left the keys with the page for the system's menu: a drawn one takes them.
+  if (isDrawn) {
+    return (
+      <View focusTrap style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+        <DrawnPageMenu {...props} model={model} />
+      </View>
+    );
+  }
   const { x, y } = props.request;
   return <NativeMenu open={open} rows={pageRows(model, props)} x={x} y={y} onDismiss={model.dismiss} onUnsupported={() => setDrawn(true)} />;
 }

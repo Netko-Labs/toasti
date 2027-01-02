@@ -1,6 +1,6 @@
 /** macOS's own menus: what the host is sent for the shell's rows, and what a chosen row does. */
 import { expect, test } from "bun:test";
-import { type NativeTransport, type PopupMenuItem, render } from "@mirinjs/metal";
+import { DesktopError, type NativeTransport, type PopupMenuItem, render } from "@mirinjs/metal";
 import { useState } from "react";
 import { Divider, Item, nativeRows } from "../src/shell/menu-parts.tsx";
 import { NativeMenuContext, type OpenNativeMenu } from "../src/shell/native-menu.tsx";
@@ -141,5 +141,20 @@ test("a page's menu opens at its place in the window, follows late rows and answ
   opened[0]?.answer(idOf("spelling") ?? null);
   await Bun.sleep(20);
   expect(answers).toEqual([{ id: 9, choice: "chrome:1" }]);
+  root.unmount();
+});
+
+test("a page's menu the host can't show is drawn, and takes the keys from the page", async () => {
+  const request = { type: "menu", id: 9, tab: 1, x: 10, y: 20, link: "", selection: "", items: [{ id: "reload", label: "Reload", enabled: true }] } as unknown as ShellRequest;
+  const open: OpenNativeMenu = () => ({ chosen: Promise.reject(new DesktopError("unsupported")), update: async () => {}, close: async () => {} });
+  const root = render(
+    <NativeMenuContext.Provider value={open}>
+      <Requests requests={[request]} answer={() => {}} owners={new Map([["page", { x: 200, y: 50, width: 800, height: 600 }]])} idOf={() => "page"} window={{ width: 1000, height: 700 }} />
+    </NativeMenuContext.Provider>,
+    transport(),
+  );
+  await Bun.sleep(40);
+  expect(root.lastTree()).toContain('"Reload"');
+  expect(root.lastTree()).toContain('"focusTrap":true');
   root.unmount();
 });
