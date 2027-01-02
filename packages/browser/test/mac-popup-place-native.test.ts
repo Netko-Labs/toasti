@@ -65,7 +65,11 @@ async function withPage(run: (peer: Awaited<ReturnType<typeof connectPage>>, tit
   }
 }
 
-const press = (peer: Awaited<ReturnType<typeof connectPage>>, { x, y, width, height }: Frame, right = 20) => peer.click(x + width - right, y + height / 2);
+/** As a mouse does: it is over the field before it presses. */
+function press(peer: Awaited<ReturnType<typeof connectPage>>, { x, y, width, height }: Frame, right = 20): void {
+  peer.move(x + width - right, y + height / 2);
+  peer.click(x + width - right, y + height / 2);
+}
 
 test.skipIf(!hasEngine || isLocked)("a drop-down opens over its field, and moves with the window", async () => {
   for (const place of [{ x: 310, y: 220 }, { x: 600, y: 400 }]) {
