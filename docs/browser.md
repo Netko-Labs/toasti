@@ -213,4 +213,5 @@ Mac itself (iCloud Keychain, Touch ID) aren't offered yet: both need Apple's lea
   or shell, in one press, through mirin's `pressOnRelease` and `passRightPress`
   (`shell/presses.ts`).
 - The menus of a tab, the sidebar's empty places and the address
-  (`shell/SpaceOverlays.tsx`) are right clicks, like the page's.
+  (`shell/SpaceOverlays.tsx`) are right clicks, like the page's. On macOS they are
+  the system's menus (`docs/bridge.md`, "macOS").

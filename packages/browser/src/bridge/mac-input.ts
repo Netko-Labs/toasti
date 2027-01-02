@@ -5,6 +5,9 @@ export interface Viewport {
   scale: number;
 }
 
+/** Not DevTools': where the page's corner is on the desktop, for the lists Chromium opens in windows of its own. */
+export const PLACE = "Toasti.place";
+
 export type Dispatch = (method: string, params: Record<string, unknown>) => void;
 
 // Mirin Shift/Control/Alt/Super -> DevTools Alt/Control/Meta/Shift.
@@ -101,6 +104,12 @@ export class MacInput {
         if (packet.length !== 40 || u(4) > 2) return false;
         dispatchKey(this.send, text(16), u(4), modifiers(u(12)));
         break;
+      case 28: {
+        const [x, y] = packet.length === 12 ? [f(4), f(8)] : [NaN, NaN];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        this.send(PLACE, { x: Math.round(x), y: Math.round(y) });
+        break;
+      }
       case 24:
         if (packet.length !== 56) return false;
         this.send("Input.imeSetComposition", { text: text(8), selectionStart: u(4), selectionEnd: u(4) });

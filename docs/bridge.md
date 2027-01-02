@@ -362,7 +362,8 @@ through other redraws of the shell (mirin #93).
   them, and Chrome's for the rest: spelling suggestions and Add to
   dictionary first, a video's checks, a frame's and a PDF's rows, check
   marks in the icon's place, submenus beside their rows
-  (`state/menus.ts`, `shell/Requests.tsx`). A row's keys are Chrome's in
+  (`state/menus.ts`, `shell/PageMenu.tsx`; on macOS a menu of the system's,
+  see "macOS"). A row's keys are Chrome's in
   the platform's notation (❖Z, ⌥←), shown for the rows whose keys were
   seen to work under a focused page (editing, Back, Forward, Reload, View
   source) and not for a chord the shell takes (❖S). Searching the
@@ -382,7 +383,8 @@ through other redraws of the shell (mirin #93).
   makes Blink hand the popup to the browser, and `0004` adds
   `content::SetDashiPopupMenuHandler`, which `WebContentsViewAura` calls
   instead of drawing; the handler keeps the `PopupMenuClient` and answers
-  it with `DidAcceptIndices` or `DidCancel`.
+  it with `DidAcceptIndices` or `DidCancel`. On macOS it stays Chromium's
+  own `NSMenu` (see "macOS").
 - **Dialogs.** Tab-modal dialogs (alert, confirm, prompt) come from
   `JavaScriptTabModalDialogViewViews::CreateNewDialog`; beforeunload is
   app-modal and comes through `AppModalDialogManager::SetNativeDialogFactory`.
@@ -667,6 +669,26 @@ isn't shown (`shell/ExtensionPopup.tsx`):
 | --- | --- | --- |
 | `popupClose` | | A press outside it (on another extension's button, `extensionAction` opens that one's instead), or the shell opening something of its own. |
 | `input` | `popup: true` | Input for the popup and not the page under it. |
+| `place` | `x`, `y`, `popup: true` | Where the popup's corner is on the desktop. |
+
+**What opens in a window of its own.** A `<select>`'s list and the calendar
+and colour panels of a field are Chromium's windows, placed from where it
+thinks the page is. The page has no window in Chromium's process, so the
+shell says it: Mirin's embed sends its place (kind 28, asked for by
+`bridge/mac-surface.ts`), and the command `place` (`x`, `y`, in points from
+the primary display's top left) sets the widget's screen rectangle, and with
+it `event.screenX` and the display a page is told of. A list also needs a
+window to open from, so `chromium/patches/mac/0012-page-select.patch` gives
+it an invisible one over its field while it shows.
+`test/mac-popup-place-native.test.ts` reads both places from the window
+server. It needs an unlocked screen.
+
+**Menus.** The shell's menus and a page's are the system's on macOS
+(`desktop.popupMenu`, `shell/native-menu.tsx`): a menu whose children are
+rows alone (`shell/menu-parts.tsx`) is handed to AppKit, with Move to, Move to
+folder and Split with as its submenus. One with a field or a list in it, such
+as Rename, is drawn as on the other platforms, as is every menu with a host
+that can't show one. A page's menu takes late rows (`menuUpdate`) while open.
 
 **Installing.** Chrome asks the person before an extension is added
 from the Chrome Web Store or a `.crx`, before an extension gets more

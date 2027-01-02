@@ -108,3 +108,15 @@ test("invalid host packets never reach Chromium", () => {
   }
   expect(messages).toHaveLength(0);
 });
+
+test("the page's place on the desktop is whole pixels, on a display left of the first too", () => {
+  const { messages, input } = receiver();
+  const place = packet(28, 12);
+  place.writeFloatLE(-1500.5, 4);
+  place.writeFloatLE(72.4, 8);
+  expect(input.receive(place)).toBe(true);
+  expect(messages).toEqual([{ method: "Toasti.place", x: -1500, y: 72 }]);
+  place.writeFloatLE(Number.NaN, 4);
+  expect(input.receive(place)).toBe(false);
+  expect(input.receive(packet(28, 8))).toBe(false);
+});

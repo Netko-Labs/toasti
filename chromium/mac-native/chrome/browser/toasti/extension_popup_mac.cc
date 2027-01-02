@@ -65,6 +65,11 @@ void ExtensionPopup::Layout(gfx::Size limit, float scale) {
   Resize();
 }
 
+void ExtensionPopup::Place(gfx::Point origin) {
+  origin_ = origin;
+  Resize();
+}
+
 bool ExtensionPopup::IsNewLayer(uint32_t context, gfx::Size pixels) {
   const bool is_new = context != context_ || pixels != pixels_;
   context_ = context;
@@ -79,14 +84,16 @@ void ExtensionPopup::Resize() {
   }
   widget->EnableAutoResize(extensions::kExtensionPopupMinSize, limit_);
   size_.SetToMin(limit_);
-  content::toasti::Layout(widget, size_, scale_, /*focused=*/true);
+  content::toasti::Layout(widget, gfx::Rect(origin_, size_), scale_,
+                          /*focused=*/true);
 }
 
 void ExtensionPopup::ResizeDueToAutoResize(Contents*, const gfx::Size& size) {
   size_ = size;
   size_.SetToMin(limit_);
   if (auto* widget = page_->GetRenderWidgetHostView()) {
-    content::toasti::Layout(widget, size_, scale_, /*focused=*/true);
+    content::toasti::Layout(widget, gfx::Rect(origin_, size_), scale_,
+                          /*focused=*/true);
   }
 }
 

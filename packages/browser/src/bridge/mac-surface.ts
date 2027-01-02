@@ -79,7 +79,8 @@ export function macSurface(path: string, resize: (viewport: Viewport | null) => 
         if (peer) return socket.terminate();
         peer = socket;
         incoming = Buffer.alloc(0);
-        writing = Buffer.from([8, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+        // Hello, and asking where the embed is on the desktop (mirin's `watchPlace`).
+        writing = Buffer.from([8, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 10, 0, 0, 0]);
         inFlight = false;
         pump();
       },

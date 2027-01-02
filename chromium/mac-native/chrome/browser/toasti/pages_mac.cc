@@ -238,7 +238,8 @@ void Pages::Layout(int id) {
     return;
   page->Resize(gfx::Rect(size_));
   if (auto* widget = page->GetRenderWidgetHostView()) {
-    content::toasti::Layout(widget, size_, scale_, focused_);
+    content::toasti::Layout(widget, gfx::Rect(origin_, size_), scale_,
+                            focused_);
   }
 }
 

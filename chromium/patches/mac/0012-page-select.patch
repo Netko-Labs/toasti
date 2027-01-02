@@ -1,0 +1,63 @@
+--- a/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm
++++ b/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm
+@@ -450,6 +450,27 @@ void Hide() override {
+   // in the nested event loop below.
+   auto weak_self = weak_factory_.GetWeakPtr();
+ 
++  // Toasti: a menu opens at a place of a window, and the shell's page has none
++  // in this process. An invisible one over the element is there for as long as
++  // the menu shows. The bounds are on the screen then (PopupMenuHelper).
++  NSView* menu_view = cocoa_view;
++  NSRect menu_bounds = [cocoa_view flipRectToNSRect:menu->bounds];
++  NSWindow* menu_window = nil;
++  if (!cocoa_view.window) {
++    menu_window = [[NSWindow alloc]
++        initWithContentRect:gfx::ScreenRectToNSRect(menu->bounds)
++                  styleMask:NSWindowStyleMaskBorderless
++                    backing:NSBackingStoreBuffered
++                      defer:YES];
++    menu_window.releasedWhenClosed = NO;
++    menu_window.ignoresMouseEvents = YES;
++    menu_window.alphaValue = 0;
++    menu_window.level = NSPopUpMenuWindowLevel;
++    [menu_window orderFrontRegardless];
++    menu_view = menu_window.contentView;
++    menu_bounds = menu_view.bounds;
++  }
++
+   WebMenuRunner* runner =
+       [[WebMenuRunner alloc] initWithItems:menu->items
+                                   fontSize:menu->item_font_size
+@@ -482,10 +503,11 @@ void Hide() override {
+     base::mac::ScopedSendingEvent sending_event_scoper;
+ 
+     // Now run a NESTED EVENT LOOP until the pop-up is finished.
+-    [runner runMenuInView:cocoa_view
+-               withBounds:[cocoa_view flipRectToNSRect:menu->bounds]
++    [runner runMenuInView:menu_view
++               withBounds:menu_bounds
+              initialIndex:menu->selected_item];
+   }
++  [menu_window close];
+ 
+   if (!weak_self) {
+     return;
+--- a/content/browser/renderer_host/popup_menu_helper_mac.mm
++++ b/content/browser/renderer_host/popup_menu_helper_mac.mm
+@@ -85,10 +85,15 @@
+       FROM_HERE, kOcclusionCheckInterval, this,
+       &PopupMenuHelper::CheckPermissionPromptOcclusion);
+ 
++  // Toasti: a page in no window has its menu opened by its place on the screen.
++  const bool is_detached = !rwhvm->GetNativeView().GetNativeNSView().window;
++  const gfx::Vector2d offset =
++      is_detached ? rwhvm->GetViewBounds().OffsetFromOrigin() : gfx::Vector2d();
++
+   remote_runner_.reset();
+   rwhvm->GetNSView()->DisplayPopupMenu(
+       remote_cocoa::mojom::PopupMenu::New(
+-          std::move(items), bounds, item_font_size, right_aligned,
++          std::move(items), bounds + offset, item_font_size, right_aligned,
+           selected_item, remote_runner_.BindNewPipeAndPassReceiver()),
+       base::BindOnce(&PopupMenuHelper::PopupMenuClosed,
+                      weak_ptr_factory_.GetWeakPtr()));

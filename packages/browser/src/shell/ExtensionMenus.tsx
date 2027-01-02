@@ -11,7 +11,7 @@ import type { Action, BrowserState, Overlay } from "../state/types.ts";
 import { HEIGHT, SPACE, TYPE, useTheme } from "../theme.ts";
 import { ExtensionIcon } from "./ExtensionsPage.tsx";
 import { Icon } from "./icons.tsx";
-import { Divider, Item, Menu, place } from "./SpaceOverlays.tsx";
+import { Divider, Item, Menu, place } from "./menu-parts.tsx";
 
 type Dispatch = (action: Action) => void;
 
@@ -35,6 +35,14 @@ export function ExtensionMenus({
   if (!extension) return null;
   const name = extension.name || extension.id;
   const card = (rows: number) => place(overlay.x, overlay.y, rows, size);
+  const access = accessChoices(extension).map((choice) => (
+    <Item
+      key={choice.access}
+      label={choice.label}
+      checked={extension.siteAccess === choice.access}
+      onPress={() => dispatch({ type: "extensionSiteAccess", id: extension.id, access: choice.access })}
+    />
+  ));
   switch (overlay.step) {
     case "button": {
       const { optionsPage } = extension;
@@ -42,7 +50,7 @@ export function ExtensionMenus({
       return (
         <Menu look={look} at={card(3 + (optionsPage ? 1 : 0) + (canChange ? 1 : 0))} label={`${name} menu`}>
           {optionsPage ? <Item icon="settings" label="Options" onPress={() => dispatch({ type: "go", text: optionsPage, newTab: true })} /> : null}
-          {canChange ? <Item icon="globe" label="Site access…" onPress={() => dispatch({ type: "extensionMenuStep", step: "access" })} /> : null}
+          {canChange ? <Item icon="globe" label="Site access…" sub={access} onPress={() => dispatch({ type: "extensionMenuStep", step: "access" })} /> : null}
           {optionsPage || canChange ? <Divider /> : null}
           <Item
             icon="pin"
@@ -56,21 +64,12 @@ export function ExtensionMenus({
         </Menu>
       );
     }
-    case "access": {
-      const choices = accessChoices(extension);
+    case "access":
       return (
-        <Menu look={look} at={place(overlay.x, overlay.y, choices.length, size)} label={`${name}: where it may run`}>
-          {choices.map((choice) => (
-            <Item
-              key={choice.access}
-              label={choice.label}
-              checked={extension.siteAccess === choice.access}
-              onPress={() => dispatch({ type: "extensionSiteAccess", id: extension.id, access: choice.access })}
-            />
-          ))}
+        <Menu look={look} at={card(access.length)} label={`${name}: where it may run`}>
+          {access}
         </Menu>
       );
-    }
     case "more": {
       const rows = 1 + (extension.unpacked ? 1 : 0) + (extension.canRemove ? 2 : 0);
       return (

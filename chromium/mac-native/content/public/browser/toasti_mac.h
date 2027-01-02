@@ -4,6 +4,7 @@
 
 #include "base/values.h"
 #include "content/common/content_export.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 
 namespace content {
@@ -25,8 +26,9 @@ class LayerClient {
 };
 
 CONTENT_EXPORT void SetClient(LayerClient* client);
+// `bounds` are on the desktop, from the primary display's top left.
 CONTENT_EXPORT void Layout(RenderWidgetHostView* view,
-                           gfx::Size size,
+                           gfx::Rect bounds,
                            float scale,
                            bool focused);
 CONTENT_EXPORT void Input(WebContents* page, const base::DictValue& event);

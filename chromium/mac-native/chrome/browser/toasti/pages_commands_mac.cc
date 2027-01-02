@@ -41,6 +41,8 @@ void Pages::Command(const base::DictValue& data) {
   }
   if (op == "configure")
     return Configure(data);
+  if (op == "place")
+    return Place(data);
   if (op == "input")
     return Input(data);
   if (op == "popupClose")
@@ -62,6 +64,24 @@ void Pages::Configure(const base::DictValue& data) {
   Layout(active_);
   if (popup_)
     popup_->Layout(size_, scale_);
+}
+
+void Pages::Place(const base::DictValue& data) {
+  constexpr int kFarthest = 1 << 20;
+  constexpr gfx::Rect kDesktop(-kFarthest, -kFarthest, 2 * kFarthest,
+                               2 * kFarthest);
+  const auto x = data.FindInt("x");
+  const auto y = data.FindInt("y");
+  if (!x || !y || !kDesktop.Contains(*x, *y))
+    return;
+  const gfx::Point origin(*x, *y);
+  if (data.FindBool("popup").value_or(false)) {
+    if (popup_)
+      popup_->Place(origin);
+    return;
+  }
+  origin_ = origin;
+  Layout(active_);
 }
 
 void Pages::Input(const base::DictValue& data) {
